@@ -34,6 +34,8 @@ public object RfcSections {
                     18.10 19 19.1 19.2
                     """,
                 ),
+            "draft-ietf-masque-connect-udp-listen-16" to
+                sections("1 1.1 2 3 3.1 3.2 3.3 4 5 6 7 8 8.1 9 10 11 11.1 11.2 12 12.1 12.2"),
             "RFC 9112" to
                 sections(
                     """
@@ -89,6 +91,12 @@ public object RfcSections {
                 sections(
                     """
                     1 1.1 2 2.1 2.1.1 2.2 3 3.1 3.2 3.3 3.4 3.5 4 5 5.1 5.2 5.3 5.4 6 6.1 6.2
+                    """,
+                ),
+            "RFC 9298" to
+                sections(
+                    """
+                    1 1.1 2 3 3.1 3.2 3.3 3.4 3.5 4 5 6 6.1 6.2 7 8 8.1 8.2 9 9.1 9.2
                     """,
                 ),
             "RFC 9218" to

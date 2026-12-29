@@ -859,6 +859,75 @@ public sealed class Http3Violation(
         }
     }
 
+    /** UDP tunnels (RFC 9298): the payload of their HTTP datagrams and the capsules on their request stream. */
+    public sealed class UdpTunnelH3(
+        code: H3Code,
+        section: String,
+        path: String,
+    ) : Http3Violation(code, SpecRef(section), path) {
+        /** An HTTP Datagram of a tunnel ended inside, or before, its Context ID (RFC 9298 §5). */
+        public data object UdpTunnelContextIdCut :
+            UdpTunnelH3(H3Code.DatagramError, "RFC 9298 section 5", "Http3/UdpTunnelH3/UdpTunnelContextIdCut") {
+            override fun describe(): String = "an HTTP Datagram of a UDP tunnel ended inside its Context ID"
+        }
+
+        /** A UDP payload of [bytes], where UDP carries at most 65,527 (RFC 9298 §5). */
+        @Value
+        public class UdpTunnelPayloadTooLong(
+            public val bytes: ByteCount,
+        ) : UdpTunnelH3(H3Code.DatagramError, "RFC 9298 section 5", "Http3/UdpTunnelH3/UdpTunnelPayloadTooLong") {
+            override fun describe(): String = "a UDP payload of $bytes, over the 65,527 bytes UDP carries"
+        }
+
+        /** The request stream was finished [bytes] into a capsule (RFC 9297 §3.3). */
+        @Value
+        public class UdpTunnelCapsuleTruncated(
+            public val bytes: ByteCount,
+        ) : UdpTunnelH3(H3Code.MessageError, "RFC 9297 section 3.3", "Http3/UdpTunnelH3/UdpTunnelCapsuleTruncated") {
+            override fun describe(): String = "the stream of a UDP tunnel was finished $bytes into a capsule"
+        }
+
+        /** A datagram of a relay had Context ID 0, which there stands for nobody (draft-ietf-masque-connect-udp-listen-16 §3). */
+        public data object UdpRelayContextZero :
+            UdpTunnelH3(
+                H3Code.DatagramError,
+                "draft-ietf-masque-connect-udp-listen-16 section 3",
+                "Http3/UdpTunnelH3/UdpRelayContextZero",
+            ) {
+            override fun describe(): String = "an HTTP Datagram of a relay had Context ID 0"
+        }
+
+        /** A datagram that names its peer began with no address of IP version 4 or 6 (draft-ietf-masque-connect-udp-listen-16 §4). */
+        public data object UdpRelayNoAddress :
+            UdpTunnelH3(H3Code.DatagramError, "draft-ietf-masque-connect-udp-listen-16 section 4", "Http3/UdpTunnelH3/UdpRelayNoAddress") {
+            override fun describe(): String = "an HTTP Datagram of a relay that has to name its peer had no address"
+        }
+
+        /** A capsule about a relay's Context IDs broke the rule [fault] names (draft-ietf-masque-connect-udp-listen-16 §3). */
+        @Value
+        public class UdpRelayCapsuleMalformed(
+            public val fault: UdpRelayCapsuleFault,
+        ) : UdpTunnelH3(
+                H3Code.MessageError,
+                "draft-ietf-masque-connect-udp-listen-16 section 3",
+                "Http3/UdpTunnelH3/UdpRelayCapsuleMalformed",
+            ) {
+            override fun describe(): String = "a malformed capsule of a relay: $fault"
+        }
+
+        /** The peer asked for more than [limit] answers about Context IDs without reading them (draft-ietf-masque-connect-udp-listen-16 §9). */
+        @Value
+        public class UdpRelayAnswersUnread(
+            public val limit: Int,
+        ) : UdpTunnelH3(
+                H3Code.ExcessiveLoad,
+                "draft-ietf-masque-connect-udp-listen-16 section 9",
+                "Http3/UdpTunnelH3/UdpRelayAnswersUnread",
+            ) {
+            override fun describe(): String = "more than $limit capsules of a relay waited for the peer to read"
+        }
+    }
+
     /** HTTP Datagrams (RFC 9297 section 2.1), `H3_DATAGRAM_ERROR` and the setting that turns them on. */
     public sealed class Datagram(
         code: H3Code,
@@ -984,6 +1053,34 @@ public sealed class Http3Violation(
 
         override fun describe(): String = "control stream error" + (cause?.message?.let { ": $it" } ?: "")
     }
+}
+
+/** What a capsule about a relay's Context IDs did wrong (draft-ietf-masque-connect-udp-listen-16 section 3). */
+@ExperimentalHttpApi
+public enum class UdpRelayCapsuleFault {
+    /** Its octets are not those of its type. */
+    Layout,
+
+    /** It is about Context ID 0. */
+    ContextZero,
+
+    /** It assigns an id only the other end allocates: a client's are even, a proxy's odd. */
+    WrongEnd,
+
+    /** It assigns an id a second time. */
+    Repeated,
+
+    /** The client opened a second context for datagrams that name their peer. */
+    SecondUncompressed,
+
+    /** The proxy opened such a context, which only the client may. */
+    UncompressedByProxy,
+
+    /** It assigns a second id to one address. */
+    AddressTaken,
+
+    /** It agrees to an id nobody offered. */
+    AckNeverAsked,
 }
 
 /**

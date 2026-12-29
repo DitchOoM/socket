@@ -15,7 +15,6 @@ import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.underHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.routing
-import com.ditchoom.http.h3.webtransport.transport
 import com.ditchoom.http.server.HttpServer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
@@ -78,7 +77,8 @@ public class Http3Server internal constructor(
  * (0, the default, is static-only); with [QuicOptions.earlyData], a request that arrived as 0-RTT runs at once when
  * [Http3ServerOptions.replaySafety] says replaying it is harmless, and after the handshake is confirmed otherwise. With
  * [WebTransportUse.On] in [Http3ServerOptions.webTransport] the server advertises WebTransport, turns QUIC datagrams on, and hands every
- * WebTransport CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501.
+ * WebTransport CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501. With
+ * [com.ditchoom.http.h3.tunnel.UdpProxyUse.On] in [Http3ServerOptions.udpProxy] it carries UDP for the clients its admission lets in.
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
@@ -92,7 +92,7 @@ public suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Outcome<Http3Server> =
-    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(options.webTransport.transport()), config = config.underHttp3())
+    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(options.transport()), config = config.underHttp3())
         .fold({ listener ->
             Outcome.ok(
                 serving(listener, config, options, onWebTransport, onRequest),
@@ -235,7 +235,7 @@ private fun serving(
     CoroutineScope(SupervisorJob() + ownWork + CoroutineName("h3-server")).launch {
         listener.serve {
             val served = options.served(config)
-            serveHttp3(QuicLink(this, served), served, options, onWebTransport, live, onRequest)
+            serveHttp3(QuicLink(this, served), served, options, onWebTransport, live, onRequest = onRequest)
         }
     }
     return Http3Server(listener, live)
@@ -302,7 +302,8 @@ internal class LiveHttp3Connections {
  * HTTP/3 handles every stream the client opens, so the connection is HTTP/3's from here. Returns how the
  * connection ended, once it has and every request handler has returned. Because the caller binds the
  * listener, keep [Http3Alpn] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams;
- * with [Http3ServerOptions.webTransport] on, also turn the listener's datagrams on, or every session is refused for want of them.
+ * with [Http3ServerOptions.webTransport] or [Http3ServerOptions.udpProxy] on, also turn the listener's datagrams on, or every session and
+ * tunnel is refused for want of them.
  * [onWebTransport] answers each WebTransport CONNECT when [Http3ServerOptions.webTransport] is on.
  *
  * @throws com.ditchoom.quic.QuicStreamsAlreadyHandledException when another call handles the
@@ -333,6 +334,8 @@ internal suspend fun serveHttp3(
     options: Http3ServerOptions,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     live: LiveHttp3Connections? = null,
+    opener: UdpTargetOpener = UdpTargetOpener.Udp,
+    relayOpener: UdpRelayOpener = UdpRelayOpener.Udp,
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): QuicConnectionEnd =
     try {
@@ -348,6 +351,8 @@ internal suspend fun serveHttp3(
                     options.webTransport.routing(link, connectionOptions),
                     onWebTransport,
                     options,
+                    opener,
+                    relayOpener,
                 )
             try {
                 if (live == null) {

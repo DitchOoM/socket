@@ -24,6 +24,7 @@ class Http3ViolationWhenWithoutInternalOptInTest {
             is Http3Violation.Qpack -> "Qpack"
             is Http3Violation.Abuse -> "Abuse"
             is Http3Violation.WebTransportH3 -> "WebTransportH3"
+            is Http3Violation.UdpTunnelH3 -> "UdpTunnelH3"
             is Http3Violation.Datagram -> "Datagram"
             is Http3Violation.StreamResetByPeer -> "none"
             is Http3Violation.PeerStreamDeadlineExpired -> "none"
@@ -145,6 +146,17 @@ class Http3ViolationWhenWithoutInternalOptInTest {
             is Http3Violation.WebTransportH3.WebTransportCapsuleProhibited -> 8
             Http3Violation.WebTransportH3.WebTransportBytesAfterClose -> 9
             is Http3Violation.WebTransportH3.WebTransportCapsuleTruncated -> 10
+        }
+
+    private fun udpTunnelH3Rules(v: Http3Violation.UdpTunnelH3): Int =
+        when (v) {
+            Http3Violation.UdpTunnelH3.UdpTunnelContextIdCut -> 0
+            is Http3Violation.UdpTunnelH3.UdpTunnelPayloadTooLong -> 1
+            is Http3Violation.UdpTunnelH3.UdpTunnelCapsuleTruncated -> 2
+            Http3Violation.UdpTunnelH3.UdpRelayContextZero -> 3
+            Http3Violation.UdpTunnelH3.UdpRelayNoAddress -> 4
+            is Http3Violation.UdpTunnelH3.UdpRelayCapsuleMalformed -> 5
+            is Http3Violation.UdpTunnelH3.UdpRelayAnswersUnread -> 6
         }
 
     private fun datagramRules(v: Http3Violation.Datagram): Int =

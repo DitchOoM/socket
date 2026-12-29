@@ -95,7 +95,13 @@ import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.tooManyGivenUp
+import com.ditchoom.http.h3.tunnel.UdpRelayChannel
+import com.ditchoom.http.h3.tunnel.UdpRelayRequest
+import com.ditchoom.http.h3.tunnel.UdpTunnel
+import com.ditchoom.http.h3.tunnel.UdpTunnelRequest
+import com.ditchoom.http.h3.tunnel.UdpTunnels
 import com.ditchoom.http.h3.webtransport.Http3WebTransportSession
+import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
@@ -108,11 +114,14 @@ import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.http.h3.webtransport.linkDatagrams
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.IoDsl
+import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
@@ -157,6 +166,9 @@ import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.time.Duration
 
 /** These settings, sent by [sender], judged against the local and peer transport (see [WebTransportPeer.evaluate]). */
@@ -231,8 +243,13 @@ public class Http3Connection private constructor(
     // The requests in flight: a graceful end waits for them, and a close that did not wait lists them as unfinished.
     private val flights = RequestsInFlight()
 
+    private val tunnels = UdpTunnels()
+
+    // Taken by whoever starts the connection's one reader of datagrams.
+    private val datagramReader = AtomicInt(0)
+
     // What the QUIC connection's close asks of this connection: stop taking requests, then wait for the ones in flight.
-    private val layer = Http3Layer(flights, webTransport) { flights.refuseNew() }
+    private val layer = Http3Layer(flights, webTransport, tunnels) { flights.refuseNew() }
 
     /**
      * The [BufferFactory] this connection allocates from: the QUIC connection's own, whose memory a stream
@@ -653,6 +670,56 @@ public class Http3Connection private constructor(
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return webTransportClient().connect(request, scope)
         return SessionOpen(config.releases) { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
+    }
+
+    /**
+     * Opens a UDP tunnel (RFC 9298) through the proxy at the other end of this connection, as [request] asks, or answers why there is none
+     * ([com.ditchoom.http.h3.tunnel.UdpTunnelNotOpened]). The caller closes the tunnel; it ends with the connection at the latest, and a
+     * graceful close of the connection ends it once the requests are done. The connection needs QUIC datagrams:
+     * `QuicOptions.withDatagrams(DatagramSupport.Enabled())`. The config's interceptors do not see it.
+     */
+    public suspend fun openUdpTunnel(request: UdpTunnelRequest): Outcome<UdpTunnel> =
+        UdpTunnelClient(this, tunnels, scope).open(TunnelToTarget(request))
+
+    /**
+     * Asks the proxy at the other end of this connection for a public UDP address (draft-ietf-masque-connect-udp-listen-16), as [request] says:
+     * others reach this end there, wherever it is. Answers it as a bound UDP channel, or why there is none
+     * ([com.ditchoom.http.h3.tunnel.UdpTunnelNotOpened]). It ends as a tunnel of [openUdpTunnel] does, and needs QUIC datagrams as one does.
+     */
+    public suspend fun openUdpRelay(request: UdpRelayRequest): Outcome<UdpRelayChannel> =
+        UdpTunnelClient(this, tunnels, scope).open(AddressAtProxy(request))
+
+    /** [openUdpTunnel], then [block] with the tunnel as its receiver; the tunnel is closed when [block] ends. */
+    @OptIn(ExperimentalContracts::class)
+    public suspend fun <R> openUdpTunnel(
+        request: UdpTunnelRequest,
+        block: @IoDsl suspend UdpTunnel.() -> R,
+    ): Outcome<R> {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+        return openUdpTunnel(request).fold({ Outcome.ok(it.closedAfter(block)) }, { Outcome.failed(it) })
+    }
+
+    /** [openUdpRelay], then [block] with the address's channel as its receiver; it is closed when [block] ends. */
+    @OptIn(ExperimentalContracts::class)
+    public suspend fun <R> openUdpRelay(
+        request: UdpRelayRequest,
+        block: @IoDsl suspend UdpRelayChannel.() -> R,
+    ): Outcome<R> {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+        return openUdpRelay(request).fold({ Outcome.ok(it.closedAfter(block)) }, { Outcome.failed(it) })
+    }
+
+    private suspend inline fun <C : Datagrams, R> C.closedAfter(block: suspend C.() -> R): R =
+        try {
+            block()
+        } finally {
+            close()
+        }
+
+    /** Has the connection's datagrams read from now on, by one reader however often this is called. */
+    internal fun routeDatagrams() {
+        if (!datagramReader.compareAndSet(0, 1)) return
+        scope.launch { link.datagramRoutes.run { abortConnection(Http3StreamException(it)) } }
     }
 
     /** A CONNECT that made no session changed nothing at the server, so it is safe to send again. */
@@ -1158,7 +1225,7 @@ public class Http3Connection private constructor(
         when (val wt = webTransport) {
             WebTransportRouting.Off -> Unit
             is WebTransportRouting.On -> {
-                scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+                routeDatagrams()
                 wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
             }
         }
@@ -1213,7 +1280,12 @@ public class Http3Connection private constructor(
                 Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
         when (webTransport) {
-            WebTransportRouting.Off -> Unit
+            // HTTP datagrams (RFC 9297 section 2.1.1) wherever the QUIC connection carries datagrams: a UDP tunnel needs them.
+            WebTransportRouting.Off ->
+                when (link.linkDatagrams()) {
+                    is LinkDatagrams.Negotiated -> entries += Http3Setting(Http3SettingId.H3_DATAGRAM, 1L)
+                    LinkDatagrams.NotNegotiated -> Unit
+                }
             is WebTransportRouting.On -> entries += WebTransportAdvertisement.client(WebTransportEndpoint.LocalReliableReset)
         }
         val settings = Http3Frame.Settings(entries)

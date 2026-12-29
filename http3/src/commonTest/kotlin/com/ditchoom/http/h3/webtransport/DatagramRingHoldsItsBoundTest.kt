@@ -23,7 +23,7 @@ class DatagramRingHoldsItsBoundTest {
                 val lent = BufferFactory.Default.allocate((1 + it * 7 % LARGEST).bytes)
                 while (lent.hasRemaining()) lent.writeByte(1)
                 lent.resetForRead()
-                ring.offer(lent)
+                ring.offer(lent, SENDER)
                 lent.freeIfNeeded()
             }
         }

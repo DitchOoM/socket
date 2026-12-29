@@ -153,6 +153,8 @@ kotlin {
             api(project(":quic"))
             api(project(":http-core"))
             api(project(":webtransport"))
+            // A UDP tunnel (RFC 9298) is a :udp channel on the client, and a :udp socket on the proxy.
+            api(project(":udp"))
             api(libs.buffer)
             api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)

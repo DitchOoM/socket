@@ -67,6 +67,7 @@ http/UnpackedRoom.kt:UnpackedRoom reason one counter: a take is one compare-and-
 http2/HpackBenchmarks.kt:Churn owed
 http3/BindHttp3.kt:LiveHttp3Connections reason its set and its stopped flag are read and written under one mutex, so a layer joins before the stop, which tells it, or after, and is told as it joins
 http3/CriticalStreamGuard.kt:CriticalStreamGuard modelled PeerRulesLincheckTest.kt
+http3/DatagramRingReader.kt:DatagramRingReader reason one word: a compare-and-set lets one receive in at a time, and it gives the word back as it leaves; what it reads is SessionDatagramRing, modelled
 http3/FieldsEdge.kt:Held owed
 http3/HeldContent.kt:Chunk modelled HeldContentLincheckTest.kt via HeldContent.kt
 http3/HeldContent.kt:HeldContent modelled HeldContentLincheckTest.kt
@@ -79,6 +80,7 @@ http3/Http3Redirects.kt:Http3Reply reason one compare-and-set, whose winner alon
 http3/Http3ServerConnection.kt:Http3ServerConnection owed
 http3/Http3StreamReader.kt:Http3StreamReader owed
 http3/Http3StreamReader.kt:OfSection reason one compare-and-set that gives the section to one reader
+http3/HttpDatagramRoutes.kt:HttpDatagramRoutes modelled UdpTunnelsLincheckTest.kt
 http3/InsertsOwed.kt:InsertsOwed modelled PeerRulesLincheckTest.kt
 http3/LiveStream.kt:LiveStream owed
 http3/QpackBlockedStreams.kt:QpackBlockedStreams modelled QpackDriverLincheckTest.kt via QpackDecoder.kt
@@ -88,10 +90,22 @@ http3/QpackDecoderStream.kt:StreamSections modelled QpackDriverLincheckTest.kt
 http3/QpackEncoderDriver.kt:QpackEncoderDriver modelled QpackDriverLincheckTest.kt
 http3/QuicSeam.kt:H3Stream modelled RequestsInFlightLincheckTest.kt
 http3/Rearmed.kt:Rearmed modelled RearmedLincheckTest.kt
+http3/RelayContexts.kt:RelayContexts modelled UdpRelayLincheckTest.kt
+http3/RelayContexts.kt:RelayPeer reason one word each: a cached prefix that anybody may make again, whether it wrote, and an offer taken by one compare-and-set
+http3/RelayPortsLeft.kt:RelayPortsLeft reason one map replaced by a compare-and-set; a port that is asked for at the same moment is one that may be given
+http3/RelaySocket.kt:RelaySocket modelled UdpRelayLincheckTest.kt
+http3/RelaySocket.kt:Remembered modelled UdpRelayLincheckTest.kt via RelaySocket.kt
 http3/RequestIds.kt:RequestIds modelled RequestIdsLincheckTest.kt
 http3/RequestsInFlight.kt:RequestsInFlight modelled RequestsInFlightLincheckTest.kt
 http3/StreamsGivenUp.kt:StreamsGivenUp modelled PeerRulesLincheckTest.kt
-http3/WebTransportDatagramDemux.kt:WebTransportDatagramDemux reason one reference to an array that is never changed, swapped by compare-and-set; one coroutine delivers, and a session that left refuses by its own ring
+http3/TunnelAnswering.kt:TunnelActivity reason one moment, written by whoever carries a datagram: any of two written at once is right
+http3/TunnelLedger.kt:TunnelLedger modelled UdpTunnelsLincheckTest.kt
+http3/TunnelRateGate.kt:Bucket modelled UdpTunnelsLincheckTest.kt via TunnelRateGate.kt
+http3/UdpRelayChannel.kt:RelayInbox reason a cache of the peers met lately, one list replaced by a compare-and-set; one that is lost is met again
+http3/UdpRelayServing.kt:ToSenders reason two counters, each added to by one addition; nothing hangs on them
+http3/UdpTunnelCore.kt:TunnelCore reason the end is a deferred, which the first one completes; whoever hands a payload over takes one word by a compare-and-set, and the other drops its payload rather than wait
+http3/UdpTunnelCore.kt:UdpTunnelTally reason counters, each added to by one addition; nothing hangs on one, and a read of all is told as it stands
+http3/UdpTunnels.kt:UdpTunnels modelled UdpTunnelsLincheckTest.kt
 http3/WebTransportDatagramRing.kt:RingSlot modelled WebTransportDatagramRingLincheckTest.kt via WebTransportDatagramRing.kt
 http3/WebTransportDatagramRing.kt:SessionDatagramRing modelled WebTransportDatagramRingLincheckTest.kt
 http3/WebTransportDatagrams.kt:SessionDatagrams reason the ring is modelled; here one word admits one reader at a time, and the flow is written once, before the ring closes and wakes that reader

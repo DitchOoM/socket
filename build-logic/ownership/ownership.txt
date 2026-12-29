@@ -78,7 +78,8 @@ owned com/ditchoom/http/h2/client/StreamLane release
 owned com/ditchoom/http/h2/client/TunnelHandle close
 owned com/ditchoom/http/h2/server/ServedStream leave
 owned com/ditchoom/http/h2/server/ServerLane release
-owned com/ditchoom/http/h3/ConnectStreamReader release
+owned com/ditchoom/http/h3/CapsuleStreamReader release
+owned com/ditchoom/http/h3/webtransport/ConnectStreamReader release
 owned com/ditchoom/http/h3/H3Fields release
 owned com/ditchoom/http/h3/H3MessageReader release
 owned com/ditchoom/http/h3/QpackBlockedStreams leave

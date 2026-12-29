@@ -1601,6 +1601,70 @@ public final class com/ditchoom/http/h3/Http3Violation$Streams$QpackStreamReset 
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 : com/ditchoom/http/h3/Http3Violation {
+	public synthetic fun <init> (Lcom/ditchoom/http/h3/H3Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpRelayAnswersUnread : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public fun <init> (I)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpRelayCapsuleMalformed : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public fun <init> (Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFault ()Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpRelayContextZero : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpRelayContextZero;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpRelayNoAddress : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpRelayNoAddress;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpTunnelCapsuleTruncated : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpTunnelContextIdCut : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpTunnelContextIdCut;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$UdpTunnelH3$UdpTunnelPayloadTooLong : com/ditchoom/http/h3/Http3Violation$UdpTunnelH3 {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/http/h3/Http3Violation$WebTransportH3 : com/ditchoom/http/h3/Http3Violation {
 	public synthetic fun <init> (Lcom/ditchoom/http/h3/H3Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
@@ -2191,6 +2255,20 @@ public final class com/ditchoom/http/h3/StreamStoppedByUs : com/ditchoom/sansio/
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/http/h3/UdpRelayCapsuleFault : java/lang/Enum {
+	public static final field AckNeverAsked Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field AddressTaken Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field ContextZero Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field Layout Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field Repeated Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field SecondUncompressed Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field UncompressedByProxy Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static final field WrongEnd Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+	public static fun values ()[Lcom/ditchoom/http/h3/UdpRelayCapsuleFault;
+}
+
 public final class com/ditchoom/http/h3/VarIntCodec : com/ditchoom/buffer/codec/VariableLengthCodec {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/VarIntCodec;
 	public static final field MAX_VALUE J
@@ -2246,6 +2324,10 @@ public final class com/ditchoom/http/h3/client/Http3Connection {
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getConnectionError ()Lcom/ditchoom/http/h3/Http3StreamException;
 	public final fun getGoAway ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun openUdpRelay-lPfEYJk (Lcom/ditchoom/http/h3/tunnel/UdpRelayRequest;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openUdpRelay-ogkYw7w (Lcom/ditchoom/http/h3/tunnel/UdpRelayRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openUdpTunnel-lPfEYJk (Lcom/ditchoom/http/h3/tunnel/UdpTunnelRequest;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openUdpTunnel-ogkYw7w (Lcom/ditchoom/http/h3/tunnel/UdpTunnelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun peerSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun request (Lcom/ditchoom/http/h3/client/Http3Request;Lcom/ditchoom/quic/StreamPriority;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun request (Lcom/ditchoom/http/h3/client/Http3Request;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2375,7 +2457,7 @@ public final class com/ditchoom/http/h3/server/Http3Server : com/ditchoom/http/s
 
 public final class com/ditchoom/http/h3/server/Http3ServerConnection {
 	public static final field Companion Lcom/ditchoom/http/h3/server/Http3ServerConnection$Companion;
-	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportRouting;Lkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/server/Http3ServerOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportRouting;Lkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/http/h3/server/UdpTargetOpener;Lcom/ditchoom/http/h3/server/UdpRelayOpener;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun serve (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -2393,6 +2475,7 @@ public final class com/ditchoom/http/h3/server/Http3ServerOptions {
 	public final fun getHeadWait ()Lcom/ditchoom/io/Deadline;
 	public final fun getQpackCapacity-6dmygjs ()J
 	public final fun getReplaySafety ()Lcom/ditchoom/http/h3/Http3ReplaySafety;
+	public final fun getUdpProxy ()Lcom/ditchoom/http/h3/tunnel/UdpProxyUse;
 	public final fun getWebTransport ()Lcom/ditchoom/http/h3/webtransport/WebTransportUse;
 	public final fun getWriteWait ()Lcom/ditchoom/io/Deadline;
 	public fun toString ()Ljava/lang/String;
@@ -2400,6 +2483,7 @@ public final class com/ditchoom/http/h3/server/Http3ServerOptions {
 	public final fun withHeadWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withQpackCapacity-LRkh7Os (J)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withReplaySafety (Lcom/ditchoom/http/h3/Http3ReplaySafety;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
+	public final fun withUdpProxy (Lcom/ditchoom/http/h3/tunnel/UdpProxyUse;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withWebTransport (Lcom/ditchoom/http/h3/webtransport/WebTransportUse;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withWriteWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 }
@@ -2412,6 +2496,826 @@ public final class com/ditchoom/http/h3/server/ServeWebTransportKt {
 	public static final fun forWebTransportServer (Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/quic/QuicOptions;
 	public static final fun serveWebTransport (Lcom/ditchoom/quic/QuicListener;Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun serveWebTransport$default (Lcom/ditchoom/quic/QuicListener;Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/tunnel/ContentField : java/lang/Enum {
+	public static final field ContentLength Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public static final field ContentType Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public static final field None Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public static final field TransferEncoding Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public static fun values ()[Lcom/ditchoom/http/h3/tunnel/ContentField;
+}
+
+public final class com/ditchoom/http/h3/tunnel/InvalidUdpProxyTemplate : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyPath {
+	public static final field Companion Lcom/ditchoom/http/h3/tunnel/UdpProxyPath$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyPath$Companion {
+	public final fun getWellKnown ()Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpProxyPathParse;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpProxyPathParse {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyPathParse$Invalid : com/ditchoom/http/h3/tunnel/UdpProxyPathParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyPathParse$Parsed : com/ditchoom/http/h3/tunnel/UdpProxyPathParse {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath ()Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplate {
+	public static final field Companion Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public final fun getPath ()Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplate$Companion {
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateParse;
+	public final fun wellKnown-9F2y--A (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpProxyTemplateParse {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateParse$Invalid : com/ditchoom/http/h3/tunnel/UdpProxyTemplateParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateParse$Parsed : com/ditchoom/http/h3/tunnel/UdpProxyTemplateParse {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTemplate ()Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$BadAuthority : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$BadAuthority;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$BadExpression : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$Forbidden : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$NoPath : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$NoPath;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$NotHttps : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$NotHttps;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$OperatorNotAllowed : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem$VariableNotOnce : com/ditchoom/http/h3/tunnel/UdpProxyTemplateProblem {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpProxyUse {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyUse$Off : com/ditchoom/http/h3/tunnel/UdpProxyUse {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpProxyUse$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpProxyUse$On : com/ditchoom/http/h3/tunnel/UdpProxyUse {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpTunnelAdmission;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdmission ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelAdmission;
+	public final fun getLimits ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;
+	public final fun getPath ()Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;
+	public final fun getRelay ()Lcom/ditchoom/http/h3/tunnel/UdpRelayUse;
+	public final fun getTargets ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelTargets;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withLimits (Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;)Lcom/ditchoom/http/h3/tunnel/UdpProxyUse$On;
+	public final fun withPath (Lcom/ditchoom/http/h3/tunnel/UdpProxyPath;)Lcom/ditchoom/http/h3/tunnel/UdpProxyUse$On;
+	public final fun withRelay (Lcom/ditchoom/http/h3/tunnel/UdpRelayUse;)Lcom/ditchoom/http/h3/tunnel/UdpProxyUse$On;
+	public final fun withTargets (Lcom/ditchoom/http/h3/tunnel/UdpTunnelTargets;)Lcom/ditchoom/http/h3/tunnel/UdpProxyUse$On;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpRelayAddress {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayAddress$Both : com/ditchoom/http/h3/tunnel/UdpRelayAddress {
+	public fun <init> (Lcom/ditchoom/address/IpAddress$V4;Lcom/ditchoom/address/IpAddress$V6;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getV4 ()Lcom/ditchoom/address/IpAddress$V4;
+	public final fun getV6 ()Lcom/ditchoom/address/IpAddress$V6;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayAddress$V4 : com/ditchoom/http/h3/tunnel/UdpRelayAddress {
+	public fun <init> (Lcom/ditchoom/address/IpAddress$V4;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIp ()Lcom/ditchoom/address/IpAddress$V4;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayAddress$V6 : com/ditchoom/http/h3/tunnel/UdpRelayAddress {
+	public fun <init> (Lcom/ditchoom/address/IpAddress$V6;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIp ()Lcom/ditchoom/address/IpAddress$V6;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpRelayAdmission {
+	public abstract fun admit (Lcom/ditchoom/http/h3/tunnel/UdpRelayAsk;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayAsk {
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public final fun getClient ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayChannel : com/ditchoom/udp/AnyPeerDatagramChannel {
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitRoomFor-pBctZPI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close ()V
+	public fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
+	public final fun getCounts ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelCounts;
+	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public fun getLocalAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun getMaxPayload-6dmygjs ()J
+	public final fun getOtherAddresses ()Ljava/util/List;
+	public fun isOpen ()Z
+	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayClosed : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getCounts ()Lcom/ditchoom/http/h3/tunnel/UdpRelayCounts;
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getLevel-al5wPf0 ()I
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayCounts {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDatagrams ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelCounts;
+	public final fun getOverAllowance ()J
+	public final fun getSenders ()J
+	public final fun getSendersRefused ()J
+	public final fun getToStrangers ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayLimits {
+	public static final field Companion Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIdle-UwyO8pc ()J
+	public final fun getNewSendersPerSecond ()I
+	public final fun getRate ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelRate;
+	public final fun getSenderSilence-UwyO8pc ()J
+	public final fun getSenders ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withIdle-LRDsOJo (J)Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+	public final fun withNewSendersPerSecond (I)Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+	public final fun withRate (Lcom/ditchoom/http/h3/tunnel/UdpTunnelRate;)Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+	public final fun withSenderSilence-LRDsOJo (J)Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+	public final fun withSenders (I)Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayLimits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayNotGranted : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWhy ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayOpened : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRole ()Lcom/ditchoom/http/h3/H3Role;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayPorts {
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirst-w_eRqFc ()I
+	public final fun getLast-w_eRqFc ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayPortsOutOfOrder : java/lang/IllegalArgumentException {
+	public final fun getFirst-w_eRqFc ()I
+	public final fun getLast-w_eRqFc ()I
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayRequest {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;)V
+	public final fun getAnswerWait ()Lcom/ditchoom/io/Deadline;
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public final fun getProxy ()Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;
+	public final fun getQueue ()Lcom/ditchoom/http/h3/DatagramQueueBound;
+	public fun toString ()Ljava/lang/String;
+	public final fun withAnswerWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/tunnel/UdpRelayRequest;
+	public final fun withFields (Lcom/ditchoom/sansio/Fields;)Lcom/ditchoom/http/h3/tunnel/UdpRelayRequest;
+	public final fun withQueue (Lcom/ditchoom/http/h3/DatagramQueueBound;)Lcom/ditchoom/http/h3/tunnel/UdpRelayRequest;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelaySender : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getSender ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getStep ()Lcom/ditchoom/http/h3/tunnel/UdpRelaySenderStep;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelaySenderStep : java/lang/Enum {
+	public static final field Forgotten Lcom/ditchoom/http/h3/tunnel/UdpRelaySenderStep;
+	public static final field LetIn Lcom/ditchoom/http/h3/tunnel/UdpRelaySenderStep;
+	public static final field Refused Lcom/ditchoom/http/h3/tunnel/UdpRelaySenderStep;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpRelaySenderStep;
+	public static fun values ()[Lcom/ditchoom/http/h3/tunnel/UdpRelaySenderStep;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpRelayUse {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayUse$Off : com/ditchoom/http/h3/tunnel/UdpRelayUse {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpRelayUse$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpRelayUse$On : com/ditchoom/http/h3/tunnel/UdpRelayUse {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpRelayAddress;Lcom/ditchoom/http/h3/tunnel/UdpRelayPorts;Lcom/ditchoom/http/h3/tunnel/UdpRelayAdmission;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdmission ()Lcom/ditchoom/http/h3/tunnel/UdpRelayAdmission;
+	public final fun getAt ()Lcom/ditchoom/http/h3/tunnel/UdpRelayAddress;
+	public final fun getLimits ()Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;
+	public final fun getPorts ()Lcom/ditchoom/http/h3/tunnel/UdpRelayPorts;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withLimits (Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;)Lcom/ditchoom/http/h3/tunnel/UdpRelayUse$On;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnel : com/ditchoom/udp/OnePeerDatagramChannel {
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitRoomFor-pBctZPI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close ()V
+	public fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
+	public final fun getCounts ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelCounts;
+	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
+	public fun getMaxPayload-6dmygjs ()J
+	public fun getPeer ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getTarget ()Lcom/ditchoom/address/Dial$HostPort;
+	public fun isOpen ()Z
+	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelAdmission {
+	public abstract fun admit (Lcom/ditchoom/http/h3/tunnel/UdpTunnelAsk;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelAdmit {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelAdmit$Allow : com/ditchoom/http/h3/tunnel/UdpTunnelAdmit {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelAdmit$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelAdmit$Refuse : com/ditchoom/http/h3/tunnel/UdpTunnelAdmit {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelAnswer {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelAnswer$Reset : com/ditchoom/http/h3/tunnel/UdpTunnelAnswer {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelAnswer$Status : com/ditchoom/http/h3/tunnel/UdpTunnelAnswer {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelAsk {
+	public final fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public final fun getClient ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public final fun getTarget ()Lcom/ditchoom/address/Dial$HostPort;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelClosed : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getCounts ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelCounts;
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getLevel-al5wPf0 ()I
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelCounts {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReceived ()J
+	public final fun getReceivesDropped ()J
+	public final fun getSendsDropped ()J
+	public final fun getSendsTooBig ()J
+	public final fun getSent ()J
+	public final fun getUnknownContext ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelHolder : java/lang/Enum {
+	public static final field Client Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;
+	public static final field Connection Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;
+	public static final field Proxy Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;
+	public static fun values ()[Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelLimitOutOfRange : java/lang/IllegalArgumentException {
+	public final fun getGiven ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelLimits {
+	public static final field Companion Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClient ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelShare;
+	public final fun getConnection ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelShare;
+	public final fun getIdle-UwyO8pc ()J
+	public final fun getProxy ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelShare;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withClient (Lcom/ditchoom/http/h3/tunnel/UdpTunnelShare;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;
+	public final fun withConnection (Lcom/ditchoom/http/h3/tunnel/UdpTunnelShare;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;
+	public final fun withIdle-LRDsOJo (J)Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;
+	public final fun withProxy (Lcom/ditchoom/http/h3/tunnel/UdpTunnelShare;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelLimits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelLimits;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotGranted : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getTarget ()Lcom/ditchoom/address/Dial$HostPort;
+	public final fun getWhy ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened : com/ditchoom/outcome/Failure {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$ConnectionEnded : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened {
+	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$GoingAway : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$GoingAway;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$NoQuicDatagrams : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$NoQuicDatagrams;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$ProxyLacksSupport : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$ProxyLacksSupport;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$SettingsTooLate : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$SettingsTooLate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$ZoneInTarget : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotAsked$ZoneInTarget;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$AnswerTooLate : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$AnswerTooLate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$Malformed : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3Violation;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getViolation ()Lcom/ditchoom/http/h3/Http3Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$Refused : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted {
+	public synthetic fun <init> (ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$Reset : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$WithContent : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted {
+	public synthetic fun <init> (ILcom/ditchoom/http/h3/tunnel/ContentField;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getField ()Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted$WithoutAddress : com/ditchoom/http/h3/tunnel/UdpTunnelNotOpened$NotGranted {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelObserved : com/ditchoom/sansio/Observed {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelOpened : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRole ()Lcom/ditchoom/http/h3/H3Role;
+	public final fun getTarget ()Lcom/ditchoom/address/Dial$HostPort;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelRate {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRate$PerSecond : com/ditchoom/http/h3/tunnel/UdpTunnelRate {
+	public static final field Companion Lcom/ditchoom/http/h3/tunnel/UdpTunnelRate$PerSecond$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDatagrams ()I
+	public final fun getOctets-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRate$PerSecond$Companion {
+	public final fun of-IKPSbEI (IJ)Lcom/ditchoom/http/h3/tunnel/UdpTunnelRate$PerSecond;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRate$Unlimited : com/ditchoom/http/h3/tunnel/UdpTunnelRate {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRate$Unlimited;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$AddressNotAllowed : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$AddressNotAllowed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$AdmissionThrew : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getThrown ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$BadTarget : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$BadTarget;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$ClientLacksDatagrams : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$ClientLacksDatagrams;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NameNotFound : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NameNotFound;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NameTooSlow : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NameTooSlow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NoFreePort : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NoFreePort;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NoRoute : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NoRoute;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NoSocket : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NoSocket;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NotAdmitted : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$NotAdmitted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$OtherPath : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$OtherPath;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$SettingsTooLate : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal$SettingsTooLate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$TooMany : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit ()I
+	public final fun getWhose ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelHolder;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusal$WithContent : com/ditchoom/http/h3/tunnel/UdpTunnelRefusal {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/ContentField;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getField ()Lcom/ditchoom/http/h3/tunnel/ContentField;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRefusedByUs : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/tunnel/UdpTunnelObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswer ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelAnswer;
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWhy ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelRefusal;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRequest {
+	public fun <init> (Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;Lcom/ditchoom/address/Dial$HostPort;)V
+	public final fun getAnswerWait ()Lcom/ditchoom/io/Deadline;
+	public final fun getFields ()Lcom/ditchoom/sansio/Fields;
+	public final fun getProxy ()Lcom/ditchoom/http/h3/tunnel/UdpProxyTemplate;
+	public final fun getQueue ()Lcom/ditchoom/http/h3/DatagramQueueBound;
+	public final fun getTarget ()Lcom/ditchoom/address/Dial$HostPort;
+	public fun toString ()Ljava/lang/String;
+	public final fun withAnswerWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelRequest;
+	public final fun withFields (Lcom/ditchoom/sansio/Fields;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelRequest;
+	public final fun withQueue (Lcom/ditchoom/http/h3/DatagramQueueBound;)Lcom/ditchoom/http/h3/tunnel/UdpTunnelRequest;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelRoom {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRoom$Ended : com/ditchoom/http/h3/tunnel/UdpTunnelRoom {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelRoom$Enough : com/ditchoom/http/h3/tunnel/UdpTunnelRoom {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelRoom$Enough;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelShare {
+	public fun <init> (ILcom/ditchoom/http/h3/tunnel/UdpTunnelRate;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRate ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelRate;
+	public final fun getTunnels ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/tunnel/UdpTunnelTargets {
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelTargets$Checked : com/ditchoom/http/h3/tunnel/UdpTunnelTargets {
+	public fun <init> (Lcom/ditchoom/transport/DialCheck;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCheck ()Lcom/ditchoom/transport/DialCheck;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunnelTargets$PublicOnly : com/ditchoom/http/h3/tunnel/UdpTunnelTargets {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunnelTargets$PublicOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/tunnel/UdpTunneling : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/tunnel/UdpTunneling;
 }
 
 public final class com/ditchoom/http/h3/webtransport/DrainBy : java/lang/Enum {

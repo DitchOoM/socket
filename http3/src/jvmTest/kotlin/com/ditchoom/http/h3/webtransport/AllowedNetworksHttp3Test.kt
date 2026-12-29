@@ -3,16 +3,24 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.address.AllowedNetworks
+import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.InterfaceHolding
 import com.ditchoom.address.InterfaceKind
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.http.h3.server.UdpRelayOpener
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.webtransport.connectWebTransport
 import kotlin.test.Test
@@ -42,5 +50,20 @@ class AllowedNetworksHttp3Test {
         recordedBlocking {
             val url = Url.Https("https://name.invalid/")
             assertEquals(NetworkRefusal.KindUntold, whyNot(connectWebTransport(Http3WebTransport(Quiche), url, config = config) { }))
+        }
+
+    /** A relay's socket at a proxy: a network that no machine has is refused, and none is opened on another, beside a VPN or not. */
+    @Test
+    fun aRelaysSocketObeysTheProxysChoice() =
+        recordedBlocking {
+            val nowhere = AllowedNetworks.only(InterfaceHolding(IpAddress("192.0.2.1")))
+            for (around in listOf(AroundVpn.Never, AroundVpn.Allowed)) {
+                val chosen = TransportConfig.Default.withNetworks(nowhere).withAroundVpn(around)
+                connectionScope(chosen) {
+                    val at = BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral)
+                    val whyNot = UdpRelayOpener.Udp.open(this, at, chosen).fold({ error("opened at ${it.localAddress}") }, { it })
+                    assertIs<TransportFailure.Listen.NoAllowedNetwork>(assertIs<NotBound>(whyNot).why)
+                }
+            }
         }
 }

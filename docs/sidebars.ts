@@ -47,6 +47,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'http3/intro',
         'http3/webtransport',
+        'http3/udp-relay',
       ],
     },
     {

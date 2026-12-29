@@ -86,6 +86,9 @@ import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.tooManyGivenUp
+import com.ditchoom.http.h3.tunnel.CONNECT_UDP
+import com.ditchoom.http.h3.tunnel.UdpProxyUse
+import com.ditchoom.http.h3.tunnel.UdpTunnels
 import com.ditchoom.http.h3.typed
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
@@ -150,6 +153,9 @@ public class Http3ServerConnection internal constructor(
     private val onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     // How long a client may keep a request stream silent before its head, and a body silent between blocks: the options' waits.
     private val waits: Http3ServerOptions = Http3ServerOptions.Default,
+    // Makes the sockets of UDP tunnels when the options make this server a proxy.
+    opener: UdpTargetOpener = UdpTargetOpener.Udp,
+    relayOpener: UdpRelayOpener = UdpRelayOpener.Udp,
 ) {
     private val pool = link.pool
 
@@ -180,6 +186,20 @@ public class Http3ServerConnection internal constructor(
 
     // The client's SETTINGS, once they arrived: a WebTransport CONNECT is judged against them.
     private val clientSettings = CompletableDeferred<Http3Settings>()
+
+    private val tunnels = UdpTunnels()
+
+    // The UDP proxying of this connection, when the options turn it on.
+    private val udpProxying: UdpProxying =
+        when (val use = waits.udpProxy) {
+            UdpProxyUse.Off -> UdpProxying.Off
+            is UdpProxyUse.On ->
+                UdpProxying.On(
+                    UdpProxyServing(use, link, config, ClientSettings(link, clientSettings), tunnels, opener, relayOpener) {
+                        abortConnection(Http3StreamException(it))
+                    },
+                )
+        }
 
     // The client's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
     // names none, what it will take is unbounded.
@@ -234,7 +254,7 @@ public class Http3ServerConnection internal constructor(
     }
 
     /** What the QUIC connection's close asks of this connection: the two GOAWAYs, then the requests in flight. */
-    internal val layer = Http3Layer(flights, webTransport) { sayGoodbye() }
+    internal val layer = Http3Layer(flights, webTransport, tunnels) { sayGoodbye() }
 
     /**
      * Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. A connection
@@ -266,12 +286,12 @@ public class Http3ServerConnection internal constructor(
                 -> throw e
             }
         }
+        if (webTransport is WebTransportRouting.On || udpProxying is UdpProxying.On) {
+            scope.launch { link.datagramRoutes.run { abortConnection(Http3StreamException(it)) } }
+        }
         when (val wt = webTransport) {
             WebTransportRouting.Off -> Unit
-            is WebTransportRouting.On -> {
-                scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
-                wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
-            }
+            is WebTransportRouting.On -> wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
         }
         link.connection.layerAbove(layer)
         return link.handleStreams(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(stream) }
@@ -764,19 +784,19 @@ public class Http3ServerConnection internal constructor(
                 // The response goes out as the request's Priority header says (RFC 9218 §5), unless a PRIORITY_UPDATE said better.
                 stream.settlePriority(PriorityField.of(section.fields))
             }
-            // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
-            // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
-            // names its target in :authority, else it was refused above; it is answered 501, the stream ended.
+            // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): the protocols served over it are WebTransport and UDP proxying,
+            // each when the options turn it on. Any other CONNECT, which names its target in :authority, else it was refused above, is
+            // answered 501, the stream ended.
             val plain =
                 when (asked) {
                     is Http3MessageRules.Request.Plain -> asked
                     is Http3MessageRules.Request.Connect -> {
-                        // A CONNECT's head is read as text, whole (WebTransport's, rare): its fields are copied to the heap, the section given back.
+                        // A CONNECT's head is read as text, whole (a session's or a tunnel's, rare): its fields are copied to the heap, the section given back.
                         val all = section.asList()
                         section.release()
                         stream.leaveFlightToHandler()
                         awaitHandshakeConfirmed(stream)
-                        if (serveWebTransport(stream, reader, all, asked.authority) == ConnectServed.NotWebTransport) refuseConnect(stream)
+                        serveConnect(stream, reader, all, asked.authority)
                         return
                     }
                 }
@@ -921,21 +941,31 @@ public class Http3ServerConnection internal constructor(
                 throw Http3StreamException(Http3Violation.Placement.UnexpectedFrame(frame.wireType, Http3FrameContext.REQUEST_HEAD))
         }
 
-    /** Serves an Extended CONNECT for WebTransport when WebTransport is on and its `:protocol` is WebTransport's. */
-    private suspend fun serveWebTransport(
+    /** Serves an Extended CONNECT by the protocol its `:protocol` names, when that is on; any other is refused. */
+    private suspend fun serveConnect(
         stream: H3Stream,
         reader: Http3StreamReader,
         fields: List<QpackHeaderField>,
         authority: Authority,
-    ): ConnectServed {
-        val wt = webTransport as? WebTransportRouting.On ?: return ConnectServed.NotWebTransport
+    ) {
         val protocol =
             when (val named = pseudoNamed(fields, ":protocol")) {
-                Pseudo.Absent -> return ConnectServed.NotWebTransport
+                Pseudo.Absent -> return refuseConnect(stream)
                 is Pseudo.Present -> named.value
             }
-        return WebTransportServing(wt.endpoint, config, clientSettings, onWebTransport)
-            .serve(stream, reader, fields, authority, protocol) { encodeSection(it, Fields.Empty, stream.streamId.toHttp3StreamId()) }
+        val encode: suspend (List<QpackHeaderField>) -> SectionToSend = {
+            encodeSection(it, Fields.Empty, stream.streamId.toHttp3StreamId())
+        }
+        val proxying = udpProxying
+        if (protocol == CONNECT_UDP && proxying is UdpProxying.On) return proxying.serving.serve(stream, reader, fields, authority, encode)
+        val served =
+            when (val wt = webTransport) {
+                WebTransportRouting.Off -> ConnectServed.NotWebTransport
+                is WebTransportRouting.On ->
+                    WebTransportServing(wt.endpoint, config, ClientSettings(link, clientSettings), onWebTransport)
+                        .serve(stream, reader, fields, authority, protocol, encode)
+            }
+        if (served == ConnectServed.NotWebTransport) refuseConnect(stream)
     }
 
     /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
@@ -1043,7 +1073,12 @@ public class Http3ServerConnection internal constructor(
                 Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
         when (val wt = webTransport) {
-            WebTransportRouting.Off -> Unit
+            WebTransportRouting.Off ->
+                if (udpProxying is UdpProxying.On) {
+                    entries += Http3Setting(Http3SettingId.ENABLE_CONNECT_PROTOCOL, 1L)
+                    entries += Http3Setting(Http3SettingId.H3_DATAGRAM, 1L)
+                }
+            // Both of a proxy's settings are among a session's.
             is WebTransportRouting.On ->
                 entries += WebTransportAdvertisement.server(wt.endpoint.sessionLimit, WebTransportEndpoint.LocalReliableReset)
         }

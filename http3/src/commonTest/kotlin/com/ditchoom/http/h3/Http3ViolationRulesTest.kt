@@ -93,6 +93,13 @@ class Http3ViolationRulesTest {
             Http3Violation.WebTransportH3.WebTransportStreamSignalOutOfPlace -> "Http3/WebTransportH3/WebTransportStreamSignalOutOfPlace"
             is Http3Violation.WebTransportH3.WebTransportSessionIdInvalid -> "Http3/WebTransportH3/WebTransportSessionIdInvalid"
             is Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport -> "Http3/WebTransportH3/ServerBidiStreamNotWebTransport"
+            Http3Violation.UdpTunnelH3.UdpTunnelContextIdCut -> "Http3/UdpTunnelH3/UdpTunnelContextIdCut"
+            is Http3Violation.UdpTunnelH3.UdpTunnelPayloadTooLong -> "Http3/UdpTunnelH3/UdpTunnelPayloadTooLong"
+            is Http3Violation.UdpTunnelH3.UdpTunnelCapsuleTruncated -> "Http3/UdpTunnelH3/UdpTunnelCapsuleTruncated"
+            Http3Violation.UdpTunnelH3.UdpRelayContextZero -> "Http3/UdpTunnelH3/UdpRelayContextZero"
+            Http3Violation.UdpTunnelH3.UdpRelayNoAddress -> "Http3/UdpTunnelH3/UdpRelayNoAddress"
+            is Http3Violation.UdpTunnelH3.UdpRelayCapsuleMalformed -> "Http3/UdpTunnelH3/UdpRelayCapsuleMalformed"
+            is Http3Violation.UdpTunnelH3.UdpRelayAnswersUnread -> "Http3/UdpTunnelH3/UdpRelayAnswersUnread"
             Http3Violation.Datagram.DatagramTooShort -> "Http3/Datagram/DatagramTooShort"
             is Http3Violation.Datagram.DatagramQuarterIdTooLarge -> "Http3/Datagram/DatagramQuarterIdTooLarge"
             is Http3Violation.Datagram.DatagramSettingOutOfRange -> "Http3/Datagram/DatagramSettingOutOfRange"
@@ -257,6 +264,17 @@ class Http3ViolationRulesTest {
             ),
             Pin(Http3Violation.WebTransportH3.WebTransportSessionIdInvalid(1L), "H3_ID_ERROR", "draft-ietf-webtrans-http3-17 section 4"),
             Pin(Http3Violation.WebTransportH3.ServerBidiStreamNotWebTransport(1L), "H3_STREAM_CREATION_ERROR", "RFC 9114 section 6.1"),
+            Pin(Http3Violation.UdpTunnelH3.UdpTunnelContextIdCut, "H3_DATAGRAM_ERROR", "RFC 9298 section 5"),
+            Pin(Http3Violation.UdpTunnelH3.UdpTunnelPayloadTooLong(1.bytes), "H3_DATAGRAM_ERROR", "RFC 9298 section 5"),
+            Pin(Http3Violation.UdpTunnelH3.UdpTunnelCapsuleTruncated(1.bytes), "H3_MESSAGE_ERROR", "RFC 9297 section 3.3"),
+            Pin(Http3Violation.UdpTunnelH3.UdpRelayContextZero, "H3_DATAGRAM_ERROR", "$LISTEN section 3"),
+            Pin(Http3Violation.UdpTunnelH3.UdpRelayNoAddress, "H3_DATAGRAM_ERROR", "$LISTEN section 4"),
+            Pin(
+                Http3Violation.UdpTunnelH3.UdpRelayCapsuleMalformed(UdpRelayCapsuleFault.Repeated),
+                "H3_MESSAGE_ERROR",
+                "$LISTEN section 3",
+            ),
+            Pin(Http3Violation.UdpTunnelH3.UdpRelayAnswersUnread(64), "H3_EXCESSIVE_LOAD", "$LISTEN section 9"),
             Pin(Http3Violation.Datagram.DatagramTooShort, "H3_DATAGRAM_ERROR", "RFC 9297 section 2.1"),
             Pin(Http3Violation.Datagram.DatagramQuarterIdTooLarge(1L), "H3_DATAGRAM_ERROR", "RFC 9297 section 2.1"),
             Pin(Http3Violation.Datagram.DatagramSettingOutOfRange(1L), "H3_SETTINGS_ERROR", "RFC 9297 section 2.1.1"),
@@ -309,7 +327,7 @@ class Http3ViolationRulesTest {
     private val rules: List<Http3Violation> = pins.map { it.rule }
 
     /** The number of rules `pathOf` names: raised with it, so a rule that is in the `when` and not in [rules] is seen. */
-    private val count = 79
+    private val count = 86
 
     @Test
     fun everyRuleIsInTheListAndNamedOnce() {
@@ -362,6 +380,7 @@ class Http3ViolationRulesTest {
                     is Http3Violation.Qpack -> "Qpack"
                     is Http3Violation.Abuse -> "Abuse"
                     is Http3Violation.WebTransportH3 -> "WebTransportH3"
+                    is Http3Violation.UdpTunnelH3 -> "UdpTunnelH3"
                     is Http3Violation.Datagram -> "Datagram"
                     is Http3Violation.StreamResetByPeer,
                     is Http3Violation.PeerStreamDeadlineExpired,
@@ -455,3 +474,5 @@ class Http3ViolationRulesTest {
     @Suppress("unused")
     private val unused = 1.bytes to 1.seconds
 }
+
+private const val LISTEN = "draft-ietf-masque-connect-udp-listen-16"

@@ -35,7 +35,7 @@ class WebTransportDatagramRingLincheckTest {
         val datagram = BufferFactory.Default.allocate(n.bytes)
         repeat(n) { datagram.writeByte(n.toByte()) }
         datagram.resetForRead()
-        when (ring.offer(datagram)) {
+        when (ring.offer(datagram, SENDER)) {
             RingOffer.Queued -> queued.incrementAndGet()
             RingOffer.DroppedNewest -> droppedNewest.incrementAndGet()
             RingOffer.Closed -> Unit
@@ -44,7 +44,7 @@ class WebTransportDatagramRingLincheckTest {
 
     @Operation
     fun take() {
-        ring.take({ lent -> read(lent) }, { Unit }, { Unit })
+        ring.take({ lent, _ -> read(lent) }, { Unit }, { Unit })
     }
 
     @Operation
@@ -70,7 +70,7 @@ class WebTransportDatagramRingLincheckTest {
             check(ring.isFreed) { "closed with nobody inside, the memory is still held" }
             return
         }
-        while (ring.take({ lent -> read(lent).let { true } }, { false }, { false })) Unit
+        while (ring.take({ lent, _ -> read(lent).let { true } }, { false }, { false })) Unit
         val evicted = ring.dropped - droppedNewest.get()
         check(queued.get().toLong() == taken.size + evicted) {
             "queued ${queued.get()}, taken ${taken.size}, overwritten $evicted"

@@ -27,6 +27,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.asEnd
 import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +44,8 @@ internal open class FakeDatagrams(
     var nextSend: DatagramSend = DatagramSend.Sent,
     /** The most one datagram carries. */
     override var maxPayload: ByteCount = 1_200.bytes,
+    /** Where the peer is. */
+    override val peer: SocketAddress = SocketAddress(IpAddress("10.0.0.2"), Port(443)),
 ) : Datagrams.OnePeer,
     EncodedDatagrams {
     private val inbox = Channel<ReadBuffer>(Channel.UNLIMITED)
@@ -51,9 +54,12 @@ internal open class FakeDatagrams(
     private var ending: End? = null
     private val queued = mutableListOf<List<Byte>>()
 
-    override val peer: SocketAddress = SocketAddress(IpAddress("10.0.0.2"), Port(443))
     override val isOpen: Boolean get() = ending == null
     override val delivery: DatagramDelivery = DatagramDelivery.Deduplicated
+
+    /** How often a send stated a size over [maxPayload]: what tells the core that a larger path is wanted. */
+    var askedForRoom = 0
+        private set
 
     /** Each datagram a send queued, oldest first. */
     val sent: List<List<Byte>> get() = queued.toList()
@@ -82,9 +88,15 @@ internal open class FakeDatagrams(
         value: T,
         encoder: Encoder<T>,
     ): DatagramSend {
+        // As the core does: a stated size is held against the room before anything is encoded.
+        if (encoder is SizedEncoder<T> && encoder.encodedBytes(value, EncodeContext.Empty) > maxPayload.inWholeBytes) {
+            askedForRoom++
+            return DatagramSend.Dropped.TooBig
+        }
         val encoded = FixtureBuffers.allocate(ENCODE_ROOM.bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         encoded.resetForRead()
+        if (encoded.remaining() > maxPayload.inWholeBytes) return DatagramSend.Dropped.TooBig
         return send(encoded)
     }
 

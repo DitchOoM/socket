@@ -75,7 +75,7 @@ What cannot be chosen is refused with `NetworkRefusal.CannotChoose`, never ignor
 | QUIC, HTTP/3, WebTransport | by kind or address | by kind or address | as TCP | refused | refused |
 | `connectUdp` | by kind or address | by kind or address | as TCP | refused | |
 | `bindUdp` | by kind or address | refused | as TCP | refused | |
-| `bindTcp`, `bindQuic`, `bindUdpMulticast`, `openDatagramLink` | refused: `Listen.ChoosesNoNetwork` | the same | the same | the same | |
+| `bindTcp`, `bindQuic` (also over a channel), `bindUdpMulticast`, `openDatagramLink` | refused: `Listen.ChoosesNoNetwork` | the same | the same | the same | |
 
 - **By name is not for phones:** Android and Apple do not tell the names of their networks (`NameUntold`).
 - **A JVM on a desktop does not say what kind its networks are.** A choice by kind refuses (`KindUntold`), and the default network may be a VPN for all it knows: a

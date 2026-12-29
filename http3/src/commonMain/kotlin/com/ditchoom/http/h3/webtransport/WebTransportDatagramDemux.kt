@@ -1,18 +1,10 @@
-@file:OptIn(ExperimentalAtomicApi::class)
-
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.DatagramQueueBound
+import com.ditchoom.http.h3.HttpDatagramRoute
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.io.datagram.DatagramReceipt
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.job
-import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Why the connection's datagram demux stopped. */
 internal sealed interface DatagramDemuxEnd {
@@ -28,25 +20,22 @@ internal sealed interface DatagramDemuxEnd {
 }
 
 /**
- * The datagrams of one HTTP/3 connection: [register] gives a session its [SessionDatagrams], and [run], the connection's
- * one demux coroutine, reads the core's datagram channel, parses each Quarter Stream ID in place, and routes the
- * datagram to that session or drops it. A session that ended (its id stays valid, draft-17 §4) or that was never
- * registered is a drop, counted in [unrouted], never an error; only a malformed id is ([DatagramViolation]).
+ * The sessions' share of a connection's HTTP datagrams: [register] gives a session its [SessionDatagrams] and
+ * a route among the connection's ([com.ditchoom.http.h3.HttpDatagramRoutes]), which it leaves when it ends. A session that ended (its id
+ * stays valid, draft-17 §4) or that was never registered is a drop, counted in [unrouted], never an error.
  */
 internal class WebTransportDatagramDemux(
-    private val link: QuicLink,
+    link: QuicLink,
     /** Makes the sessions' slot rings. */
     private val factory: BufferFactory,
 ) {
-    // Few sessions (one without flow control): an array scanned by id, so routing boxes no key.
-    private val sessions = AtomicReference<Array<SessionDatagrams>>(emptyArray())
-    private val unroutedCount = AtomicLong(0)
+    private val routes = link.datagramRoutes
 
     /** How many sessions are registered to receive. */
-    internal val registered: Int get() = sessions.load().size
+    internal val registered: Int get() = routes.size
 
     /** Datagrams dropped here: for a session that is unknown, ended, or cannot take one yet. */
-    val unrouted: Long get() = unroutedCount.load()
+    val unrouted: Long get() = routes.unrouted
 
     /** [core]'s datagrams, queued up to [bound] and read with `receive`. */
     fun register(
@@ -55,17 +44,12 @@ internal class WebTransportDatagramDemux(
         bound: DatagramQueueBound = DatagramQueueBound.Default,
     ): SessionDatagrams {
         val session = SessionDatagrams(core, carried, factory, bound)
-        while (true) {
-            val now = sessions.load()
-            if (sessions.compareAndSet(now, now + session)) break
-        }
+        val route = HttpDatagramRoute(session.sessionId) { session.deliver(it) }
+        routes.add(route)
         // Registered before the handler: a session that ended already runs it at once and removes what was just added.
         val leave = {
             session.ended()
-            while (true) {
-                val now = sessions.load()
-                if (sessions.compareAndSet(now, now.filter { it !== session }.toTypedArray())) break
-            }
+            routes.remove(route)
         }
         core.ended.invokeOnCompletion { leave() }
         // A session whose CONNECT was refused never ends, so it leaves here.
@@ -73,40 +57,6 @@ internal class WebTransportDatagramDemux(
         return session
     }
 
-    /** Reads and routes datagrams until none will arrive, or one is malformed. */
-    suspend fun run(): DatagramDemuxEnd {
-        var violation: DatagramViolation? = null
-        try {
-            return coroutineScope {
-                val scope = coroutineContext.job
-                val stopped =
-                    link.receiveDatagrams { lent ->
-                        if (violation == null) {
-                            readQuarterId(lent, { quarter -> route(sessionIdOfQuarter(quarter), lent) }) {
-                                violation = it
-                                scope.cancel()
-                            }
-                        }
-                    }
-                DatagramDemuxEnd.Stopped(stopped)
-            }
-        } catch (cancelled: CancellationException) {
-            val found = violation ?: throw cancelled
-            return DatagramDemuxEnd.Violated(found)
-        }
-    }
-
-    private fun route(
-        id: Long,
-        lent: ReadBuffer,
-    ) {
-        val live = sessions.load()
-        for (session in live) {
-            if (session.sessionId == id) {
-                if (session.deliver(lent) == DatagramHandoff.Dropped) unroutedCount.addAndFetch(1L).let { }
-                return
-            }
-        }
-        unroutedCount.addAndFetch(1L).let { }
-    }
+    /** Reads and routes the connection's datagrams until none will arrive, or one is malformed. */
+    suspend fun run(): DatagramDemuxEnd = routes.run()
 }

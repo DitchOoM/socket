@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.HttpUnfinished
+import com.ditchoom.http.h3.tunnel.UdpTunnels
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportUnfinished
 import com.ditchoom.quic.InternalQuicApi
@@ -25,6 +26,8 @@ internal class Http3Layer(
     val flights: RequestsInFlight,
     /** Whether the connection carries WebTransport sessions: when it does, they are told to wind down, waited for, and listed. */
     private val webTransport: WebTransportRouting,
+    /** The connection's UDP tunnels, which have no end of their own to wait for: they are ended once the requests are. */
+    private val tunnels: UdpTunnels,
     private val goodbye: suspend () -> Unit,
 ) : QuicLayerAbove {
     private val account = AtomicReference<Account>(Account.Unasked)
@@ -37,10 +40,11 @@ internal class Http3Layer(
         ) : Account
     }
 
-    /** Says the goodbye, once, and returns once no request is in flight. Gives way to cancellation. */
+    /** Says the goodbye, once, and returns once no request is in flight and every UDP tunnel was ended. Gives way to cancellation. */
     override suspend fun finish() {
         sayGoodbye()
         flights.awaitNone()
+        tunnels.endAll()
         when (webTransport) {
             WebTransportRouting.Off -> Unit
             is WebTransportRouting.On -> webTransport.endpoint.sessions.awaitNoneLive()

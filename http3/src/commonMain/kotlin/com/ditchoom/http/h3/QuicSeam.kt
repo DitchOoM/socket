@@ -128,6 +128,9 @@ internal class QuicLink(
             else -> true
         }
 
+    /** The connection's HTTP datagrams, by the request stream they belong to. */
+    val datagramRoutes = HttpDatagramRoutes(this)
+
     /** The streams this side read no further because the peer sent too much to ignore on them. */
     val givenUp = StreamsGivenUp(config.clock)
 

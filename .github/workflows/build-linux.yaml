@@ -2018,6 +2018,11 @@ jobs:
         if: matrix.leg.interop == 'true'
         run: http3/docker-interop/run-quicgo.sh start
 
+      # UDP tunnels (RFC 9298) against masque-go, as proxy and as client, for MasqueGoTests: UDP 4438.
+      - name: Start UDP proxy interop server (masque-go)
+        if: matrix.leg.interop == 'true'
+        run: http3/docker-interop/run-masquego.sh start
+
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -2248,6 +2253,10 @@ jobs:
       # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
       - name: Start HTTP/3 interop server (quic-go)
         run: http3/docker-interop/run-quicgo.sh start
+
+      # UDP tunnels (RFC 9298) against masque-go, as proxy and as client, for MasqueGoTests: UDP 4438.
+      - name: Start UDP proxy interop server (masque-go)
+        run: http3/docker-interop/run-masquego.sh start
 
       # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
       # QpackDifferentialInteropTests (bundled in :http3:jvmTest below) RUNS
@@ -3671,6 +3680,10 @@ jobs:
       # The second foreign stack (quic-go) for the public client's interop tests (QuicGoHttp3Tests, next to AioquicHttp3Tests): UDP 4435 and 4436.
       - name: Start HTTP/3 interop server (quic-go)
         run: http3/docker-interop/run-quicgo.sh start
+
+      # UDP tunnels (RFC 9298) against masque-go, as proxy and as client, for MasqueGoTests: UDP 4438.
+      - name: Start UDP proxy interop server (masque-go)
+        run: http3/docker-interop/run-masquego.sh start
 
       - name: Start QPACK differential oracle (ls-qpack)
         run: http3/qpack-diff/run-qpack-diff.sh start

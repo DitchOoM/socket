@@ -2,8 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
+import com.ditchoom.address.InterfaceKind
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
@@ -15,11 +18,17 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.ToOnePeer
+import com.ditchoom.quic.quiche.bindQuic
+import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -37,6 +46,12 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.Channel
@@ -53,6 +68,45 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  * keeps it.
  */
 class CoreLentClaimTests {
+    /** Each connect over a channel to one peer makes a view of its own of it: the channel under both is claimed once. */
+    @Test
+    fun aChannelToOnePeerIsClaimedOnceWhoeverViewsIt() =
+        recordedBlocking<Unit> {
+            val channel = UdpSocket.connect(Dial(LENT_LOOPBACK, 9), bufferFactory = leakedMemory())
+            try {
+                val first = ToOnePeer(channel)
+                assertIs<Claimed.Lent>(LentChannels.claim(first))
+                assertEquals<Claimed>(Claimed.InUse, LentChannels.claim(ToOnePeer(channel)))
+                LentChannels.release(first)
+                val second = ToOnePeer(channel)
+                assertIs<Claimed.Lent>(LentChannels.claim(second))
+                LentChannels.release(second)
+            } finally {
+                channel.close()
+            }
+        }
+
+    /** The channel is where its owner bound it, so a config that names its networks is refused on it, either way, and the channel stays free. */
+    @Test
+    fun aChoiceOfNetworksIsRefusedOnAChannelThatIsBound() =
+        recordedBlocking<Unit> {
+            val channel = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
+            try {
+                connectionScope(TransportConfig.Default.leaked().withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))) {
+                    val bound = bindQuic(Quiche, channel, Alpn("relay"), platformTlsConfig(), coreTestOptions)
+                    val whyNot = assertIs<NotBound>(bound.fold({ error("bound") }, { it }))
+                    assertIs<TransportFailure.Listen.ChoosesNoNetwork>(whyNot.why)
+                    val peer = SocketAddress(IpAddress("192.0.2.1"), Port(443))
+                    val connected = connectQuic(Quiche, channel, peer, Host("localhost"), Alpn("relay"), coreTestOptions)
+                    val whyNotConnected = assertIs<Unreachable>(connected.fold({ error("connected") }, { it }))
+                    assertIs<TransportFailure.Connect.NoAllowedNetwork>(whyNotConnected.why)
+                }
+                assertTrue(claimable(channel))
+            } finally {
+                channel.close()
+            }
+        }
+
     @Test
     fun aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo() =
         recordedBlocking<Unit> {
