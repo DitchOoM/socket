@@ -11,149 +11,163 @@ internal object TapeOp {
     const val configSetMaxSendUdpPayloadSize = 5
     const val configSetInitialMaxData = 6
     const val configSetInitialRtt = 7
-    const val configSetInitialMaxStreamDataBidiLocal = 8
-    const val configSetInitialMaxStreamDataBidiRemote = 9
-    const val configSetInitialMaxStreamDataUni = 10
-    const val configSetInitialMaxStreamsBidi = 11
-    const val configSetInitialMaxStreamsUni = 12
-    const val configSetDisableActiveMigration = 13
-    const val configSetActiveConnectionIdLimit = 14
-    const val configVerifyPeer = 15
-    const val configEnablePacing = 16
-    const val configSetMaxPacingRate = 17
-    const val configSetCcAlgorithm = 18
-    const val configEnableHystart = 19
-    const val configSetInitialCongestionWindowPackets = 20
-    const val configSetMaxConnectionWindow = 21
-    const val configSetMaxStreamWindow = 22
-    const val configDiscoverPmtu = 23
-    const val configEnableEarlyData = 24
-    const val configSetTicketKey = 25
-    const val configSetStatelessResetToken = 26
-    const val configGrease = 27
-    const val connect = 28
-    const val connFree = 29
-    const val connRecv = 30
-    const val connSend = 31
-    const val connStreamRecv = 32
-    const val connStreamRecvStep = 33
-    const val connStreamSend = 34
-    const val connStreamSendStep = 35
-    const val connStreamCapacity = 36
-    const val connPeerStreamsLeftBidi = 37
-    const val connPeerStreamsLeftUni = 38
-    const val connStreamShutdown = 39
-    const val connStreamPriority = 40
-    const val configEnableDgram = 41
-    const val connDgramSend = 42
-    const val connDgramRecv = 43
-    const val connDgramRecvStep = 44
-    const val connDgramMaxWritableBytes = 45
-    const val connDgramPurgeOutgoing = 46
-    const val connDgramSendQueueLen = 47
-    const val connDgramRecvQueueLen = 48
-    const val hasReadableDgram = 49
-    const val connIsEstablished = 50
-    const val connIsHandshakeConfirmed = 51
-    const val connInitiateKeyUpdate = 52
-    const val connKeyUpdates = 53
-    const val connSetHandshakePtoCeiling = 54
-    const val connHandshakePtoCeilingHeld = 55
-    const val connIsClosed = 56
-    const val connIsDraining = 57
-    const val connIsTimedOut = 58
-    const val connSetSession = 59
-    const val connSession = 60
-    const val connSetToken = 61
-    const val connTakeNewToken = 62
-    const val connSendNewToken = 63
-    const val connSetPeerAddressValidated = 64
-    const val connIsResumed = 65
-    const val connIsInEarlyData = 66
-    const val connEarlyDataReason = 67
-    const val connResetStreamsOnEarlyDataReject = 68
-    const val connStreamDataUnacknowledged = 69
-    const val connStreamSendCount = 70
-    const val connRecvGaps = 71
-    const val connSkippedNumbers = 72
-    const val connRecvRoom = 73
-    const val connTimeout = 74
-    const val connTimeoutNanos = 75
-    const val connOnTimeout = 76
-    const val connSendAckEliciting = 77
-    const val connProbeNow = 78
-    const val connRequeuePath = 79
-    const val connClose = 80
-    const val connPeerCert = 81
-    const val connPeerCertChainAt = 82
-    const val connApplicationProto = 83
-    const val connTraceId = 84
-    const val connSourceId = 85
-    const val connPeerError = 86
-    const val connPeerClose = 87
-    const val connLocalError = 88
-    const val connStats = 89
-    const val connLossEvidence = 90
-    const val connAckedBytes = 91
-    const val connPathStats = 92
-    const val connPeerTransportParams = 93
-    const val connSetQlogPath = 94
-    const val connQlogBytes = 95
-    const val connQlogWriteThrough = 96
-    const val qlogSync = 97
-    const val qlogBuiltOut = 98
-    const val configLogKeys = 99
-    const val connSetKeylogPath = 100
-    const val connProbePath = 101
-    const val connProbePathWith = 102
-    const val connNewScid = 103
-    const val connMigrate = 104
-    const val connMigrateSource = 105
-    const val connAvailableDcids = 106
-    const val connRetireDcid = 107
-    const val connPathState = 108
-    const val connRetirePathDcid = 109
-    const val connScidsLeft = 110
-    const val connRetiredScids = 111
-    const val connDrainRetiredScids = 112
-    const val connActiveScids = 113
-    const val connOwnIds = 114
-    const val connReadSourceIds = 115
-    const val connPathEventNext = 116
-    const val configLoadCertChainFromPemFile = 117
-    const val configLoadPrivKeyFromPemFile = 118
-    const val configUsePemIdentity = 119
-    const val configUsePkcs12Identity = 120
-    const val configLoadVerifyLocationsFromFile = 121
-    const val configLoadVerifyLocationsFromDirectory = 122
-    const val headerInfo = 123
-    const val accept = 124
-    const val negotiateVersion = 125
-    const val retry = 126
-    const val refuse = 127
-    const val connReadable = 128
-    const val connWritable = 129
-    const val connStreamWritableNext = 130
-    const val streamIterNext = 131
-    const val streamIterNextId = 132
-    const val streamIterFree = 133
-    const val recvInfoNew = 134
-    const val recvInfoFree = 135
-    const val sendInfoNew = 136
-    const val sendInfoFree = 137
-    const val sendInfoToAddr = 138
-    const val sendInfoToAddrLen = 139
-    const val sendInfoFromAddr = 140
-    const val sendInfoFromAddrLen = 141
-    const val sendInfoAtNanos = 142
-    const val sockAddrFamily = 143
-    const val sockAddrPort = 144
-    const val sockAddrV4 = 145
-    const val sockAddrV6Hi = 146
-    const val sockAddrV6Lo = 147
-    const val connActivePathRttNanos = 148
-    const val connActivePathProbes = 149
-    const val COUNT = 150
+    const val configOfferMultipath = 8
+    const val configSetInitialMaxStreamDataBidiLocal = 9
+    const val configSetInitialMaxStreamDataBidiRemote = 10
+    const val configSetInitialMaxStreamDataUni = 11
+    const val configSetInitialMaxStreamsBidi = 12
+    const val configSetInitialMaxStreamsUni = 13
+    const val configSetDisableActiveMigration = 14
+    const val configSetActiveConnectionIdLimit = 15
+    const val configVerifyPeer = 16
+    const val configEnablePacing = 17
+    const val configSetMaxPacingRate = 18
+    const val configSetCcAlgorithm = 19
+    const val configEnableHystart = 20
+    const val configSetInitialCongestionWindowPackets = 21
+    const val configSetMaxConnectionWindow = 22
+    const val configSetMaxStreamWindow = 23
+    const val configDiscoverPmtu = 24
+    const val configEnableEarlyData = 25
+    const val configSetTicketKey = 26
+    const val configSetStatelessResetToken = 27
+    const val configGrease = 28
+    const val connect = 29
+    const val connFree = 30
+    const val connRecv = 31
+    const val connSend = 32
+    const val connStreamRecv = 33
+    const val connStreamRecvStep = 34
+    const val connStreamSend = 35
+    const val connStreamSendStep = 36
+    const val connStreamCapacity = 37
+    const val connPeerStreamsLeftBidi = 38
+    const val connPeerStreamsLeftUni = 39
+    const val connStreamShutdown = 40
+    const val connStreamPriority = 41
+    const val configEnableDgram = 42
+    const val connDgramSend = 43
+    const val connDgramRecv = 44
+    const val connDgramRecvStep = 45
+    const val connDgramMaxWritableBytes = 46
+    const val connDgramPurgeOutgoing = 47
+    const val connDgramSendQueueLen = 48
+    const val connDgramRecvQueueLen = 49
+    const val hasReadableDgram = 50
+    const val connIsEstablished = 51
+    const val connIsHandshakeConfirmed = 52
+    const val connInitiateKeyUpdate = 53
+    const val connKeyUpdates = 54
+    const val connSetHandshakePtoCeiling = 55
+    const val connHandshakePtoCeilingHeld = 56
+    const val connIsClosed = 57
+    const val connIsDraining = 58
+    const val connIsTimedOut = 59
+    const val connSetSession = 60
+    const val connSession = 61
+    const val connSetToken = 62
+    const val connTakeNewToken = 63
+    const val connSendNewToken = 64
+    const val connSetPeerAddressValidated = 65
+    const val connIsResumed = 66
+    const val connIsInEarlyData = 67
+    const val connEarlyDataReason = 68
+    const val connResetStreamsOnEarlyDataReject = 69
+    const val connStreamDataUnacknowledged = 70
+    const val connStreamSendCount = 71
+    const val connRecvGaps = 72
+    const val connSkippedNumbers = 73
+    const val connRecvRoom = 74
+    const val connTimeout = 75
+    const val connTimeoutNanos = 76
+    const val connOnTimeout = 77
+    const val connSendAckEliciting = 78
+    const val connProbeNow = 79
+    const val connRequeuePath = 80
+    const val connClose = 81
+    const val connPeerCert = 82
+    const val connPeerCertChainAt = 83
+    const val connApplicationProto = 84
+    const val connTraceId = 85
+    const val connSourceId = 86
+    const val connPeerError = 87
+    const val connPeerClose = 88
+    const val connLocalError = 89
+    const val connStats = 90
+    const val connLossEvidence = 91
+    const val connAckedBytes = 92
+    const val connPathStats = 93
+    const val connPeerTransportParams = 94
+    const val connSetQlogPath = 95
+    const val connQlogBytes = 96
+    const val connQlogWriteThrough = 97
+    const val qlogSync = 98
+    const val qlogBuiltOut = 99
+    const val configLogKeys = 100
+    const val connSetKeylogPath = 101
+    const val connProbePath = 102
+    const val connProbePathWith = 103
+    const val connNewScid = 104
+    const val connMigrate = 105
+    const val connMigrateSource = 106
+    const val connAvailableDcids = 107
+    const val connRetireDcid = 108
+    const val connPathState = 109
+    const val connRetirePathDcid = 110
+    const val connScidsLeft = 111
+    const val connRetiredScids = 112
+    const val connDrainRetiredScids = 113
+    const val connActiveScids = 114
+    const val connOwnIds = 115
+    const val connReadSourceIds = 116
+    const val connPathEventNext = 117
+    const val connMaxPathId = 118
+    const val connRaiseMaxPathId = 119
+    const val connScidsLeftOnPath = 120
+    const val connNewScidOnPath = 121
+    const val connOpenPath = 122
+    const val connCarryOnPath = 123
+    const val connMovePath = 124
+    const val connAbandonPath = 125
+    const val connSetPathWish = 126
+    const val connSetStreamPlace = 127
+    const val connHoldPath = 128
+    const val connAnswerWhereAsked = 129
+    const val connPaths = 130
+    const val configLoadCertChainFromPemFile = 131
+    const val configLoadPrivKeyFromPemFile = 132
+    const val configUsePemIdentity = 133
+    const val configUsePkcs12Identity = 134
+    const val configLoadVerifyLocationsFromFile = 135
+    const val configLoadVerifyLocationsFromDirectory = 136
+    const val headerInfo = 137
+    const val accept = 138
+    const val negotiateVersion = 139
+    const val retry = 140
+    const val refuse = 141
+    const val connReadable = 142
+    const val connWritable = 143
+    const val connStreamWritableNext = 144
+    const val streamIterNext = 145
+    const val streamIterNextId = 146
+    const val streamIterFree = 147
+    const val recvInfoNew = 148
+    const val recvInfoFree = 149
+    const val sendInfoNew = 150
+    const val sendInfoFree = 151
+    const val sendInfoToAddr = 152
+    const val sendInfoToAddrLen = 153
+    const val sendInfoFromAddr = 154
+    const val sendInfoFromAddrLen = 155
+    const val sendInfoAtNanos = 156
+    const val sockAddrFamily = 157
+    const val sockAddrPort = 158
+    const val sockAddrV4 = 159
+    const val sockAddrV6Hi = 160
+    const val sockAddrV6Lo = 161
+    const val connActivePathRttNanos = 162
+    const val connActivePathProbes = 163
+    const val COUNT = 164
 
     val NAMES: Array<String> =
         arrayOf(
@@ -165,6 +179,7 @@ internal object TapeOp {
             "configSetMaxSendUdpPayloadSize",
             "configSetInitialMaxData",
             "configSetInitialRtt",
+            "configOfferMultipath",
             "configSetInitialMaxStreamDataBidiLocal",
             "configSetInitialMaxStreamDataBidiRemote",
             "configSetInitialMaxStreamDataUni",
@@ -274,6 +289,19 @@ internal object TapeOp {
             "connOwnIds",
             "connReadSourceIds",
             "connPathEventNext",
+            "connMaxPathId",
+            "connRaiseMaxPathId",
+            "connScidsLeftOnPath",
+            "connNewScidOnPath",
+            "connOpenPath",
+            "connCarryOnPath",
+            "connMovePath",
+            "connAbandonPath",
+            "connSetPathWish",
+            "connSetStreamPlace",
+            "connHoldPath",
+            "connAnswerWhereAsked",
+            "connPaths",
             "configLoadCertChainFromPemFile",
             "configLoadPrivKeyFromPemFile",
             "configUsePemIdentity",
@@ -320,6 +348,7 @@ internal object TapeOp {
             "config:1,size:1",
             "config:1,v:1",
             "config:1,nanos:1",
+            "config:1,largest:1",
             "config:1,v:1",
             "config:1,v:1",
             "config:1,v:1",
@@ -429,6 +458,19 @@ internal object TapeOp {
             "conn:1",
             "conn:1,out:0,maxIds:1",
             "conn:1,localOut:0,localLenOut:0,peerOut:0,peerLenOut:0",
+            "conn:1",
+            "conn:1,largest:1",
+            "conn:1,path:1",
+            "conn:1,path:1,scidAddr:0,scidLen:1,resetTokenAddr:0",
+            "conn:1,localAddr:0,localLen:1,peerAddr:0,peerLen:1,initialRttNanos:1",
+            "conn:1,order:1",
+            "conn:1,path:1,localAddr:0,localLen:1,peerAddr:0,peerLen:1",
+            "conn:1,path:1,errorCode:1",
+            "conn:1,path:1,wish:1",
+            "conn:1,streamId:1,place:1",
+            "conn:1,path:1,writes:1",
+            "conn:1",
+            "conn:1,out:0,maxPaths:1",
             "config:1,pathAddr:0",
             "config:1,pathAddr:0",
             "config:1,chainAddr:0,chainLen:1,keyAddr:0,keyLen:1",
@@ -475,6 +517,7 @@ internal object TapeOp {
             "Unit",
             "Unit",
             "Unit",
+            "Int",
             "Unit",
             "Unit",
             "Unit",
@@ -584,6 +627,19 @@ internal object TapeOp {
             "OwnIdFacts",
             "Int",
             "QuichePathEventType?",
+            "PathIdLimit",
+            "Int",
+            "Long",
+            "QuicheNumber",
+            "PathOpening",
+            "Int",
+            "QuicheNumber",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
             "Int",
             "Int",
             "Int",

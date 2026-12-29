@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.HeardKeys
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReadRoom
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -135,7 +136,7 @@ private sealed interface Alongside {
         override val ticket: SocketTicket get() = held.ticket
     }
 
-    /** Being probed: read, and written best effort. */
+    /** Being probed, or its path stays open: read, and written best effort. */
     class Open(
         override val held: Held,
     ) : Read
@@ -413,11 +414,19 @@ internal class HeldLinks(
     }
 
     /** A send that read the links before this store may still complete on the old one, as it would have a moment earlier; none that reads them after does. */
-    override fun carry(ticket: SocketTicket) {
+    override fun carry(
+        ticket: SocketTicket,
+        left: LeftWrites,
+    ) {
         val was = links.load()
         for (one in was.beside) {
             if (one.ticket == ticket && one is Alongside.Open) {
-                links.store(Links(one.held, was.without(ticket).beside).with(Alongside.Left(was.carrying)))
+                val leaves =
+                    when (left) {
+                        LeftWrites.BestEffort -> Alongside.Open(was.carrying)
+                        LeftWrites.Never -> Alongside.Left(was.carrying)
+                    }
+                links.store(Links(one.held, was.without(ticket).beside).with(leaves))
                 return
             }
         }

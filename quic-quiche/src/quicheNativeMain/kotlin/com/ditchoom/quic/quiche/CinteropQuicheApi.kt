@@ -23,6 +23,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_load_verify_locati
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_load_verify_locations_from_file
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_log_keys
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_new
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_offer_multipath
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_active_connection_id_limit
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_application_protos
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_cc_algorithm
@@ -46,9 +47,12 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_ticket_key
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_use_pem_identity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_use_pkcs12_identity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_verify_peer
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_abandon_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_active_scids
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_answer_where_asked
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_application_proto
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_available_dcids
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_carry_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_close
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_dgram_max_writable_len
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_dgram_purge_outgoing
@@ -60,6 +64,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_dgram_send_queue_len
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_early_data_reason
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_handshake_pto_ceiling_held
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_hold_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_initiate_key_update
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_closed
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_draining
@@ -70,13 +75,18 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_resumed
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_timed_out
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_key_updates
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_local_error
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_max_path_id
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate_source
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_move_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_on_timeout
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_open_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_event_next
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_state
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_stats
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_paths
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_cert
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_cert_chain_at
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_close_frame_type
@@ -89,6 +99,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_path_with
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_bytes
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_write_through
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_raise_max_path_id
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_readable
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv_gaps
@@ -100,15 +111,18 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_retire_path_dcid
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_retired_scid_iter
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_retired_scids
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_scids_left
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_scids_left_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send_ack_eliciting
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send_new_token
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_session
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_handshake_pto_ceiling
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_keylog_path
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_path_backup
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_peer_address_validated
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_qlog_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_session
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_stream_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_token
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_skipped_numbers
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_socket_own_ids
@@ -1030,6 +1044,115 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
     ): Boolean = quiche_conn_set_keylog_path(conn.handle.toCPointer()!!, path)
 
     // --- Path migration ---
+
+    override fun configOfferMultipath(
+        config: QuicheConfig,
+        largest: MultipathId,
+    ): Int = quiche_config_offer_multipath(config.handle.toCPointer()!!, largest.value.toUInt())
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit(quiche_conn_max_path_id(conn.handle.toCPointer()!!))
+
+    override fun connRaiseMaxPathId(
+        conn: QuicheConn,
+        largest: MultipathId,
+    ): Int = quiche_conn_raise_max_path_id(conn.handle.toCPointer()!!, largest.value.toUInt())
+
+    override fun connScidsLeftOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+    ): Long = quiche_conn_scids_left_on_path(conn.handle.toCPointer()!!, path.value.toUInt()).toLong()
+
+    override fun connNewScidOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): QuicheNumber =
+        QuicheNumber(
+            quiche_conn_new_scid_on_path(
+                conn.handle.toCPointer()!!,
+                path.value.toUInt(),
+                scidAddr.toCPointer()!!,
+                scidLen.convert(),
+                resetTokenAddr.toCPointer()!!,
+            ),
+        )
+
+    override fun connOpenPath(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): PathOpening =
+        PathOpening(
+            quiche_conn_open_path(
+                conn.handle.toCPointer()!!,
+                localAddr.toCPointer()!!,
+                localLen.convert(),
+                peerAddr.toCPointer()!!,
+                peerLen.convert(),
+                initialRttNanos.toULong(),
+            ),
+        )
+
+    override fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int = quiche_conn_carry_on_path(conn.handle.toCPointer()!!, order.raw)
+
+    override fun connMovePath(
+        conn: QuicheConn,
+        path: MultipathId,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): QuicheNumber =
+        QuicheNumber(
+            quiche_conn_move_path(
+                conn.handle.toCPointer()!!,
+                path.value.toUInt(),
+                localAddr.toCPointer()!!,
+                localLen.convert(),
+                peerAddr.toCPointer()!!,
+                peerLen.convert(),
+            ),
+        )
+
+    override fun connAbandonPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        errorCode: Long,
+    ): Int = quiche_conn_abandon_path(conn.handle.toCPointer()!!, path.value.toUInt(), errorCode.toULong())
+
+    override fun connSetPathWish(
+        conn: QuicheConn,
+        path: MultipathId,
+        wish: PathWish,
+    ): Int = quiche_conn_set_path_backup(conn.handle.toCPointer()!!, path.value.toUInt(), wish == PathWish.Backup)
+
+    override fun connSetStreamPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        place: StreamPlace,
+    ): Int = quiche_conn_set_stream_path(conn.handle.toCPointer()!!, streamId.id.toULong(), place.kind.toUInt(), place.path.value.toUInt())
+
+    override fun connHoldPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        writes: PathWrites,
+    ): Int = quiche_conn_hold_path(conn.handle.toCPointer()!!, path.value.toUInt(), writes == PathWrites.Held)
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int = quiche_conn_answer_where_asked(conn.handle.toCPointer()!!)
+
+    override fun connPaths(
+        conn: QuicheConn,
+        out: Long,
+        maxPaths: Int,
+    ): Int = quiche_conn_paths(conn.handle.toCPointer()!!, out.toCPointer(), maxPaths.convert()).toInt()
 
     override fun connProbePath(
         conn: QuicheConn,

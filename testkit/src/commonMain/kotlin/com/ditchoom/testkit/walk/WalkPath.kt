@@ -91,7 +91,7 @@ public sealed interface WalkPath {
                 // Marks of a path or a move that neither open nor end one.
                 "Unpinned", "Reprobed", "Challenged", "PushedOut", "PushAtCapacity", "PushRefused",
                 "Silent", "Answering", "Pinged", "Rebind", "RebindStale", "RebindServed", "RebindHeld", "RebindForbidden",
-                "LeftClosedSocketFailed", "LeftClosedFurtherMove", "LeftClosedMoveGivenUp", "ReopenKept",
+                "LeftClosedSocketFailed", "LeftClosedFurtherMove", "LeftClosedMoveGivenUp", "ReopenKept", "KeptBeside",
                 -> Unrelated
                 else -> Unknown(token)
             }

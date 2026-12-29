@@ -1,0 +1,1780 @@
+Patch:  multipath-numbers
+For:    RFC 10069 sections 1, 2.4, 2.5 and 2.6: a packet number counts for one path, and the nonce, the acknowledgements, loss and the end of a key are
+        judged on that path. A packet number without its path can be neither sealed nor opened: it is a type of its own.
+Proof:  multipath/same-packets.sh; cargo test -p quiche --lib: socket_multipath::tests, the worked example of section 2.4 among them
+Kind:   feature
+Order:  Applied after multipath/0202-multipath-next-number.patch. It edits what 0078-key-update.patch added.
+
+Details:
+
+  All paths share a key. BoringSSL's TLS 1.3 AEADs refuse a nonce that does not count up, which is worth keeping, so each path
+  seals with a context of its own over the same key; a path's context goes with the path.
+
+  A key change is one for the connection. Where it began is remembered for each path by itself, so a late packet of the old key is told by the
+  numbers of its own path. The old key is kept three of the largest probe timeouts of all paths, and so is a closing connection.
+
+  No path beside the first is opened here.
+
+---
+diff --git a/quiche/src/crypto/boringssl.rs b/quiche/src/crypto/boringssl.rs
+--- a/quiche/src/crypto/boringssl.rs
++++ b/quiche/src/crypto/boringssl.rs
+@@ -72,13 +72,47 @@ impl PacketKey {
+         // packet number) to be zero, which would not be the case for packet
+         // number spaces after Initial as the same packet number sequence is
+         // shared.
+-        let _ = pkt_key.seal_with_u64_counter(0, b"", &mut [0_u8; 16], 0, None);
++        // socket-multipath: the first path's context.
++        let _ = pkt_key.seal_with_u64_counter(
++            PathPacketNumber::ZERO,
++            b"",
++            &mut [0_u8; 16],
++            0,
++            None,
++        );
++
++        Ok(pkt_key)
++    }
++
++    /// socket-multipath: the same key for the packets of a path beside the first, whose next one is `next`.
++    pub fn for_path(
++        aead: Algorithm, secret: &[u8], next: PathPacketNumber,
++    ) -> Result<Self> {
++        let mut key = vec![0; aead.key_len()];
++        let mut iv = vec![0; aead.nonce_len()];
++
++        derive_pkt_key(aead, secret, &mut key)?;
++        derive_pkt_iv(aead, secret, &mut iv)?;
++
++        let mut pkt_key = Self::new(aead, key, iv, Seal::ENCRYPT)?;
++
++        // The first nonce of a context has to be that of number 0, as from_secret says. The path's own number 0 does
++        // it when it is next, and nothing else may be sealed with its nonce.
++        if let Some(zero) = next.zero_before() {
++            pkt_key.seal_with_u64_counter(
++                zero,
++                b"",
++                &mut [0_u8; 16],
++                0,
++                None,
++            )?;
++        }
+ 
+         Ok(pkt_key)
+     }
+ 
+     pub fn open_with_u64_counter(
+-        &self, counter: u64, ad: &[u8], buf: &mut [u8],
++        &self, counter: PathPacketNumber, ad: &[u8], buf: &mut [u8],
+     ) -> Result<usize> {
+         let tag_len = self.alg.tag_len();
+ 
+@@ -114,7 +148,7 @@ impl PacketKey {
+     }
+ 
+     pub fn seal_with_u64_counter(
+-        &mut self, counter: u64, ad: &[u8], buf: &mut [u8], in_len: usize,
++        &mut self, counter: PathPacketNumber, ad: &[u8], buf: &mut [u8], in_len: usize,
+         extra_in: Option<&[u8]>,
+     ) -> Result<usize> {
+         let tag_len = self.alg.tag_len();
+diff --git a/quiche/src/crypto/mod.rs b/quiche/src/crypto/mod.rs
+--- a/quiche/src/crypto/mod.rs
++++ b/quiche/src/crypto/mod.rs
+@@ -31,6 +31,7 @@ use crate::Error;
+ use crate::Result;
+ 
+ use crate::packet;
++use crate::socket_multipath::PathPacketNumber; // socket-multipath
+ 
+ // All the AEAD algorithms we support use 96-bit nonces.
+ pub const MAX_NONCE_LEN: usize = 12;
+@@ -198,7 +199,7 @@ impl Open {
+     }
+ 
+     pub fn open_with_u64_counter(
+-        &self, counter: u64, ad: &[u8], buf: &mut [u8],
++        &self, counter: PathPacketNumber, ad: &[u8], buf: &mut [u8],
+     ) -> Result<usize> {
+         if cfg!(feature = "fuzzing") {
+             let tag_len = self.alg.tag_len();
+@@ -224,6 +225,9 @@ pub struct Seal {
+     header: HeaderProtectionKey,
+ 
+     packet: PacketKey,
++
++    // socket-multipath: the same key for each path but the first, see socket_multipath::PathKeys.
++    socket_paths: crate::socket_multipath::PathKeys,
+ }
+ 
+ impl Seal {
+@@ -244,6 +248,8 @@ impl Seal {
+             header: HeaderProtectionKey::new(alg, hp_key)?,
+ 
+             packet: PacketKey::new(alg, key, iv, Self::ENCRYPT)?,
++
++            socket_paths: Default::default(),
+         })
+     }
+ 
+@@ -256,6 +262,8 @@ impl Seal {
+             header: HeaderProtectionKey::from_secret(aead, secret)?,
+ 
+             packet: PacketKey::from_secret(aead, secret, Self::ENCRYPT)?,
++
++            socket_paths: Default::default(),
+         })
+     }
+ 
+@@ -285,11 +293,13 @@ impl Seal {
+             header: self.header.clone(),
+ 
+             packet: next_packet_key,
++
++            socket_paths: Default::default(),
+         })
+     }
+ 
+     pub fn seal_with_u64_counter(
+-        &mut self, counter: u64, ad: &[u8], buf: &mut [u8], in_len: usize,
++        &mut self, counter: PathPacketNumber, ad: &[u8], buf: &mut [u8], in_len: usize,
+         extra_in: Option<&[u8]>,
+     ) -> Result<usize> {
+         if cfg!(feature = "fuzzing") {
+@@ -309,7 +319,9 @@ impl Seal {
+             return Ok(in_len + tag_len);
+         }
+ 
+-        self.packet
++        // socket-multipath
++        self.socket_paths
++            .of(counter, &mut self.packet, self.alg, &self.secret)?
+             .seal_with_u64_counter(counter, ad, buf, in_len, extra_in)
+     }
+ }
+@@ -492,13 +504,14 @@ fn hkdf_expand_label(
+     Ok(())
+ }
+ 
+-fn make_nonce(iv: &[u8], counter: u64) -> [u8; MAX_NONCE_LEN] {
++// socket-multipath: of the path id and the packet number (RFC 10069 section 2.4). For path 0, the only one of a
++// connection without the extension, that is the packet number alone (RFC 9001 section 5.3).
++pub(crate) fn make_nonce(iv: &[u8], counter: PathPacketNumber) -> [u8; MAX_NONCE_LEN] {
+     let mut nonce = [0; MAX_NONCE_LEN];
+     nonce.copy_from_slice(iv);
+ 
+-    // XOR the last bytes of the IV with the counter. This is equivalent to
+-    // left-padding the counter with zero bytes.
+-    for (a, b) in nonce[4..].iter_mut().zip(counter.to_be_bytes().iter()) {
++    // XOR the IV with the 96 bits of the path and packet number.
++    for (a, b) in nonce.iter_mut().zip(counter.to_be_bytes()) {
+         *a ^= b;
+     }
+ 
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -432,6 +432,11 @@ use crate::recovery::OnLossDetectionTimeoutOutcome;
+ use crate::recovery::RecoveryOps;
+ use crate::recovery::ReleaseDecision;
+ 
++// socket-multipath
++use crate::socket_multipath::NumbersOf;
++use crate::socket_multipath::PathId;
++use crate::socket_multipath::PathPacketNumber;
++
+ use crate::stream::RecvAction;
+ use crate::stream::StreamPriorityKey;
+ 
+@@ -3608,14 +3613,26 @@ impl<F: BufFactory> Connection<F> {
+         // socket-reserved-bits-must-be-zero: the first byte with header protection removed.
+         let first_byte = b.buf()[0];
+ 
++        // socket-multipath: the id the packet came to says on which path its number was counted. A path that is not
++        // open reads nothing.
++        let path_id = self.socket_path_of(&hdr);
++        let largest_rx_pkt_num = self
++            .socket_multipath
++            .largest_received(path_id, &self.pkt_num_spaces[epoch])
++            .ok_or(Error::Done)?;
++
+         let pn = packet::decode_pkt_num(
+-            self.pkt_num_spaces[epoch].largest_rx_pkt_num,
++            largest_rx_pkt_num,
+             hdr.pkt_num,
+             hdr.pkt_num_len,
+         );
+ 
+         let pn_len = hdr.pkt_num_len;
+ 
++        // socket-multipath
++        let path_pn =
++            PathPacketNumber::new(path_id, pn).map_err(|_| Error::Done)?;
++
+         trace!(
+             "{} rx pkt {:?} len={} pn={} {}",
+             self.trace_id,
+@@ -3641,7 +3658,10 @@ impl<F: BufFactory> Connection<F> {
+                 .key_update
+                 .as_ref()
+                 .and_then(|key_update| {
+-                    (pn < key_update.pn_on_update).then_some(key_update)
++                    // socket-multipath: judged on the packet's own path.
++                    self.socket_multipath
++                        .before_key_update(path_pn, key_update)
++                        .then_some(key_update)
+                 })
+             {
+                 aead = &key_update.crypto_open;
+@@ -3670,7 +3690,7 @@ impl<F: BufFactory> Connection<F> {
+         let aead_alg = aead.alg();
+ 
+         let decrypted =
+-            packet::decrypt_pkt(&mut b, pn, pn_len, payload_len, aead);
++            packet::decrypt_pkt(&mut b, path_pn, pn_len, payload_len, aead);
+ 
+         // socket-key-update: a packet that fails authentication counts against the AEAD's integrity limit. Zero
+         // padding after a datagram's last packet has no fixed bit (RFC 9000 section 17.2) and is no attempt at a packet.
+@@ -3688,7 +3708,7 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::InvalidPacket);
+         }
+ 
+-        if self.pkt_num_spaces[epoch].recv_pkt_num.contains(pn) {
++        if self.socket_space(epoch, path_id)?.recv_pkt_num.contains(pn) {
+             trace!("{} ignored duplicate packet {}", self.trace_id, pn);
+             return Err(Error::Done);
+         }
+@@ -3700,7 +3720,12 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Now that we decrypted the packet, let's see if we can map it to an
+         // existing path.
+-        let recv_pid = if hdr.ty == Type::Short && self.got_peer_conn_id {
++        let recv_pid = if path_id != PathId::FIRST {
++            // socket-multipath: an open path is where it was opened. Following it elsewhere comes with opening it.
++            recv_pid
++                .filter(|pid| self.paths.get(*pid).is_ok_and(|p| p.socket_path_id == path_id))
++                .ok_or(Error::Done)?
++        } else if hdr.ty == Type::Short && self.got_peer_conn_id {
+             let pkt_dcid = ConnectionId::from_ref(&hdr.dcid);
+             self.get_or_create_recv_path_id(recv_pid, &pkt_dcid, buf_len, info)?
+         } else {
+@@ -3730,12 +3755,15 @@ impl<F: BufFactory> Connection<F> {
+                 .unwrap();
+ 
+             let recv_path = self.paths.get_mut(recv_pid)?;
++            let retain = recv_path.recovery.pto() * 3;
++            // socket-multipath
++            let retain = self.socket_multipath.longest(retain, &self.paths);
+ 
+             self.crypto_ctx[epoch].key_update = Some(packet::KeyUpdate {
+                 crypto_open: open_prev,
+-                pn_on_update: pn,
++                pn_on_update: u64::MAX, // socket-multipath: set below, on the packet's own path.
+                 update_acked: false,
+-                timer: now + (recv_path.recovery.pto() * 3),
++                timer: now + retain,
+             });
+ 
+             self.key_phase = !self.key_phase;
+@@ -3744,6 +3772,7 @@ impl<F: BufFactory> Connection<F> {
+             self.socket_key_sealed = 0;
+             self.socket_key_first_pn = self.next_pkt_num;
+             self.socket_key_updates += 1;
++            self.socket_multipath.keys_replaced(); // socket-multipath
+ 
+             qlog_with_type!(QLOG_PACKET_RX, self.qlog, q, {
+                 let trigger = Some(
+@@ -3776,11 +3805,12 @@ impl<F: BufFactory> Connection<F> {
+             hdr.key_phase == self.key_phase
+         {
+             let retain = self.paths.get(recv_pid)?.recovery.pto() * 3;
++            // socket-multipath
++            let retain = self.socket_multipath.longest(retain, &self.paths);
+ 
+             if let Some(key_update) =
+                 self.crypto_ctx[epoch].key_update.as_mut()
+             {
+-                key_update.pn_on_update = pn;
+                 key_update.update_acked = true;
+                 key_update.timer = now + retain;
+             }
+@@ -3788,6 +3818,14 @@ impl<F: BufFactory> Connection<F> {
+             self.socket_key_self_update_pending = false;
+         }
+ 
++        // socket-multipath: where the new key began on this path.
++        if hdr.ty == Type::Short && hdr.key_phase == self.key_phase {
++            self.socket_multipath.opened_with_current_key(
++                path_pn,
++                self.crypto_ctx[epoch].key_update.as_mut(),
++            );
++        }
++
+         if !self.is_server && !self.got_peer_conn_id {
+             if self.odcid.is_none() {
+                 self.odcid = Some(self.destination_id().into_owned());
+@@ -4013,12 +4051,28 @@ impl<F: BufFactory> Connection<F> {
+                     frame::Frame::PathChallenge { data } =>
+                         p.socket_challenge_acked(data),
+ 
+-                    // socket-multipath: PATH_ACK too.
+-                    frame::Frame::ACK { ranges, .. } |
++                    // socket-multipath: PATH_ACK, of the path it was for.
+                     frame::Frame::Path(socket_multipath::PathFrame::Ack {
++                        path_id,
+                         ranges,
+                         ..
+                     }) => {
++                        let space =
++                            PathId::from_wire(path_id).and_then(|path| {
++                                self.socket_multipath.space(
++                                    path,
++                                    &mut self.pkt_num_spaces[epoch],
++                                )
++                            });
++
++                        if let Some((space, largest_acked)) =
++                            space.zip(ranges.last())
++                        {
++                            space.recv_pkt_need_ack.remove_until(largest_acked);
++                        }
++                    },
++
++                    frame::Frame::ACK { ranges, .. } => {
+                         // Stop acknowledging packets less than or equal to the
+                         // largest acknowledged in the sent ACK frame that, in
+                         // turn, got acked.
+@@ -4126,7 +4180,7 @@ impl<F: BufFactory> Connection<F> {
+         // socket-shared-id-leaves-left-paths: nor does a path the peer comes back to with this packet share an id while
+         // there is a spare one (RFC 9000 section 9.5).
+         let migrating_back = !probing &&
+-            pn >= self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num;
++            pn >= self.socket_space(epoch, path_id)?.largest_rx_non_probing_pkt_num;
+ 
+         // socket-active-path-takes-the-id-first: in their turn, not in the order of their numbers.
+         while let Some(pid) = self
+@@ -4160,32 +4214,38 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // We only record the time of arrival of the largest packet number
+         // that still needs to be acked, to be used for ACK delay calculation.
+-        if self.pkt_num_spaces[epoch].recv_pkt_need_ack.last() < Some(pn) {
+-            self.pkt_num_spaces[epoch].largest_rx_pkt_time = now;
++        // socket-multipath: of the packet's own path.
++        let pkt_space = self
++            .socket_multipath
++            .space(path_id, &mut self.pkt_num_spaces[epoch])
++            .ok_or(Error::InvalidState)?;
++
++        if pkt_space.recv_pkt_need_ack.last() < Some(pn) {
++            pkt_space.largest_rx_pkt_time = now;
+         }
+ 
+         // socket-recv-gaps: at least two packet numbers missing before this packet: a loss or a reorder, and
+         // never quiche's own single skipped number, and never the first packet of a space.
+         if ack_elicited &&
+-            self.pkt_num_spaces[epoch].largest_rx_pkt_num > 0 &&
+-            pn > self.pkt_num_spaces[epoch].largest_rx_pkt_num.saturating_add(2)
++            pkt_space.largest_rx_pkt_num > 0 &&
++            pn > pkt_space.largest_rx_pkt_num.saturating_add(2)
+         {
+             self.socket_recv_gaps += 1;
+         }
+ 
+-        self.pkt_num_spaces[epoch].recv_pkt_num.insert(pn);
++        pkt_space.recv_pkt_num.insert(pn);
+ 
+-        self.pkt_num_spaces[epoch].recv_pkt_need_ack.push_item(pn);
++        pkt_space.recv_pkt_need_ack.push_item(pn);
+ 
+-        self.pkt_num_spaces[epoch].ack_elicited =
+-            cmp::max(self.pkt_num_spaces[epoch].ack_elicited, ack_elicited);
++        pkt_space.ack_elicited =
++            cmp::max(pkt_space.ack_elicited, ack_elicited);
+ 
+-        self.pkt_num_spaces[epoch].largest_rx_pkt_num =
+-            cmp::max(self.pkt_num_spaces[epoch].largest_rx_pkt_num, pn);
++        pkt_space.largest_rx_pkt_num =
++            cmp::max(pkt_space.largest_rx_pkt_num, pn);
+ 
+         if !probing {
+-            self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num = cmp::max(
+-                self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num,
++            pkt_space.largest_rx_non_probing_pkt_num = cmp::max(
++                pkt_space.largest_rx_non_probing_pkt_num,
+                 pn,
+             );
+ 
+@@ -4194,7 +4254,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+             if self.is_server &&
+                 recv_pid != active_path_id &&
+-                self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num == pn
++                // socket-multipath: moving is within a path id (RFC 10069 section 3.1.2).
++                self.paths.get(active_path_id)?.socket_path_id == path_id &&
++                pkt_space.largest_rx_non_probing_pkt_num == pn
+             {
+                 self.on_peer_migrated(recv_pid, self.disable_dcid_reuse, now)?;
+             }
+@@ -4815,14 +4877,23 @@ impl<F: BufFactory> Connection<F> {
+                         p.retrans_count += 1;
+                     },
+ 
+-                    // socket-multipath: PATH_ACK too.
+-                    frame::Frame::ACK { .. } |
+-                    frame::Frame::Path(socket_multipath::PathFrame::Ack {
+-                        ..
+-                    }) => {
++                    frame::Frame::ACK { .. } => {
+                         pkt_space.ack_elicited = true;
+                     },
+ 
++                    // socket-multipath: PATH_ACK, of the path it was for.
++                    frame::Frame::Path(socket_multipath::PathFrame::Ack {
++                        path_id,
++                        ..
++                    }) =>
++                        if let Some(space) = PathId::from_wire(path_id)
++                            .and_then(|path| {
++                                self.socket_multipath.space(path, pkt_space)
++                            })
++                        {
++                            space.ack_elicited = true;
++                        },
++
+                     // socket-multipath: no other one is sent.
+                     frame::Frame::Path(_) => (),
+ 
+@@ -5007,10 +5078,22 @@ impl<F: BufFactory> Connection<F> {
+         let n_paths = self.paths.len();
+         let path = self.paths.get_mut(send_pid)?;
+         let flow_control = &mut self.flow_control;
+-        let pkt_space = &mut self.pkt_num_spaces[epoch];
+         let crypto_ctx = &mut self.crypto_ctx[epoch];
+-        let pkt_num_manager = &mut self.pkt_num_manager;
+-        let next_pkt_num = &mut self.next_pkt_num; // socket-multipath
++
++        // socket-multipath: the numbers of the path the packet leaves on.
++        let path_id = path.socket_path_id;
++        let NumbersOf {
++            next: next_pkt_num,
++            manager: pkt_num_manager,
++            ..
++        } = self
++            .socket_multipath
++            .numbers_of(path_id, NumbersOf {
++                space: &mut self.pkt_num_spaces[epoch],
++                next: &mut self.next_pkt_num,
++                manager: &mut self.pkt_num_manager,
++            })
++            .ok_or(Error::InvalidState)?;
+ 
+         let mut left = if let Some(pmtud) = path.pmtud.as_mut() {
+             // Limit output buffer size by estimated path MTU.
+@@ -5027,6 +5110,9 @@ impl<F: BufFactory> Connection<F> {
+         };
+         let pn = *next_pkt_num;
+ 
++        // socket-multipath: the numbers are done with, and every path's acknowledgements may go out here.
++        let pkt_space = &mut self.pkt_num_spaces[epoch];
++
+         let largest_acked_pkt =
+             path.recovery.get_largest_acked_on_epoch(epoch).unwrap_or(0);
+         let pn_len = packet::pkt_num_len(pn, largest_acked_pkt);
+@@ -5210,6 +5296,16 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        // socket-multipath: what the other paths received, on the path that carries. As ACK-only packets are, not held to
++        // the congestion window.
++        if epoch == packet::Epoch::Application && !is_closing && path.active() {
++            self.socket_multipath.acknowledge_others(
++                now,
++                self.local_transport_params.ack_delay_exponent,
++                |frame| Ok(push_frame_to_pkt!(b, frames, frame, left)),
++            )?;
++        }
++
+         // Limit output packet size by congestion window size.
+         left = cmp::min(
+             left,
+@@ -5336,6 +5432,12 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        // socket-multipath: how long the connection drains if this packet closes it.
++        let socket_drains_for = self.socket_multipath.longest(
++            self.paths.get(send_pid)?.recovery.pto() * 3,
++            &self.paths,
++        );
++
+         let path = self.paths.get_mut(send_pid)?;
+ 
+         if pkt_type == Type::Short && !is_closing {
+@@ -5656,8 +5758,8 @@ impl<F: BufFactory> Connection<F> {
+                         };
+ 
+                         if push_frame_to_pkt!(b, frames, frame, left) {
+-                            let pto = path.recovery.pto();
+-                            self.draining_timer = Some(now + (pto * 3));
++                            // socket-multipath
++                            self.draining_timer = Some(now + socket_drains_for);
+ 
+                             ack_eliciting = true;
+                             in_flight = true;
+@@ -5672,8 +5774,8 @@ impl<F: BufFactory> Connection<F> {
+                     };
+ 
+                     if push_frame_to_pkt!(b, frames, frame, left) {
+-                        let pto = path.recovery.pto();
+-                        self.draining_timer = Some(now + (pto * 3));
++                        // socket-multipath
++                        self.draining_timer = Some(now + socket_drains_for);
+ 
+                         // socket-close-before-confirmation: the 1-RTT copy is the last one.
+                         if pkt_type == Type::Short {
+@@ -6145,7 +6247,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+         let written = packet::encrypt_pkt(
+             &mut b,
+-            pn,
++            PathPacketNumber::new(path_id, pn)?, // socket-multipath
+             pn_len,
+             payload_len,
+             payload_offset,
+@@ -6203,13 +6305,15 @@ impl<F: BufFactory> Connection<F> {
+             path.recovery.delivery_rate_update_app_limited(true);
+         }
+ 
+-        self.next_pkt_num += 1;
++        // socket-multipath
++        *self.socket_next_pkt_num(path_id)? += 1;
+ 
+         // socket-first-pto-from-handshake
+         self.socket_first_sent.get_or_insert(now);
+ 
+         // socket-one-rtt-ack-confirms
+-        if pkt_type == Type::Short {
++        // socket-multipath: the first path's; no other one is there before the handshake is over.
++        if pkt_type == Type::Short && path_id == PathId::FIRST {
+             self.socket_first_one_rtt = self.socket_first_one_rtt.on_sent(pn);
+         }
+ 
+@@ -6295,8 +6399,17 @@ impl<F: BufFactory> Connection<F> {
+         // The skip counter may use values from an inactive path.
+         let cwnd = path.recovery.cwnd();
+         let max_datagram_size = path.recovery.max_datagram_size();
+-        self.pkt_num_spaces[epoch].on_packet_sent(&sent_pkt);
+-        self.pkt_num_manager.on_packet_sent(
++        // socket-multipath
++        let numbers = self
++            .socket_multipath
++            .numbers_of(path.socket_path_id, NumbersOf {
++                space: &mut self.pkt_num_spaces[epoch],
++                next: &mut self.next_pkt_num,
++                manager: &mut self.pkt_num_manager,
++            })
++            .ok_or(Error::InvalidState)?;
++        numbers.space.on_packet_sent(&sent_pkt);
++        numbers.manager.on_packet_sent(
+             cwnd,
+             max_datagram_size,
+             self.handshake_completed,
+@@ -9615,7 +9728,12 @@ impl<F: BufFactory> Connection<F> {
+             }
+ 
+             // We are ready to send data for this packet number space.
+-            if crypto_ctx.data_available() || pkt_space.ready() {
++            // socket-multipath: or for one of another path.
++            if crypto_ctx.data_available() ||
++                pkt_space.ready() ||
++                (epoch == packet::Epoch::Application &&
++                    self.socket_multipath.owes_acks())
++            {
+                 return Ok(Type::from_epoch(epoch));
+             }
+ 
+@@ -9715,6 +9833,9 @@ impl<F: BufFactory> Connection<F> {
+     ) -> Result<()> {
+         trace!("{} rx frm {:?}", self.trace_id, frame);
+ 
++        // socket-multipath: whose packets an ACK, or a PATH_ACK, acknowledges.
++        let (frame, acked_path) = self.socket_acknowledged_path(frame)?;
++
+         match frame {
+             frame::Frame::Padding { .. } => (),
+ 
+@@ -9740,14 +9861,31 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 let is_app_limited = self.delivery_rate_check_if_app_limited();
+ 
++                // socket-multipath: of a path that is not open nothing was sent, or nothing is waited for any more.
++                let Some(acked) =
++                    self.socket_multipath.numbers_of(acked_path, NumbersOf {
++                        space: &mut self.pkt_num_spaces[epoch],
++                        next: &mut self.next_pkt_num,
++                        manager: &mut self.pkt_num_manager,
++                    })
++                else {
++                    return self.socket_ack_of_no_open_path(acked_path);
++                };
++
+                 let largest_acked = ranges.last().expect(
+                     "ACK frames should always have at least one ack range",
+                 );
+ 
+                 for (_, p) in self.paths.iter_mut() {
++                    // socket-multipath: another path's packets have the same numbers.
++                    if p.socket_path_id != acked_path {
++                        continue;
++                    }
++
+                     // socket-ack-before-any-send: a space that has sent nothing has no largest packet number, and an ACK for it is for
+                     // a packet never sent too (RFC 9000 section 13.1).
+-                    if self.pkt_num_spaces[epoch]
++                    if acked
++                        .space
+                         .largest_tx_pkt_num
+                         .map_or(true, |largest_sent| largest_sent < largest_acked)
+                     {
+@@ -9773,11 +9911,11 @@ impl<F: BufFactory> Connection<F> {
+                         epoch,
+                         handshake_status,
+                         now,
+-                        self.pkt_num_manager.skip_pn(),
++                        acked.manager.skip_pn(),
+                         &self.trace_id,
+                     )?;
+ 
+-                    let skip_pn = self.pkt_num_manager.skip_pn();
++                    let skip_pn = acked.manager.skip_pn();
+                     let largest_acked =
+                         p.recovery.get_largest_acked_on_epoch(epoch);
+ 
+@@ -9786,7 +9924,7 @@ impl<F: BufFactory> Connection<F> {
+                         largest_acked.zip(skip_pn)
+                     {
+                         if largest_acked > skip_pn {
+-                            self.pkt_num_manager.set_skip_pn(None);
++                            acked.manager.set_skip_pn(None);
+                         }
+                     }
+ 
+@@ -9801,6 +9939,7 @@ impl<F: BufFactory> Connection<F> {
+                 if !self.is_server &&
+                     !self.handshake_confirmed &&
+                     epoch == packet::Epoch::Application &&
++                    acked_path == PathId::FIRST && // socket-multipath
+                     self.socket_first_one_rtt.acked_by(largest_acked)
+                 {
+                     self.peer_verified_initial_address = true;
+@@ -10306,7 +10445,11 @@ impl<F: BufFactory> Connection<F> {
+                 });
+ 
+                 let path = self.paths.get_active()?;
+-                self.draining_timer = Some(now + (path.recovery.pto() * 3));
++                // socket-multipath
++                let wait = self
++                    .socket_multipath
++                    .longest(path.recovery.pto() * 3, &self.paths);
++                self.draining_timer = Some(now + wait);
+             },
+ 
+             frame::Frame::ApplicationClose { error_code, reason } => {
+@@ -10317,7 +10460,11 @@ impl<F: BufFactory> Connection<F> {
+                 });
+ 
+                 let path = self.paths.get_active()?;
+-                self.draining_timer = Some(now + (path.recovery.pto() * 3));
++                // socket-multipath
++                let wait = self
++                    .socket_multipath
++                    .longest(path.recovery.pto() * 3, &self.paths);
++                self.draining_timer = Some(now + wait);
+             },
+ 
+             frame::Frame::HandshakeDone => {
+@@ -11295,11 +11442,26 @@ impl<F: BufFactory> Connection<F> {
+             return false;
+         }
+ 
+-        self.paths
+-            .iter()
+-            .filter_map(|(_, p)| p.recovery.get_largest_acked_on_epoch(epoch))
+-            .max()
+-            .is_some_and(|acked| acked >= self.socket_key_first_pn)
++        // socket-multipath
++        if !self
++            .socket_multipath
++            .may_update_keys(self.crypto_ctx[epoch].key_update.as_ref())
++        {
++            return false;
++        }
++
++        // socket-multipath: a packet of any path, held against the numbers of that path.
++        self.paths.iter().any(|(_, p)| {
++            p.recovery
++                .get_largest_acked_on_epoch(epoch)
++                .is_some_and(|acked| {
++                    acked >=
++                        self.socket_multipath.first_sealed(
++                            p.socket_path_id,
++                            self.socket_key_first_pn,
++                        )
++                })
++        })
+     }
+ 
+     /// Switches this endpoint's 1-RTT keys to the next generation and flips the key phase. The previous
+@@ -11346,6 +11508,7 @@ impl<F: BufFactory> Connection<F> {
+         self.socket_key_first_pn = self.next_pkt_num;
+         self.socket_key_self_update_pending = true;
+         self.socket_key_updates += 1;
++        self.socket_multipath.keys_replaced(); // socket-multipath
+ 
+         trace!("{} key update started", self.trace_id);
+ 
+diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
+--- a/quiche/src/packet.rs
++++ b/quiche/src/packet.rs
+@@ -41,6 +41,8 @@ use crate::frame;
+ use crate::rand;
+ use crate::ranges;
+ use crate::recovery;
++use crate::socket_multipath::PathId; // socket-multipath
++use crate::socket_multipath::PathPacketNumber; // socket-multipath
+ use crate::stream;
+ 
+ const FORM_BIT: u8 = 0x80;
+@@ -653,7 +655,7 @@ pub fn decode_pkt_num(largest_pn: u64, truncated_pn: u64, pn_len: usize) -> u64
+ }
+ 
+ pub fn decrypt_pkt<'a>(
+-    b: &'a mut octets::OctetsMut, pn: u64, pn_len: usize, payload_len: usize,
++    b: &'a mut octets::OctetsMut, pn: PathPacketNumber, pn_len: usize, payload_len: usize,
+     aead: &crypto::Open,
+ ) -> Result<octets::Octets<'a>> {
+     let payload_offset = b.off();
+@@ -699,7 +701,7 @@ pub fn encrypt_hdr(
+ }
+ 
+ pub fn encrypt_pkt(
+-    b: &mut octets::OctetsMut, pn: u64, pn_len: usize, payload_len: usize,
++    b: &mut octets::OctetsMut, pn: PathPacketNumber, pn_len: usize, payload_len: usize,
+     payload_offset: usize, extra_in: Option<&[u8]>, aead: &mut crypto::Seal,
+ ) -> Result<usize> {
+     let (mut header, mut payload) = b.split_at(payload_offset)?;
+@@ -834,7 +836,7 @@ pub fn refuse(
+ 
+     encrypt_pkt(
+         &mut b,
+-        PKT_NUM,
++        PathPacketNumber::new(PathId::FIRST, PKT_NUM)?,
+         PKT_NUM_LEN,
+         payload_len,
+         payload_offset,
+@@ -894,7 +896,13 @@ fn compute_retry_integrity_tag(
+ 
+     let mut out_tag = vec![0_u8; TAG_LEN];
+ 
+-    let out_len = key.seal_with_u64_counter(0, &pseudo, &mut out_tag, 0, None)?;
++    let out_len = key.seal_with_u64_counter(
++        PathPacketNumber::ZERO, // socket-multipath
++        &pseudo,
++        &mut out_tag,
++        0,
++        None,
++    )?;
+ 
+     // Ensure that the output only contains the AEAD tag.
+     if out_len != out_tag.len() {
+@@ -911,6 +919,8 @@ pub struct KeyUpdate {
+     /// The packet number triggered the latest key-update.
+     ///
+     /// Incoming packets with lower pn should use this (prev) crypto key.
++    /// socket-multipath: of path 0. u64::MAX until a packet of it came with the new key. Each other path has its own,
++    /// see socket_multipath::Numbers.
+     pub pn_on_update: u64,
+ 
+     /// Whether ACK frame for key-update has been sent.
+@@ -1610,7 +1620,7 @@ mod tests {
+         assert_eq!(pn, expected_pn);
+ 
+         let payload =
+-            decrypt_pkt(&mut b, pn, hdr.pkt_num_len, payload_len, &aead).unwrap();
++            decrypt_pkt(&mut b, PathPacketNumber::first(pn), hdr.pkt_num_len, payload_len, &aead).unwrap();
+ 
+         let payload = payload.as_ref();
+         assert_eq!(&payload[..expected_frames.len()], expected_frames);
+@@ -1828,7 +1838,7 @@ mod tests {
+         assert_eq!(pn, 654_360_564);
+ 
+         let payload =
+-            decrypt_pkt(&mut b, pn, hdr.pkt_num_len, payload_len, &aead).unwrap();
++            decrypt_pkt(&mut b, PathPacketNumber::first(pn), hdr.pkt_num_len, payload_len, &aead).unwrap();
+ 
+         let payload = payload.as_ref();
+         assert_eq!(&payload, &[0x01]);
+@@ -1864,7 +1874,7 @@ mod tests {
+ 
+         let written = encrypt_pkt(
+             &mut b,
+-            pn,
++            PathPacketNumber::first(pn),
+             pn_len,
+             payload_len,
+             payload_offset,
+@@ -2201,7 +2211,7 @@ mod tests {
+ 
+         let written = encrypt_pkt(
+             &mut b,
+-            pn,
++            PathPacketNumber::first(pn),
+             pn_len,
+             payload_len,
+             payload_offset,
+@@ -2242,7 +2252,7 @@ mod tests {
+                 .unwrap();
+ 
+         assert_eq!(
+-            decrypt_pkt(&mut b, 0, 1, payload_len, &aead),
++            decrypt_pkt(&mut b, PathPacketNumber::ZERO, 1, payload_len, &aead),
+             Err(Error::InvalidPacket)
+         );
+     }
+@@ -2276,7 +2286,7 @@ mod tests {
+                 .unwrap();
+ 
+         assert_eq!(
+-            decrypt_pkt(&mut b, 0, 1, payload_len, &aead),
++            decrypt_pkt(&mut b, PathPacketNumber::ZERO, 1, payload_len, &aead),
+             Err(Error::CryptoFail)
+         );
+     }
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -47,6 +47,7 @@ use crate::recovery::Bandwidth;
+ use crate::recovery::HandshakeStatus;
+ use crate::recovery::OnLossDetectionTimeoutOutcome;
+ use crate::recovery::RecoveryOps;
++use crate::socket_multipath::PathId; // socket-multipath
+ 
+ /// socket-unanswered-challenge-asked-again: the probe timeout of a path without an RTT sample: kInitialRtt, four times
+ /// half of it, and the peer's acknowledgement delay (RFC 9002 sections 6.2.1 and 6.2.2).
+@@ -176,6 +177,10 @@ pub struct Path {
+     /// Destination CID sequence number used over that path.
+     pub active_dcid_seq: Option<u64>,
+ 
++    /// socket-multipath: whose packet numbers and connection ids it uses (RFC 10069 section 1.1). Several of these paths
++    /// may, one after the other: a path id stays while its addresses change.
++    pub(crate) socket_path_id: PathId,
++
+     /// The current validation state of the path.
+     state: PathState,
+ 
+@@ -329,6 +334,7 @@ impl Path {
+             peer_addr,
+             active_scid_seq,
+             active_dcid_seq,
++            socket_path_id: PathId::FIRST, // socket-multipath
+             state,
+             active: false,
+             recovery: recovery::Recovery::new_with_config(recovery_config),
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -5,18 +5,22 @@
+ //! before and reads the extension's frames as frames of an unknown type.
+ 
+ use crate::buffers::BufFactory;
++use crate::crypto;
+ use crate::frame;
+ use crate::frame::EcnCounts;
+ use crate::frame::Frame;
+ use crate::packet;
+ use crate::packet::Type;
++use crate::path;
+ use crate::ranges;
++use crate::recovery::RecoveryOps;
+ use crate::Connection;
+ use crate::Error;
+ use crate::Header;
+ use crate::Result;
+ use crate::WireErrorCode;
+ 
++use std::time::Duration;
+ use std::time::Instant;
+ 
+ /// The initial_max_path_id transport parameter (section 2.1).
+@@ -25,9 +29,6 @@ pub(crate) const INITIAL_MAX_PATH_ID: u64 = 0x3e;
+ /// The largest path id there is: the nonce has 32 bits for it (section 2.4).
+ const LARGEST_PATH_ID: u64 = u32::MAX as u64;
+ 
+-/// The path of the handshake.
+-const FIRST_PATH: u64 = 0;
+-
+ /// The largest path id this endpoint may allow: there is no second path yet.
+ pub(crate) const LARGEST_OFFER: u64 = 0;
+ 
+@@ -42,8 +43,168 @@ const MAX_PATH_ID: u64 = 0x3e7a;
+ const PATHS_BLOCKED: u64 = 0x3e7b;
+ const PATH_CIDS_BLOCKED: u64 = 0x3e7c;
+ 
++/// The id of a path (section 1.1): the same in both directions, counted up from the 0 of the handshake's path, and
++/// never used for a second one.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
++pub struct PathId(u32);
++
++impl PathId {
++    /// The path of the handshake, and the only one of a connection without the extension.
++    pub const FIRST: PathId = PathId(0);
++
++    /// The path id a frame names, if there may be such a one.
++    pub fn from_wire(id: u64) -> Option<PathId> {
++        u32::try_from(id).ok().map(PathId)
++    }
++
++    pub fn to_wire(self) -> u64 {
++        self.0.into()
++    }
++}
++
++/// A packet number together with the path that counted it. Every path counts from 0 (section 1), so a number alone
++/// names several packets, and sealing two of them with one nonce would break the encryption. That is why only this is
++/// what a key seals and opens with.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct PathPacketNumber {
++    path: PathId,
++    number: u64,
++}
++
++impl PathPacketNumber {
++    /// Number 0 of the first path.
++    pub const ZERO: PathPacketNumber = PathPacketNumber {
++        path: PathId::FIRST,
++        number: 0,
++    };
++
++    /// An error for a number a packet cannot have (RFC 9000 section 12.3): it would reach into the path's bits.
++    pub fn new(path: PathId, number: u64) -> Result<PathPacketNumber> {
++        if number > octets::MAX_VAR_INT {
++            return Err(Error::InvalidPacket);
++        }
++
++        Ok(PathPacketNumber { path, number })
++    }
++
++    #[cfg(test)]
++    pub fn first(number: u64) -> PathPacketNumber {
++        PathPacketNumber::new(PathId::FIRST, number).unwrap()
++    }
++
++    /// The path's number 0, unless this is it.
++    pub fn zero_before(self) -> Option<PathPacketNumber> {
++        (self.number > 0).then_some(PathPacketNumber { number: 0, ..self })
++    }
++
++    /// Figure 1: 32 bits of path id, two zero bits, 62 bits of packet number.
++    pub fn to_be_bytes(self) -> [u8; 12] {
++        let mut bytes = [0; 12];
++        let (path, number) = bytes.split_at_mut(4);
++        path.copy_from_slice(&self.path.0.to_be_bytes());
++        number.copy_from_slice(&self.number.to_be_bytes());
++        bytes
++    }
++}
++
++/// The contexts a 1-RTT key seals the packets of the paths beside the first with.
++///
++/// The key is the same for all (section 2.4). But BoringSSL's TLS 1.3 AES-GCM refuses a packet number that is not above
++/// the last one the same context sealed, and every path counts for itself. With a context for each path it goes on
++/// refusing a number used twice, on each of them.
++#[derive(Default)]
++pub(crate) struct PathKeys(Vec<(PathId, crypto::PacketKey)>);
++
++impl PathKeys {
++    /// The context for the path of `number`, made when the path first needs it.
++    pub(crate) fn of<'a>(
++        &'a mut self, number: PathPacketNumber, first: &'a mut crypto::PacketKey,
++        alg: crypto::Algorithm, secret: &[u8],
++    ) -> Result<&'a mut crypto::PacketKey> {
++        if number.path == PathId::FIRST {
++            return Ok(first);
++        }
++
++        let known = self.0.iter().position(|(path, _)| *path == number.path);
++
++        let at = match known {
++            Some(at) => at,
++
++            None => {
++                let key = crypto::PacketKey::for_path(alg, secret, number)?;
++                self.0.push((number.path, key));
++                self.0.len() - 1
++            },
++        };
++
++        Ok(&mut self.0[at].1)
++    }
++}
++
++/// What a path counts for itself: packet numbers both ways, what it has to acknowledge, and where the current key
++/// began on it. The first path's are fields of the connection, which had them before there were others.
++pub(crate) struct Numbers {
++    pub(crate) space: packet::PktNumSpace,
++
++    /// The number of the next packet.
++    pub(crate) next: u64,
++
++    pub(crate) manager: packet::PktNumManager,
++
++    /// The first number sealed with the current key.
++    pub(crate) first_sealed: u64,
++
++    /// The first number that came with the current key, once one did.
++    first_opened: Option<u64>,
++}
++
++impl Numbers {
++    fn new() -> Numbers {
++        Numbers {
++            space: packet::PktNumSpace::new(),
++            next: 0,
++            manager: packet::PktNumManager::new(),
++            first_sealed: 0,
++            first_opened: None,
++        }
++    }
++}
++
++/// A path beside the first.
++pub(crate) struct OtherPath {
++    id: PathId,
++    numbers: Numbers,
++}
++
++impl Agreed {
++    fn new(ours: u64, theirs: u64) -> Agreed {
++        Agreed {
++            ours,
++            theirs_at_first: theirs,
++            theirs,
++            others: Vec::new(),
++        }
++    }
++
++    /// Opens a path beside the first. What decides to is not here yet.
++    #[allow(dead_code)]
++    fn open(&mut self, path: PathId) {
++        self.others.push(OtherPath {
++            id: path,
++            numbers: Numbers::new(),
++        });
++    }
++}
++
++/// One path's numbers, wherever they are kept.
++pub(crate) struct NumbersOf<'a> {
++    pub(crate) space: &'a mut packet::PktNumSpace,
++    pub(crate) next: &'a mut u64,
++    pub(crate) manager: &'a mut packet::PktNumManager,
++}
++
+ /// Whether RFC 10069 holds on a connection.
+-#[derive(Debug, Default)]
++#[derive(Default)]
+ pub(crate) enum Multipath {
+     /// It does not: this endpoint did not ask for it, or its peer did not.
+     #[default]
+@@ -57,11 +218,10 @@ pub(crate) enum Multipath {
+     Withheld,
+ 
+     /// Both ends offered it.
+-    On(Agreed),
++    On(Box<Agreed>),
+ }
+ 
+-/// What the two ends told each other.
+-#[derive(Debug)]
++/// What the two ends told each other, and the paths beside the first.
+ pub(crate) struct Agreed {
+     /// The largest path id this endpoint allows.
+     ours: u64,
+@@ -71,6 +231,9 @@ pub(crate) struct Agreed {
+ 
+     /// The largest path id the peer allows now.
+     theirs: u64,
++
++    /// The open paths beside the first, in the order they were opened.
++    others: Vec<OtherPath>,
+ }
+ 
+ impl Multipath {
+@@ -88,6 +251,183 @@ impl Multipath {
+         }
+     }
+ 
++    fn others(&self) -> &[OtherPath] {
++        match self {
++            Multipath::On(agreed) => &agreed.others,
++            _ => &[],
++        }
++    }
++
++    fn others_mut(&mut self) -> &mut [OtherPath] {
++        match self {
++            Multipath::On(agreed) => &mut agreed.others,
++            _ => &mut [],
++        }
++    }
++
++    fn numbers(&self, path: PathId) -> Option<&Numbers> {
++        self.others()
++            .iter()
++            .find(|other| other.id == path)
++            .map(|other| &other.numbers)
++    }
++
++    fn numbers_mut(&mut self, path: PathId) -> Option<&mut Numbers> {
++        self.others_mut()
++            .iter_mut()
++            .find(|other| other.id == path)
++            .map(|other| &mut other.numbers)
++    }
++
++    /// The packet number space of a path; `first` is that of the first. None for a path that is not open.
++    pub(crate) fn space<'a>(
++        &'a mut self, path: PathId, first: &'a mut packet::PktNumSpace,
++    ) -> Option<&'a mut packet::PktNumSpace> {
++        if path == PathId::FIRST {
++            return Some(first);
++        }
++
++        self.numbers_mut(path).map(|numbers| &mut numbers.space)
++    }
++
++    /// The numbers of a path; `first` are those of the first. None for a path that is not open.
++    pub(crate) fn numbers_of<'a>(
++        &'a mut self, path: PathId, first: NumbersOf<'a>,
++    ) -> Option<NumbersOf<'a>> {
++        if path == PathId::FIRST {
++            return Some(first);
++        }
++
++        self.numbers_mut(path).map(|numbers| NumbersOf {
++            space: &mut numbers.space,
++            next: &mut numbers.next,
++            manager: &mut numbers.manager,
++        })
++    }
++
++    /// The largest number that came on a path, which the next one is told from. None for a path that is not open.
++    pub(crate) fn largest_received(
++        &self, path: PathId, first: &packet::PktNumSpace,
++    ) -> Option<u64> {
++        if path == PathId::FIRST {
++            return Some(first.largest_rx_pkt_num);
++        }
++
++        self.numbers(path)
++            .map(|numbers| numbers.space.largest_rx_pkt_num)
++    }
++
++    /// Whether a packet in the key phase that was, while its key is still here, was sealed with that key: every one is
++    /// that comes before the first of its own path in the phase that is (section 2.5, RFC 9001 section 6.5). Numbers of
++    /// different paths say nothing about each other.
++    pub(crate) fn before_key_update(
++        &self, pn: PathPacketNumber, update: &packet::KeyUpdate,
++    ) -> bool {
++        if pn.path == PathId::FIRST {
++            return pn.number < update.pn_on_update;
++        }
++
++        self.numbers(pn.path)
++            .and_then(|numbers| numbers.first_opened)
++            .is_none_or(|first| pn.number < first)
++    }
++
++    /// A packet of a path was opened with the current key while the last one is kept.
++    pub(crate) fn opened_with_current_key(
++        &mut self, pn: PathPacketNumber, update: Option<&mut packet::KeyUpdate>,
++    ) {
++        if pn.path != PathId::FIRST {
++            if let Some(numbers) = self.numbers_mut(pn.path) {
++                numbers.first_opened.get_or_insert(pn.number);
++            }
++        } else if let Some(update) =
++            update.filter(|update| update.pn_on_update == u64::MAX)
++        {
++            update.pn_on_update = pn.number;
++        }
++    }
++
++    /// The keys were replaced: every path begins anew with them.
++    pub(crate) fn keys_replaced(&mut self) {
++        for other in self.others_mut() {
++            other.numbers.first_sealed = other.numbers.next;
++            other.numbers.first_opened = None;
++        }
++    }
++
++    /// The first number a path sealed with the current key.
++    pub(crate) fn first_sealed(&self, path: PathId, first: u64) -> u64 {
++        if path == PathId::FIRST {
++            return first;
++        }
++
++        self.numbers(path)
++            .map_or(u64::MAX, |numbers| numbers.first_sealed)
++    }
++
++    /// How long an old key and a closed connection are kept: `one` is three PTOs of the path at hand, and with the
++    /// extension it is three of the path with the largest (sections 2.5 and 2.6).
++    pub(crate) fn longest(
++        &self, one: Duration, paths: &path::PathMap,
++    ) -> Duration {
++        if !matches!(self, Multipath::On(_)) {
++            return one;
++        }
++
++        paths
++            .iter()
++            .map(|(_, p)| p.recovery.pto() * 3)
++            .fold(one, Duration::max)
++    }
++
++    /// Whether another path than the first has something to acknowledge.
++    pub(crate) fn owes_acks(&self) -> bool {
++        self.others()
++            .iter()
++            .any(|other| other.numbers.space.ready())
++    }
++
++    /// What the paths beside the first have to acknowledge, one PATH_ACK each. Any path may bring it (section 4.1).
++    /// `push` tells whether the frame went into the packet.
++    pub(crate) fn acknowledge_others<P>(
++        &mut self, now: Instant, ack_delay_exponent: u64, mut push: P,
++    ) -> Result<()>
++    where
++        P: FnMut(Frame) -> Result<bool>,
++    {
++        for OtherPath { id, numbers } in self.others_mut() {
++            let space = &mut numbers.space;
++
++            if !space.ready() || space.recv_pkt_need_ack.len() == 0 {
++                continue;
++            }
++
++            let ack_delay = now
++                .saturating_duration_since(space.largest_rx_pkt_time)
++                .as_micros() as u64 >>
++                ack_delay_exponent;
++
++            let frame = Frame::Path(PathFrame::Ack {
++                path_id: id.to_wire(),
++                ack_delay,
++                ranges: space.recv_pkt_need_ack.clone(),
++                ecn_counts: None, // sending ECN is not supported at this time
++            });
++
++            if push(frame)? {
++                space.ack_elicited = false;
++            }
++        }
++
++        Ok(())
++    }
++
++    /// Whether the last key update is long enough ago for this endpoint to start another. The extension asks for three
++    /// of the largest PTOs since it was confirmed (section 2.5), and that long its old key is kept.
++    pub(crate) fn may_update_keys(&self, last: Option<&packet::KeyUpdate>) -> bool {
++        !matches!(self, Multipath::On(_)) || last.is_none()
++    }
++
+     /// The frame that acknowledges what `space` received. PATH_ACK is for 1-RTT packets once the handshake is
+     /// complete (section 2.3), 0-RTT packets not acknowledged before then included.
+     pub(crate) fn ack_frame(
+@@ -101,7 +441,7 @@ impl Multipath {
+                 if handshake_completed &&
+                     epoch == packet::Epoch::Application =>
+                 Frame::Path(PathFrame::Ack {
+-                    path_id: FIRST_PATH,
++                    path_id: PathId::FIRST.to_wire(),
+                     ack_delay,
+                     ranges,
+                     ecn_counts,
+@@ -523,11 +863,8 @@ impl<F: BufFactory> Connection<F> {
+         let ours = self.local_transport_params.initial_max_path_id;
+ 
+         self.socket_multipath = match ours.zip(theirs) {
+-            Some((ours, theirs)) => Multipath::On(Agreed {
+-                ours,
+-                theirs_at_first: theirs,
+-                theirs,
+-            }),
++            Some((ours, theirs)) =>
++                Multipath::On(Box::new(Agreed::new(ours, theirs))),
+ 
+             None => Multipath::Off,
+         };
+@@ -535,6 +872,73 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
++    /// The path whose ids the packet's destination id is one of.
++    pub(crate) fn socket_path_of(&self, _hdr: &Header) -> PathId {
++        // Only the first path has ids yet.
++        PathId::FIRST
++    }
++
++    /// The packet number space of an open path.
++    pub(crate) fn socket_space(
++        &mut self, epoch: packet::Epoch, path: PathId,
++    ) -> Result<&mut packet::PktNumSpace> {
++        self.socket_multipath
++            .space(path, &mut self.pkt_num_spaces[epoch])
++            .ok_or(Error::InvalidState)
++    }
++
++    /// The next packet number of an open path.
++    pub(crate) fn socket_next_pkt_num(
++        &mut self, path: PathId,
++    ) -> Result<&mut u64> {
++        if path == PathId::FIRST {
++            return Ok(&mut self.next_pkt_num);
++        }
++
++        self.socket_multipath
++            .numbers_mut(path)
++            .map(|numbers| &mut numbers.next)
++            .ok_or(Error::InvalidState)
++    }
++
++    /// A PATH_ACK for a path that is not open acknowledges packets that were never sent (RFC 9000 section 13.1).
++    pub(crate) fn socket_ack_of_no_open_path(&self, _: PathId) -> Result<()> {
++        Err(Error::InvalidAckRange)
++    }
++
++    /// Takes a PATH_ACK apart into the ACK frame it extends (section 4.1) and the path whose packets it acknowledges;
++    /// an ACK frame is for the first (section 2.3).
++    pub(crate) fn socket_acknowledged_path(
++        &self, frame: Frame,
++    ) -> Result<(Frame, PathId)> {
++        let Frame::Path(PathFrame::Ack {
++            path_id,
++            ack_delay,
++            ranges,
++            ecn_counts,
++        }) = frame
++        else {
++            return Ok((frame, PathId::FIRST));
++        };
++
++        let Multipath::On(agreed) = &self.socket_multipath else {
++            return Err(Error::InvalidFrame);
++        };
++
++        // Section 4.
++        let path = PathId::from_wire(path_id)
++            .filter(|path| path.to_wire() <= agreed.ours)
++            .ok_or(Error::InvalidPacket)?;
++
++        let frame = Frame::ACK {
++            ack_delay,
++            ranges,
++            ecn_counts,
++        };
++
++        Ok((frame, path))
++    }
++
+     pub(crate) fn socket_process_path_frame(
+         &mut self, frame: PathFrame, hdr: &Header, recv_path_id: usize,
+         epoch: packet::Epoch, now: Instant,
+@@ -552,24 +956,10 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         match frame {
+-            // The frames of RFC 9000 with a path id in front do for path 0 what those do (sections 2.3 and 3.2).
+-            PathFrame::Ack {
+-                ack_delay,
+-                ranges,
+-                ecn_counts,
+-                ..
+-            } => self.process_frame(
+-                Frame::ACK {
+-                    ack_delay,
+-                    ranges,
+-                    ecn_counts,
+-                },
+-                hdr,
+-                recv_path_id,
+-                epoch,
+-                now,
+-            ),
++            // process_frame has taken it for the ACK frame it is.
++            PathFrame::Ack { .. } => Ok(()),
+ 
++            // For path 0 they do what the frames of RFC 9000 do (section 3.2).
+             PathFrame::NewConnectionId {
+                 seq_num,
+                 retire_prior_to,
+diff --git a/quiche/src/socket_multipath_tests.rs b/quiche/src/socket_multipath_tests.rs
+--- a/quiche/src/socket_multipath_tests.rs
++++ b/quiche/src/socket_multipath_tests.rs
+@@ -450,11 +450,7 @@ fn s2_3_one_rtt_packets_are_acknowledged_with_path_ack() {
+ 
+ #[test]
+ fn s2_3_no_path_ack_before_the_handshake_is_complete() {
+-    let multipath = Multipath::On(Agreed {
+-        ours: 0,
+-        theirs_at_first: 0,
+-        theirs: 0,
+-    });
++    let multipath = Multipath::On(Box::new(Agreed::new(0, 0)));
+     let frame = |epoch, completed| {
+         multipath.ack_frame(epoch, completed, 1, ranges(&[0..1]))
+     };
+@@ -762,11 +758,7 @@ fn s4_4_an_id_is_1_to_20_bytes_long() {
+ /// Section 4: a frame of the extension in any packet but a 1-RTT one is a PROTOCOL_VIOLATION.
+ #[test]
+ fn s4_only_one_rtt_packets_bring_them() {
+-    let on = Multipath::On(Agreed {
+-        ours: 0,
+-        theirs_at_first: 0,
+-        theirs: 0,
+-    });
++    let on = Multipath::On(Box::new(Agreed::new(0, 0)));
+     for multipath in [on, Multipath::Offered, Multipath::Withheld] {
+         for ty in [Type::Initial, Type::Handshake, Type::ZeroRTT] {
+             assert_eq!(multipath.admits(ty), Err(Error::InvalidPacket));
+@@ -888,7 +880,7 @@ fn s4_6_max_path_id_only_rises_within_its_bounds() {
+         )
+         .map(|_| match &pipe.server.socket_multipath {
+             Multipath::On(agreed) => agreed.theirs,
+-            other => panic!("{other:?}"),
++            _ => panic!("no agreement"),
+         })
+     };
+ 
+@@ -956,3 +948,272 @@ fn a_frame_takes_no_more_room_than_before() {
+     assert!(size_of::<PathFrame>() <= before + size_of::<u64>());
+     println!("{} {} {}", size_of::<Frame>(), size_of::<PathFrame>(), before);
+ }
++
++fn path(id: u32) -> PathId {
++    PathId::from_wire(id.into()).unwrap()
++}
++
++fn number(id: u32, number: u64) -> PathPacketNumber {
++    PathPacketNumber::new(path(id), number).unwrap()
++}
++
++/// The worked example of section 2.4, Figure 3.
++#[test]
++fn s2_4_the_nonce_of_the_rfcs_example() {
++    let iv = [
++        0x6b, 0x26, 0x11, 0x4b, 0x9c, 0xba, 0x2b, 0x63, 0xa9, 0xe8, 0xdd, 0x4f,
++    ];
++    let pn = number(3, 54321);
++
++    assert_eq!(pn.to_be_bytes(), [
++        0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0xd4, 0x31
++    ]);
++    assert_eq!(crypto::make_nonce(&iv, pn), [
++        0x6b, 0x26, 0x11, 0x48, 0x9c, 0xba, 0x2b, 0x63, 0xa9, 0xe8, 0x09, 0x7e,
++    ]);
++}
++
++/// Section 2.4: for path 0 the nonce is the one of RFC 9001 section 5.3: the IV with the number in its last 8 bytes.
++#[test]
++fn s2_4_the_nonce_of_path_0_is_the_one_it_was() {
++    let iv = [
++        0x6b, 0x26, 0x11, 0x4b, 0x9c, 0xba, 0x2b, 0x63, 0xa9, 0xe8, 0xdd, 0x4f,
++    ];
++    for pn in [0, 1, 0xd431, u32::MAX.into(), 1 << 40, octets::MAX_VAR_INT] {
++        let mut expected = iv;
++        for (byte, x) in expected[4..].iter_mut().zip(u64::to_be_bytes(pn)) {
++            *byte ^= x;
++        }
++        assert_eq!(crypto::make_nonce(&iv, number(0, pn)), expected);
++    }
++}
++
++/// Figure 1: a path id fills the 32 bits before the number, and no number reaches into them.
++#[test]
++fn s2_4_every_path_and_number_has_a_nonce_of_its_own() {
++    let mut seen = std::collections::HashSet::new();
++    for id in [0, 1, 2, 3, 255, 256, u32::MAX] {
++        for pn in [0, 1, 2, 3, 255, 256, 1 << 32, octets::MAX_VAR_INT] {
++            assert!(seen.insert(number(id, pn).to_be_bytes()));
++        }
++    }
++
++    assert_eq!(
++        PathPacketNumber::new(path(1), octets::MAX_VAR_INT + 1),
++        Err(Error::InvalidPacket)
++    );
++    assert_eq!(PathId::from_wire(LARGEST + 1), None);
++}
++
++const ALGORITHMS: [crypto::Algorithm; 3] = [
++    crypto::Algorithm::AES128_GCM,
++    crypto::Algorithm::AES256_GCM,
++    crypto::Algorithm::ChaCha20_Poly1305,
++];
++
++fn keys(alg: crypto::Algorithm) -> (crypto::Seal, crypto::Open) {
++    let secret = [0x42; 32];
++    (
++        crypto::Seal::from_secret(alg, &secret).unwrap(),
++        crypto::Open::from_secret(alg, &secret).unwrap(),
++    )
++}
++
++fn seal(key: &mut crypto::Seal, pn: PathPacketNumber) -> Result<Vec<u8>> {
++    let mut buf = vec![0x11; 40];
++    let len = key.seal_with_u64_counter(pn, b"header", &mut buf, 24, None)?;
++    buf.truncate(len);
++    Ok(buf)
++}
++
++fn opens(key: &crypto::Open, pn: PathPacketNumber, sealed: &[u8]) -> bool {
++    let mut buf = sealed.to_vec();
++    match key.open_with_u64_counter(pn, b"header", &mut buf) {
++        Ok(len) => {
++            assert_eq!(buf[..len], [0x11; 24]);
++            true
++        },
++        Err(_) => false,
++    }
++}
++
++/// Section 2.4: one key for all paths, one nonce for each path's packet: a packet opens as that of its path only.
++#[test]
++fn s2_4_the_same_number_on_two_paths_is_two_packets() {
++    for alg in ALGORITHMS {
++        let (mut sealing, opening) = keys(alg);
++
++        // Numbers of the paths in turn, each counting for itself, one behind the other.
++        for pn in 1..20 {
++            let mut sealed = vec![];
++            for id in [0, 1, 7, u32::MAX] {
++                let packet = seal(&mut sealing, number(id, pn)).unwrap();
++                assert!(!sealed.contains(&packet));
++                sealed.push(packet);
++            }
++            for (i, packet) in sealed.iter().enumerate() {
++                for (j, id) in [0, 1, 7, u32::MAX].into_iter().enumerate() {
++                    assert_eq!(
++                        opens(&opening, number(id, pn), packet),
++                        i == j,
++                        "{alg:?} {pn} {i} {j}"
++                    );
++                }
++            }
++        }
++    }
++}
++
++/// BoringSSL goes on refusing to seal a second packet with a nonce, on every path, whatever the others count.
++#[test]
++fn s2_4_a_number_is_sealed_once_on_each_path() {
++    for alg in [
++        crypto::Algorithm::AES128_GCM,
++        crypto::Algorithm::AES256_GCM,
++    ] {
++        let (mut sealing, _) = keys(alg);
++        for (id, pn) in [(0, 900), (1, 0), (1, 1), (2, 0), (1, 50), (2, 3)] {
++            assert!(seal(&mut sealing, number(id, pn)).is_ok());
++        }
++        for (id, pn) in [(0, 900), (1, 1), (1, 50), (1, 49), (2, 0), (2, 3)] {
++            assert!(seal(&mut sealing, number(id, pn)).is_err(), "{id} {pn}");
++        }
++        assert!(seal(&mut sealing, number(1, 51)).is_ok());
++    }
++}
++
++/// Section 2.5: with a new key a path goes on counting, so its first number is any.
++#[test]
++fn s2_5_a_path_goes_on_counting_with_the_next_key() {
++    for alg in ALGORITHMS {
++        let (sealing, opening) = keys(alg);
++        let mut next = sealing.derive_next_packet_key().unwrap();
++        let next_open = opening.derive_next_packet_key().unwrap();
++
++        for id in [1, 2] {
++            for pn in 499..700 {
++                let sealed = seal(&mut next, number(id, pn)).unwrap();
++                assert!(opens(&next_open, number(id, pn), &sealed));
++                assert!(!opens(&opening, number(id, pn), &sealed));
++            }
++        }
++    }
++}
++
++/// A connection's agreement with these paths open beside the first.
++fn with_open_paths(ids: &[u32]) -> Multipath {
++    let mut agreed = Agreed::new(7, 7);
++    for id in ids {
++        agreed.open(path(*id));
++    }
++    Multipath::On(Box::new(agreed))
++}
++
++fn an_update() -> packet::KeyUpdate {
++    packet::KeyUpdate {
++        crypto_open: keys(crypto::Algorithm::AES128_GCM).1,
++        pn_on_update: u64::MAX,
++        update_acked: false,
++        timer: crate::now(),
++    }
++}
++
++/// Section 2.5: where the new key began is known for each path by itself. What one path's numbers say about its
++/// packets, they do not say about another's.
++#[test]
++fn s2_5_the_older_key_is_told_on_the_packets_own_path() {
++    let mut multipath = with_open_paths(&[1, 2]);
++    let mut update = an_update();
++    multipath.keys_replaced();
++
++    // Nothing came with the new key: every packet in the old phase is an old one.
++    for id in 0..3 {
++        assert!(multipath.before_key_update(number(id, 1 << 50), &update));
++    }
++
++    multipath.opened_with_current_key(number(1, 10), Some(&mut update));
++    assert!(multipath.before_key_update(number(1, 9), &update));
++    assert!(!multipath.before_key_update(number(1, 10), &update));
++    assert!(multipath.before_key_update(number(0, 5000), &update));
++    assert!(multipath.before_key_update(number(2, 5000), &update));
++
++    multipath.opened_with_current_key(number(0, 4000), Some(&mut update));
++    assert!(multipath.before_key_update(number(0, 3999), &update));
++    assert!(!multipath.before_key_update(number(0, 4000), &update));
++    assert!(!multipath.before_key_update(number(1, 10), &update));
++
++    // A later packet does not move the mark, and the next update takes it away.
++    multipath.opened_with_current_key(number(1, 20), Some(&mut update));
++    assert!(!multipath.before_key_update(number(1, 15), &update));
++    multipath.keys_replaced();
++    assert!(multipath.before_key_update(number(1, 15), &an_update()));
++}
++
++/// Section 1: a space for each path. What one received, owes or sent is no business of another.
++#[test]
++fn s1_every_path_has_a_packet_number_space() {
++    let mut multipath = with_open_paths(&[1, 2]);
++    let mut first = packet::PktNumSpace::new();
++
++    let space = multipath.space(path(1), &mut first).unwrap();
++    space.recv_pkt_num.insert(5);
++    space.recv_pkt_need_ack.push_item(5);
++    space.ack_elicited = true;
++    space.largest_rx_pkt_num = 5;
++
++    assert_eq!(multipath.largest_received(path(1), &first), Some(5));
++    for other in [0, 2] {
++        assert_eq!(multipath.largest_received(path(other), &first), Some(0));
++        let space = multipath.space(path(other), &mut first).unwrap();
++        assert!(!space.recv_pkt_num.contains(5));
++        assert_eq!(space.recv_pkt_need_ack.len(), 0);
++        assert!(!space.ready());
++    }
++
++    // A path that is not open has none.
++    assert_eq!(multipath.largest_received(path(3), &first), None);
++    assert!(multipath.space(path(3), &mut first).is_none());
++}
++
++/// Section 4.1: one PATH_ACK for each path that owes one, with its id, and it owes no more once it is written.
++#[test]
++fn s4_1_each_path_is_acknowledged_with_its_id() {
++    let mut multipath = with_open_paths(&[1, 2, 3]);
++    let mut first = packet::PktNumSpace::new();
++    for (id, pn) in [(1, 5), (3, 5)] {
++        let space = multipath.space(path(id), &mut first).unwrap();
++        space.recv_pkt_need_ack.push_item(pn);
++        space.ack_elicited = true;
++    }
++    assert!(multipath.owes_acks());
++
++    let mut frames = vec![];
++    // The first one does not fit, and is owed on.
++    multipath
++        .acknowledge_others(crate::now(), 3, |frame| {
++            frames.push(frame);
++            Ok(frames.len() > 1)
++        })
++        .unwrap();
++    let told: Vec<_> = frames
++        .iter()
++        .map(|frame| match frame {
++            Frame::Path(PathFrame::Ack {
++                path_id, ranges, ..
++            }) => (*path_id, ranges.last()),
++            frame => panic!("{frame:?}"),
++        })
++        .collect();
++    assert_eq!(told, [(1, Some(5)), (3, Some(5))]);
++    assert!(multipath.owes_acks());
++
++    frames.clear();
++    multipath
++        .acknowledge_others(crate::now(), 3, |frame| {
++            frames.push(frame);
++            Ok(true)
++        })
++        .unwrap();
++    assert_eq!(frames.len(), 1);
++    assert!(!multipath.owes_acks());
++}
+diff --git a/quiche/src/test_utils.rs b/quiche/src/test_utils.rs
+--- a/quiche/src/test_utils.rs
++++ b/quiche/src/test_utils.rs
+@@ -571,7 +571,7 @@ pub fn encode_pkt<F: BufFactory>(
+ 
+     let written = packet::encrypt_pkt(
+         &mut b,
+-        pn,
++        crate::socket_multipath::PathPacketNumber::first(pn),
+         pn_len,
+         payload_len,
+         payload_offset,
+@@ -606,7 +606,13 @@ pub fn decode_pkt<F: BufFactory>(
+     );
+ 
+     let mut payload =
+-        packet::decrypt_pkt(&mut b, pn, hdr.pkt_num_len, payload_len, aead)
++        packet::decrypt_pkt(
++            &mut b,
++            crate::socket_multipath::PathPacketNumber::first(pn),
++            hdr.pkt_num_len,
++            payload_len,
++            aead,
++        )
+             .unwrap();
+ 
+     let mut frames = Vec::new();
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -5606,7 +5606,7 @@ fn invalid_initial_payload(
+ 
+     let written = packet::encrypt_pkt(
+         &mut b,
+-        pn,
++        socket_multipath::PathPacketNumber::first(pn),
+         pn_len,
+         payload_len,
+         payload_offset,
+@@ -14385,7 +14385,7 @@ fn challenge_no_cids(
+ 
+     let written = packet::encrypt_pkt(
+         &mut b,
+-        pn,
++        socket_multipath::PathPacketNumber::first(pn),
+         pn_len,
+         payload_len,
+         payload_offset,

@@ -125,7 +125,7 @@ class RouteChoiceTests {
     /** The platform's route went elsewhere and came back: one who moves by itself stays, and an offer that went out goes on. */
     @Test
     fun aRouteThatCameBackIsStayedOnUnlessAnOfferWentOut() {
-        for ((turn, order) in listOf(Turn.OnMyOwn to RouteOrder.Stay, Turn.ByOffer to RouteOrder.Nothing)) {
+        for ((turn, order) in listOf(Turn.OnMyOwn to RouteOrder.Stay, BY_OFFER to RouteOrder.Nothing)) {
             val choice = choice(turn)
             assertEquals(RouteOrder.CarryHome(Homeward.Named), choice.on(RouteEvent.Found(0, RouteLeads.Elsewhere)))
             assertEquals(order, choice.on(RouteEvent.Found(0, RouteLeads.Here)))
@@ -256,6 +256,75 @@ class RouteChoiceTests {
         assertEquals(RouteWake.Never, choice.wake(), "a question owed to a route that answers")
     }
 
+    /** The platform goes to and fro every 100 ms: the first word brings an offer, and the rest one each time the pause is over, while it still names another. */
+    @Test
+    fun offersForAPlatformThatGoesToAndFroAreEverFurtherApart() {
+        val choice = choice(BY_OFFER)
+        val offers = ArrayList<Long>()
+        var where = RouteLeads.Elsewhere
+        while (clock <= 61 * SECOND) {
+            if (choice.on(RouteEvent.Time) is RouteOrder.CarryHome) offers += clock / SECOND
+            if (choice.on(RouteEvent.Found(0, where)) is RouteOrder.CarryHome) offers += clock / SECOND
+            where = if (where == RouteLeads.Elsewhere) RouteLeads.Here else RouteLeads.Elsewhere
+            clock += SECOND / 10
+        }
+        assertEquals(listOf<Long>(0, 1, 3, 7, 15, 31, 61), offers)
+    }
+
+    @Test
+    fun anOfferThatWaitsIsMadeInItsTimeAndNotIfTheRouteCameBack() {
+        val choice = choice(BY_OFFER)
+        assertEquals(RouteOrder.Tell, choice.on(RouteEvent.Untold(ToTell.AnEnd)))
+        assertEquals(RouteOrder.Nothing, choice.on(RouteEvent.Found(0, RouteLeads.Elsewhere)))
+        assertEquals(1, choice.wakeSeconds())
+        assertEquals(RouteOrder.Nothing, choice.on(RouteEvent.Untold(ToTell.AnEnd)))
+        assertEquals(RouteOrder.CarryHome(Homeward.Named), choice.wakes(), "one offer for both")
+        assertEquals(RouteWake.Never, choice.wake())
+        assertEquals(RouteOrder.Nothing, choice.on(RouteEvent.Found(0, RouteLeads.Elsewhere)))
+        assertEquals(2, choice.wakeSeconds())
+        choice.on(RouteEvent.Found(0, RouteLeads.Here))
+        assertEquals(RouteWake.Never, choice.wake(), "nobody wants it any more")
+    }
+
+    /** One that lost its path offers at once, whatever waits here. That offer is one like the others. */
+    @Test
+    fun anOfferForAnotherReasonTakesThePlaceOfTheOneThatWaits() {
+        val choice = choice(BY_OFFER)
+        choice.on(RouteEvent.Untold(ToTell.AnEnd))
+        choice.on(RouteEvent.Untold(ToTell.AnEnd))
+        clock += SECOND / 2
+        choice.on(RouteEvent.Offered)
+        assertEquals(RouteWake.Never, choice.wake())
+        assertEquals(RouteOrder.Nothing, choice.on(RouteEvent.Untold(ToTell.AnEnd)))
+        assertEquals(2, choice.wakeSeconds())
+    }
+
+    /** After the longest pause without an offer the next waits for nothing, and the pauses begin again. */
+    @Test
+    fun offersThatWereLongAgoCountNoMore() {
+        val choice = choice(BY_OFFER)
+        repeat(3) {
+            choice.on(RouteEvent.Untold(ToTell.AnEnd))
+            if (choice.wake() is RouteWake.At) choice.wakes()
+        }
+        clock += 30 * SECOND
+        assertEquals(RouteOrder.Tell, choice.on(RouteEvent.Untold(ToTell.AnEnd)))
+        assertEquals(RouteOrder.Nothing, choice.on(RouteEvent.Untold(ToTell.AnEnd)))
+        assertEquals(1, choice.wakeSeconds())
+    }
+
+    /** An offer costs the peer a round of checks, so an answer that is only late is none; a silence is, at once, whatever was offered before. */
+    @Test
+    fun aLateAnswerIsNoReasonForAnOfferAndASilenceWaitsForNoPause() {
+        val choice = choice(BY_OFFER)
+        choice.on(RouteEvent.Beside(listOf(MOBILE)))
+        choice.on(RouteEvent.Untold(ToTell.AnEnd))
+        choice.carries(WIFI, Seat.Platform, PathAnswers.Late(1))
+        assertEquals(RouteOrder.Nothing, choice.next())
+        choice.carries(WIFI, Seat.Platform, PathAnswers.Silent(1))
+        assertEquals(RouteOrder.CarryBeside(MOBILE), choice.next())
+    }
+
     internal companion object {
         const val SECOND = 1_000_000_000L
         val WIFI = NetworkId.Link(NetworkKind.Wifi, 1L)
@@ -266,6 +335,9 @@ class RouteChoiceTests {
         fun up(network: NetworkId): NetworkState = NetworkState.Routable(network, InternetAccess.Observed.Confirmed)
     }
 }
+
+/** WebRTC's numbers. */
+internal val BY_OFFER = Turn.ByOffer(1.seconds, 30.seconds)
 
 /** QUIC's numbers. */
 internal val TEST_PAUSES = RoutePauses(1.seconds, 1.minutes, 5.minutes, 10.minutes, 15.seconds, 15.seconds, 2.seconds)

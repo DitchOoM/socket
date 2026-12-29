@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.AS_MEANT
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.time.WakeSink
+import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -237,6 +238,7 @@ class ClientMachineTests {
         var outcome: PathOutcome = PathOutcome.GoesOn
         override var stage = PathStage.Confirmed
         override val dataHanded = 0L
+        override val writesWaiting: Int get() = 0
         override val pings = 0L
         override val readsWaiting = 0
         override val handedUp = 0L
@@ -273,13 +275,20 @@ class ClientMachineTests {
                     is PathCommand.Resend -> "resend ${command.end.socket.value}"
                     is PathCommand.Retire -> "retire ${command.end.socket.value}"
                     is PathCommand.Leave -> "leave ${command.end.socket.value}"
+                    is PathCommand.HoldSeveral -> "hold several"
+                    is PathCommand.Keep -> "keep ${command.end.socket.value}"
                     is PathCommand.SupplyIds -> "ids ${command.name}"
                     is PathCommand.FirstIds -> "first ids"
                     is PathCommand.ReplaceIds -> "replace ids"
                     is PathCommand.IdUnseen -> "id unseen"
                     is PathCommand.Ping -> "ping"
                     is SocketAsk.OpenBeside -> "open ${command.ticket.value}"
-                    is SocketAsk.Promote -> "promote ${command.ticket.value}"
+                    is SocketAsk.Promote ->
+                        when (command.left) {
+                            is LeftSocket.ReadOnly -> "promote ${command.ticket.value}"
+                            is LeftSocket.Open -> "promote ${command.ticket.value} beside the open one"
+                        }
+                    is SocketAsk.KeepBeside -> "stay ${command.ticket.value}"
                     is SocketAsk.CloseBeside -> "close ${command.ticket.value}"
                 }
             return if (command is PathCommand.Ask) asks else PathAnswer.Done
@@ -312,6 +321,17 @@ class ClientMachineTests {
 
         override fun spareIds() = spares
 
+        override fun openable() = spares
+
+        /** What the ends agreed on, and how quiche says a path stands: one works once it was validated, unless the test says otherwise. */
+        var agrees = Agreed.OnePath
+        val standings = HashMap<SocketTicket, EndStanding>()
+        private val proven = hashSetOf(SocketTicket.FIRST)
+
+        override fun agreed() = agrees
+
+        override fun standing(end: PathEnd) = standings[end.socket] ?: if (end.socket in proven) EndStanding.Works else EndStanding.Unproven
+
         override fun permission() = PeerMigrationPermission.Permitted
 
         override fun basePto() = PTO
@@ -323,7 +343,11 @@ class ClientMachineTests {
 
         override fun questions() = Questions(0L, 0L)
 
-        override fun verdict(end: PathEnd) = verdict
+        /** As quiche's: a path that was proven before a move takes it is validated already. */
+        override fun verdict(end: PathEnd): PathVerdict {
+            if (verdict == PathVerdict.Validated) proven += end.socket
+            return if (agrees == Agreed.Several && standing(end) == EndStanding.Works) PathVerdict.Validated else verdict
+        }
 
         override fun activeProbes() = ActiveProbes(NO_ACTIVE_PATH)
 

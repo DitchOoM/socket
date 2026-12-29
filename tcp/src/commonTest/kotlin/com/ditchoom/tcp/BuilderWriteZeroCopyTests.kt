@@ -134,59 +134,57 @@ internal class CountedBytes(
  * managed boundary (`copiedBytes == 0`) and every byte arrives in order.
  */
 class BuilderWriteZeroCopyTests {
-    private fun run(size: Int): RecordingMemory {
+    private suspend fun run(size: Int): RecordingMemory {
         val memory = RecordingMemory()
-        runTestNoTimeSkipping {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = PlatformTcpListener.allocate()
-            val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-            val accepted = CompletableDeferred<TcpConnection>()
-            val scope = CoroutineScope(Dispatchers.Default)
-            val job = scope.launch { flow.collect { accepted.complete(it) } }
-            val patterns = mutableListOf<Pattern>()
+        if (!tcpAvailable()) return memory
+        val server = PlatformTcpListener.allocate()
+        val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+        val accepted = CompletableDeferred<TcpConnection>()
+        val scope = CoroutineScope(Dispatchers.Default)
+        val job = scope.launch { flow.collect { accepted.complete(it) } }
+        val patterns = mutableListOf<Pattern>()
 
-            fun toFree(pattern: Pattern) = pattern.also { patterns += it }
-            val client =
-                TcpConnection.allocate(
-                    TransportConfig.Default
-                        .leaked()
-                        .withConnectTimeout(5.seconds)
-                        .withBufferFactory(memory),
-                )
-            client.open(Dial("127.0.0.1", server.port()))
-            val peer = accepted.await()
-            try {
-                assertTrue(client.memory === memory, "the link answers the memory it was given")
-                // A write that finds the peer's window full waits for the peer to read (as it should), so the peer reads while
-                // the write runs: where the kernel's buffers are small (Windows loopback) a write first, read after, never ends.
-                val built = CompletableDeferred<Unit>()
-                val pattern = toFree(Pattern())
-                val written =
-                    scope.async {
-                        client
-                            .write {
-                                pattern.writeTo(this, size)
-                                built.complete(Unit)
-                            }.orThrow()
-                    }
-                // Nothing is sent before the block ends: the peer's read deadline measures the link only from here. A write that fails first ends the test as itself.
-                written.invokeOnCompletion { built.complete(Unit) }
-                built.await()
-                if (written.isCompleted) written.await()
-                val arrived = CountedBytes(toFree(Pattern()))
-                while (arrived.read < size) arrived.accept(peer.readBuffer(10.seconds))
-                written.await()
-                assertEquals(size, arrived.read)
-                assertTrue(memory.allocations > 0, "the write was built from the link's own memory")
-            } finally {
-                client.close()
-                peer.close()
-                server.close()
-                job.cancel()
-                // Not while a write that failed or was cut off still fills from it: the scope's own work has ended by then.
-                scope.coroutineContext[Job]?.cancelAndJoin()
-                patterns.forEach { it.free() }
-            }
+        fun toFree(pattern: Pattern) = pattern.also { patterns += it }
+        val client =
+            TcpConnection.allocate(
+                TransportConfig.Default
+                    .leaked()
+                    .withConnectTimeout(5.seconds)
+                    .withBufferFactory(memory),
+            )
+        client.open(Dial("127.0.0.1", server.port()))
+        val peer = accepted.await()
+        try {
+            assertTrue(client.memory === memory, "the link answers the memory it was given")
+            // A write that finds the peer's window full waits for the peer to read (as it should), so the peer reads while
+            // the write runs: where the kernel's buffers are small (Windows loopback) a write first, read after, never ends.
+            val built = CompletableDeferred<Unit>()
+            val pattern = toFree(Pattern())
+            val written =
+                scope.async {
+                    client
+                        .write {
+                            pattern.writeTo(this, size)
+                            built.complete(Unit)
+                        }.orThrow()
+                }
+            // Nothing is sent before the block ends: the peer's read deadline measures the link only from here. A write that fails first ends the test as itself.
+            written.invokeOnCompletion { built.complete(Unit) }
+            built.await()
+            if (written.isCompleted) written.await()
+            val arrived = CountedBytes(toFree(Pattern()))
+            while (arrived.read < size) arrived.accept(peer.readBuffer(10.seconds))
+            written.await()
+            assertEquals(size, arrived.read)
+            assertTrue(memory.allocations > 0, "the write was built from the link's own memory")
+        } finally {
+            client.close()
+            peer.close()
+            server.close()
+            job.cancel()
+            // Not while a write that failed or was cut off still fills from it: the scope's own work has ended by then.
+            scope.coroutineContext[Job]?.cancelAndJoin()
+            patterns.forEach { it.free() }
         }
         return memory
     }
@@ -251,22 +249,18 @@ class BuilderWriteZeroCopyTests {
     }
 
     @Test
-    fun aSmallBuilderWriteIsBuiltInTheLinksMemoryAndCopiesNothing() {
-        val memory = run(64)
-        assertEquals(0L, memory.copiedBytes)
-    }
+    fun aSmallBuilderWriteIsBuiltInTheLinksMemoryAndCopiesNothing() = copiesNothing(64)
 
     @Test
-    fun aBuilderWriteLargerThanAnyKernelBufferIsReadWhileItIsWrittenAndCopiesNothing() {
-        val memory = run(16 * 1024 * 1024)
-        assertEquals(0L, memory.copiedBytes)
-    }
+    fun aBuilderWriteLargerThanAnyKernelBufferIsReadWhileItIsWrittenAndCopiesNothing() = copiesNothing(16 * 1024 * 1024)
 
     @Test
-    fun aMultiRunBuilderWriteIsBuiltInTheLinksMemoryAndCopiesNothing() {
-        val memory = run(300 * 1024)
-        assertEquals(0L, memory.copiedBytes)
-    }
+    fun aMultiRunBuilderWriteIsBuiltInTheLinksMemoryAndCopiesNothing() = copiesNothing(300 * 1024)
+
+    private fun copiesNothing(size: Int) =
+        runTestNoTimeSkipping {
+            assertEquals(0L, run(size).copiedBytes)
+        }
 
     private companion object {
         const val SHORT = 1021

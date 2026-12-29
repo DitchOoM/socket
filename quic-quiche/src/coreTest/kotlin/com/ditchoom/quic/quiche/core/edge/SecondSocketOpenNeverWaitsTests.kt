@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -56,7 +57,7 @@ open class SecondSocketOpenNeverWaitsTests {
                     beside = io.settle(SocketTicket(1))
                 }
                 assertNotEquals(first.port, assertIs<Beside.Opened>(beside).local.port, "the second socket shares the first one's port")
-                io.carry(SocketTicket(1))
+                io.carry(SocketTicket(1), LeftWrites.Never)
                 io.close(SocketTicket.FIRST)
             }
         }

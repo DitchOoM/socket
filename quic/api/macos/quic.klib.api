@@ -6,6 +6,10 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:quic>
+open annotation class com.ditchoom.quic/ExperimentalMultipathApi : kotlin/Annotation { // com.ditchoom.quic/ExperimentalMultipathApi|null[0]
+    constructor <init>() // com.ditchoom.quic/ExperimentalMultipathApi.<init>|<init>(){}[0]
+}
+
 open annotation class com.ditchoom.quic/InternalQuicApi : kotlin/Annotation { // com.ditchoom.quic/InternalQuicApi|null[0]
     constructor <init>() // com.ditchoom.quic/InternalQuicApi.<init>|<init>(){}[0]
 }
@@ -336,6 +340,7 @@ final enum class com.ditchoom.quic/PathMoveStep : kotlin/Enum<com.ditchoom.quic/
     enum entry Answering // com.ditchoom.quic/PathMoveStep.Answering|null[0]
     enum entry Challenged // com.ditchoom.quic/PathMoveStep.Challenged|null[0]
     enum entry Held // com.ditchoom.quic/PathMoveStep.Held|null[0]
+    enum entry KeptBeside // com.ditchoom.quic/PathMoveStep.KeptBeside|null[0]
     enum entry LeftClosedFurtherMove // com.ditchoom.quic/PathMoveStep.LeftClosedFurtherMove|null[0]
     enum entry LeftClosedMoveGivenUp // com.ditchoom.quic/PathMoveStep.LeftClosedMoveGivenUp|null[0]
     enum entry LeftClosedSocketFailed // com.ditchoom.quic/PathMoveStep.LeftClosedSocketFailed|null[0]
@@ -3108,6 +3113,20 @@ sealed interface com.ditchoom.quic/QuicIncomingStream { // com.ditchoom.quic/Qui
         abstract fun <get-id>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.quic/QuicIncomingStream.id.<get-id>|<get-id>(){}[0]
 }
 
+sealed interface com.ditchoom.quic/QuicMultipath { // com.ditchoom.quic/QuicMultipath|null[0]
+    final object Off : com.ditchoom.quic/QuicMultipath { // com.ditchoom.quic/QuicMultipath.Off|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMultipath.Off.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicMultipath.Off.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicMultipath.Off.toString|toString(){}[0]
+    }
+
+    final object OneSpare : com.ditchoom.quic/QuicMultipath { // com.ditchoom.quic/QuicMultipath.OneSpare|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMultipath.OneSpare.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicMultipath.OneSpare.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicMultipath.OneSpare.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic/QuicName { // com.ditchoom.quic/QuicName|null[0]
     final class Named : com.ditchoom.quic/QuicName { // com.ditchoom.quic/QuicName.Named|null[0]
         constructor <init>(com.ditchoom.sansio/Where.Link) // com.ditchoom.quic/QuicName.Named.<init>|<init>(com.ditchoom.sansio.Where.Link){}[0]
@@ -5143,6 +5162,8 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
         final fun <get-maxUdpPayloadSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicOptions.maxUdpPayloadSize.<get-maxUdpPayloadSize>|<get-maxUdpPayloadSize>(){}[0]
     final val migration // com.ditchoom.quic/QuicOptions.migration|{}migration[0]
         final fun <get-migration>(): com.ditchoom.quic/MigrationPolicy // com.ditchoom.quic/QuicOptions.migration.<get-migration>|<get-migration>(){}[0]
+    final val multipath // com.ditchoom.quic/QuicOptions.multipath|{}multipath[0]
+        final fun <get-multipath>(): com.ditchoom.quic/QuicMultipath // com.ditchoom.quic/QuicOptions.multipath.<get-multipath>|<get-multipath>(){}[0]
     final val pacing // com.ditchoom.quic/QuicOptions.pacing|{}pacing[0]
         final fun <get-pacing>(): com.ditchoom.quic.tuning/Pacing // com.ditchoom.quic/QuicOptions.pacing.<get-pacing>|<get-pacing>(){}[0]
     final val pmtuDiscovery // com.ditchoom.quic/QuicOptions.pmtuDiscovery|{}pmtuDiscovery[0]
@@ -5190,6 +5211,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final fun withKeepAlive(com.ditchoom.quic/KeepAlivePolicy): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withKeepAlive|withKeepAlive(com.ditchoom.quic.KeepAlivePolicy){}[0]
     final fun withMaxUdpPayloadSize(com.ditchoom.buffer/ByteCount): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withMaxUdpPayloadSize|withMaxUdpPayloadSize(com.ditchoom.buffer.ByteCount){}[0]
     final fun withMigration(com.ditchoom.quic/MigrationPolicy): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withMigration|withMigration(com.ditchoom.quic.MigrationPolicy){}[0]
+    final fun withMultipath(com.ditchoom.quic/QuicMultipath): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withMultipath|withMultipath(com.ditchoom.quic.QuicMultipath){}[0]
     final fun withPacing(com.ditchoom.quic.tuning/Pacing): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withPacing|withPacing(com.ditchoom.quic.tuning.Pacing){}[0]
     final fun withPmtuDiscovery(com.ditchoom.quic/PmtuDiscovery): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withPmtuDiscovery|withPmtuDiscovery(com.ditchoom.quic.PmtuDiscovery){}[0]
     final fun withResumption(com.ditchoom.quic.session/QuicResumption): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withResumption|withResumption(com.ditchoom.quic.session.QuicResumption){}[0]

@@ -72,6 +72,9 @@ internal class StandbyWatch(
     /** The ticket of the last ask taken; asks are numbered from 1, so none was taken at 0. */
     private var applied = 0L
 
+    /** The network a path may be opened on ahead, as the connection was last told. */
+    private var told: NetworkId = NetworkId.Unidentified
+
     /** How many let-gos were handed to the connection ([unpin]). */
     private var unpins = 0L
 
@@ -163,6 +166,30 @@ internal class StandbyWatch(
         return now
     }
 
+    /** Where the caller keeps the standby link ready, the connection hears once of each network it is [now], and may open a path there ahead. */
+    fun ahead(
+        now: StandbyNow,
+        carried: Carried,
+    ) {
+        val held =
+            when (standby) {
+                is Standby.None -> return
+                is Standby.Held -> standby
+            }
+        val attached =
+            when (now) {
+                is StandbyNow.Unattached -> return
+                is StandbyNow.Attached -> now
+            }
+        when (held.asks.read().link) {
+            is StandbyLink.KeepReady -> Unit
+            is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> return
+        }
+        if (told == attached.network) return
+        told = attached.network
+        target.ahead(standbyBind(carried.local), priorOf(attached.network), SocketPin.Network(attached.network, attached.pin))
+    }
+
     private fun givenBack() {
         choice.on(timer.time(), RouteEvent.BesideGivenBack)
     }
@@ -170,6 +197,7 @@ internal class StandbyWatch(
     /** Has the connection give up every move onto the standby link not yet carrying, counted so [settle] knows it was taken. */
     private fun unpin(): Long {
         unpins++
+        told = NetworkId.Unidentified
         target.unpinned()
         return unpins
     }

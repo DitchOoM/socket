@@ -36,6 +36,9 @@ internal enum class PathStep {
     /** A stranded endpoint was probed again. */
     Reprobed,
 
+    /** The path opened ahead answered, and is kept beside the one that carries. */
+    Kept,
+
     /** The path being validated was asked for a fresh PATH_CHALLENGE. */
     Challenged,
 

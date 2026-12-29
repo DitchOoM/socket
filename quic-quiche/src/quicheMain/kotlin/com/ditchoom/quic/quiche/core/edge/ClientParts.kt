@@ -8,6 +8,7 @@ import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
+import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -32,6 +33,7 @@ import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.loop.closeBeside
+import com.ditchoom.quic.quiche.core.loop.keepBeside
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.loop.rehome
@@ -138,7 +140,8 @@ internal class ClientParts(
         when (asked) {
             is SocketAsk.OpenBeside ->
                 loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
-            is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
+            is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket, asked.left)
+            is SocketAsk.KeepBeside -> loop.keepBeside(endpoint, asked.ticket)
             is SocketAsk.CloseBeside -> loop.closeBeside(endpoint, asked.ticket)
         }
     }
@@ -326,6 +329,16 @@ internal class ClientParts(
                     is SocketOwnership.Lent -> LENT_REFUSED
                 }
         }
+
+    /** Any thread, after [start]: the network of [pin] stays attached, so where the options offer several paths one may be opened there ahead. */
+    fun ahead(
+        bind: PeerKey,
+        prior: RttPrior,
+        pin: SocketPin.Network,
+    ) = when (w.options.multipath) {
+        is QuicMultipath.Off -> Unit
+        is QuicMultipath.OneSpare -> conn.submit(PathWork(PathEvent.Ahead(MoveWanted(bind, prior, pin.id, pin = pin, need = Need.Ahead))))
+    }
 
     /** Any thread, after [start]: the standby link was let go, so a move onto it not yet carrying is given up. */
     fun unpinned() = conn.submit(UnpinnedWork(carried))

@@ -95,9 +95,9 @@ class RouteChoiceOrdersTests {
             does(choice.on(Nanos(now), RouteEvent.Beside(beside)))
         }
 
-        private fun does(order: RouteOrder) {
+        fun does(order: RouteOrder) {
             when (order) {
-                is RouteOrder.Nothing, is RouteOrder.Ask -> Unit
+                is RouteOrder.Nothing, is RouteOrder.Ask, is RouteOrder.Tell -> Unit
                 is RouteOrder.CarryBeside -> {
                     if (order.network !in beside) throw AssertionError("sent to $order, which is not there")
                     if (carrier.seat == Seat.Beside) throw AssertionError("sent beside from beside")
@@ -110,7 +110,7 @@ class RouteChoiceOrdersTests {
                     choice.on(Nanos(now), RouteEvent.Renewed(order.stop))
                 }
                 is RouteOrder.Stay -> {
-                    if (turn == Turn.ByOffer) throw AssertionError("an offer that went out was taken back")
+                    if (turn is Turn.ByOffer) throw AssertionError("an offer that went out was taken back")
                     going = Going.Nowhere
                 }
                 is RouteOrder.Drop -> if (going is Going.Beside) going = Going.Nowhere
@@ -150,6 +150,7 @@ class RouteChoiceOrdersTests {
             may("the platform names Wi-Fi") { it.names(WIFI) }
             may("a VPN starts") { it.names(VPN) }
             may("the protocol gets there", whenever = { it.going !is Going.Nowhere }) { it.arrives() }
+            may("there is an end to tell of") { it.does(it.choice.on(Nanos(it.now), RouteEvent.Untold(ToTell.AnEnd))) }
             may("time passes") { it.waits() }
 
             always("a silent route is left for a network that is there") {
@@ -178,7 +179,7 @@ class RouteChoiceOrdersTests {
 
     @Test
     fun aProtocolThatOffersIsNeverAskedToTakeItBack() {
-        println(everyOrder(EFFORT, world(Turn.ByOffer)))
+        println(everyOrder(EFFORT, world(BY_OFFER)))
     }
 
     private companion object {

@@ -628,8 +628,6 @@ TransportFailure.Closed.EndUnconfirmed	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-
 TransportFailure.Closed.LinkLost	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Closed.NetworkLost(network=ConnectionNetwork.Known(match=InterfaceHolding(address=IpAddress.V4)))	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Closed.NetworkLost(network=ConnectionNetwork.Untold)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
-TransportFailure.Closed.NetworkLost(why=BesideVpn)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
-TransportFailure.Closed.NetworkLost(why=Gone)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.AccessDenied(access=CellularData)	NeedsUser(AllowCellular)	AfterUser	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.AccessDenied(access=LocalNetwork)	NeedsUser(AllowLocalNetwork)	AfterUser	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Connect.AccessDenied(access=RoutePolicy)	NeedsUser(ChangeSystemPolicy)	AfterUser	-	-	TryOthers	-	-	-	-	-	-
@@ -981,8 +979,6 @@ Unreachable(why=TransportFailure.Closed.NetworkLost(network=ConnectionNetwork.Kn
 Unreachable(why=TransportFailure.Closed.NetworkLost(network=ConnectionNetwork.Known(match=InterfaceKind.Wired)))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Closed.NetworkLost(network=ConnectionNetwork.Known(match=InterfaceName)))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Closed.NetworkLost(network=ConnectionNetwork.Untold))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-Unreachable(why=TransportFailure.Closed.NetworkLost(why=BesideVpn))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-Unreachable(why=TransportFailure.Closed.NetworkLost(why=Gone))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.AccessDenied(access=CellularData))	NeedsUser(AllowCellular)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.AccessDenied(access=LocalNetwork))	NeedsUser(AllowLocalNetwork)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Warning
 Unreachable(why=TransportFailure.Connect.AccessDenied(access=RoutePolicy))	NeedsUser(ChangeSystemPolicy)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Warning

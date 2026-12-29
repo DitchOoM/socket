@@ -84,7 +84,7 @@ internal sealed interface Move {
         val from: PathEnd,
         val to: PathEnd,
         val toward: MoveWanted,
-        val promotion: Promotion = Promotion.Asked,
+        val promotion: Promotion = Promotion.Asked.Leaving,
     ) : Move
 }
 
@@ -95,7 +95,13 @@ internal sealed interface Move {
  */
 internal sealed interface Promotion {
     /** The loop was asked to promote the socket. */
-    data object Asked : Promotion
+    sealed interface Asked : Promotion {
+        /** The path it leaves is given up once it did. */
+        data object Leaving : Asked
+
+        /** The path it leaves stays open beside the new one ([Several]). */
+        data object Keeping : Asked
+    }
 
     /** The path is being validated; [failed] earlier validations of this move found no path. */
     class Validating(

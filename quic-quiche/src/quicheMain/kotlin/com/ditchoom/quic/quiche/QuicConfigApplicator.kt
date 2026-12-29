@@ -7,10 +7,13 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.quiche.core.path.IdsAhead
+import com.ditchoom.quic.quiche.core.path.PATHS_AHEAD
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
@@ -74,6 +77,9 @@ internal interface QuicConfigCalls {
         recvQueueLen: Long,
         sendQueueLen: Long,
     )
+
+    /** Offer the peer paths with ids up to [largest] (RFC 10069); a config that is not told offers none. */
+    fun offerMultipath(largest: MultipathId)
 
     /** Install the TLS key-log callback; a connection writes secrets only once its own key log is named. */
     fun logKeys()
@@ -240,8 +246,19 @@ internal fun applyQuicOptions(
             calls.enableDgram(datagrams.options.recvQueueLen.toLong(), datagrams.options.sendQueueLen.toLong())
     }
 
+    when (options.multipath) {
+        is QuicMultipath.Off -> Unit
+        is QuicMultipath.OneSpare -> calls.offerMultipath(PATHS_OFFERED)
+    }
+
     if (trafficSecretsNameable(options)) calls.logKeys()
 }
+
+/**
+ * The largest path id an endpoint allows at first: the handshake's path and [PATHS_AHEAD] more. The limit goes up as they are used
+ * ([IdsAhead]), since the id of a path that ended is never used again.
+ */
+internal val PATHS_OFFERED = MultipathId(MultipathId.First.value + PATHS_AHEAD)
 
 /**
  * Whether a connection built from [options] can name a TLS key log: its trace capture can, and so can the

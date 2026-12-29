@@ -38,6 +38,17 @@ patches add are listed in `upstream-tests-ours`, one row per test with its patch
 does an added one without a row. `upstream-tests-total` is the number of tests in all, each case of a parametrised test counted: any other number fails the
 run, so a lost case or a lost test of quiche is seen. Whoever adds a patch with tests changes it. None of the three is an input of the native builds.
 
+## The folder `multipath/`
+
+RFC 10069, written new, one file a step, last in `series` and for all three libraries: whoever refits the patches above it does so without it. Off by
+default. `multipath/same-packets.sh <empty folder>` shows that nothing changes on the wire while it is off: the same runs on two trees, with and
+without the folder, packet by packet. `multipath/same-cost.sh <empty folder>` shows that a packet costs the same then: both trees are built as
+ours ship, and the instructions of sending and of receiving a packet are counted, not timed; above 1.5 % more it is red, and CI runs it.
+`multipath/interop/run.sh <patched tree> <noq tree>` runs it against noq over loopback,
+`multipath/interop/run-picoquic.sh` against picoquic, and `multipath/fuzz/run.sh <patched tree> <seconds> [path_frames|path_states]` fuzzes its frames,
+or its paths in any order. Its tests are named by the section of the RFC they are for; those with more than one path run over simulated
+networks on a clock of their own.
+
 ## Tools (plain bash and git, no other dependency)
 
 - `tools/apply.sh <tree> [production|sim|diag] [--keep-going] [--before <file>]` applies the series to a quiche checkout, the

@@ -227,9 +227,9 @@ class ChosenNetworkTests {
             assertEquals(NetworkEnd.Gone, over.await())
         }
 
-    /** A device that says nothing for a moment is no VPN and no loss: an end cannot be taken back. */
+    /** A device that says nothing for a moment is no loss, and a VPN that comes up is none either: the hold stands. */
     @Test
-    fun onlyAVpnThatIsThereEndsIt() =
+    fun aVpnThatComesUpEndsNothingAndOnlyTheNetworkGoingDoes() =
         runTest(UnconfinedTestDispatcher()) {
             val device = Device(wifi)
             val hold = taken(device, AllowedNetworks.only(InterfaceKind.Wifi), BindingPlatform.Android).held()
@@ -239,7 +239,10 @@ class ChosenNetworkTests {
             device.state.value = up(MOBILE)
             assertTrue(over.isActive)
             device.state.value = up(vpn)
-            assertEquals(NetworkEnd.BesideVpn, over.await())
+            assertTrue(over.isActive, "a VPN that comes up ends no connection that runs")
+            device.state.value = up(MOBILE)
+            assertTrue(over.isActive, "and the VPN going again changes nothing")
+            over.cancel()
         }
 
     @Test

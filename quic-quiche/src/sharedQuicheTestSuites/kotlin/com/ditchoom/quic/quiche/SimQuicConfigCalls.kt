@@ -62,5 +62,10 @@ internal class SimQuicConfigCalls(
         sendQueueLen: Long,
     ) = api.configEnableDgram(cfg, true, recvQueueLen, sendQueueLen)
 
+    override fun offerMultipath(largest: MultipathId) {
+        val refused = api.configOfferMultipath(cfg, largest)
+        check(refused == 0) { "quiche refused to offer paths: $refused" }
+    }
+
     override fun logKeys() = api.configLogKeys(cfg)
 }

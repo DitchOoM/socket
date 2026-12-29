@@ -199,7 +199,7 @@ network-monitor/src/jsMain/kotlin/com/ditchoom/network/JsNetworkMonitor.kt|Z:nul
 network-monitor/src/jsMain/kotlin/com/ditchoom/network/internal/JsRuntime.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/jvm21Main/kotlin/com/ditchoom/network/FfmRoutingSocketNetworkMonitor.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/jvmMain/kotlin/com/ditchoom/network/JvmNetworkMonitorSelector.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/linuxTest/kotlin/com/ditchoom/network/LinuxNetworkMonitorCloseTest.kt|RT|1|(b) a real netlink socket and its reader thread blocked in the kernel; the 500 ms lets the reader reach recv, the 5 s is the hang guard
 outcome/src/commonMain/kotlin/com/ditchoom/outcome/Outcome.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidMainThreadSafetyTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -615,7 +615,7 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptedConnectionOptionsTests.kt|S|1
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptedSocketScopeTests.kt|RT|4|real integration or CPU proof: real sockets / OS / foreign peer markers: 8
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AlpnTlsServer.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ArrivalThread.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/BuilderWriteZeroCopyTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/BuilderWriteZeroCopyTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 5
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseUnderCancellationTests.kt|RT|6|real integration or CPU proof: real sockets / OS / foreign peer markers: 4
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CloseWriteAfterResetTests.kt|RT|1|real integration or CPU proof: a real socket is reset by its peer; the kernel decides, not a clock we could inject
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/CodecWriteAb.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 7

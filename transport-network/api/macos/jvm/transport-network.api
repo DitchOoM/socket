@@ -19,7 +19,10 @@ public final class com/ditchoom/transport/network/AddressUse$With : com/ditchoom
 
 public final class com/ditchoom/transport/network/AllowedRoutes {
 	public fun <init> (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/network/NetworkMonitor;)V
-	public final fun at (Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/transport/network/AddressUse;
+	public fun <init> (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/network/NetworkMonitor;Lcom/ditchoom/transport/network/BindingPlatform;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/network/NetworkMonitor;Lcom/ditchoom/transport/network/BindingPlatform;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun at (Lcom/ditchoom/address/IpAddress;Lcom/ditchoom/transport/network/SystemSources;)Lcom/ditchoom/transport/network/AddressUse;
+	public static synthetic fun at$default (Lcom/ditchoom/transport/network/AllowedRoutes;Lcom/ditchoom/address/IpAddress;Lcom/ditchoom/transport/network/SystemSources;ILjava/lang/Object;)Lcom/ditchoom/transport/network/AddressUse;
 	public final fun beside (Lcom/ditchoom/network/NetworkState;Lcom/ditchoom/transport/NetworkRefusal;)Lcom/ditchoom/transport/RouteAnswer;
 	public final fun first (Ljava/util/Set;)Lcom/ditchoom/transport/network/FirstRoute;
 	public final fun getAround ()Lcom/ditchoom/address/AroundVpn;
@@ -32,6 +35,10 @@ public final class com/ditchoom/transport/network/AllowedRoutes {
 	public final fun sendsOver (Lcom/ditchoom/transport/NetworkPin;)Lkotlinx/coroutines/flow/Flow;
 	public final fun standby (Lcom/ditchoom/transport/network/StandbySource;)Lcom/ditchoom/transport/network/StandbySource;
 	public final fun system ()Lcom/ditchoom/transport/RouteAnswer;
+}
+
+public final class com/ditchoom/transport/network/AllowedRoutesKt {
+	public static final fun holderOf (Lcom/ditchoom/network/LinkAddresses;Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/network/AddressOwner;
 }
 
 public abstract interface class com/ditchoom/transport/network/BindAnswer {
@@ -387,6 +394,13 @@ public final class com/ditchoom/transport/network/RouteEvent$Look : com/ditchoom
 	public final fun getSystem ()Lcom/ditchoom/network/NetworkState;
 }
 
+public final class com/ditchoom/transport/network/RouteEvent$Offered : com/ditchoom/transport/network/RouteEvent {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/RouteEvent$Offered;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/network/RouteEvent$Renewed : com/ditchoom/transport/network/RouteEvent {
 	public fun <init> (J)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -406,6 +420,14 @@ public final class com/ditchoom/transport/network/RouteEvent$Replaced : com/ditc
 public final class com/ditchoom/transport/network/RouteEvent$Time : com/ditchoom/transport/network/RouteEvent {
 	public static final field INSTANCE Lcom/ditchoom/transport/network/RouteEvent$Time;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/RouteEvent$Untold : com/ditchoom/transport/network/RouteEvent {
+	public fun <init> (Lcom/ditchoom/transport/network/ToTell;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhat ()Lcom/ditchoom/transport/network/ToTell;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -474,6 +496,13 @@ public final class com/ditchoom/transport/network/RouteOrder$Renew : com/ditchoo
 
 public final class com/ditchoom/transport/network/RouteOrder$Stay : com/ditchoom/transport/network/RouteOrder {
 	public static final field INSTANCE Lcom/ditchoom/transport/network/RouteOrder$Stay;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/RouteOrder$Tell : com/ditchoom/transport/network/RouteOrder {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/RouteOrder$Tell;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -715,6 +744,39 @@ public final class com/ditchoom/transport/network/StandbySource_jvmKt {
 	public static final fun getStandbySourceOfThisDevice ()Lcom/ditchoom/transport/network/StandbySource;
 }
 
+public abstract interface class com/ditchoom/transport/network/SystemSources {
+}
+
+public final class com/ditchoom/transport/network/SystemSources$Are : com/ditchoom/transport/network/SystemSources {
+	public fun <init> (Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddresses ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/SystemSources$None : com/ditchoom/transport/network/SystemSources {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/SystemSources$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/SystemSources$Untold : com/ditchoom/transport/network/SystemSources {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/SystemSources$Untold;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/ToTell : java/lang/Enum {
+	public static final field AnEnd Lcom/ditchoom/transport/network/ToTell;
+	public static final field Nothing Lcom/ditchoom/transport/network/ToTell;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/ToTell;
+	public static fun values ()[Lcom/ditchoom/transport/network/ToTell;
+}
+
 public final class com/ditchoom/transport/network/TracedNetworkConversionsKt {
 	public static final fun netCapabilityEvent-VtjQ1oo (JLcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/trace/TraceEvent$NetCapability;
 	public static final fun netEvent-VtjQ1oo (JLcom/ditchoom/network/NetworkState;)Lcom/ditchoom/trace/TraceEvent$Net;
@@ -737,12 +799,23 @@ public final class com/ditchoom/transport/network/TracedNetworkConversionsKt {
 	public static final fun toTraced (Lcom/ditchoom/network/ReachResolution;)Lcom/ditchoom/trace/net/TracedResolution;
 }
 
-public final class com/ditchoom/transport/network/Turn : java/lang/Enum {
-	public static final field ByOffer Lcom/ditchoom/transport/network/Turn;
-	public static final field OnMyOwn Lcom/ditchoom/transport/network/Turn;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/Turn;
-	public static fun values ()[Lcom/ditchoom/transport/network/Turn;
+public abstract interface class com/ditchoom/transport/network/Turn {
+}
+
+public final class com/ditchoom/transport/network/Turn$ByOffer : com/ditchoom/transport/network/Turn {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirst-UwyO8pc ()J
+	public final fun getLongest-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/network/Turn$OnMyOwn : com/ditchoom/transport/network/Turn {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/Turn$OnMyOwn;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/network/WithNetworkMonitorKt {

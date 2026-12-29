@@ -5,7 +5,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicMultipath
+import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -63,6 +66,18 @@ class CoreQuicAllocationTests {
     fun anEchoOnOneStreamAllocatesOnlyWhatTheCallersApiForces() =
         measure("one stream", OneStream, loopGate = loopGate(LOOP_GATE_ONE, JDK_LOOP_GATE_ONE), callerGate = CALLER_GATE_ONE)
 
+    /** With several paths agreed on, what is asked of quiche about them is asked without allocating: the gates are those of one path. */
+    @OptIn(ExperimentalMultipathApi::class)
+    @Test
+    fun anEchoWithMultipathAgreedAllocatesNoMore() =
+        measure(
+            "multipath agreed",
+            OneStream,
+            loopGate = loopGate(LOOP_GATE_ONE, JDK_LOOP_GATE_ONE),
+            callerGate = CALLER_GATE_ONE,
+            options = coreTestOptions.withMultipath(QuicMultipath.OneSpare),
+        )
+
     /**
      * The loop's gate on this process's stack. The native stack boxes nothing (under 2 B/echo measured on macOS); the
      * JDK stack, left on Windows only, adds the selector's boxed descriptor per wake.
@@ -98,11 +113,12 @@ class CoreQuicAllocationTests {
         shape: Shape,
         loopGate: Int,
         callerGate: Int,
+        options: QuicOptions = coreTestOptions,
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreQuicAllocationTests::class) {
-                withClosingEchoServer { port ->
-                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops)
+                withClosingEchoServer(options) { port ->
+                    val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops, options = options)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val payload =
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {
@@ -183,8 +199,11 @@ class CoreQuicAllocationTests {
     }
 
     /** An echo server that finishes its side of a stream once the client finishes its own, so streams are released. */
-    internal suspend fun withClosingEchoServer(body: suspend CoroutineScope.(port: Int) -> Unit) {
-        withCoreEchoServer(realClock) { server -> body(server.port) }
+    internal suspend fun withClosingEchoServer(
+        options: QuicOptions = coreTestOptions,
+        body: suspend CoroutineScope.(port: Int) -> Unit,
+    ) {
+        withCoreEchoServer(realClock, options = options) { server -> body(server.port) }
     }
 
     private class Report(

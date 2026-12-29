@@ -143,7 +143,9 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(BindTo(at.address, LocalPort.At(Port(bindPort))), tls, options, transport, memory)
+        // A port nobody drew (0, on a kernel that does not probe) is the system's own pick at the bind.
+        val on = if (bindPort == 0) LocalPort.Ephemeral else LocalPort.At(Port(bindPort))
+        val served = served(BindTo(at.address, on), tls, options, transport, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }

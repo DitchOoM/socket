@@ -76,7 +76,31 @@ internal class QuicheFacts(
     private val q: QuicheConnRef,
     private val events: PathEvents,
 ) : PathFacts {
-    override fun spareIds(): Long = q.api.connAvailableDcids(q.handle)
+    private var held: PathsHeld = PathsHeld.One
+
+    fun holds(several: PathsHeld.Several) {
+        held = several
+    }
+
+    override fun agreed(): Agreed = q.agreed()
+
+    override fun standing(end: PathEnd): EndStanding =
+        when (val now = held) {
+            is PathsHeld.One -> EndStanding.Gone
+            is PathsHeld.Several -> now.paths.standing(end)
+        }
+
+    override fun spareIds(): Long =
+        when (val now = held) {
+            is PathsHeld.One -> q.api.connAvailableDcids(q.handle)
+            is PathsHeld.Several -> now.paths.spare()
+        }
+
+    override fun openable(): Long =
+        when (val now = held) {
+            is PathsHeld.One -> 0L
+            is PathsHeld.Several -> now.paths.openable()
+        }
 
     override fun permission(): PeerMigrationPermission = q.api.connPeerMigrationPermission(q.handle)
 
@@ -89,7 +113,18 @@ internal class QuicheFacts(
 
     override fun questions(): Questions = q.questions()
 
-    override fun verdict(end: PathEnd): PathVerdict = events.verdict(end.key)
+    override fun verdict(end: PathEnd): PathVerdict {
+        val said = events.verdict(end.key)
+        return when (val now = held) {
+            is PathsHeld.One -> said
+            // One that was proven before the move is told of by no event.
+            is PathsHeld.Several ->
+                when (now.paths.standing(end)) {
+                    EndStanding.Works -> PathVerdict.Validated
+                    EndStanding.Silent, EndStanding.Unproven, EndStanding.Gone -> said
+                }
+        }
+    }
 
     override fun activeProbes(): ActiveProbes = ActiveProbes(q.api.connActivePathProbes(q.handle))
 

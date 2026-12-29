@@ -54,7 +54,10 @@ import kotlin.time.Duration.Companion.seconds
 abstract class Http3LoopbackHarness {
     abstract fun testTlsConfig(): QuicTlsConfig
 
-    /** Skip-on-missing-native-lib hook; JVM overrides to translate `UnsatisfiedLinkError` to a skip. */
+    /**
+     * Skip-on-missing-native-lib hook; JVM overrides to translate `UnsatisfiedLinkError` to a skip. [runHttp3LoopbackTest] runs every
+     * body inside it.
+     */
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     /**
@@ -196,6 +199,55 @@ abstract class Http3LoopbackHarness {
             val listener = this
             coroutineScope { LoopbackQuicServer(listener, this).block() }
         }.getOrElse { fail("QUIC server not serving: $it") }
+
+    /**
+     * HTTP/3 loopback test runner with a wall-clock timeout, mirroring `:quic`'s `runQuicTest`:
+     * [runTest] gives the right per-platform [TestResult] shape (Unit on JVM/K-N), and the body runs on
+     * [Dispatchers.Default] so real QUIC I/O and real timing work (no virtual-time fast-forward).
+     *
+     * The body runs inside [wrapTestBody], here and not in each test: a suite that forgot to ask met a platform with no QUIC engine as a
+     * failure (alpha19's UDP tunnel suite on tvOS and watchOS), and now there is nothing to forget.
+     *
+     * On ANY failure it emits [Http3LoopbackDiagnostics.report] before rethrowing, so the failure carries
+     * the step it reached and both ends' QUIC traces instead of a bare
+     * a bare connection close. On host platforms that lands in the test XML's
+     * `system-out`; on Android [Http3LoopbackHarness.emitDiagnostics] routes it to logcat instead.
+     */
+    internal fun runHttp3LoopbackTest(
+        timeout: Duration = 30.seconds.scaled,
+        block: suspend CoroutineScope.() -> Unit,
+    ): TestResult =
+        recordedTest(timeout = timeout + 15.seconds.scaled) {
+            withContext(Dispatchers.Default) {
+                try {
+                    withTimeout(timeout) { wrapTestBody { block() } }
+                    // A body that passed can still be a failed test: a harness coroutine under a
+                    // SupervisorJob that died uncaught fails runTest at its END, after this try, with a
+                    // bare stack — the 2026-08-20 API-29 shape, where the report existed and was never
+                    // printed. The harness records those (Http3LoopbackDiagnostics.recordUncaught), so
+                    // fail HERE, through the report, before runTest's collector gets to.
+                    if (diagnostics.hasUncaught) {
+                        throw AssertionError("the test body passed, but a harness coroutine died uncaught — see the report")
+                    }
+                } catch (t: Throwable) {
+                    val report = diagnostics.report(t)
+                    // Emitted AND folded into the exception, because those two land in different places and
+                    // only one of them survives CI. emitDiagnostics writes to system-out (logcat on
+                    // Android), which reaches the test XML — but a CI job log shows the exception, and the
+                    // XML is clobbered outright by the JNI->FFM re-run. A WebTransport timeout on the Linux
+                    // lane was diagnosed from nothing but `TimeoutCancellationException at
+                    // JvmHttp3LoopbackTest.kt:34` for exactly this reason: the report existed and nobody
+                    // could see it. Same fix `withTracedQuicConnection` already applies in :testsuite.
+                    emitDiagnostics(report)
+                    // AssertionError, not the original: a TimeoutCancellationException IS a
+                    // CancellationException, and rethrowing one here lets the surrounding machinery treat a
+                    // real failure as an ordinary cancellation. At the outermost test boundary a
+                    // cancellation is a failure, so naming it as one costs nothing and keeps the report
+                    // attached to the thing CI prints. The original stays as the cause.
+                    throw AssertionError(report, t)
+                }
+            }
+        }
 }
 
 /** Every local address on [port]; 0 asks the system for one. */
@@ -211,49 +263,3 @@ internal class LoopbackQuicServer(
     /** Runs [handler] for every connection until the listener closes. */
     suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.serve(handler = handler)
 }
-
-/**
- * HTTP/3 loopback test runner with a wall-clock timeout, mirroring `:quic`'s `runQuicTest`:
- * [runTest] gives the right per-platform [TestResult] shape (Unit on JVM/K-N), and the body runs on
- * [Dispatchers.Default] so real QUIC I/O and real timing work (no virtual-time fast-forward).
- *
- * On ANY failure it emits [Http3LoopbackDiagnostics.report] before rethrowing, so the failure carries
- * the step it reached and both ends' QUIC traces instead of a bare
- * a bare connection close. On host platforms that lands in the test XML's
- * `system-out`; on Android [Http3LoopbackHarness.emitDiagnostics] routes it to logcat instead.
- */
-internal fun Http3LoopbackHarness.runHttp3LoopbackTest(
-    timeout: Duration = 30.seconds.scaled,
-    block: suspend CoroutineScope.() -> Unit,
-): TestResult =
-    recordedTest(timeout = timeout + 15.seconds.scaled) {
-        withContext(Dispatchers.Default) {
-            try {
-                withTimeout(timeout) { block() }
-                // A body that passed can still be a failed test: a harness coroutine under a
-                // SupervisorJob that died uncaught fails runTest at its END, after this try, with a
-                // bare stack — the 2026-08-20 API-29 shape, where the report existed and was never
-                // printed. The harness records those (Http3LoopbackDiagnostics.recordUncaught), so
-                // fail HERE, through the report, before runTest's collector gets to.
-                if (diagnostics.hasUncaught) {
-                    throw AssertionError("the test body passed, but a harness coroutine died uncaught — see the report")
-                }
-            } catch (t: Throwable) {
-                val report = diagnostics.report(t)
-                // Emitted AND folded into the exception, because those two land in different places and
-                // only one of them survives CI. emitDiagnostics writes to system-out (logcat on
-                // Android), which reaches the test XML — but a CI job log shows the exception, and the
-                // XML is clobbered outright by the JNI->FFM re-run. A WebTransport timeout on the Linux
-                // lane was diagnosed from nothing but `TimeoutCancellationException at
-                // JvmHttp3LoopbackTest.kt:34` for exactly this reason: the report existed and nobody
-                // could see it. Same fix `withTracedQuicConnection` already applies in :testsuite.
-                emitDiagnostics(report)
-                // AssertionError, not the original: a TimeoutCancellationException IS a
-                // CancellationException, and rethrowing one here lets the surrounding machinery treat a
-                // real failure as an ordinary cancellation. At the outermost test boundary a
-                // cancellation is a failure, so naming it as one costs nothing and keeps the report
-                // attached to the thing CI prints. The original stays as the cause.
-                throw AssertionError(report, t)
-            }
-        }
-    }

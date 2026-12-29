@@ -6,6 +6,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlinx.coroutines.Runnable
@@ -61,11 +62,18 @@ internal fun Loop.move(
     pin: SocketPin = SocketPin.Default,
 ) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network, pin))
 
-/** Any thread: [endpoint]'s socket [ticket] names carries from now on, the left one read until an event ends it. */
+/** Any thread: [endpoint]'s socket [ticket] names carries from now on, and the one it leaves is as [left] says until an event ends it. */
 internal fun Loop.promote(
     endpoint: Endpoint,
     ticket: SocketTicket,
-) = port.submit(PromoteWork(this, endpoint, ticket))
+    left: LeftSocket = LeftSocket.ReadOnly,
+) = port.submit(PromoteWork(this, endpoint, ticket, left))
+
+/** Any thread: [endpoint]'s socket [ticket] names, opened for a move, stays open without one (see [Endpoint.ask]). */
+internal fun Loop.keepBeside(
+    endpoint: Endpoint,
+    ticket: SocketTicket,
+) = port.submit(KeepBesideWork(this, endpoint, ticket))
 
 /** Any thread: [endpoint]'s socket [ticket] names, which does not carry, is closed (see [Endpoint.ask]). */
 internal fun Loop.closeBeside(
@@ -94,8 +102,20 @@ internal class PromoteWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
+    private val left: LeftSocket,
 ) : LoopWork() {
-    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.promote(loop.poller, loop, ticket)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.promote(loop.poller, loop, ticket, left)
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
+/** Loop work: the socket [ticket] names stays open beside the carrying one, no move being open for it; a stale ticket is a no-op. */
+internal class KeepBesideWork(
+    private val loop: Loop,
+    private val endpoint: Endpoint,
+    private val ticket: SocketTicket,
+) : LoopWork() {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.ask(MoveEvent.KeepBeside(ticket), loop.poller, loop)
 
     override fun gone(end: ConnEnd) = Unit
 }

@@ -125,7 +125,6 @@ final enum class com.ditchoom.transport/NetworkAccess : kotlin/Enum<com.ditchoom
 }
 
 final enum class com.ditchoom.transport/NetworkEnd : kotlin/Enum<com.ditchoom.transport/NetworkEnd> { // com.ditchoom.transport/NetworkEnd|null[0]
-    enum entry BesideVpn // com.ditchoom.transport/NetworkEnd.BesideVpn|null[0]
     enum entry Gone // com.ditchoom.transport/NetworkEnd.Gone|null[0]
 
     final val entries // com.ditchoom.transport/NetworkEnd.entries|#static{}entries[0]

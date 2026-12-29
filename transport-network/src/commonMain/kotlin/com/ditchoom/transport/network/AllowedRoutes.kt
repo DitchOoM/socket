@@ -17,6 +17,7 @@ import com.ditchoom.address.NetworkTraits
 import com.ditchoom.address.NetworkVerdict
 import com.ditchoom.address.kind
 import com.ditchoom.address.verdictOn
+import com.ditchoom.network.AddressOwner
 import com.ditchoom.network.InterfaceState
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -26,6 +27,7 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.NetworkUse
+import com.ditchoom.network.asLinkAddress
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.Value
@@ -71,7 +73,7 @@ import kotlin.concurrent.Volatile
  * after that, [first] and [standby] before a radio is asked for.
  */
 @InternalSocketApi
-class AllowedRoutes internal constructor(
+class AllowedRoutes(
     /** What the dial to [dialed] may use: every network where that is this host itself ([toward]). */
     private val allowed: AllowedNetworks,
     /** Whether it may go around a VPN: the protocol's default, or the app's word. */
@@ -236,28 +238,58 @@ class AllowedRoutes internal constructor(
 
     /**
      * Whether a socket may be bound to [address], one of this device's, and so whether a peer may be told of it: a candidate of ICE, an address
-     * offered to move to. An address that no network is known to hold is one beside the VPN, while there is one.
+     * offered to move to. An address that no network is known to hold is one beside the VPN, while there is one: but one of [sources] is the
+     * default network's own, whatever that is, and goes around nothing. A system that tells no network's addresses, or cannot say that its
+     * default network is no VPN (the JVM of a desktop), can still be asked for those.
      */
-    fun at(address: IpAddress): AddressUse {
+    fun at(
+        address: IpAddress,
+        sources: SystemSources = SystemSources.Untold,
+    ): AddressUse {
         if (address.kind == IpKind.Loopback) return AddressUse.With(NetworkBinding.DefaultRoute)
         val links = device.linkAddresses.value
+        val state = device.state.value
+        val owner = links.holderOf(address)
         val holder =
-            when (links) {
-                is LinkAddresses.NotReported -> null
-                is LinkAddresses.Reported ->
-                    links.byLink.entries
-                        .singleOrNull { address in it.value }
-                        ?.key
+            when {
+                owner is AddressOwner.Link -> Holder.Is(owner.id)
+                sources is SystemSources.Are && address in sources.addresses -> Holder.Is(state.networkId)
+                else -> Holder.Untold
             }
-        val traits = if (holder == null) NetworkTraits(CarriedBy.Untold, InterfaceNamed.Untold, setOf(address)) else traitsOf(holder, links)
+        val traits =
+            when {
+                owner is AddressOwner.Link -> traitsOf(owner.id, links)
+                holder is Holder.Is -> NetworkTraits(holder.network.carriedBy(), InterfaceNamed.Untold, setOf(address))
+                else -> NetworkTraits(CarriedBy.Untold, InterfaceNamed.Untold, setOf(address))
+            }
         val verdict = allowed.verdictOn(traits)
         if (verdict != NetworkVerdict.Allowed) return AddressUse.Not(refused(refusalOf(listOf(verdict))))
-        val state = device.state.value
-        val default = if (holder != null && holder == state.networkId) DefaultIs.ThisNetwork else defaultIs(state)
+        val default =
+            when {
+                holder is Holder.Is && holder.network == state.networkId -> DefaultIs.ThisNetwork
+                // It has no way off its links, so there is no VPN that carries all it sends.
+                sources is SystemSources.None && defaultIs(state) == DefaultIs.Untold -> DefaultIs.NoVpn
+                else -> defaultIs(state)
+            }
         return when (val beside = around.beside(default)) {
             is BesideDefault.No -> AddressUse.Not(refused(beside.why))
-            is BesideDefault.May -> AddressUse.With(holder?.bindingBy(beside) ?: NetworkBinding.DefaultRoute)
+            is BesideDefault.May ->
+                AddressUse.With(
+                    when (holder) {
+                        is Holder.Is -> holder.network.bindingBy(beside)
+                        Holder.Untold -> NetworkBinding.DefaultRoute
+                    },
+                )
         }
+    }
+
+    /** The network an address belongs to. */
+    private sealed interface Holder {
+        class Is(
+            val network: NetworkId,
+        ) : Holder
+
+        data object Untold : Holder
     }
 
     /** Android routes a socket by its network and not by its address; every other system goes by the address. */
@@ -359,6 +391,22 @@ sealed interface BindAnswer {
     ) : BindAnswer
 }
 
+/** Which of its addresses the system sends from when a socket names none: what its table of routes says, whether or not a monitor can name the network. */
+@InternalSocketApi
+sealed interface SystemSources {
+    /** It was not asked. */
+    data object Untold : SystemSources
+
+    /** It knows no way to anywhere but its own links. */
+    data object None : SystemSources
+
+    /** One of each family that has a way out. */
+    @Value
+    class Are(
+        val addresses: Set<IpAddress>,
+    ) : SystemSources
+}
+
 /** Whether one of the device's addresses may be used, and told to a peer ([AllowedRoutes.at]). */
 @InternalSocketApi
 sealed interface AddressUse {
@@ -393,6 +441,39 @@ sealed interface FirstRoute {
         val failure: TransportFailure.Connect.NoAllowedNetwork,
     ) : FirstRoute
 }
+
+/**
+ * The one network that has [address]; one that two of them have is of neither. An IPv4 address that a network without IPv4 lends to its
+ * applications (192.0.0.0/29, RFC 7335) is in no network's list, and is of the one network that has no IPv4 address, if there is one only.
+ */
+@InternalSocketApi
+fun LinkAddresses.holderOf(address: IpAddress): AddressOwner =
+    when (this) {
+        is LinkAddresses.NotReported -> AddressOwner.NotReported
+        is LinkAddresses.Reported -> {
+            val asked = address.asLinkAddress()
+            val having =
+                byLink.filterValues { asked in it }.keys.ifEmpty {
+                    if (asked.isLent()) {
+                        byLink
+                            .filterValues(
+                                ::hasNoIpv4,
+                            ).keys
+                    } else {
+                        emptySet()
+                    }
+                }
+            having.singleOrNull()?.let { AddressOwner.Link(it) } ?: AddressOwner.Unclaimed
+        }
+    }
+
+private fun hasNoIpv4(addresses: Set<IpAddress>): Boolean = addresses.none { it is IpAddress.V4 }
+
+private fun IpAddress.isLent(): Boolean = this is IpAddress.V4 && bits ushr LENT_PREFIX_SHIFT == LENT_PREFIX
+
+private const val LENT_PREFIX = 0x18000000
+
+private const val LENT_PREFIX_SHIFT = 3
 
 private fun LinkAddresses.of(radio: NetworkKind.Radio): List<NetworkId> =
     when (this) {

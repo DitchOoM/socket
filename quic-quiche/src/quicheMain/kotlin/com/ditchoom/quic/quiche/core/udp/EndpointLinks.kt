@@ -4,6 +4,20 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 
+/** Whether the socket a promotion leaves is still written: only where its path stays open beside the one that carries. */
+internal enum class LeftWrites { Never, BestEffort }
+
+/** What a promotion leaves behind. */
+internal sealed interface LeftSocket {
+    /** The path was left for good: its socket is only read. */
+    data object ReadOnly : LeftSocket
+
+    /** The path stays open: its socket, bound to [at], is read and written. */
+    class Open(
+        val at: PeerKey,
+    ) : LeftSocket
+}
+
 /**
  * The links of one endpoint, owned by one loop, each one socket named by its [SocketTicket] from its opening to its close. One of them
  * carries the connection; the others are read, and are written only while their path is probed. Never blocks.
@@ -56,9 +70,12 @@ internal interface EndpointLinks {
 
     /**
      * Loop thread, with both links out of the poller: [ticket]'s open link carries from now on. The one that carried is left: it is still
-     * read, nothing is ever sent from it (a datagram for its ticket goes nowhere), and [close] of its ticket closes it.
+     * read, written as [left] says ([LeftWrites.Never]: a datagram for its ticket goes nowhere), and [close] of its ticket closes it.
      */
-    fun carry(ticket: SocketTicket) = Unit
+    fun carry(
+        ticket: SocketTicket,
+        left: LeftWrites,
+    ) = Unit
 
     /** Loop thread, with the link out of the poller: closes [ticket]'s link, open, left or still being made. The carrying one ends with [close]. */
     fun close(ticket: SocketTicket) = Unit

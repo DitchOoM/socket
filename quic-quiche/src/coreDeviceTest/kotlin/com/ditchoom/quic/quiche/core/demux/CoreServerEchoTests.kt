@@ -34,7 +34,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -59,8 +58,14 @@ class CoreServerEchoTests {
         recordedBlocking {
             // The port is drawn as a serve draws it: on Darwin a wildcard bind to port 0 can be given a port whose IPv4 half
             // another program holds, and that program, not the server, then gets every IPv4 datagram.
-            val drawn = assertIs<Ipv4Half.Free>(ipv4HalfOf(testNetStack.platformLinks(), 0), "a free IPv4 port")
-            withCoreEchoServer(realClock, bind = wildcardV4(drawn.port)) { server ->
+            val drawn =
+                when (val half = ipv4HalfOf(testNetStack.platformLinks(), 0)) {
+                    is Ipv4Half.Free -> half.port
+                    // Linux and Windows draw a port both halves of which are free themselves.
+                    is Ipv4Half.NotProbed -> half.port
+                    is Ipv4Half.Held -> error("port 0 is never held")
+                }
+            withCoreEchoServer(realClock, bind = wildcardV4(drawn)) { server ->
                 val hosts = listOf("127.0.0.1") + if (hasIPv6Loopback()) listOf("::1") else emptyList()
                 for (host in hosts) {
                     val client = connectCore(realClock, server.port, host = host, loops = loops)

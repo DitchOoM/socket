@@ -3,13 +3,13 @@
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.sansio.Clock
@@ -69,7 +69,7 @@ class LoopFrameAskModel {
     @Operation(nonParallelGroup = LOOP)
     fun chunk() {
         val value = seq.incrementAndGet()
-        val bytes = BufferFactory.Default.allocate(8.bytes)
+        val bytes = BufferFactory.managed().allocate(8.bytes)
         bytes.writeInt(8)
         bytes.writeInt(value)
         bytes.resetForRead()

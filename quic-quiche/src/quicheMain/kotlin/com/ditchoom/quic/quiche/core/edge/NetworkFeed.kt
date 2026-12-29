@@ -104,6 +104,13 @@ internal interface FeedTarget {
         named: NetworkId,
     )
 
+    /** The caller keeps the network [pin] names attached, and nothing asks for it yet: a path at [bind]'s address there may be opened ahead. */
+    fun ahead(
+        bind: PeerKey,
+        prior: RttPrior,
+        pin: SocketPin.Network,
+    ) = Unit
+
     /** Whether the connection may go around a VPN. */
     val around: AroundVpn
 
@@ -186,6 +193,12 @@ internal class ClientFeed(
         pin: SocketPin,
         next: NextRung,
     ) = parts.rebind(bind, prior, network, pin, next)
+
+    override fun ahead(
+        bind: PeerKey,
+        prior: RttPrior,
+        pin: SocketPin.Network,
+    ) = parts.ahead(bind, prior, pin)
 
     override val standby: StandbyDoor get() = parts.standby
 
@@ -344,7 +357,7 @@ internal fun CoroutineScope.feedNetwork(
                             when (choice.on(timer.time(), RouteEvent.Time)) {
                                 is RouteOrder.CarryHome -> target.returnAsked(judged, { route.asked(input.question) }, bindKey)
                                 is RouteOrder.Ask -> target.probed(monitor.state.value)
-                                is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop,
+                                is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop, is RouteOrder.Tell,
                                 is RouteOrder.CarryBeside, is RouteOrder.Renew,
                                 -> break
                             }
@@ -372,7 +385,9 @@ internal fun CoroutineScope.feedNetwork(
                         target.act(step, now, bindKey)
                     }
                     is RouteOrder.Nothing, is RouteOrder.Stay, is RouteOrder.Drop, is RouteOrder.Ask, is RouteOrder.CarryHome -> Unit
+                    is RouteOrder.Tell -> Unit // QUIC goes by itself and never says that anything is untold
                 }
+                standby.ahead(attached, carried)
                 val after = target.lookFor(choice, judged, timer)
                 standby.settle(after, default, networkOf(after.carried, judged.state.networkId))
                 due.follow(choice.wake())

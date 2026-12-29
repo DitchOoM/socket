@@ -7,6 +7,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.InterfaceKind
 import com.ditchoom.address.InterfaceName
 import com.ditchoom.address.IpAddress
+import com.ditchoom.network.AddressOwner
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -280,6 +281,51 @@ class AllowedRoutesTests {
         assertEquals<NetworkPin>(NetworkPin.Handle(mobile.handle), assertIs<NetworkBinding.To>(bound).pin, "Android routes by the network")
         val apple = on(device, AllowedNetworks.All, BindingPlatform.Apple, AroundVpn.Allowed)
         assertSame<NetworkBinding>(NetworkBinding.DefaultRoute, assertIs<AddressUse.With>(apple.at(ofMobile)).binding, "by the address")
+    }
+
+    /** A network with IPv6 alone lends its applications an IPv4 address that Android puts in no list (RFC 7335). It is that network's, so a socket on it is pinned there. */
+    @Test
+    fun aLentAddressIsOfTheNetworkWithoutIpv4() {
+        val device = Device(wifi)
+        val lent = IpAddress("192.0.0.4")
+        val ofWifi = IpAddress("192.0.2.4")
+
+        fun told(vararg links: Pair<NetworkId, Set<IpAddress>>): AddressUse {
+            device.linkAddresses.value = LinkAddresses.Reported(mapOf(*links))
+            return on(device, AllowedNetworks.All).at(lent)
+        }
+        val six = setOf(IpAddress("2001:db8:5::1"))
+        val pinned = assertIs<AddressUse.With>(told(mobile to six, wifi to setOf(ofWifi))).binding
+        assertEquals<NetworkPin>(NetworkPin.Handle(mobile.handle), assertIs<NetworkBinding.To>(pinned).pin)
+        for (nobodys in listOf(told(mobile to six, cable to six), told(wifi to setOf(ofWifi)))) {
+            assertSame<NetworkBinding>(NetworkBinding.DefaultRoute, assertIs<AddressUse.With>(nobodys).binding)
+        }
+        assertEquals(AddressOwner.Unclaimed, device.linkAddresses.value.holderOf(IpAddress("192.0.0.8")))
+        assertEquals(AddressOwner.NotReported, LinkAddresses.NotReported.holderOf(lent))
+    }
+
+    /** The JVM does not say which network has an address, and calls a tunnel a network of no named kind like every other. Where the system sends from can still be asked. */
+    @Test
+    fun theAddressTheSystemSendsFromIsNotBesideItsDefaultNetwork() {
+        val device = Device(wifi)
+        val tunnels = IpAddress("10.8.0.2")
+        val ofWifi = IpAddress("192.0.2.4")
+        val out = SystemSources.Are(setOf(tunnels))
+        val never = on(device, AllowedNetworks.All, BindingPlatform.None)
+
+        fun AllowedRoutes.told(sources: SystemSources) = listOf(tunnels, ofWifi).filter { at(it, sources) is AddressUse.With }
+        for (default in listOf(NetworkId.Link(NetworkKind.Other("utun3"), 7), vpnOver())) {
+            device.state.value = up(default)
+            assertEquals(emptyList(), never.told(SystemSources.Untold), "$default")
+            assertEquals(listOf(tunnels), never.told(out), "$default")
+        }
+        assertEquals(emptyList(), never.told(SystemSources.None), "a VPN that is named is one")
+        device.state.value = up(NetworkId.Link(NetworkKind.Other("en0"), 7))
+        assertEquals(listOf(tunnels, ofWifi), never.told(SystemSources.None), "nothing is sent anywhere, so nothing goes around it")
+        // The default network's kind is that of the address it sends from, and nobody says what the other one is.
+        device.state.value = up(NetworkId.KindOnly(NetworkKind.Wifi))
+        assertEquals(listOf(tunnels), on(device, onlyWifi, BindingPlatform.None).told(out))
+        assertEquals(emptyList(), on(device, onlyMobile, BindingPlatform.None).told(out))
     }
 
     private companion object {

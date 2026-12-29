@@ -1342,7 +1342,6 @@ public final class com/ditchoom/transport/NetworkChoice$Of : com/ditchoom/transp
 }
 
 public final class com/ditchoom/transport/NetworkEnd : java/lang/Enum {
-	public static final field BesideVpn Lcom/ditchoom/transport/NetworkEnd;
 	public static final field Gone Lcom/ditchoom/transport/NetworkEnd;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/NetworkEnd;

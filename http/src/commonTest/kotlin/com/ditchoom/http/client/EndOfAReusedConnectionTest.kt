@@ -69,19 +69,20 @@ class EndOfAReusedConnectionTest {
         return BuiltRequest(ex).read(Bodies.Text)
     }
 
-    private fun everyEnd(test: suspend TestScope.(End, Origin) -> Unit) =
-        runTest {
-            for (end in ends) {
-                assertTrue(listed(end))
-                val o = Origin()
-                val first = async { o.get("/a") }
-                runCurrent()
-                o.open().feed(Origin.ok("one"))
-                assertEquals("one", first.await().value())
-                test(end, o)
-                o.http.endNow()
-            }
+    private suspend fun TestScope.forEveryEnd(test: suspend TestScope.(End, Origin) -> Unit) {
+        for (end in ends) {
+            assertTrue(listed(end))
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            o.open().feed(Origin.ok("one"))
+            assertEquals("one", first.await().value())
+            test(end, o)
+            o.http.endNow()
         }
+    }
+
+    private fun everyEnd(test: suspend TestScope.(End, Origin) -> Unit) = runTest { forEveryEnd(test) }
 
     @Test
     fun aSafeCallGoesAgainOnAFreshConnectionWhateverTheEndOfTheReusedOne() =
@@ -108,18 +109,19 @@ class EndOfAReusedConnectionTest {
         }
 
     @Test
-    fun anyCallAfterTheEndOfAnIdleConnectionGoesOnAFreshOne() {
-        for (safety in listOf(ReplaySafety.Safe, ReplaySafety.Unsafe)) {
-            everyEnd { end, o ->
-                o.net.link.end(end)
-                val call = async { o.call(safety) }
-                runCurrent()
-                assertEquals(1, o.net.waiting, "$safety after $end")
-                o.open().feed(Origin.ok("two"))
-                assertEquals("two", call.await().value(), "$safety after $end")
+    fun anyCallAfterTheEndOfAnIdleConnectionGoesOnAFreshOne() =
+        runTest {
+            for (safety in listOf(ReplaySafety.Safe, ReplaySafety.Unsafe)) {
+                forEveryEnd { end, o ->
+                    o.net.link.end(end)
+                    val call = async { o.call(safety) }
+                    runCurrent()
+                    assertEquals(1, o.net.waiting, "$safety after $end")
+                    o.open().feed(Origin.ok("two"))
+                    assertEquals("two", call.await().value(), "$safety after $end")
+                }
             }
         }
-    }
 
     /** The client's own end is no end of a connection to get over: nothing is sent again. */
     @Test

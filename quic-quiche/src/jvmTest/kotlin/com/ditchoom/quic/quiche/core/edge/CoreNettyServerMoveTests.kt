@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -135,8 +136,11 @@ class CoreNettyServerMoveTests {
         var promotedAtNanos = 0L
         val reads = AtomicInteger(0)
 
-        override fun carry(ticket: SocketTicket) {
-            inner.carry(ticket)
+        override fun carry(
+            ticket: SocketTicket,
+            left: LeftWrites,
+        ) {
+            inner.carry(ticket, left)
             carrying = ticket
             promotedAtNanos = System.nanoTime()
             promoted.set(true)

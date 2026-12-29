@@ -118,6 +118,7 @@ internal object TapeDump {
             "QuicStreamId?" -> if (at(0) < 0) "none" else "stream ${at(0)}"
             "Duration?" -> if (at(0) == Long.MIN_VALUE) "no timeout" else "${at(0)} ns"
             "OwnIdFacts" -> "bits ${at(0)}"
+            "PathIdLimit", "PathOpening", "QuicheNumber" -> "${at(0)}"
             "QuichePathEventType?" -> if (at(0) == 0L) "no event" else "event ${at(0) - 1}"
             "QuicError?" -> if (at(0) == 0L) "none" else (if (at(1) != 0L) "application error " else "transport error ") + at(2)
             "QuichePeerClose" -> if (at(0) == 0L) "the peer has not closed" else "the peer closed, code ${at(1)}"

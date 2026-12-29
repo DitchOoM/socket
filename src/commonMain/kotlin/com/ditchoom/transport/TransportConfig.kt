@@ -282,12 +282,10 @@ class TransportConfig private constructor(
      * With [AroundVpn.Allowed] a QUIC connection whose VPN stops answering may go on over mobile data, and one that may use only Wi-Fi dials over
      * the Wi-Fi below the VPN. It moves nothing by itself: a connection that the system routes, and that works, stays in the VPN.
      *
-     * With [AroundVpn.Never] a dial whose only allowed network is beside the VPN fails at once, as [NetworkRefusal.BesideVpn]. A connection on such a
-     * network sends nothing more once a VPN comes up: it moves into the VPN if it may, else its idle timeout ends it unless the VPN goes before.
-     *
-     * **A TCP connection ends instead**, at once, with [TransportFailure.Closed.NetworkLost] and [NetworkEnd.BesideVpn]. It cannot move, and it cannot be
-     * silenced: the system goes on sending its acknowledgements and repeats beside the VPN for as long as the socket is there. So do HTTP/1.1, HTTP/2,
-     * WebSocket and MQTT over TCP; dial again, which goes into the VPN where the choice allows it.
+     * With [AroundVpn.Never] a dial whose only allowed network is beside the VPN fails at once, as [NetworkRefusal.BesideVpn]. **A VPN that comes up ends no connection
+     * that already runs**: [AroundVpn.Never] decides where a connection starts and where it may move. A TCP connection or UDP channel finishes where it is,
+     * and an HTTP client gives it no new call: its calls finish, it closes, and the next call dials under the rule, into the VPN where the choice allows it.
+     * A network that is really gone still ends a connection ([TransportFailure.Closed.NetworkLost] with [NetworkEnd.Gone]).
      */
     fun withAroundVpn(around: AroundVpn): TransportConfig = with(aroundVpn = AroundVpnChoice.Set(around))
 

@@ -248,6 +248,7 @@ class CoreOptionRefusalTests {
                 "incomingStreams",
                 "abortCodes",
                 "acceptQueue",
+                "multipath",
             )
         val declared =
             QuicOptions::class.java.declaredFields

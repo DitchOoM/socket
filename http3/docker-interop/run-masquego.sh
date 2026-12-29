@@ -17,7 +17,7 @@ if [[ "${1:-}" == "stop" ]]; then
   exit 0
 fi
 
-docker build -t "$IMAGE" "$DIR/masquego"
+"$(dirname "${BASH_SOURCE[0]}")/build-image.sh" "$IMAGE" "$DIR/masquego"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --rm --name "$NAME" --network host -e MASQUE_ADDR=127.0.0.1:4438 "$IMAGE" >/dev/null
 for _ in $(seq 1 30); do

@@ -58,6 +58,15 @@ internal class Pace private constructor(
             Asks.Timer -> Pace(askedAt, later(now, hurriedAt + ASK_AGAIN_NANOS), 0, seen)
         }
 
+    /**
+     * The application sends at [now] and no path answers: one question no later than two first waits after the last, its turn a hurried one's. The
+     * count goes on, so without the application's next data the pauses grow as they did.
+     */
+    fun needed(now: Nanos): Pace {
+        val soon = later(now, askedAt + 2 * ASK_AGAIN_NANOS)
+        return if (next <= soon) this else Pace(askedAt, soon, questions, seen)
+    }
+
     /** With what the [path] has been sent and has received since: a packet of the peer's there is a sign. */
     fun heard(path: Questions): Pace = if (path.received > seen.received) Pace(askedAt, hurriedAt, 0, path.answering(seen)) else this
 

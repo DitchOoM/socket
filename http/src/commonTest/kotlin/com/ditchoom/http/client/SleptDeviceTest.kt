@@ -93,9 +93,9 @@ class SleptDeviceTest {
         }
 
     @Test
-    fun aShortSleepAndACalendarSetBackKeepTheConnection() {
-        for (moved in listOf(30.seconds, (-1).hours, (-20_000).days)) {
-            runTest {
+    fun aShortSleepAndACalendarSetBackKeepTheConnection() =
+        runTest {
+            for (moved in listOf(30.seconds, (-1).hours, (-20_000).days)) {
                 val rig = ClientRig()
                 val link = answered11(rig)
                 pass(rig, 1.seconds)
@@ -108,7 +108,6 @@ class SleptDeviceTest {
                 rig.cut()
             }
         }
-    }
 
     @Test
     fun aConnectionInUseIsNotEndedByTheCalendar() =

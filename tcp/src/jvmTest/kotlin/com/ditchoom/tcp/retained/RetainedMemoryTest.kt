@@ -387,7 +387,8 @@ class RetainedMemoryTest {
         val summary =
             "RETAINED ${case.name}: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, native %.0f B, native(NMT) %.0f B, " +
                 "rss %.0f B, fds %.2f, kernel Slab(both ends, host-wide) %.0f B; first $few from baseline: heap %.0f B " +
-                "(descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
+                "(descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors}); " +
+                "idle in the buffer pool, the process's and not counted: ${atFew.poolIdleBytes / 1024} -> ${atMany.poolIdleBytes / 1024} KiB"
         println(summary.format(live, heap, native, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
         if (report != null) {
             File(report, "${case.name}.txt").writeText(

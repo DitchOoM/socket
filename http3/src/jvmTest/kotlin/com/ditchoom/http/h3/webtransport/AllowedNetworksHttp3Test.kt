@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -12,6 +12,12 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.UdpRelayOpener
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -21,6 +27,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.network.withNetworkMonitor
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.webtransport.connectWebTransport
 import kotlin.test.Test
@@ -29,7 +36,21 @@ import kotlin.test.assertIs
 
 /** HTTP/3 and WebTransport hand their config's choice of networks to QUIC, and its answer back: a desktop JVM does not tell what kind its networks are. */
 class AllowedNetworksHttp3Test {
-    private val config = TransportConfig.Default.withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))
+    // The device is scripted: a JVM on Linux reads the kind of its networks from /sys/class/net, so the host's own would decide the refusal.
+    private val config =
+        TransportConfig.Default
+            .withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))
+            .withNetworkMonitor {
+                ScriptedNetworkMonitor(
+                    networkMonitorScript(
+                        initialState =
+                            NetworkState.Routable(
+                                NetworkId.Link(NetworkKind.Other("lan0"), 2),
+                                InternetAccess.Observed.Confirmed,
+                            ),
+                    ) {},
+                )
+            }
 
     private fun whyNot(outcome: Outcome<*>): NetworkRefusal {
         val failure = outcome.fold({ error("connected") }, { it })

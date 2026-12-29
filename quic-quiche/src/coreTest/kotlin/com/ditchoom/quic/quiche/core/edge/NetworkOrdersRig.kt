@@ -33,6 +33,7 @@ import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.SocketRefs
 import com.ditchoom.quic.quiche.core.loop.Telling
 import com.ditchoom.quic.quiche.core.loop.closeBeside
+import com.ditchoom.quic.quiche.core.loop.keepBeside
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.loop.rehome
@@ -66,6 +67,7 @@ import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -164,7 +166,8 @@ internal class NetworkOrdersRig(
             when (asked) {
                 is SocketAsk.OpenBeside ->
                     loop.move(endpoint, asked.ticket, asked.wanted.bind, asked.wanted.prior, asked.wanted.network, asked.wanted.pin)
-                is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket)
+                is SocketAsk.Promote -> loop.promote(endpoint, asked.ticket, asked.left)
+                is SocketAsk.KeepBeside -> loop.keepBeside(endpoint, asked.ticket)
                 is SocketAsk.CloseBeside -> loop.closeBeside(endpoint, asked.ticket)
             }
 
@@ -305,7 +308,10 @@ internal class NetworkOrdersRig(
                 )
             }
 
-            override fun carry(ticket: SocketTicket) {
+            override fun carry(
+                ticket: SocketTicket,
+                left: LeftWrites,
+            ) {
                 promoted++
                 carrying = ticket
             }

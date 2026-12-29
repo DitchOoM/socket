@@ -1,0 +1,90 @@
+Patch:  multipath-own-acknowledgement
+For:    What came on a path whose address is not proven yet is acknowledged on the path that carries. Where that one is dead the peer never
+        heard of it: its window on the path that works stayed full, it could not even answer the question that proves the path, and the
+        connection ended by its idle timeout with a network that works. Now both paths bring it while the one that carries does not answer.
+Proof:  cargo test -p quiche --lib: socket_multipath::carry_tests; socket_multipath::any_order_tests with SOCKET_MULTIPATH_RUNS=20000
+Kind:   feature
+Order:  Applied after multipath/0215-multipath-room-again.patch.
+
+---
+diff --git a/quiche/src/socket_multipath_carry.rs b/quiche/src/socket_multipath_carry.rs
+--- a/quiche/src/socket_multipath_carry.rs
++++ b/quiche/src/socket_multipath_carry.rs
+@@ -78,6 +78,9 @@ pub(super) struct Carrying {
+     proven: SmallVec<[PathId; 4]>,
+     answering: SmallVec<[PathId; 4]>,
+ 
++    /// The path that carries does not answer.
++    unheard: bool,
++
+     /// The best path beside the one that carries.
+     second: Option<PathId>,
+ 
+@@ -184,13 +187,15 @@ impl Multipath {
+ 
+     /// Whether `path` acknowledges what came on `of`. Each path does so for itself, so that one that stopped working takes no
+     /// other's acknowledgements with it, and what a round trip is stays the same (section 5.4). For one that cannot, the
+-    /// path that carries does.
++    /// path that carries does, and where that one does not answer either both do: a peer whose window is full on the path
++    /// that works would otherwise never hear of it.
+     #[inline(always)]
+     pub(crate) fn acknowledges(
+         &self, path: PathId, carries: bool, of: PathId,
+     ) -> bool {
+         match self.carrying() {
+             Some(carrying) if carrying.answering.contains(&of) => path == of,
++            Some(carrying) if carrying.unheard => carries || path == of,
+             _ => carries,
+         }
+     }
+@@ -479,6 +484,8 @@ impl<F: BufFactory> Connection<F> {
+         carrying.proven.clear();
+         carrying.answering.clear();
+         carrying.second = None;
++        carrying.unheard =
++            self.paths.get(best).is_ok_and(|p| p.socket_silent);
+ 
+         for (pid, p) in self.paths.iter() {
+             if !p.socket_is_place() ||
+diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
+--- a/quiche/src/socket_multipath_carry_tests.rs
++++ b/quiche/src/socket_multipath_carry_tests.rs
+@@ -758,3 +758,38 @@ fn s5_6_the_rule_of_answers_gives_way_and_is_bounded() {
+     assert_eq!(agreed.carrying.wish_count(), 64);
+     net.is_well();
+ }
++
++/// Section 4.1: any path may bring an acknowledgement. The server's carrying path is dead, and the one that works is not proven to it: the
++/// client's window there is full, and it is only opened by what the server says on that same path. Without it the client could not even
++/// answer the question that proves the path.
++#[test]
++fn s4_1_a_path_that_is_not_proven_acknowledges_for_itself_when_none_answers() {
++    let len = 200_000;
++    let mut net = Net::new(2, 58);
++    net.open(SECOND).unwrap();
++    // The server is asked and asks. The client's path is proven by the answer, and nothing the client says there arrives from now on.
++    net.run(15 * MS);
++    net.links[SECOND].up = false;
++    net.run(100 * MS);
++    assert!(net.proven(false, 1) && !net.proven(true, 1));
++
++    net.links[FIRST].dead();
++    net.client.socket_carry_on_path(Some(1)).unwrap();
++    let mut written = net.write(false, 0, 0, len, true);
++    let mut answered = net.write(true, 1, 0, len, true);
++    net.run(2_000 * MS);
++    assert!(silent(&mut net, true, 0));
++
++    net.links[SECOND].back();
++    for _ in 0..200 {
++        if written < len {
++            written = net.write(false, 0, written, len, true);
++        }
++        if answered < len {
++            answered = net.write(true, 1, answered, len, true);
++        }
++        net.run(100 * MS);
++    }
++    assert!(all_read(&net, true, 0, len) && all_read(&net, false, 1, len), "{:?}", net.read);
++    net.is_well();
++}

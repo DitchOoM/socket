@@ -17,12 +17,20 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /** Whether a protocol goes to another route by itself. */
 @InternalSocketApi
-enum class Turn {
+sealed interface Turn {
     /** It does, and may take that back until it is there. */
-    OnMyOwn,
+    data object OnMyOwn : Turn
 
-    /** It offers to its peer that both go: an offer that went out is not taken back because the old route answers. */
-    ByOffer,
+    /**
+     * It offers to its peer that both go, over a signalling that is somebody else's: an offer that went out is not taken back because the old
+     * route answers, and an answer that is only late is no reason for one. The offers for what the platform names, and for what is only to be
+     * told, are [first] apart, and then twice as long each time, to [longest]; after [longest] without an offer the next one is made at once.
+     */
+    @Value
+    class ByOffer(
+        val first: Duration,
+        val longest: Duration,
+    ) : Turn
 }
 
 /** How a protocol paces what a [RouteChoice] orders. */
@@ -103,12 +111,25 @@ sealed interface RouteEvent {
         val stop: Long,
     ) : RouteEvent
 
+    /** Whether there is something the peer can only be told by an offer: an end of ours that came after the last one. */
+    @Value
+    class Untold(
+        val what: ToTell,
+    ) : RouteEvent
+
+    /** The protocol made an offer for a reason of its own: it tells the peer of everything, so nothing waits any more and the next one has its pause. */
+    data object Offered : RouteEvent
+
     /** The platform said something of its network, whether or not it named another. */
     data object Hint : RouteEvent
 
     /** Time went by. */
     data object Time : RouteEvent
 }
+
+/** What a peer does not know yet, and only an offer can tell it ([RouteEvent.Untold]). */
+@InternalSocketApi
+enum class ToTell { Nothing, AnEnd }
 
 /** Where the platform's route leads, seen from what carries. */
 @InternalSocketApi
@@ -142,6 +163,9 @@ sealed interface RouteOrder {
     class Renew(
         val stop: Long,
     ) : RouteOrder
+
+    /** Make the offer that tells the peer of our new end; what carries goes on. */
+    data object Tell : RouteOrder
 
     /** Give up what was ordered elsewhere: the platform's route leads over what carries again. */
     data object Stay : RouteOrder
@@ -214,6 +238,8 @@ sealed interface RoutePart {
  * - Nothing goes beside a VPN, or a network that may be one, unless [around] allows it: what the connection sends belongs there.
  * - From a network beside, the platform's route is tried again after pauses that double. One that was returned to and did not hold is tried
  *   later each time, unless it only stops now and then.
+ * - A protocol that goes [Turn.ByOffer] is not sent for each word of a platform that goes to and fro: an offer that comes too soon waits, and
+ *   is made if it is still wanted then.
  * - What the platform says of its network is a hint: it asks a question, and at most one each [RoutePauses.hintsApart].
  *
  * One owner calls it, one call at a time.
@@ -235,6 +261,23 @@ class RouteChoice(
     private var home = Home(first.end, RouteLeads.Here)
     private var back: Back = Back.Idle
     private var hints: Hints = Hints.Ready
+    private var offers: Offers = Offers.NoneYet
+    private var named: Named = Named.Done
+    private var toTell: ToTell = ToTell.Nothing
+
+    /** The offers made for what the platform names and for what is to be told. */
+    private sealed interface Offers {
+        data object NoneYet : Offers
+
+        /** The last at [last], and the next not before [pause] after it. */
+        class Made(
+            val last: Nanos,
+            val pause: Duration,
+        ) : Offers
+    }
+
+    /** Whether the platform named another route and the offer to go there still waits. */
+    private enum class Named { Done, Waits }
 
     /** What was ordered for a stop. */
     private sealed interface Asked {
@@ -311,10 +354,12 @@ class RouteChoice(
             is RouteEvent.Look -> looked(now, event)
             is RouteEvent.Beside -> besideIs(event.networks)
             is RouteEvent.BesideGivenBack -> RouteOrder.Nothing.also { asked = Asked.Nothing }
-            is RouteEvent.Found -> found(event)
+            is RouteEvent.Found -> found(now, event)
             is RouteEvent.Arrived -> RouteOrder.Nothing.also { home = Home(event.end, event.where) }
             is RouteEvent.Renewed -> RouteOrder.Nothing.also { asked = Asked.NewEnd(event.stop) }
             is RouteEvent.Replaced -> RouteOrder.Nothing.also { asked = Asked.Over(event.stop) }
+            is RouteEvent.Untold -> untold(now, event.what)
+            is RouteEvent.Offered -> RouteOrder.Nothing.also { offered(now) }
             is RouteEvent.Hint -> hinted(now)
             is RouteEvent.Time -> passed(now)
         }
@@ -340,14 +385,68 @@ class RouteChoice(
         return RouteOrder.Drop
     }
 
-    private fun found(at: RouteEvent.Found): RouteOrder {
+    private fun found(
+        now: Nanos,
+        at: RouteEvent.Found,
+    ): RouteOrder {
         val was = home.where
         home = Home(at.end, at.where)
+        named = Named.Done
         return when (at.where) {
-            RouteLeads.Elsewhere -> RouteOrder.CarryHome(Homeward.Named)
-            RouteLeads.Here -> if (was == RouteLeads.Elsewhere && turn == Turn.OnMyOwn) stays() else RouteOrder.Nothing
+            RouteLeads.Elsewhere -> {
+                named = Named.Waits
+                offerOf(now)
+            }
+            RouteLeads.Here ->
+                when (turn) {
+                    is Turn.OnMyOwn -> if (was == RouteLeads.Elsewhere) stays() else RouteOrder.Nothing
+                    is Turn.ByOffer -> RouteOrder.Nothing
+                }
         }
     }
+
+    private fun untold(
+        now: Nanos,
+        what: ToTell,
+    ): RouteOrder {
+        toTell = what
+        return offerOf(now)
+    }
+
+    /** The one offer for all that waits for one, if it may be made by [now]. */
+    private fun offerOf(now: Nanos): RouteOrder {
+        val due = offerDue()
+        if (due !is RouteWake.At || now.raw < due.time.raw) return RouteOrder.Nothing
+        val order = if (named == Named.Waits) RouteOrder.CarryHome(Homeward.Named) else RouteOrder.Tell
+        offered(now)
+        return order
+    }
+
+    private fun offered(now: Nanos) {
+        named = Named.Done
+        toTell = ToTell.Nothing
+        offers =
+            when (turn) {
+                is Turn.OnMyOwn -> Offers.NoneYet
+                is Turn.ByOffer ->
+                    when (val was = offers) {
+                        is Offers.NoneYet -> Offers.Made(now, turn.first)
+                        is Offers.Made ->
+                            Offers.Made(now, if (now.since(was.last) >= turn.longest) turn.first else minOf(was.pause * 2, turn.longest))
+                    }
+            }
+    }
+
+    /** When the next offer may be made, if something waits for one. */
+    private fun offerDue(): RouteWake =
+        when {
+            named == Named.Done && toTell == ToTell.Nothing -> RouteWake.Never
+            else ->
+                when (val was = offers) {
+                    is Offers.NoneYet -> RouteWake.At(Nanos(Long.MIN_VALUE))
+                    is Offers.Made -> RouteWake.At(was.last.after(was.pause))
+                }
+        }
 
     /** What was on its way is given up, a move for a stop too: a stop that stands is asked about again. */
     private fun stays(): RouteOrder {
@@ -360,7 +459,11 @@ class RouteChoice(
         val stopped =
             when (val now = answers) {
                 is PathAnswers.InTime, is PathAnswers.Unsettled -> return RouteOrder.Nothing
-                is PathAnswers.Late -> if (isWaitedOut()) return RouteOrder.Nothing else now
+                is PathAnswers.Late ->
+                    when (turn) {
+                        is Turn.OnMyOwn -> if (isWaitedOut()) return RouteOrder.Nothing else now
+                        is Turn.ByOffer -> return RouteOrder.Nothing
+                    }
                 is PathAnswers.Silent -> now
             }
         val was = asked
@@ -420,10 +523,13 @@ class RouteChoice(
                     val step = if (wait(was.step) < pauses.longestReturn) was.step + 1 else was.step
                     back = Back.Parked(step, now.after(spread.of(wait(step), now)), was.system, was.left)
                     home = Home(carrier.end, RouteLeads.Elsewhere)
+                    offered(now)
                     return RouteOrder.CarryHome(Homeward.WayBack)
                 }
             is Back.Returned -> if (now.raw >= was.until.raw) back = Back.Idle
         }
+        val offer = offerOf(now)
+        if (offer !is RouteOrder.Nothing) return offer
         val owed = hints
         if (owed !is Hints.Owed || now.raw < owed.at.raw) return RouteOrder.Nothing
         val order = asks(now)
@@ -479,9 +585,16 @@ class RouteChoice(
                 is Back.Returned -> RouteWake.At(now.until)
             }
         val owed = hints
-        if (owed !is Hints.Owed) return way
-        return if (way is RouteWake.At && way.time.raw <= owed.at.raw) way else RouteWake.At(owed.at)
+        return way.or(if (owed is Hints.Owed) RouteWake.At(owed.at) else RouteWake.Never).or(offerDue())
     }
+
+    /** The earlier of both. */
+    private fun RouteWake.or(other: RouteWake): RouteWake =
+        when {
+            this !is RouteWake.At -> other
+            other !is RouteWake.At -> this
+            else -> if (time.raw <= other.time.raw) this else other
+        }
 
     /** Every route there is, the one that carries first. */
     fun routes(): List<RouteOnNetwork> {

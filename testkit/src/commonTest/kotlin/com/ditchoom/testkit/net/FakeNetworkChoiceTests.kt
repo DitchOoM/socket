@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** A dial that may use only some networks, on a device that is on Wi-Fi and mobile at once. */
 class FakeNetworkChoiceTests {
@@ -179,27 +180,47 @@ class FakeNetworkChoiceTests {
             assertEquals(known("rmnet0"), connection.lostTo().network, "a later read says the same")
         }
 
+    /** A download that began beside no VPN finishes: [AroundVpn.Never] decides where a connection starts, not when it ends. */
     @Test
-    fun aVpnThatComesUpEndsAConnectionThatMayNotGoAroundIt() =
+    fun aVpnThatComesUpEndsNoConnectionThatRuns() =
         runTest {
             val net = onBoth()
-            val onMobile = may(AllowedNetworks.only(InterfaceKind.Cellular))
-            val stays =
-                net
-                    .connect(
-                        Dial("server", 80),
-                        onMobile.withAroundVpn(AroundVpn.Allowed),
-                    ).fold({ it }, { error("not connected: $it") })
-            val ends = net.connected(AllowedNetworks.only(InterfaceKind.Cellular))
-            val told = async { ends.lostTo() }
+            val onMobile = AllowedNetworks.only(InterfaceKind.Cellular)
+            val download = net.connected(onMobile)
+            val told = async { download.lostTo() }
             runCurrent()
 
             net.networks(vpn, wifi, mobile)
+            runCurrent()
 
-            assertEquals(known("rmnet0") to NetworkEnd.BesideVpn, told.await().let { it.network to it.why })
-            assertEquals(1, net.liveLinks, "the one that may go around it goes on")
-            assertEquals(2, net.dialsOver(mobile), "nothing was dialled again")
-            stays.close()
+            assertTrue(told.isActive, "the download goes on where it is")
+            assertEquals(1, net.liveLinks)
+            assertEquals(1, net.dialsOver(mobile), "nothing was dialled again")
+            assertEquals(NetworkRefusal.BesideVpn, net.whyNot(onMobile), "a dial that begins beside the VPN is refused as before")
+
+            net.networks(wifi, mobile)
+            runCurrent()
+            assertTrue(told.isActive, "and the VPN going again changes nothing")
+            net.connected(onMobile).close() // the next dial is on mobile again
+            assertEquals(2, net.dialsOver(mobile))
+
+            net.leaves(mobile)
+            assertEquals(known("rmnet0") to NetworkEnd.Gone, told.await().let { it.network to it.why }, "a network that is gone ends it")
+            download.close()
+        }
+
+    /** The next connection under the rule goes into the VPN where the choice allows it. */
+    @Test
+    fun theNextDialAfterTheVpnComesUpGoesIntoTheVpn() =
+        runTest {
+            val net = onBoth()
+            val running = net.connected(AllowedNetworks.only(InterfaceKind.Cellular))
+            net.networks(vpn, wifi, mobile)
+            runCurrent()
+            net.connected(AllowedNetworks.All).close()
+            assertEquals(1, net.liveLinks, "only the one that was running")
+            assertEquals(1, net.dialsOver(mobile), "the new one was the system's, in the VPN")
+            running.close()
         }
 
     /** A connection that nobody put on a network is the system's: it ends for none of this. */

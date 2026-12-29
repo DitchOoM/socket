@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.transport.network.Spread
 
 /**
@@ -131,7 +132,7 @@ internal class MoveValidation(
         when (facts.verdict(landing.to)) {
             PathVerdict.Validated -> {
                 acts.promote(landing.to.socket)
-                state.stands(Move.Landing(landing.from, landing.to, landing.toward, Promotion.Asked))
+                state.stands(Move.Landing(landing.from, landing.to, landing.toward, Promotion.Asked.Leaving))
                 PathStep.Steady
             }
             PathVerdict.Failed -> fallBack(now, landing, validating)
@@ -140,7 +141,7 @@ internal class MoveValidation(
                     now.value >= validating.cadence.abandonAt.value -> fallBack(now, landing, validating)
                     now.value < validating.cadence.challengeDue.value -> PathStep.Steady
                     else ->
-                        askAgain(now, landing.to, validating.cadence, { fallBack(now, landing, validating) }) {
+                        askAgain(now, landing.to, landing.toward, validating.cadence, { fallBack(now, landing, validating) }) {
                             Move.Landing(landing.from, landing.to, landing.toward, Promotion.Validating(validating.failed, it))
                         }
                 }
@@ -218,7 +219,7 @@ internal class MoveValidation(
         return when (stranded.why) {
             Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, stranded.retry.failed, stranded.toward)
             Unprobed.NoSpareId, Unprobed.ValidationFailed -> {
-                when (val probed = acts.ask(stranded.at)) {
+                when (val probed = acts.ask(stranded.at, stranded.toward)) {
                     is PathAnswer.Done -> begin(now, stranded) { it }
                     is PathAnswer.Refused -> {
                         val final = probed.endsMove(hearing) && stranded.toward.need == Need.Required && state.socket is CarryingSocket.Open
@@ -265,7 +266,7 @@ internal class MoveValidation(
     /** Whether the path [toward] wants is given up as soon as its answer is late. */
     private fun hurry(toward: MoveWanted): Hurry =
         when (toward.need) {
-            Need.Required, Need.Optional -> Hurry.No
+            Need.Required, Need.Optional, Need.Ahead -> Hurry.No
             Need.Prompt ->
                 when (state.socket) {
                     is CarryingSocket.Open -> Hurry.Yes
@@ -279,7 +280,10 @@ internal class MoveValidation(
     ): PathStep =
         when (facts.verdict(probing.to)) {
             PathVerdict.Validated ->
-                migrate(now, probing.from, probing.to, probing.failed, probing.toward)
+                when (state.several.opened(probing)) {
+                    Stays.Open -> PathStep.Kept.also { state.stands(Move.Settled(probing.from)) }
+                    Stays.No -> migrate(now, probing.from, probing.to, probing.failed, probing.toward)
+                }
             PathVerdict.Failed -> giveUp(now, probing)
             PathVerdict.Undecided -> tend(now, probing)
             PathVerdict.Unreadable -> PathStep.Steady
@@ -292,7 +296,7 @@ internal class MoveValidation(
     ): PathStep {
         if (now.value >= probing.cadence.abandonAt.value) return giveUp(now, probing)
         if (now.value < probing.cadence.challengeDue.value) return PathStep.Steady
-        return askAgain(now, probing.to, probing.cadence, { giveUp(now, probing) }) {
+        return askAgain(now, probing.to, probing.toward, probing.cadence, { giveUp(now, probing) }) {
             Move.Probing(probing.from, probing.to, probing.failed, it, probing.toward)
         }
     }
@@ -304,6 +308,7 @@ internal class MoveValidation(
     private inline fun askAgain(
         now: Nanos,
         to: PathEnd,
+        toward: MoveWanted,
         cadence: Cadence,
         refused: () -> PathStep,
         next: (Cadence) -> Move,
@@ -313,7 +318,7 @@ internal class MoveValidation(
             state.stands(next(cadence.at(cadence.pace.asked(now, questions))))
             return PathStep.Steady
         }
-        return when (acts.ask(to)) {
+        return when (acts.ask(to, toward)) {
             is PathAnswer.Done -> {
                 state.stands(next(cadence.at(cadence.pace.asked(now, questions.withOneMore()))))
                 PathStep.Challenged
@@ -350,8 +355,9 @@ internal class MoveValidation(
     ): PathStep =
         when (acts.carry(to)) {
             is PathAnswer.Done -> {
-                acts.promote(to.socket)
-                state.stands(Move.Landing(from, to, toward))
+                val asked = state.several.leaving(from, toward)
+                acts.promote(to.socket, asked.leaves(from))
+                state.stands(Move.Landing(from, to, toward, asked))
                 silence.newPath(now)
                 PathStep.Migrated
             }
@@ -363,3 +369,10 @@ internal class MoveValidation(
             }
         }
 }
+
+/** What becomes of the socket at [from], which this promotion leaves. */
+private fun Promotion.Asked.leaves(from: PathEnd): LeftSocket =
+    when (this) {
+        is Promotion.Asked.Leaving -> LeftSocket.ReadOnly
+        is Promotion.Asked.Keeping -> LeftSocket.Open(from.key)
+    }

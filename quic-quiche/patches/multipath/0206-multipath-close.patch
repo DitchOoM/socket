@@ -1,0 +1,1585 @@
+Patch:  multipath-close
+For:    RFC 10069 sections 3.3, 3.4, 4.2 and 4.3: a path is abandoned by either end (socket_abandon_path), and each end tells the other which
+        paths to use only when there is no other (socket_set_path_status).
+Proof:  cargo test -p quiche --lib: socket_multipath::close_tests; multipath/same-packets.sh
+Kind:   feature
+Order:  Applied after multipath/0205-multipath-open.patch.
+
+Details:
+
+  What was not acknowledged on an abandoned path is sent again on another at once. The peer's ids of the path are not used again. Our ids and
+  the numbers received stay for three PTOs after the peer's own PATH_ABANDON, so that what is late is read and acknowledged on
+  another path. A path that cannot be proven is abandoned with PATH_UNSTABLE_OR_POOR.
+
+  The first path can end like any other. The application cannot abandon the last one. When the peer does, a client closes, and a server
+  closes after one PTO without a packet that opens another.
+
+  The status is only passed on here; what follows from it is multipath/0207.
+
+---
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -376,6 +376,16 @@ impl ConnectionIdentifiers {
+         self.largest_destination_seq + 1
+     }
+ 
++    /// socket-multipath: the path is given up. None of the peer's ids is used again, nor told of (RFC 10069 section 3.4), and
++    /// their tokens say nothing any more. Ours are still known: the peer's last packets come with them.
++    pub fn socket_end(&mut self) {
++        self.advertise_new_scid_seqs.clear();
++        self.retire_dcid_seqs.inner.clear();
++        for e in self.dcids.inner.iter_mut().chain(&mut self.scids.inner) {
++            e.path_id = None;
++        }
++    }
++
+     /// socket-multipath: how many of the peer's ids are held.
+     #[cfg(test)]
+     pub fn socket_held_dcids(&self) -> usize {
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -3272,6 +3272,8 @@ impl<F: BufFactory> Connection<F> {
+         // says nothing of which matched.
+         let tail = &buf[buf_len - 16..buf_len];
+         let handshake = match self.ids.get_dcid(0) {
++            // socket-multipath
++            Ok(_) if self.socket_multipath.is_ended(PathId::FIRST) => None,
+             Ok(_) => self.peer_transport_params.stateless_reset_token,
+             Err(_) => None,
+         };
+@@ -3725,7 +3727,10 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Now that we decrypted the packet, let's see if we can map it to an
+         // existing path.
+-        let recv_pid = if path_id != PathId::FIRST {
++        let recv_pid = if self.socket_multipath.is_ended(path_id) {
++            // socket-multipath: late on a path that was abandoned. It is read, and belongs to no address any more.
++            self.paths.get_active_path_id()?
++        } else if path_id != PathId::FIRST {
+             // socket-multipath
+             self.socket_received_on(path_id, &hdr, info)?
+         } else if hdr.ty == Type::Short && self.got_peer_conn_id {
+@@ -4299,6 +4304,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+         self.ack_eliciting_sent = false;
+ 
++        // socket-multipath
++        self.socket_after_packet(now)?;
++
+         Ok(read)
+     }
+ 
+@@ -4484,6 +4492,11 @@ impl<F: BufFactory> Connection<F> {
+         // take care of terminating the connection as needed.
+         let _ = self.process_undecrypted_0rtt_packets();
+ 
++        // socket-multipath: the only path was abandoned.
++        if self.socket_multipath.awaits_a_path() && self.local_error.is_none() {
++            return Err(Error::Done);
++        }
++
+         // There's no point in trying to send a packet if the Initial secrets
+         // have not been derived yet, so return early.
+         if !self.derived_initial_secrets {
+@@ -8206,6 +8219,7 @@ impl<F: BufFactory> Connection<F> {
+                 ask_after_loss_timer,
+                 key_update_timer,
+                 size_search_timer,
++                self.socket_multipath.timer(), // socket-multipath
+             ];
+ 
+             timers.iter().filter_map(|&x| x).min()
+@@ -8386,9 +8400,7 @@ impl<F: BufFactory> Connection<F> {
+         self.socket_release_abandoned_paths();
+ 
+         // socket-multipath
+-        if self.socket_multipath.has_open_others() {
+-            self.paths.socket_find_places();
+-        }
++        self.socket_paths_timeout(now);
+ 
+         // If the active path failed, try to find a new candidate.
+         if self.paths.get_active_path_id().is_err() {
+@@ -8591,7 +8603,9 @@ impl<F: BufFactory> Connection<F> {
+         &mut self, scid: &ConnectionId, reset_token: u128, retire_if_needed: bool,
+     ) -> Result<u64> {
+         // socket-multipath
+-        if self.socket_id_is_elsewhere(PathId::FIRST, scid) {
++        if self.socket_multipath.is_ended(PathId::FIRST) ||
++            self.socket_id_is_elsewhere(PathId::FIRST, scid)
++        {
+             return Err(Error::InvalidState);
+         }
+ 
+@@ -8627,6 +8641,11 @@ impl<F: BufFactory> Connection<F> {
+     /// [`peer_active_conn_id_limit`]: struct.Stats.html#structfield.peer_active_conn_id_limit
+     #[inline]
+     pub fn scids_left(&self) -> usize {
++        // socket-multipath
++        if self.socket_multipath.is_ended(PathId::FIRST) {
++            return 0;
++        }
++
+         let max_active_source_cids = cmp::min(
+             self.peer_transport_params.active_conn_id_limit,
+             self.local_transport_params.active_conn_id_limit,
+@@ -8655,7 +8674,10 @@ impl<F: BufFactory> Connection<F> {
+     /// [`InvalidState`]: enum.Error.html#InvalidState
+     /// [`OutOfIdentifiers`]: enum.Error.html#OutOfIdentifiers
+     pub fn retire_dcid(&mut self, dcid_seq: u64) -> Result<()> {
+-        if self.ids.zero_length_dcid() {
++        // socket-multipath
++        if self.ids.zero_length_dcid() ||
++            self.socket_multipath.is_ended(PathId::FIRST)
++        {
+             return Err(Error::InvalidState);
+         }
+ 
+@@ -10425,6 +10447,11 @@ impl<F: BufFactory> Connection<F> {
+                 conn_id,
+                 reset_token,
+             } => {
++                // socket-multipath: its path was abandoned.
++                if self.socket_multipath.is_ended(PathId::FIRST) {
++                    return Ok(());
++                }
++
+                 if self.ids.zero_length_dcid() {
+                     return Err(Error::InvalidState);
+                 }
+@@ -10498,6 +10525,11 @@ impl<F: BufFactory> Connection<F> {
+             },
+ 
+             frame::Frame::RetireConnectionId { seq_num } => {
++                // socket-multipath: its path was abandoned.
++                if self.socket_multipath.is_ended(PathId::FIRST) {
++                    return Ok(());
++                }
++
+                 if self.ids.zero_length_scid() {
+                     return Err(Error::InvalidState);
+                 }
+@@ -10522,6 +10554,11 @@ impl<F: BufFactory> Connection<F> {
+             frame::Frame::PathChallenge { data } => {
+                 self.path_challenge_rx_count += 1;
+ 
++                // socket-multipath: no answer leaves on a path that was abandoned.
++                if self.socket_multipath.is_ended(self.socket_path_of(hdr)) {
++                    return Ok(());
++                }
++
+                 self.paths
+                     .get_mut(recv_path_id)?
+                     .on_challenge_received(data);
+@@ -11043,7 +11080,8 @@ impl<F: BufFactory> Connection<F> {
+     fn create_path_on_client(
+         &mut self, local_addr: SocketAddr, peer_addr: SocketAddr,
+     ) -> Result<usize> {
+-        if self.is_server {
++        // socket-multipath
++        if self.is_server || self.socket_multipath.is_ended(PathId::FIRST) {
+             return Err(Error::InvalidState);
+         }
+ 
+@@ -11380,7 +11418,9 @@ pub use crate::packet::Type;
+ pub use crate::path::PathEvent;
+ pub use crate::path::PathStats;
+ pub use crate::path::SocketAddrIter;
++pub use crate::socket_multipath::abandon; // socket-multipath
+ pub use crate::socket_multipath::OpenPath; // socket-multipath
++pub use crate::socket_multipath::PathStatus; // socket-multipath
+ 
+ pub use crate::recovery::BbrBwLoReductionStrategy;
+ pub use crate::recovery::BbrParams;
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -51,7 +51,7 @@ use crate::socket_multipath::PathId; // socket-multipath
+ 
+ /// socket-unanswered-challenge-asked-again: the probe timeout of a path without an RTT sample: kInitialRtt, four times
+ /// half of it, and the peer's acknowledgement delay (RFC 9002 sections 6.2.1 and 6.2.2).
+-const SOCKET_NEW_PATH_PTO: Duration = Duration::from_millis(1024);
++pub(crate) const SOCKET_NEW_PATH_PTO: Duration = Duration::from_millis(1024);
+ 
+ /// socket-unanswered-challenge-asked-again: how long a peer may hold an acknowledgement unless it says otherwise.
+ const SOCKET_ACK_DELAY: Duration = Duration::from_millis(25);
+@@ -1279,6 +1279,16 @@ impl PathMap {
+         }
+     }
+ 
++    // socket-multipath: takes a path out of the map.
++    pub(crate) fn socket_remove(&mut self, pid: usize) -> Option<Path> {
++        let path = self.paths.try_remove(pid)?;
++        let addrs = (path.local_addr, path.peer_addr);
++        if self.addrs_to_paths.get(&addrs) == Some(&pid) {
++            self.addrs_to_paths.remove(&addrs);
++        }
++        Some(path)
++    }
++
+     /// Records the provided `Path` and returns its assigned identifier.
+     ///
+     /// On success, this method takes care of creating a notification to the
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -155,6 +155,11 @@ impl PathKeys {
+     pub(crate) fn forget(&mut self, path: PathId) {
+         self.0.retain(|(known, _)| *known != path);
+     }
++
++    #[cfg(test)]
++    pub(crate) fn count(&self) -> usize {
++        self.0.len()
++    }
+ }
+ 
+ /// What a path counts for itself: packet numbers both ways, what it has to acknowledge, and where the current key
+@@ -190,6 +195,14 @@ impl Numbers {
+ mod open;
+ pub use open::OpenPath;
+ 
++#[path = "socket_multipath_close.rs"]
++mod close;
++pub use close::abandon;
++pub use close::PathStatus;
++use close::End;
++use close::Leaving;
++use close::Life;
++
+ /// A path beside the first, from the first id either end gave for it.
+ pub(crate) struct OtherPath {
+     id: PathId,
+@@ -199,6 +212,8 @@ pub(crate) struct OtherPath {
+ 
+     /// None until the path is opened. Ids alone cost no more than ids (section 7.1).
+     numbers: Option<Box<Numbers>>,
++
++    life: Life,
+ }
+ 
+ impl Agreed {
+@@ -210,7 +225,9 @@ impl Agreed {
+             ours,
+             theirs_at_first: theirs,
+             theirs,
++            first: Life::default(),
+             others: Vec::new(),
++            leaving: Leaving::default(),
+             ended: ranges::RangeSet::new(MOST_ENDED_RANGES),
+             due: Due::default(),
+         }
+@@ -256,9 +273,13 @@ pub(crate) struct Agreed {
+     /// The largest path id the peer allows now.
+     theirs: u64,
+ 
+-    /// The paths beside the first that have ids and did not end.
++    first: Life,
++
++    /// The paths beside the first of which something is known: an id, a wish, or what is kept of one that ended.
+     others: Vec<OtherPath>,
+ 
++    leaving: Leaving,
++
+     /// The ids of the paths that ended. None of them is used again (section 3.4), and what comes for one is ignored
+     /// (section 4).
+     ended: ranges::RangeSet,
+@@ -270,8 +291,8 @@ pub(crate) struct Agreed {
+ /// Frames about paths that wait for a packet.
+ #[derive(Default)]
+ struct Due {
+-    /// PATH_ABANDON for these.
+-    abandon: Vec<PathId>,
++    /// PATH_ABANDON for these, with the reason.
++    abandon: Vec<(PathId, u64)>,
+ 
+     /// PATH_CIDS_BLOCKED for these.
+     cids_blocked: Vec<PathId>,
+@@ -337,6 +358,7 @@ impl Agreed {
+                 id: path,
+                 ids: first.socket_for_other_path(),
+                 numbers: None,
++                life: Life::default(),
+             });
+             self.others.len() - 1
+         });
+@@ -462,8 +484,11 @@ impl Multipath {
+         };
+ 
+         agreed.due.any() ||
++            agreed.first.status.due ||
+             agreed.others.iter().any(|other| {
+-                other.ids.has_new_scids() || other.ids.has_retire_dcids()
++                other.life.status.due ||
++                    other.ids.has_new_scids() ||
++                    other.ids.has_retire_dcids()
+             })
+     }
+ 
+@@ -497,10 +522,10 @@ impl Multipath {
+             wrote = true;
+         }
+ 
+-        while let Some(path) = agreed.due.abandon.last() {
++        while let Some((path, error_code)) = agreed.due.abandon.last() {
+             if !push(Frame::Path(PathFrame::Abandon {
+                 path_id: path.to_wire(),
+-                error_code: WireErrorCode::NoError as u64,
++                error_code: *error_code,
+             }))? {
+                 return Ok(wrote);
+             }
+@@ -509,6 +534,20 @@ impl Multipath {
+             wrote = true;
+         }
+ 
++        let statuses = std::iter::once((PathId::FIRST, &mut agreed.first))
++            .chain(agreed.others.iter_mut().map(|o| (o.id, &mut o.life)));
++
++        for (path, life) in statuses {
++            if let Some(frame) = life.status.frame(path) {
++                if !push(Frame::Path(frame))? {
++                    return Ok(wrote);
++                }
++
++                life.status.due = false;
++                wrote = true;
++            }
++        }
++
+         while let Some(path) = agreed.due.cids_blocked.last().copied() {
+             let next_seq_num = agreed
+                 .other(path)
+@@ -597,9 +636,21 @@ impl Multipath {
+ 
+         match frame {
+             // Section 4.2.
+-            PathFrame::Abandon { path_id, .. } =>
++            PathFrame::Abandon {
++                path_id,
++                error_code,
++            } =>
+                 if let Some(path) = PathId::from_wire(path_id) {
+-                    agreed.due.abandon.push(path);
++                    agreed.owe_abandon(path, error_code);
++                },
++
++            // Section 4.3: unless a newer one was sent.
++            PathFrame::StatusBackup { path_id, seq_num } |
++            PathFrame::StatusAvailable { path_id, seq_num } =>
++                if let Some(life) = PathId::from_wire(path_id)
++                    .and_then(|path| agreed.life_mut(path))
++                {
++                    life.status.lost(seq_num);
+                 },
+ 
+             // Section 4.6: unless a more recent one was sent.
+@@ -664,7 +715,7 @@ impl Multipath {
+         &self, path: PathId, first: &packet::PktNumSpace,
+     ) -> Option<u64> {
+         if path == PathId::FIRST {
+-            return Some(first.largest_rx_pkt_num);
++            return (!self.first_is_over()).then_some(first.largest_rx_pkt_num);
+         }
+ 
+         self.numbers(path)
+@@ -1376,7 +1427,17 @@ impl<F: BufFactory> Connection<F> {
+             // Every other one is about a path.
+             _ => match agreed.named(frame.numbers().0)? {
+                 Named::Path(path) => path,
+-                Named::Ended => return Ok(()),
++
++                // Of these only the answer to our own PATH_ABANDON says something.
++                Named::Ended => {
++                    if let (PathFrame::Abandon { .. }, Some(path)) =
++                        (&frame, PathId::from_wire(frame.numbers().0))
++                    {
++                        return self.socket_abandon_received(path, now);
++                    }
++
++                    return Ok(());
++                },
+             },
+         };
+ 
+@@ -1442,23 +1503,24 @@ impl<F: BufFactory> Connection<F> {
+                 Ok(())
+             },
+ 
+-            // Section 3.4: with its last path the connection goes.
+-            PathFrame::Abandon { .. } if path == PathId::FIRST => {
+-                self.close(false, WireErrorCode::NoError as u64, b"").ok();
++            PathFrame::Abandon { .. } => self.socket_abandon_received(path, now),
++
++            PathFrame::StatusBackup { seq_num, .. } => {
++                self.socket_status_received(path, PathStatus::Backup, seq_num);
+ 
+                 Ok(())
+             },
+ 
+-            PathFrame::Abandon { .. } => {
+-                self.socket_end_path(path);
++            PathFrame::StatusAvailable { seq_num, .. } => {
++                self.socket_status_received(
++                    path,
++                    PathStatus::Available,
++                    seq_num,
++                );
+ 
+                 Ok(())
+             },
+ 
+-            // Section 3.3: a wish about which of several open paths to send on. There is one.
+-            PathFrame::StatusBackup { .. } |
+-            PathFrame::StatusAvailable { .. } => Ok(()),
+-
+             // Taken care of above, and PATH_ACK in process_frame.
+             PathFrame::Ack { .. } |
+             PathFrame::MaxPathId { .. } |
+@@ -1551,35 +1613,6 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
+-    /// The peer abandoned a path that was not opened: it is answered (section 3.4), and nothing is kept but that the id
+-    /// was used.
+-    fn socket_end_path(&mut self, path: PathId) {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
+-            return;
+-        };
+-
+-        let id = path.to_wire();
+-        agreed.ended.insert(id..id + 1);
+-        agreed.due.cids_blocked.retain(|blocked| *blocked != path);
+-        agreed.due.abandon.push(path);
+-
+-        if let Some(at) =
+-            agreed.others.iter().position(|other| other.id == path)
+-        {
+-            let gone = agreed.others.swap_remove(at);
+-
+-            for cid in gone.ids.scids_iter() {
+-                self.ids.socket_tell_retired(cid.clone().into_owned());
+-            }
+-        }
+-
+-        if let Some(seal) =
+-            &mut self.crypto_ctx[packet::Epoch::Application].crypto_seal
+-        {
+-            seal.socket_paths.forget(path);
+-        }
+-    }
+-
+     /// The largest path id both ends allow now. None without the extension.
+     pub fn socket_max_path_id(&self) -> Option<u32> {
+         match &self.socket_multipath {
+@@ -1664,7 +1697,7 @@ impl<F: BufFactory> Connection<F> {
+             return Ok(());
+         }
+ 
+-        if max + 1 - agreed.ended_count() > MOST_PATHS {
++        if max + 1 - agreed.gone_count() > MOST_PATHS {
+             return Err(Error::IdLimit);
+         }
+ 
+@@ -1712,3 +1745,7 @@ mod net;
+ #[cfg(test)]
+ #[path = "socket_multipath_open_tests.rs"]
+ mod open_tests;
++
++#[cfg(test)]
++#[path = "socket_multipath_close_tests.rs"]
++mod close_tests;
+diff --git a/quiche/src/socket_multipath_close.rs b/quiche/src/socket_multipath_close.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_close.rs
+@@ -0,0 +1,610 @@
++//! socket-multipath: the end of a path (RFC 10069 section 3.4), and what either end wishes a path to be used for
++//! (section 3.3).
++
++use super::*;
++
++use crate::frame;
++use crate::path::Path;
++use crate::path::PathMap;
++
++use std::net::SocketAddr;
++
++/// A wish about a path (section 3.3): which paths the peer is to send on. It need not follow it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum PathStatus {
++    /// To be used as any other.
++    Available,
++
++    /// Only while no available one can be used.
++    Backup,
++}
++
++/// Reasons to abandon a path, beside those of the application (section 4.2.1).
++pub mod abandon {
++    /// The application asked for it.
++    pub const APPLICATION_ABANDON_PATH: u64 = 0x3e;
++
++    /// There are no resources to keep it.
++    pub const PATH_RESOURCE_LIMIT_REACHED: u64 = 0x3e75;
++
++    /// It does not answer, or not well.
++    pub const PATH_UNSTABLE_OR_POOR: u64 = 0x3e76;
++}
++
++/// How far a path is from its end.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub(super) enum End {
++    /// It was not abandoned.
++    #[default]
++    None,
++
++    /// This endpoint abandoned it, and the peer did not answer that yet. Its numbers and our ids stay until it does: what
++    /// the peer sent before is still on its way (section 3.4). No more paths are allowed meanwhile in its place.
++    Unanswered,
++
++    /// Both ends abandoned it. What is late is read and acknowledged until then (sections 3.4.2 and 3.4.3).
++    Until(Instant),
++
++    /// Nothing of it is left. Only for the first path, whose fields are the connection's own.
++    Over,
++}
++
++/// What each end last said about a path, and with which number (section 4.3).
++#[derive(Default)]
++pub(super) struct Statuses {
++    ours: Option<(PathStatus, u64)>,
++
++    /// Ours waits for a packet.
++    pub(super) due: bool,
++
++    theirs: Option<(PathStatus, u64)>,
++}
++
++impl Statuses {
++    /// One that comes after a newer one says nothing.
++    fn received(&mut self, status: PathStatus, seq_num: u64) {
++        if self.theirs.is_none_or(|(_, latest)| seq_num > latest) {
++            self.theirs = Some((status, seq_num));
++        }
++    }
++
++    fn wish(&mut self, status: PathStatus) {
++        let next = match self.ours {
++            Some((now, _)) if now == status => return,
++            Some((_, seq_num)) => seq_num + 1,
++            None => 0,
++        };
++        self.ours = Some((status, next));
++        self.due = true;
++    }
++
++    pub(super) fn frame(&self, path: PathId) -> Option<PathFrame> {
++        let path_id = path.to_wire();
++        let (status, seq_num) = self.ours.filter(|_| self.due)?;
++        Some(match status {
++            PathStatus::Available =>
++                PathFrame::StatusAvailable { path_id, seq_num },
++            PathStatus::Backup => PathFrame::StatusBackup { path_id, seq_num },
++        })
++    }
++
++    /// Only the last one is sent again.
++    pub(super) fn lost(&mut self, seq_num: u64) {
++        self.due |= self.ours.is_some_and(|(_, latest)| latest == seq_num);
++    }
++}
++
++/// What is known of a path whatever its numbers and ids are.
++#[derive(Default)]
++pub(super) struct Life {
++    pub(super) end: End,
++
++    /// Since its proof failed, no address of it is known to work. A late answer still counts until then.
++    given_up_at: Option<Instant>,
++
++    pub(super) status: Statuses,
++
++    /// Three PTOs of a path that ended, with its own round trip.
++    late_for: Duration,
++}
++
++/// The only open path was abandoned by the peer. A server waits a little for a packet that opens another: it may have
++/// been overtaken (section 3.4).
++pub(super) struct LastPath {
++    path: PathId,
++    until: Instant,
++}
++
++/// Paths the peer abandoned in the packet at hand, and what a server does about its last one.
++#[derive(Default)]
++pub(super) struct Leaving {
++    paths: SmallVec<[PathId; 2]>,
++    pub(super) last: Option<LastPath>,
++}
++
++impl Agreed {
++    pub(super) fn life(&self, path: PathId) -> Option<&Life> {
++        if path == PathId::FIRST {
++            return Some(&self.first);
++        }
++
++        self.other(path).map(|other| &other.life)
++    }
++
++    pub(super) fn life_mut(&mut self, path: PathId) -> Option<&mut Life> {
++        if path == PathId::FIRST {
++            return Some(&mut self.first);
++        }
++
++        self.other_mut(path).map(|other| &mut other.life)
++    }
++
++    fn lives(&self) -> impl Iterator<Item = &Life> {
++        std::iter::once(&self.first)
++            .chain(self.others.iter().map(|other| &other.life))
++    }
++
++    /// Whether a path was opened and not abandoned.
++    pub(super) fn is_open(&self, path: PathId) -> bool {
++        !self.ended.contains(path.to_wire()) &&
++            (path == PathId::FIRST ||
++                self.other(path).is_some_and(|other| other.numbers.is_some()))
++    }
++
++    /// How many paths ended and are not kept for what is late any more.
++    pub(super) fn gone_count(&self) -> u64 {
++        let kept = self
++            .lives()
++            .filter(|life| matches!(life.end, End::Unanswered | End::Until(_)))
++            .count() as u64;
++
++        self.ended_count() - kept
++    }
++
++    pub(super) fn owe_abandon(&mut self, path: PathId, error_code: u64) {
++        if !self.due.abandon.iter().any(|(owed, _)| *owed == path) {
++            self.due.abandon.push((path, error_code));
++        }
++    }
++}
++
++impl Multipath {
++    /// Whether a path was abandoned by either end.
++    pub(crate) fn is_ended(&self, path: PathId) -> bool {
++        match self {
++            Multipath::On(agreed) => agreed.ended.contains(path.to_wire()),
++            _ => false,
++        }
++    }
++
++    /// Whether everything of the first path is gone.
++    pub(super) fn first_is_over(&self) -> bool {
++        matches!(self, Multipath::On(agreed) if agreed.first.end == End::Over)
++    }
++
++    /// Whether a server's last path was abandoned and it waits for another.
++    pub(crate) fn awaits_a_path(&self) -> bool {
++        matches!(self, Multipath::On(agreed) if agreed.leaving.last.is_some())
++    }
++
++    /// When the next path is to be forgotten or given up.
++    pub(crate) fn timer(&self) -> Option<Instant> {
++        let Multipath::On(agreed) = self else {
++            return None;
++        };
++
++        agreed
++            .lives()
++            .flat_map(|life| {
++                let end = match life.end {
++                    End::Until(at) => Some(at),
++                    _ => None,
++                };
++                [end, life.given_up_at]
++            })
++            .flatten()
++            .chain(agreed.leaving.last.as_ref().map(|last| last.until))
++            .min()
++    }
++}
++
++impl PathMap {
++    /// Takes a path out, and tells that it is closed.
++    fn socket_take(&mut self, pid: usize) -> Option<Path> {
++        let path = self.socket_remove(pid)?;
++        self.notify_event(crate::PathEvent::Closed(
++            path.local_addr(),
++            path.peer_addr(),
++        ));
++        Some(path)
++    }
++}
++
++impl<F: BufFactory> Connection<F> {
++    /// Abandons a path (section 3.4), for one of the reasons in [`abandon`] or 0. Nothing is sent there from now on, and what the
++    /// peer did not acknowledge is sent again on another path. The peer is told on another path, and gives it up as well. The
++    /// id is not used again. One that was not opened yet can be abandoned too.
++    ///
++    /// [`InvalidState`] is returned for a path that ended or that the ends did not allow, and for the only open one: that is the
++    /// end of the connection, which [`close()`] is for.
++    ///
++    /// [`close()`]: struct.Connection.html#method.close
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    pub fn socket_abandon_path(
++        &mut self, path_id: u32, error_code: u64,
++    ) -> Result<()> {
++        let path = PathId(path_id);
++        let Multipath::On(agreed) = &self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++
++        if path.to_wire() > agreed.ours.min(agreed.theirs) ||
++            agreed.ended.contains(path.to_wire()) ||
++            error_code > octets::MAX_VAR_INT ||
++            (agreed.is_open(path) && !self.socket_heir_is_proven(path))
++        {
++            return Err(Error::InvalidState);
++        }
++
++        self.socket_end_path(path, error_code, End::Unanswered)
++    }
++
++    /// Tells the peer what to use a path for when it sends (section 3.3). It can be told before the path is opened.
++    ///
++    /// [`InvalidState`] is returned for a path that ended, and [`IdLimit`] for one the ends did not allow.
++    ///
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    /// [`IdLimit`]: enum.Error.html#IdLimit
++    pub fn socket_set_path_status(
++        &mut self, path_id: u32, status: PathStatus,
++    ) -> Result<()> {
++        let path = PathId(path_id);
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++
++        if path.to_wire() > agreed.ours.min(agreed.theirs) {
++            return Err(Error::IdLimit);
++        }
++
++        if agreed.ended.contains(path.to_wire()) {
++            return Err(Error::InvalidState);
++        }
++
++        agreed.life_or_new(path, &self.ids).status.wish(status);
++
++        Ok(())
++    }
++
++    /// What this endpoint wishes of a path, and what the peer does. None where nothing was said.
++    pub fn socket_path_status(
++        &self, path_id: u32,
++    ) -> (Option<PathStatus>, Option<PathStatus>) {
++        let Multipath::On(agreed) = &self.socket_multipath else {
++            return (None, None);
++        };
++
++        agreed.life(PathId(path_id)).map_or((None, None), |life| {
++            (
++                life.status.ours.map(|(status, _)| status),
++                life.status.theirs.map(|(status, _)| status),
++            )
++        })
++    }
++
++    /// PATH_STATUS_AVAILABLE and PATH_STATUS_BACKUP (section 4.3).
++    pub(super) fn socket_status_received(
++        &mut self, path: PathId, status: PathStatus, seq_num: u64,
++    ) {
++        if let Multipath::On(agreed) = &mut self.socket_multipath {
++            agreed
++                .life_or_new(path, &self.ids)
++                .status
++                .received(status, seq_num);
++        }
++    }
++
++    /// PATH_ABANDON (section 4.2). An open path ends once its packet is done with.
++    pub(super) fn socket_abandon_received(
++        &mut self, path: PathId, now: Instant,
++    ) -> Result<()> {
++        let wait = self.socket_late_packets_for();
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidFrame);
++        };
++
++        if let Some(life) = agreed.life_mut(path) {
++            if life.end == End::Unanswered {
++                life.end = End::Until(now + wait.max(life.late_for));
++            }
++        }
++
++        if agreed.is_open(path) {
++            if !agreed.leaving.paths.contains(&path) {
++                agreed.leaving.paths.push(path);
++            }
++
++            return Ok(());
++        }
++
++        if agreed.ended.contains(path.to_wire()) {
++            return Ok(());
++        }
++
++        self.socket_end_path(path, WireErrorCode::NoError as u64, End::Over)
++    }
++
++    /// How long what is late on a path is waited for: three PTOs (section 3.4), of the path with the largest.
++    fn socket_late_packets_for(&self) -> Duration {
++        self.socket_multipath.longest(Duration::ZERO, &self.paths)
++    }
++
++    /// The place that carries on for a path that ends: one that is proven, before all the one that carries.
++    pub(super) fn socket_heir(&self, path: PathId) -> Option<usize> {
++        self.paths
++            .iter()
++            .filter(|(_, p)| p.socket_is_place() && p.socket_path_id != path)
++            .filter(|(_, p)| p.active_dcid_seq.is_some())
++            .min_by_key(|(_, p)| (!p.validated(), !p.active, p.recovery.rtt()))
++            .map(|(pid, _)| pid)
++    }
++
++    fn socket_heir_is_proven(&self, path: PathId) -> bool {
++        self.socket_heir(path)
++            .and_then(|pid| self.paths.get(pid).ok())
++            .is_some_and(|p| p.validated())
++    }
++
++    /// The end of the packet at hand: the paths the peer abandoned in it go.
++    pub(crate) fn socket_after_packet(&mut self, now: Instant) -> Result<()> {
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Ok(());
++        };
++
++        if agreed.leaving.paths.is_empty() && agreed.leaving.last.is_none() {
++            return Ok(());
++        }
++
++        let mut paths = std::mem::take(&mut agreed.leaving.paths);
++        let waiting = agreed.leaving.last.take();
++        paths.extend(waiting.as_ref().map(|last| last.path));
++
++        for path in paths {
++            if self.socket_heir(path).is_some() {
++                let until = End::Until(now + self.socket_late_packets_for());
++                self.socket_end_path(
++                    path,
++                    WireErrorCode::NoError as u64,
++                    until,
++                )?;
++                continue;
++            }
++
++            if !self.is_server {
++                self.socket_close_with_the_last();
++                continue;
++            }
++
++            let pto = self
++                .paths
++                .socket_place_of(path)
++                .and_then(|pid| self.paths.get(pid).ok())
++                .map_or(Duration::ZERO, |p| p.recovery.pto());
++
++            if let Multipath::On(agreed) = &mut self.socket_multipath {
++                agreed.leaving.last = Some(LastPath {
++                    path,
++                    until: waiting
++                        .as_ref()
++                        .map_or(now + pto, |waiting| waiting.until),
++                });
++            }
++        }
++
++        Ok(())
++    }
++
++    /// Section 3.4: with its last path the connection goes.
++    fn socket_close_with_the_last(&mut self) {
++        self.close(false, WireErrorCode::NoError as u64, b"").ok();
++    }
++
++    /// Ends a path. `end` is what is left of an open one.
++    pub(super) fn socket_end_path(
++        &mut self, path: PathId, error_code: u64, end: End,
++    ) -> Result<()> {
++        let heir = self.socket_heir(path);
++        let late_for = self.socket_late_packets_for();
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++
++        let open = agreed.is_open(path);
++        let id = path.to_wire();
++        agreed.ended.insert(id..id + 1);
++        agreed.due.cids_blocked.retain(|blocked| *blocked != path);
++        agreed.owe_abandon(path, error_code);
++
++        if let Some(seal) =
++            &mut self.crypto_ctx[packet::Epoch::Application].crypto_seal
++        {
++            seal.socket_paths.forget(path);
++        }
++
++        if !open {
++            self.socket_forget_path(path);
++            return Ok(());
++        }
++
++        let heir = heir.ok_or(Error::InvalidState)?;
++
++        if self
++            .paths
++            .get_active()
++            .map_or(true, |p| p.socket_path_id == path)
++        {
++            self.paths.socket_carry(heir)?;
++        }
++
++        let places: SmallVec<[usize; 2]> = self
++            .paths
++            .iter()
++            .filter(|(_, p)| p.socket_path_id == path)
++            .map(|(pid, _)| pid)
++            .collect();
++
++        for pid in places {
++            let Some(mut gone) = self.paths.socket_take(pid) else {
++                continue;
++            };
++            let owed = gone
++                .recovery
++                .socket_take_outstanding_frames(packet::Epoch::Application)
++                .into_iter()
++                .filter(goes_elsewhere)
++                .collect();
++            self.paths
++                .get_mut(heir)?
++                .recovery
++                .socket_requeue_lost_frames(packet::Epoch::Application, owed);
++        }
++
++        if let Some(ids) = self.socket_multipath.ids_mut(path, &mut self.ids) {
++            ids.socket_end();
++        }
++
++        if let Multipath::On(agreed) = &mut self.socket_multipath {
++            if let Some(life) = agreed.life_mut(path) {
++                *life = Life {
++                    end,
++                    late_for,
++                    ..Life::default()
++                };
++            }
++        }
++
++        Ok(())
++    }
++
++    /// Nothing is kept of a path but that its id was used. The application is told of our ids for it, which it need not
++    /// know any more.
++    fn socket_forget_path(&mut self, path: PathId) {
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return;
++        };
++
++        if path == PathId::FIRST {
++            agreed.first.end = End::Over;
++            let space = &mut self.pkt_num_spaces[packet::Epoch::Application];
++            space.recv_pkt_need_ack = ranges::RangeSet::default();
++            space.ack_elicited = false;
++
++            let ids: Vec<_> =
++                self.ids.scids_iter().map(|cid| cid.to_vec()).collect();
++
++            for cid in ids {
++                self.ids.socket_tell_retired(cid.into());
++            }
++        } else if let Some(at) =
++            agreed.others.iter().position(|other| other.id == path)
++        {
++            let gone = agreed.others.swap_remove(at);
++
++            for cid in gone.ids.scids_iter() {
++                self.ids.socket_tell_retired(cid.clone().into_owned());
++            }
++        }
++    }
++
++    /// What time does to paths: one that was waited for is forgotten, one that does not answer is given up (section 3.1),
++    /// and a server whose last path was abandoned closes.
++    pub(crate) fn socket_paths_timeout(&mut self, now: Instant) {
++        if !self.socket_multipath.has_open_others() &&
++            self.socket_multipath.timer().is_none()
++        {
++            return;
++        }
++
++        self.paths.socket_find_places();
++
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return;
++        };
++
++        if agreed
++            .leaving
++            .last
++            .take_if(|last| last.until <= now)
++            .is_some()
++        {
++            self.socket_close_with_the_last();
++            return;
++        }
++
++        let known: SmallVec<[PathId; 4]> = std::iter::once(PathId::FIRST)
++            .chain(agreed.others.iter().map(|other| other.id))
++            .collect();
++
++        for path in known {
++            self.socket_path_timeout(path, now);
++        }
++    }
++
++    fn socket_path_timeout(&mut self, path: PathId, now: Instant) {
++        let works = self.paths.socket_place_of(path).is_some();
++        let others = self.socket_heir(path).is_some();
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return;
++        };
++
++        let open = agreed.is_open(path);
++        let Some(life) = agreed.life_mut(path) else {
++            return;
++        };
++
++        match life.end {
++            End::Until(at) if at <= now => self.socket_forget_path(path),
++
++            End::None if open && works => life.given_up_at = None,
++
++            End::None if open => {
++                let at = *life
++                    .given_up_at
++                    .get_or_insert(now + path::SOCKET_NEW_PATH_PTO);
++
++                if at <= now && others {
++                    let _ = self.socket_end_path(
++                        path,
++                        abandon::PATH_UNSTABLE_OR_POOR,
++                        End::Unanswered,
++                    );
++                }
++            },
++
++            _ => (),
++        }
++    }
++}
++
++impl Agreed {
++    /// What is known of a path that did not end, from now on if nothing was.
++    fn life_or_new(
++        &mut self, path: PathId, first: &cid::ConnectionIdentifiers,
++    ) -> &mut Life {
++        if path == PathId::FIRST {
++            return &mut self.first;
++        }
++
++        &mut self.other_or_new(path, first).life
++    }
++}
++
++/// Whether a frame of a path that ends is of use on another: what is about the path itself is not.
++fn goes_elsewhere(frame: &Frame) -> bool {
++    !matches!(
++        frame,
++        frame::Frame::Ping { .. } |
++            frame::Frame::PathChallenge { .. } |
++            frame::Frame::PathResponse { .. }
++    )
++}
+diff --git a/quiche/src/socket_multipath_close_tests.rs b/quiche/src/socket_multipath_close_tests.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_close_tests.rs
+@@ -0,0 +1,414 @@
++//! Tests of the end of a path and of its status. A name starts with the section of RFC 10069 whose rule it holds the code to.
++
++use super::close::*;
++use super::net::*;
++use super::*;
++use crate::PathEvent;
++
++const FIRST: usize = 0;
++const SECOND: usize = 1;
++
++fn agreed(conn: &Connection) -> &Agreed {
++    match &conn.socket_multipath {
++        Multipath::On(agreed) => agreed,
++        _ => panic!("no agreement"),
++    }
++}
++
++fn open_ids(conn: &Connection) -> Vec<u32> {
++    conn.socket_paths().map(|p| p.path_id).collect()
++}
++
++fn closed(net: &Net, server: bool, link: usize) -> bool {
++    let (local, peer) = if server {
++        (server_addr(), client_addr(link))
++    } else {
++        (client_addr(link), server_addr())
++    };
++    net.events
++        .contains(&(server, PathEvent::Closed(local, peer)))
++}
++
++/// Section 3.4: abandoned by either end, both give the path up, and once what may be late is waited for nothing is left of
++/// it but its number.
++#[test]
++fn s3_4_a_path_abandoned_by_either_end_is_gone_at_both() {
++    for server in [false, true] {
++        let mut net = Net::new(2, 20);
++        net.open_and_wait(SECOND);
++        net.run(200 * MS);
++        net.end(server)
++            .socket_abandon_path(1, abandon::APPLICATION_ABANDON_PATH)
++            .unwrap();
++        assert_eq!(open_ids(net.end(server)), [0]);
++        assert_eq!(
++            agreed(net.end(server)).life(PathId(1)).unwrap().end,
++            End::Unanswered
++        );
++
++        net.until("the answer", |net| {
++            matches!(
++                agreed(net.end(server)).life(PathId(1)).unwrap().end,
++                End::Until(_)
++            )
++        });
++        net.run(5_000 * MS);
++
++        for end in [false, true] {
++            assert!(closed(&net, end, SECOND));
++            let conn = net.end(end);
++            assert_eq!(open_ids(conn), [0]);
++            assert!(agreed(conn).other(PathId(1)).is_none());
++            assert_eq!(
++                conn.socket_abandon_path(1, 0),
++                Err(Error::InvalidState)
++            );
++        }
++        net.transfer(false, 0, 50_000);
++        net.transfer(true, 1, 50_000);
++        net.is_well();
++    }
++}
++
++/// Section 3.4: the answer is mandatory, and either may be lost.
++#[test]
++fn s3_4_an_abandon_or_its_answer_that_is_lost_comes_again() {
++    for by_server in [false, true] {
++        for ends in [false, true] {
++            let mut net = Net::new(2, 21);
++            net.open_and_wait(SECOND);
++            net.run(200 * MS);
++            let next = net.sent.get(&(ends, FIRST)).unwrap().0;
++            net.links[FIRST].drops =
++                (next..next + 3).map(|n| (ends, n)).collect();
++            net.end(by_server).socket_abandon_path(1, 7).unwrap();
++            net.until("both to forget it", |net| {
++                agreed(&net.client).other(PathId(1)).is_none() &&
++                    agreed(&net.server).other(PathId(1)).is_none()
++            });
++            net.transfer(false, 0, 20_000);
++            net.is_well();
++        }
++    }
++}
++
++/// Section 3.4: both at once is no error.
++#[test]
++fn s3_4_both_ends_abandon_the_same_path() {
++    let mut net = Net::new(2, 22);
++    net.open_and_wait(SECOND);
++    net.client.socket_abandon_path(1, 1).unwrap();
++    net.server.socket_abandon_path(1, 2).unwrap();
++    net.run(5_000 * MS);
++    for server in [false, true] {
++        assert!(agreed(net.end(server)).other(PathId(1)).is_none());
++    }
++    net.transfer(true, 1, 20_000);
++    net.is_well();
++}
++
++/// Section 3.4: what was not acknowledged on the path is sent again on another, at once: the network it was on is gone.
++#[test]
++fn s3_4_what_the_path_owed_arrives_on_another() {
++    let mut net = Net::new(2, 23);
++    net.open_and_wait(SECOND);
++    net.run(200 * MS);
++    let pid = net.client.paths.socket_place_of(PathId(1)).unwrap();
++    net.client.paths.socket_carry(pid).unwrap();
++    assert_eq!(net.carries(false), Some(1));
++
++    net.links[SECOND].dead();
++    let written = net.write(false, 0, 0, 8_000, true);
++    assert_eq!(written, 8_000);
++    net.run(5 * MS);
++    assert!(net.bytes_over(false, SECOND) > 8_000);
++
++    net.client.socket_abandon_path(1, 0).unwrap();
++    assert_eq!(net.carries(false), Some(0));
++    let took = net.until("the data", |net| {
++        net.read.get(&(true, 0)) == Some(&(8_000, true))
++    });
++    assert_eq!(took, 10 * MS);
++    net.run(5_000 * MS);
++    assert!(agreed(&net.server).other(PathId(1)).is_none());
++    net.is_well();
++}
++
++/// Section 3.4: the first path ends as any other, and the connection's own functions for its ids say so.
++#[test]
++fn s3_4_the_first_path_can_be_abandoned() {
++    for by_server in [false, true] {
++        let mut net = Net::new(3, 24);
++        net.open_and_wait(SECOND);
++        net.run(200 * MS);
++        net.end(by_server).socket_abandon_path(0, 0).unwrap();
++        net.run(5_000 * MS);
++        for server in [false, true] {
++            assert!(closed(&net, server, FIRST));
++            assert_eq!(agreed(net.end(server)).first.end, End::Over);
++            assert_eq!(net.carries(server), Some(1));
++            let conn = net.end(server);
++            let (cid, token) =
++                crate::test_utils::create_cid_and_reset_token(16);
++            assert_eq!(
++                conn.new_scid(&cid, token, true),
++                Err(Error::InvalidState)
++            );
++            assert_eq!(conn.scids_left(), 0);
++            assert_eq!(conn.retire_dcid(0), Err(Error::InvalidState));
++            let _ = (conn.source_id(), conn.destination_id());
++        }
++
++        // The networks are free again, and the connection lives on.
++        net.links[FIRST].dead();
++        net.transfer(false, 0, 100_000);
++        net.transfer(true, 1, 100_000);
++        assert_eq!(net.open_and_wait(2), 2);
++        net.is_well();
++    }
++}
++
++/// Section 3.4: the application cannot abandon the only path, nor leave one that is not proven as the only one.
++#[test]
++fn s3_4_the_last_path_is_not_abandoned() {
++    let mut net = Net::new(2, 25);
++    for conn in [&mut net.client, &mut net.server] {
++        assert_eq!(conn.socket_abandon_path(0, 0), Err(Error::InvalidState));
++    }
++    net.links[SECOND].dead();
++    net.open(SECOND).unwrap();
++    assert_eq!(net.client.socket_abandon_path(0, 0), Err(Error::InvalidState));
++    assert_eq!(net.client.socket_abandon_path(4, 0), Err(Error::InvalidState));
++    assert_eq!(
++        net.client.socket_abandon_path(1, u64::MAX),
++        Err(Error::InvalidState)
++    );
++    assert_eq!(net.client.socket_abandon_path(1, 0), Ok(()));
++    net.transfer(false, 0, 10_000);
++    net.is_well();
++}
++
++/// The bytes of a packet with an abandon of path 0, as the peer of `server` would send it.
++fn abandon_first(net: &mut Net, server: bool) {
++    let frames = [Frame::Path(PathFrame::Abandon {
++        path_id: 0,
++        error_code: 0,
++    })];
++    let mut buf = [0; 1500];
++    let (from, to) = if server {
++        (client_addr(FIRST), server_addr())
++    } else {
++        (server_addr(), client_addr(FIRST))
++    };
++    let len = crate::test_utils::encode_pkt(
++        net.end(!server),
++        Type::Short,
++        &frames,
++        &mut buf,
++    )
++    .unwrap();
++    net.end(server)
++        .recv(&mut buf[..len], crate::RecvInfo { from, to })
++        .unwrap();
++}
++
++/// Section 3.4: a client whose last path is abandoned closes, a server waits a PTO for another and then closes.
++#[test]
++fn s3_4_the_last_path_abandoned_by_the_peer() {
++    let mut net = Net::new(2, 26);
++    abandon_first(&mut net, false);
++    assert!(net.client.local_error.is_some());
++    drop(net);
++
++    let mut net = Net::new(2, 26);
++    net.run(200 * MS);
++    let pto = net.server.paths.get_active().unwrap().recovery.pto();
++    abandon_first(&mut net, true);
++    assert!(net.server.local_error.is_none());
++    let mut out = [0; 1500];
++    assert_eq!(net.server.send(&mut out), Err(Error::Done));
++    let took =
++        net.until("the close", |net| net.server.local_error.is_some());
++    assert_eq!(took, pto.as_nanos() as u64);
++    drop(net);
++
++    // One that comes in time keeps the connection.
++    let mut net = Net::new(2, 26);
++    net.links[SECOND].delay = 15 * MS;
++    net.open(SECOND).unwrap();
++    if let Multipath::On(agreed) = &mut net.client.socket_multipath {
++        agreed.owe_abandon(PathId::FIRST, 0);
++    }
++    net.until("the wait", |net| net.server.socket_multipath.awaits_a_path());
++    net.until("the other", |net| net.proven(true, 1));
++    net.run(5_000 * MS);
++    assert!(net.server.local_error.is_none());
++    assert_eq!(net.carries(true), Some(1));
++}
++
++/// Section 3.4.2 and 3.4.3: a packet that was on its way is read after the path ended, and acknowledged on another.
++#[test]
++fn s3_4_3_a_late_packet_counts_and_is_acknowledged_elsewhere() {
++    let mut net = Net::new(2, 27);
++    net.links[SECOND].delay = 60 * MS;
++    net.links[FIRST].delay = 200 * MS;
++    net.open_and_wait(SECOND);
++    net.run(500 * MS);
++    let pid = net.client.paths.socket_place_of(PathId(1)).unwrap();
++    net.client.paths.socket_carry(pid).unwrap();
++    net.write(false, 0, 0, 500, true);
++    net.run(MS);
++    let sent = net.client.socket_multipath.numbers(PathId(1)).unwrap().next;
++    net.server.socket_abandon_path(1, 0).unwrap();
++    net.until("the data", |net| {
++        net.read.get(&(true, 0)) == Some(&(500, true))
++    });
++    assert!(sent > 0);
++    let kept = net.server.socket_multipath.numbers(PathId(1)).unwrap();
++    assert!(kept.space.recv_pkt_need_ack.last().is_some());
++    net.run(5_000 * MS);
++    assert!(agreed(&net.server).other(PathId(1)).is_none());
++    net.is_well();
++}
++
++/// Section 3.1: a path that cannot be proven is abandoned, by both ends, and its id is not used again.
++#[test]
++fn s3_1_a_path_that_does_not_answer_is_abandoned() {
++    let mut net = Net::new(3, 28);
++    net.links[SECOND].down = false;
++    net.open(SECOND).unwrap();
++    net.until("the end of it", |net| {
++        agreed(&net.client).other(PathId(1)).is_none() &&
++            agreed(&net.server).other(PathId(1)).is_none()
++    });
++    for server in [false, true] {
++        assert!(agreed(net.end(server)).ended.contains(1));
++        assert_eq!(open_ids(net.end(server)), [0]);
++    }
++    assert_eq!(net.open_and_wait(2), 2);
++    net.is_well();
++}
++
++/// Sections 3.3 and 4.3: a status arrives, the last one counts, and it is sent again only while it is the last.
++#[test]
++fn s4_3_a_status_arrives_and_the_last_one_counts() {
++    let mut net = Net::new(2, 29);
++    net.open_and_wait(SECOND);
++    let (available, backup) = (PathStatus::Available, PathStatus::Backup);
++    assert_eq!(net.client.socket_path_status(1), (None, None));
++    let next = net.sent.get(&(false, FIRST)).unwrap().0;
++    net.links[FIRST].drops = vec![(false, next)];
++    net.client.socket_set_path_status(1, backup).unwrap();
++    net.run(MS);
++    net.client.socket_set_path_status(1, available).unwrap();
++    net.client.socket_set_path_status(0, backup).unwrap();
++    net.run(1_000 * MS);
++    assert_eq!(net.client.socket_path_status(1), (Some(available), None));
++    assert_eq!(net.server.socket_path_status(1), (None, Some(available)));
++    assert_eq!(net.server.socket_path_status(0), (None, Some(backup)));
++
++    // An older one comes late.
++    net.server.socket_status_received(PathId(1), backup, 0);
++    net.server.socket_status_received(PathId(1), backup, 1);
++    assert_eq!(net.server.socket_path_status(1).1, Some(available));
++    net.server.socket_status_received(PathId(1), backup, 2);
++    assert_eq!(net.server.socket_path_status(1).1, Some(backup));
++
++    assert_eq!(
++        net.client.socket_set_path_status(9, backup),
++        Err(Error::IdLimit)
++    );
++    net.client.socket_abandon_path(1, 0).unwrap();
++    assert_eq!(
++        net.client.socket_set_path_status(1, backup),
++        Err(Error::InvalidState)
++    );
++    net.is_well();
++}
++
++/// Section 4.3: a status that was lost is not sent again after a newer one.
++#[test]
++fn s4_3_an_older_status_is_not_sent_again() {
++    let mut net = Net::new(1, 33);
++    for status in [PathStatus::Backup, PathStatus::Available] {
++        net.client.socket_set_path_status(0, status).unwrap();
++        net.run(100 * MS);
++    }
++    let path = PathId::FIRST;
++    let due = |net: &Net| agreed(&net.client).first.status.frame(path);
++    let lost = |net: &mut Net, seq_num| {
++        let conn = &mut net.client;
++        let frame = PathFrame::StatusBackup {
++            path_id: 0,
++            seq_num,
++        };
++        conn.socket_multipath.lost(frame, &mut conn.ids).unwrap();
++    };
++    lost(&mut net, 0);
++    assert!(due(&net).is_none());
++    lost(&mut net, 1);
++    let again = PathFrame::StatusAvailable {
++        path_id: 0,
++        seq_num: 1,
++    };
++    assert!(due(&net) == Some(again));
++}
++
++/// Section 4.3: the last status is sent again when its packet is lost.
++#[test]
++fn s4_3_a_status_that_is_lost_comes_again() {
++    let mut net = Net::new(2, 30);
++    net.open_and_wait(SECOND);
++    net.run(200 * MS);
++    let next = net.sent.get(&(false, FIRST)).unwrap().0;
++    net.links[FIRST].drops = vec![(false, next)];
++    net.client
++        .socket_set_path_status(1, PathStatus::Backup)
++        .unwrap();
++    net.until("the status", |net| {
++        net.server.socket_path_status(1).1 == Some(PathStatus::Backup)
++    });
++    net.is_well();
++}
++
++/// Section 7.1: paths opened and dropped in a loop leave nothing: no path, ids or numbers.
++#[test]
++fn s7_1_paths_opened_and_dropped_in_a_loop_leave_nothing() {
++    let mut net = Net::new(2, 31);
++    for round in 1..=40u32 {
++        for conn in [&mut net.client, &mut net.server] {
++            conn.socket_raise_max_path_id(round + 2).unwrap();
++        }
++        net.run(50 * MS);
++        net.until("ids for the next", |net| {
++            net.give_ids();
++            net.run(50 * MS);
++            let ready = |conn: &Connection| {
++                agreed(conn).other(PathId(round)).is_some_and(|other| {
++                    other.ids.available_dcids() > 0 &&
++                        other.ids.scids_iter().count() > 0
++                })
++            };
++            ready(&net.client) && ready(&net.server)
++        });
++        assert_eq!(net.open_and_wait(SECOND), round);
++        net.end(round % 2 == 0).socket_abandon_path(round, 0).unwrap();
++        net.run(3_000 * MS);
++        net.client.path_event_next();
++        for server in [false, true] {
++            while net.end(server).retired_scid_next().is_some() {}
++            let conn = net.end(server);
++            assert_eq!(conn.paths.iter().count(), 1);
++            assert!(agreed(conn).others.len() <= MOST_PATHS as usize);
++            assert_eq!(
++                agreed(conn).others.iter().filter(|o| o.numbers.is_some()).count(),
++                0
++            );
++            assert_eq!(agreed(conn).ended.iter().count(), 1);
++            let keys = &conn.crypto_ctx[packet::Epoch::Application];
++            let seal = keys.crypto_seal.as_ref().unwrap();
++            assert_eq!(seal.socket_paths.count(), 0);
++        }
++    }
++    net.is_well();
++}
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+--- a/quiche/src/socket_multipath_open.rs
++++ b/quiche/src/socket_multipath_open.rs
+@@ -114,8 +114,7 @@ impl Agreed {
+         let open = self
+             .others
+             .iter()
+-            .filter(|other| other.numbers.is_some())
+-            .filter(|other| !self.ended.contains(other.id.to_wire()))
++            .filter(|other| self.is_open(other.id))
+             .count() as u64;
+         let first = u64::from(!self.ended.contains(0));
+ 
+diff --git a/quiche/src/socket_multipath_tests.rs b/quiche/src/socket_multipath_tests.rs
+--- a/quiche/src/socket_multipath_tests.rs
++++ b/quiche/src/socket_multipath_tests.rs
+@@ -622,28 +622,27 @@ fn s3_2_ids_of_path_0_come_and_go_with_either_frame() {
+     assert_eq!(pipe.server.active_scids(), 1);
+ }
+ 
+-/// Section 3.4: with its only path abandoned a connection is closed.
++/// Section 3.4: with its only path abandoned a server says nothing for a PTO, and is closed then.
+ #[test]
+ fn s3_4_the_only_path_abandoned_closes_the_connection() {
+     let mut pipe = pipe(true, true);
+-    let mut buf = [0; 65535];
+ 
+-    let len = pipe
+-        .send_pkt_to_server(
+-            Type::Short,
+-            &[Frame::Path(PathFrame::Abandon {
+-                path_id: 0,
+-                error_code: 0,
+-            })],
+-            &mut buf,
+-        )
+-        .unwrap();
++    let sent = to_server(
++        &mut pipe,
++        &[Frame::Path(PathFrame::Abandon {
++            path_id: 0,
++            error_code: 0,
++        })],
++    );
++    assert_eq!(sent, Ok(0));
++    assert_eq!(closed_with(&pipe.server), None);
++
++    let until = pipe.server.socket_multipath.timer().unwrap();
++    pipe.server.socket_paths_timeout(until);
+     assert_eq!(
+         closed_with(&pipe.server),
+         Some(WireErrorCode::NoError as u64)
+     );
+-    assert_eq!(pipe.client_recv(&mut buf[..len]), Ok(len));
+-    assert!(pipe.client.is_draining());
+ }
+ 
+ /// The frames of every packet in flight are kept: the extension makes none of them larger for a connection without it.

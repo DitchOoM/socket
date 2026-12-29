@@ -118,9 +118,6 @@ enum class NetworkEnd(
 ) {
     /** The device has left the network, or the system took it from this app. */
     Gone("it is gone"),
-
-    /** A VPN came up, and the connection may not go around it ([TransportConfig.withAroundVpn]). */
-    BesideVpn("a VPN is up, and this connection may not go around it"),
 }
 
 /** Which network a connection was on, in the words a choice of networks is written in. */

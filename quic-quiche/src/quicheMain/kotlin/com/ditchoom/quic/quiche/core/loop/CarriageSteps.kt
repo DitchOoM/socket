@@ -137,8 +137,19 @@ private fun Carriage.moveOn(
                 is MoveEvent.Promote ->
                     naming(event.ticket) {
                         when (it) {
-                            is BesideSocket.Probed -> landed(it, event.left, io, poller, seats, endpoint)
+                            is BesideSocket.Open -> landed(it, event.left, io, poller, seats, endpoint)
                             is BesideSocket.Making, is BesideSocket.Left -> Step.Same
+                        }
+                    }
+                is MoveEvent.KeepBeside ->
+                    naming(event.ticket) {
+                        when (it) {
+                            is BesideSocket.Probed ->
+                                Step.Moves(
+                                    owned(carrying, beside - it + BesideSocket.Spare(it.held, it.token, it.input, it.at)),
+                                    MoveFact.None,
+                                )
+                            is BesideSocket.Making, is BesideSocket.Spare, is BesideSocket.Left -> Step.Same
                         }
                     }
                 is MoveEvent.CloseBeside ->
@@ -149,7 +160,7 @@ private fun Carriage.moveOn(
         is Carriage.Lent ->
             when (event) {
                 is MoveEvent.OpenBeside -> Step.Moves(this, MoveFact.Refused(event.ticket, MoveRefusal.SocketLent))
-                is MoveEvent.Promote, is MoveEvent.CloseBeside -> Step.Same
+                is MoveEvent.Promote, is MoveEvent.KeepBeside, is MoveEvent.CloseBeside -> Step.Same
             }
         is Carriage.Unplaced, is Carriage.Dead, is Carriage.Left -> Step.Same
     }
@@ -174,7 +185,7 @@ private fun Carriage.besideOn(
                                 io.drop(poller, seats, it)
                                 Step.Moves(without(it), MoveFact.None)
                             }
-                            is BesideSocket.Making, is BesideSocket.Probed -> Step.Same
+                            is BesideSocket.Making, is BesideSocket.Open -> Step.Same
                         }
                     }
             }
@@ -202,7 +213,7 @@ private fun owned(
 private fun BesideSocket.lost(): MoveFact =
     when (this) {
         is BesideSocket.Making -> MoveFact.Refused(held.ticket, MoveRefusal.Unopened)
-        is BesideSocket.Probed -> MoveFact.BesideLost(held.ticket)
+        is BesideSocket.Open -> MoveFact.BesideLost(held.ticket)
         is BesideSocket.Left -> MoveFact.None
     }
 
@@ -238,18 +249,22 @@ private fun Carriage.Owned.over(
  * closed at once when [left] says so.
  */
 private fun Carriage.Owned.landed(
-    to: BesideSocket.Probed,
+    to: BesideSocket.Open,
     left: LeftRead,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
     endpoint: Endpoint,
 ): Step.Kept<Carriage> {
-    val leaving = BesideSocket.Left(carrying, to.token)
+    val leaving =
+        when (left) {
+            is LeftRead.Spare -> BesideSocket.Spare(carrying, to.token, SocketInput(), left.at)
+            is LeftRead.Kept, is LeftRead.None -> BesideSocket.Left(carrying, to.token)
+        }
     val polled = io.promote(poller, endpoint.token, leaving, to, left)
     val fact = MoveFact.Promoted(to.held.ticket, polled)
     return when (left) {
-        is LeftRead.Kept -> Step.Moves(owned(to.held, beside - to + leaving), fact)
+        is LeftRead.Kept, is LeftRead.Spare -> Step.Moves(owned(to.held, beside - to + leaving), fact)
         is LeftRead.None -> {
             io.drop(poller, seats, leaving)
             Step.Moves(owned(to.held, beside - to), fact)

@@ -23,12 +23,11 @@ import java.net.NetworkInterface
  * Self-skips (exit 0) unless `NETMON_EXPECT_IFACE` is set, so it is a no-op outside the harness. The
  * runner must launch it under a **JDK 21+** `java` so the FFM (`java.lang.foreign`) classes load.
  *
- * ## Deliberate native-vs-JVM difference
- * The native monitor classifies the link *kind* from `/sys/class/net` (Ethernet / Cellular / Vpn); a raw
- * `NetworkInterface` scan cannot, so the JVM path intentionally reports [NetworkKind.Other] labelled with
- * the interface name. This probe therefore asserts the interface **identity** (`NetworkId.Link` handle ==
- * OS ifindex) and `Other(iface)`, and does **not** assert `NETMON_EXPECT_KIND`'s semantic kind — that is
- * the native harness's job. Identity (the ifindex handle) is what QUIC auto-migration and the
+ * ## Kind
+ * Both the native monitor and the JVM on Linux classify the link *kind* from `/sys/class/net` (one parser); a link the
+ * kernel tells nothing of stays [NetworkKind.Other] labelled with the interface name. This probe asserts the interface
+ * **identity** (`NetworkId.Link` handle == OS ifindex) and `Other(iface)` for an untold kind, and does **not** assert
+ * `NETMON_EXPECT_KIND`'s semantic kind — that is the native harness's job. Identity (the ifindex handle) is what QUIC auto-migration and the
  * per-network capability-cache scope actually key on.
  */
 private fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotEmpty() }
@@ -44,8 +43,7 @@ private fun check(
 
 /**
  * Asserts [id] is a [NetworkId.Link] for [iface]: handle == the OS ifindex, and the raw-scan kind is
- * [NetworkKind.Other] labelled with the interface name (the JVM never guesses semantic kind — see the
- * class doc). [via] names which resolver produced [id].
+ * [NetworkKind.Other] labelled with the interface name when the kind is untold (see the class doc). [via] names which resolver produced [id].
  */
 private fun assertResolvesTo(
     id: NetworkId,
@@ -59,10 +57,9 @@ private fun assertResolvesTo(
     }
     check(id.handle == expectIdx) { "$via: handle ${id.handle} must equal '$iface' ifindex $expectIdx" }
     val kind = id.kind
+    // On Linux the kind is read from /sys/class/net as native Linux reads it; a link the kernel tells nothing of stays Other(iface).
     if (kind is NetworkKind.Other) {
-        check(kind.raw == iface) { "$via: raw-scan kind must be Other('$iface'), was Other('${kind.raw}')" }
-    } else {
-        failures += "$via: raw-scan derivation must produce NetworkKind.Other, got $kind"
+        check(kind.raw == iface) { "$via: an untold kind must be Other('$iface'), was Other('${kind.raw}')" }
     }
 }
 

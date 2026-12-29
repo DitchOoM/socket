@@ -7,6 +7,7 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.core.testing.nativeStack
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -85,7 +86,7 @@ class NativeLinksJvmTests {
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.open(SocketTicket(1), loopback, SocketPin.Default))
             assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")
-            io.carry(SocketTicket(1))
+            io.carry(SocketTicket(1), LeftWrites.Never)
             io.close(SocketTicket.FIRST)
             io.close()
             assertEquals(SocketProbe.Closed, io.probe())

@@ -1922,14 +1922,15 @@ jobs:
             netns: "false"
           # What an idle connection retains, gated (heap and direct bytes by the slope between 1,000 and 4,000 connections, 10,000 for QUIC). One per
           # runner: the two tasks share a machine-wide lock file, and the TCP run leaves ten thousand ports in TIME_WAIT. Measured by
-          # hand: 260 s for TCP, 397 s for QUIC. No JFR (it would move the heap the test reads).
+          # hand: 260 s for TCP, 397 s for QUIC. No JFR (it would move the heap the test reads). The report (what the heap and the native memory
+          # are made of, written after the readings) goes up with a red run: one number over its gate names nobody.
           - name: "retained tcp"
             slug: "retained-tcp"
             tasks: ":tcp:retainedMemoryTest"
             compile: ":tcp:compileTestKotlinJvm"
             interop: "false"
             launcher: ""
-            args: "--max-workers=1"
+            args: "--max-workers=1 -Pretained.report=build/jvm-logs/retained"
             wrap: ""
             netns: "false"
           - name: "retained quic"
@@ -1938,7 +1939,7 @@ jobs:
             compile: ":quic-quiche:compileTestKotlinJvm"
             interop: "false"
             launcher: ""
-            args: "--max-workers=1"
+            args: "--max-workers=1 -Pretained.report=build/jvm-logs/retained"
             wrap: ""
             netns: "false"
           # The walk of a device's network readings past the depth a pull request runs (jvmTest walks three readings in under ten seconds): four
@@ -2590,7 +2591,7 @@ jobs:
           skip-inventory: "false"
 
   # quiche's own Rust tests on the tree with our patches, and the tests our patches add beside the code they change. No Gradle, no native
-  # of an earlier job: it clones, patches and builds for itself (about a minute). What is red is held to an exact list with a reason for each.
+  # of an earlier job: it clones, patches and builds for itself (a few minutes, with the count of a packet's instructions). What is red is held to an exact list with a reason for each.
   quiche-rust-tests:
     name: "quiche's own tests, patched"
     if: ${{ !inputs.natives-only }}
@@ -2608,9 +2609,12 @@ jobs:
         uses: ./.github/actions/apt-install-cached
         with:
           purpose: "quiche's Rust tests: the boring crate builds BoringSSL"
-          packages: build-essential perl pkg-config cmake nasm libclang-dev
+          packages: build-essential perl pkg-config cmake nasm libclang-dev valgrind
       - name: Patch quiche and run its tests
         run: .github/scripts/quiche-rust-tests.sh "$RUNNER_TEMP/quiche-rust-tests"
+      # Two builds with the shipped profile and callgrind: instructions, so it does not depend on how fast the machine is.
+      - name: A packet costs the same with multipath off as without its patches
+        run: quic-quiche/patches/multipath/same-cost.sh "$RUNNER_TEMP/same-cost"
       - name: Keep the output of a red run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -2620,6 +2624,9 @@ jobs:
             ${{ runner.temp }}/quiche-rust-tests/tests.log
             ${{ runner.temp }}/quiche-rust-tests/errors.log
             ${{ runner.temp }}/quiche-rust-tests/apply.log
+            ${{ runner.temp }}/same-cost/counts
+            ${{ runner.temp }}/same-cost/*.build
+            ${{ runner.temp }}/same-cost/*.callgrind
           if-no-files-found: ignore
 
   # What is opened is closed, on every way out: build-logic/ownership compiled into the compiler, over the main sources of every target a

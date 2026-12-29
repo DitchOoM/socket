@@ -40,6 +40,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -357,6 +358,12 @@ internal class VirtualPair private constructor(
 
     /** The socket a landed move left, while the client's loop drains it. */
     private var left: Second? = null
+
+    /** Whether the socket the last promotion left is still written: its path stays open. */
+    private var leftWrites = LeftWrites.Never
+
+    /** The datagrams the client sent from the socket of a path kept beside the one that carries, by their sizes. */
+    val sentBeside = ArrayList<Int>()
 
     /** Datagrams the client read on the socket a landed move left. */
     var leftReads = 0
@@ -808,6 +815,10 @@ internal class VirtualPair private constructor(
                         when {
                             ticket == carrying -> natSees(clientKey)
                             ticket == second?.ticket -> natSees(second!!.key)
+                            ticket == left?.ticket && leftWrites == LeftWrites.BestEffort -> {
+                                sentBeside += bytes.size
+                                natSees(left!!.key)
+                            }
                             ticket == left?.ticket -> {
                                 leftTagged++
                                 continue
@@ -844,7 +855,11 @@ internal class VirtualPair private constructor(
                     End.Client
                 ) {
                     networkOfPort[port] =
-                        (if (batch.socketOf(n) == carrying) clientKey else second?.key ?: clientKey).withPort(0)
+                        when (batch.socketOf(n)) {
+                            carrying -> clientKey
+                            left?.ticket -> left?.key ?: clientKey
+                            else -> second?.key ?: clientKey
+                        }.withPort(0)
                 }
                 if (networkOfPort[port] in darkNetworks || (end == End.Client && networkOfPort[port] in muteNetworks)) continue
                 if (defaultMute && end == End.Client && !pinned) continue
@@ -864,6 +879,7 @@ internal class VirtualPair private constructor(
         ): ReceiveResult =
             when {
                 end == End.Server -> receiveOn(into, ANY_PORT)
+                ticket == left?.ticket -> receiveLeft(into)
                 ticket != carrying -> receiveBeside(into)
                 throwing?.ticket == carrying -> thrownRead(into)
                 else -> dead[carrying]?.let { refusedRead(it) } ?: receiveOn(into, clientKey.port)
@@ -1000,21 +1016,26 @@ internal class VirtualPair private constructor(
             return Beside.Opened(key)
         }
 
-        override fun carry(ticket: SocketTicket) {
-            val now = second ?: return
-            left = Second(clientKey, carrying)
+        override fun carry(
+            ticket: SocketTicket,
+            left: LeftWrites,
+        ) {
+            val beside = this@VirtualPair.left
+            val now = (if (beside?.ticket == ticket) beside else second) ?: return
+            if (now === second) second = null
+            this@VirtualPair.left = Second(clientKey, carrying)
+            leftWrites = left
             promotedAt = now()
             promotions++
             idleRecvAtPromotion = clientIdlePathsRecv()
             clientKey = now.key
             carrying = now.ticket
-            second = null
             clientSockets = 2
         }
 
         override fun close(ticket: SocketTicket) {
             making = null
-            if (second == null && left != null) {
+            if (left != null && (second == null || left?.ticket == ticket)) {
                 left = null
                 clientSockets = 1
                 leftsClosed++

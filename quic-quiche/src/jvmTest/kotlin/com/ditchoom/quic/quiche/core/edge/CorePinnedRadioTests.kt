@@ -7,9 +7,12 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
@@ -281,9 +284,12 @@ class CorePinnedRadioTests {
         assertEquals(false, disableActiveMigrationUnder(FirstPin.Default.optionsFor(coreTestOptions).migration))
     }
 
-    /** A desktop JVM does not tell what kind its networks are: a choice by kind is refused before a name is looked up or a socket opens. */
+    /**
+     * A network whose kind the device does not tell (a JVM on macOS or Windows; a JVM on Linux reads it from /sys/class/net, so the
+     * device here is scripted, not the host's): a choice by kind is refused before a name is looked up or a socket opens.
+     */
     @Test
-    fun theDesktopJvmTellsNoKindOfNetworkAndRefusesTheConnectTyped() =
+    fun aNetworkOfNoToldKindRefusesTheConnectTyped() =
         recordedBlocking {
             assertSame(RadioSource.None, radioSourceOfThisRuntime)
             for (radio in listOf(NetworkKind.Wifi, NetworkKind.Cellular)) {
@@ -298,7 +304,10 @@ class CorePinnedRadioTests {
     ) = com.ditchoom.quic.quiche.connectQuicOnCore(
         to,
         QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))),
-        TransportConfig.Default.leaked().withNetworks(networks),
+        TransportConfig.Default
+            .leaked()
+            .withNetworks(networks)
+            .withNetworkMonitor { ScriptedNetworkMonitor(networkMonitorScript(initialState = onANetworkOfNoToldKind) {}) },
         5.seconds,
     )
 
@@ -319,6 +328,7 @@ class CorePinnedRadioTests {
     }
 
     private companion object {
+        val onANetworkOfNoToldKind = NetworkState.Routable(NetworkId.Link(NetworkKind.Other("lan0"), 2), InternetAccess.Observed.Confirmed)
         const val HANDLE = 7L
         const val LOOPBACK = "127.0.0.1"
         const val UNUSED_PORT = 9

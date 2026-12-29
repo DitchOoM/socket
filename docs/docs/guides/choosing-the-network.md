@@ -28,8 +28,8 @@ connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), config = config) 
   another choice is another config, and connections that are open do not change.
 - **No byte goes over another network.** A QUIC connection that may use only Wi-Fi does not move to mobile when Wi-Fi goes, and does not ask for
   mobile. It waits; when Wi-Fi does not come back, the idle timeout ends it. An HTTP client sends no request over another network.
-- **A TCP connection and a UDP channel cannot move, so they end.** When their network goes, or a VPN comes up that they may not go around, reads answer
-  `End.Lost` with `TransportFailure.Closed.NetworkLost`, which names the network and says why (`Gone`, `BesideVpn`). Dial again: the new dial asks the choice anew.
+- **A TCP connection and a UDP channel cannot move, so they end when their network goes.** Reads answer
+  `End.Lost` with `TransportFailure.Closed.NetworkLost`, which names the network and says why (`Gone`). A VPN that comes up ends nothing that runs (see "With a VPN"). Dial again: the new dial asks the choice anew.
 - **A dial with no allowed network fails at once** with `Connect.NoAllowedNetwork`, and says why. It does not wait for a network. One case is
   different: where only mobile is allowed and the system picked another network, Android (and Apple, for QUIC) is asked for mobile, for as long as
   the connect timeout. A TCP connection or UDP channel holds it until it ends.
@@ -55,7 +55,7 @@ val config =
 | While a VPN is the system's network | `AroundVpn.Never` | `AroundVpn.Allowed` |
 |---|---|---|
 | a dial that may use only a network beside the VPN | fails at once with `NetworkRefusal.BesideVpn` | goes over that network |
-| a TCP connection or UDP channel beside it when the VPN comes up | ends at once, with `NetworkLost` | goes on over its network |
+| a TCP connection or UDP channel beside it when the VPN comes up | finishes where it is: `Never` decides where a connection starts and may move, and a VPN ends none that runs. Only its network going ends it (`NetworkLost`, `Gone`) | goes on over its network |
 | a QUIC connection in the VPN that gets no answer | stays in the VPN | may go on over mobile, with the migration policy and `StandbyLink` you set |
 | a QUIC connection on mobile when the VPN comes up | sends nothing there any more: it goes on in the VPN where it may move, else it waits, and goes on when the VPN is gone. The idle timeout ends it | goes on over mobile |
 

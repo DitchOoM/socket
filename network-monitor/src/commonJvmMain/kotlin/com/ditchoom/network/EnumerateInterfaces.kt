@@ -2,11 +2,12 @@ package com.ditchoom.network
 
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.internal.flagOrGone
+import com.ditchoom.network.internal.interfaceKindOf
 import java.net.NetworkInterface
 
 /**
  * JVM/Android actual for [platformNetworkInterfaces], from [NetworkInterface.getNetworkInterfaces].
- * Kind is [NetworkKind.Other] — a raw JDK interface scan cannot classify link type (see [JvmNetworkId]).
+ * Kind is what [interfaceKindOf] tells (a JVM on Linux reads `/sys/class/net`), else [NetworkKind.Other]: a raw JDK interface scan cannot classify link type.
  */
 internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> =
     try {
@@ -18,7 +19,7 @@ internal actual fun platformNetworkInterfaces(): List<NetworkInterfaceInfo> =
                 NetworkInterfaceInfo(
                     name = nif.name,
                     index = InterfaceIndex(if (idx >= 0) idx.toLong() else nif.name.hashCode().toLong()),
-                    kind = NetworkKind.Other(nif.name),
+                    kind = interfaceKindOf(nif.name),
                     addresses =
                         addressesOf(
                             nif.inetAddresses

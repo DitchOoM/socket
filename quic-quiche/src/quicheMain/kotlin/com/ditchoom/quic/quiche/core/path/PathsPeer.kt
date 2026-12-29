@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.MigrateOutcome
+import com.ditchoom.quic.quiche.PathOpening
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -40,6 +41,12 @@ internal class TowardPeer(
             is ProbeOutcome.Probed -> PathAnswer.Done
             is ProbeOutcome.Rejected -> PathAnswer.Refused(probed.code)
         }
+    }
+
+    /** Opens a path of its own id from [at] (RFC 10069 section 3.1): asked as [probe] asks, and answered with the id. */
+    fun open(at: LocalAddr): PathOpening {
+        val local = sockAddrOf(at)
+        return q.api.connOpenPath(q.handle, local.address, local.length, opened.peer.address, opened.peer.length, at.end.prior.nanos)
     }
 
     fun migrate(to: LocalAddr): PathAnswer {

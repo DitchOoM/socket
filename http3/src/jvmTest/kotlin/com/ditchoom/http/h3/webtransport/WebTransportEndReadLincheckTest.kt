@@ -1,7 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.SeamReceiveStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
@@ -12,7 +14,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.WaitEnd
-import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -256,7 +257,12 @@ internal class EndReadStream(
     }
 
     @Suppress("FunctionName")
-    private fun ReadBufferFor(): ReadBuffer = FixtureBuffers.allocate(1.bytes).also { it.writeByte(1) }.also { it.resetForRead() }
+    private fun ReadBufferFor(): ReadBuffer =
+        BufferFactory
+            .managed()
+            .allocate(1.bytes)
+            .also { it.writeByte(1) }
+            .also { it.resetForRead() }
 }
 
 /** The session, one stream of it, and the reader, the end, the app and the loop acting on it. */

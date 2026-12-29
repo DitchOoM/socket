@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -325,7 +326,10 @@ internal class ConditionLink(
             return Beside.Opened(key)
         }
 
-        override fun carry(ticket: SocketTicket) {
+        override fun carry(
+            ticket: SocketTicket,
+            left: LeftWrites,
+        ) {
             val now = second ?: return
             waiting.getValue(Side.Client).removeAll { it.at == client }
             client = now.key

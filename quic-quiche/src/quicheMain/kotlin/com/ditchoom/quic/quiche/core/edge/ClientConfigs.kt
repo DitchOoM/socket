@@ -5,6 +5,7 @@ import com.ditchoom.buffer.use
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
+import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
@@ -41,6 +42,7 @@ internal enum class ConfigCallName {
     Grease,
     DatagramRecvQueue,
     DatagramSendQueue,
+    OfferMultipath,
     KeyLog,
 }
 
@@ -164,6 +166,8 @@ private class RecordedCalls : QuicConfigCalls {
         call(ConfigCallName.DatagramRecvQueue, recvQueueLen)
         call(ConfigCallName.DatagramSendQueue, sendQueueLen)
     }
+
+    override fun offerMultipath(largest: MultipathId) = call(ConfigCallName.OfferMultipath, largest.value.toLong())
 
     override fun logKeys() = call(ConfigCallName.KeyLog, ConfigCall.ON)
 }

@@ -1521,12 +1521,27 @@ afterEvaluate {
 // Every module's model checks say when each one starts and ends. One check runs for minutes, and a lane that prints nothing cannot be told
 // from one that hangs: CI's hang watchdog, which goes by silence, ended :http's and :http3's in the middle of their work after 15
 // minutes in which checks had come and gone unseen (run 51101032438, "Lincheck (modules-http)").
+//
+// They run on the serial collector. Between two runs of a scenario Lincheck (4.0, and its main branch of 2026-12) writes every field its snapshot
+// reached back through Unsafe, and a snapshot that reaches a direct buffer reaches its Cleaner, a PhantomReference, and the private links of
+// that: `discovered` is the collector's, which threads its list of found references through it. G1 finds references while the program runs,
+// so a write in that time cuts the list, and the pause that walks it dies at address 0x18 in process_phantom_refs (:http3's EndReadLincheckTest,
+// 2026-12-29). The serial collector finds them only while every thread stands. LincheckCollectorLincheckTest has the proof of both halves.
+val lincheckCollector = "-XX:+UseSerialGC"
 allprojects {
     tasks.withType<Test>().matching { it.name == "lincheckTest" }.configureEach {
+        jvmArgs(lincheckCollector)
         testLogging {
             events("started", "passed", "skipped", "failed")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
+    }
+}
+gradle.taskGraph.whenReady {
+    val others = allTasks.filterIsInstance<Test>().filter { "lincheck" in it.name.lowercase() && lincheckCollector !in it.allJvmArgs }
+    if (others.isNotEmpty()) {
+        val paths = others.joinToString { it.path }
+        throw GradleException("model checks without $lincheckCollector, on which Lincheck can crash the JVM: $paths")
     }
 }
 
@@ -4149,6 +4164,38 @@ gradle.taskGraph.whenReady {
                 "`task.map { }` or `flatMap { }` carries that task as a dependency; " +
                 "use files(Callable { task.get().classpath }) or provider { }):\n  " + bad.distinct().joinToString("\n  "),
         )
+    }
+}
+
+// nativeFreeGraph: no JVM or Android compile, no KSP run for them and no ktlint task waits for a C interop. The lint job,
+// the consumer projects and h3specServer run on machines without a cross compiler, and :http3's processor once made all three build liburing
+// for arm64 (see `codecLibraries` in http3/build.gradle.kts). Checked on every build that schedules such a task, on a Mac too: the same edge
+// brings the Apple interops there. A native target's own KSP run does need its interops, and a publication compiles every metadata.
+gradle.taskGraph.whenReady {
+    val compiles = "compile(Test)?(Java21)?KotlinJvm|compile(Debug|Release)KotlinAndroid"
+    val processors = "ksp(Test)?KotlinJvm|ksp(Debug|Release)KotlinAndroid"
+    val starts = Regex("$compiles|$processors|.*[kK]tlint.*")
+    val cameFrom = LinkedHashMap<Task, Task?>()
+    val queue = ArrayDeque<Task>()
+    allTasks.filter { starts.matches(it.name) }.forEach {
+        cameFrom[it] = null
+        queue += it
+    }
+    while (queue.isNotEmpty()) {
+        val task = queue.removeFirst()
+        if (task is org.jetbrains.kotlin.gradle.tasks.CInteropProcess) {
+            throw GradleException(
+                "a JVM or Android compile, its KSP run or a lint waits for a C interop, which needs every target's native toolchain:\n  " +
+                    generateSequence<Task>(task) { cameFrom[it] }.toList().asReversed().joinToString("\n  -> ") { it.path },
+            )
+        }
+        // A task of an included build is in that build's graph, which has no answer about it here.
+        for (next in if (hasTask(task)) getDependencies(task) else emptySet()) {
+            if (next !in cameFrom) {
+                cameFrom[next] = task
+                queue += next
+            }
+        }
     }
 }
 

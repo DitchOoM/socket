@@ -50,7 +50,7 @@ import java.util.stream.Stream;
  * unpaired surrogate into a string, directly or through a foldable concatenation, because the JS output can turn it into "?"; and
  * JDK17: no JVM source (main or test) the 17 base compiles names a JDK 18+ API, because tests are not compiled with `-Xjdk-release`
  * and a call that is not in 17 fails only at run time, on the launcher consumers use (a test's `Thread.threadId()` crashed every
- * allocation gate under a JDK 17 launcher); the jvm21Main tier and its tests are exempt); the
+ * allocation gate under a JDK 17 launcher); the jvm21Main tier and its tests are exempt; and LC: a Lincheck model holds heap buffers); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  *
@@ -228,6 +228,12 @@ public class CoreDefaultsCheck {
                 System.exit(1);
             }
             findings.addAll(ruleTwin(homes));
+            List<Source> models = homes.stream().filter(f -> inModelScope(f.path())).toList();
+            if (models.isEmpty()) {
+                System.err.println("CoreDefaultsCheck: rule LC found no Lincheck model under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Source model : models) findings.addAll(ruleModelMemory(model.path(), model.text()));
             List<Source> facts = factScope(Path.of(root));
             if (facts.stream().noneMatch(f -> f.text().contains("abstract class Fact"))) {
                 System.err.println("CoreDefaultsCheck: rule fact found no Fact under " + root + "; refusing to pass an empty scan");
@@ -240,6 +246,7 @@ public class CoreDefaultsCheck {
             findings.addAll(portFindings(Path.of(root)));
             findings.addAll(idleFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
+            findings.addAll(testResultFindings(Path.of(root)));
             findings.addAll(jdk17Findings(Path.of(root)));
             findings.addAll(causeFindings(Path.of(root), writeCauseBaseline));
             findings.addAll(deadlineFindings(Path.of(root), writeDeadlineBaseline));
@@ -2086,6 +2093,21 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: X flagged a fold with no try or loop after it, or read a comment, or took the next function's try");
             failures++;
         }
+        String model = "tcp/src/jvmTest/kotlin/ALincheckTest.kt";
+        if (!inModelScope(model) || !inModelScope("src/jvmTest/kotlin/ALincheckTest.kt") || inModelScope("tcp/src/jvmTest/kotlin/ATest.kt")) {
+            System.err.println("SELFTEST: LC looks at the wrong files");
+            failures++;
+        }
+        for (String bad : List.of("BufferFactory.Default.allocate(8.bytes)", "FixtureBuffers.allocate(1.bytes)", "BufferPool(ThreadingMode.MultiThreaded,\n    maxPoolSize = 1)")) {
+            if (ruleModelMemory(model, "val a = " + bad + "\n").size() != 1) {
+                System.err.println("SELFTEST: LC missed a direct buffer in a model: " + bad);
+                failures++;
+            }
+        }
+        if (!ruleModelMemory(model, "import com.ditchoom.testshared.FixtureBuffers\n// BufferFactory.Default\nval a = BufferFactory.managed().allocate(8.bytes)\nval p = BufferPool(ThreadingMode.MultiThreaded, factory = BufferFactory.managed())\n").isEmpty()) {
+            System.err.println("SELFTEST: LC flagged heap buffers, an import or a comment");
+            failures++;
+        }
         String t = "tcp/src/commonTest/kotlin/B.kt";
         if (ruleSilentSkip(t, "fun t() {\n    if (isWindowsJvm()) return\n}\n").isEmpty()) {
             System.err.println("SELFTEST: S missed an early return per platform");
@@ -3445,6 +3467,32 @@ public class CoreDefaultsCheck {
      * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
      * at run time only (`NoSuchFieldError`).
      */
+    // ── LC ──
+    //
+    // LC: a Lincheck model holds heap buffers (`BufferFactory.managed()`). Lincheck writes back every object its snapshot reaches, and from a
+    //     direct buffer it reaches the Cleaner, from there every Cleaner of the process: the JVM died in the collector (0x18 in
+    //     process_phantom_refs), or the model failed with a ConcurrentModificationException or for want of heap. A text rule: it sees the
+    //     factories a model names, not one that a class under test takes by itself.
+    static final Pattern MODEL_NATIVE_MEMORY =
+        Pattern.compile("\\bBufferFactory\\.Default\\b|\\bFixtureBuffers\\b|\\ballocateDirect\\b|\\bBufferPool\\((?![^)]*\\bfactory\\b)");
+
+    static boolean inModelScope(String path) {
+        return path.matches(".*/?src/[A-Za-z0-9]*Test/.*Lincheck[^/]*\\.kt");
+    }
+
+    static List<Finding> ruleModelMemory(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = MODEL_NATIVE_MEMORY.matcher(code);
+        while (m.find()) {
+            int line = (int) code.substring(0, m.start()).chars().filter(c -> c == '\n').count();
+            if (raw[line].startsWith("import ")) continue;
+            out.add(new Finding(path, line + 1, "LC", "a model with a direct buffer, whose Cleaner Lincheck writes over; take BufferFactory.managed(): " + raw[line].strip()));
+        }
+        return out;
+    }
+
     static List<Finding> ruleTwin(List<Source> sources) {
         Map<String, List<String>> production = new HashMap<>();
         for (Source source : sources) {
@@ -5602,6 +5650,7 @@ public class CoreDefaultsCheck {
         failures += selfTestPort();
         failures += selfTestIdle();
         failures += selfTestSurrogate();
+        failures += selfTestTestResult();
         failures += selfTestJdk17();
         failures += selfTestCause();
         failures += selfTestDeadline();
@@ -7255,5 +7304,258 @@ public class CoreDefaultsCheck {
         }
         if (failures == 0) System.out.println("  rule Y: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // TR: a call that returns a TestResult is returned, not dropped.
+    // ------------------------------------------------------------------------------------------------------------------
+    //
+    // On Kotlin/JS and wasmJs `runTest` returns a promise (TestResult) that the test framework waits for only when the test function
+    // returns it. A `runTest { }` that is a statement of a loop, of a function body or before the end of a block is started and
+    // dropped: the test passes whatever the body does, and its failure surfaces later in another test or never. On the JVM and native
+    // the call blocks, so only a JS run shows the fault. The rule reads every source set that feeds a JS or wasmJs compilation
+    // (inSurrogateScope) and flags a call of a function that returns TestResult (runTest, recordedTest, runTestNoTimeSkipping, and
+    // every function of the scope declared `: TestResult` or `= runTest ...`) when it stands as a statement whose value is dropped:
+    // not last in its block, or last in a function body, a loop or a repeat/forEach lambda. One test that awaits all of them
+    // (`= runTest { for (..) { body() } }` with the body a suspend function) or one test each cures it.
+
+    static final Set<String> TEST_RESULT_BASE = Set.of("runTest", "runTestNoTimeSkipping", "recordedTest", "runTestWithTimeout");
+    static final Set<String> TEST_RESULT_NOT_NAMES = Set.of("run", "runBlocking", "with", "apply", "also", "let");
+    static final Set<String> UNIT_LAMBDAS = Set.of("repeat", "forEach", "forEachIndexed", "also", "apply", "onEach", "launch", "async");
+    static final Pattern TR_FUN = Pattern.compile("\\bfun\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?, ]+\\.)?(\\w+)\\s*\\(");
+
+    static int matchClose(String s, int open) {
+        char o = s.charAt(open);
+        char c = o == '(' ? ')' : o == '{' ? '}' : o == '[' ? ']' : '>';
+        int depth = 0;
+        for (int i = open; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == o) depth++;
+            else if (ch == c && --depth == 0) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Names the scope declares as returning a TestResult: `: TestResult`, or an expression body that is such a call. A name that
+     * is also declared with another result anywhere in the scope is left out: a call of it cannot be told from the other by text.
+     */
+    static Set<String> testResultNames(java.util.Collection<String> strippedSources) {
+        Set<String> names = new HashSet<>(TEST_RESULT_BASE);
+        Pattern afterSignature = Pattern.compile("\\G\\s*(?::\\s*([\\w.]+)|=\\s*(\\w+)\\s*[({<])");
+        for (int round = 0; round < 4; round++) {
+            Map<String, Integer> declared = new HashMap<>();
+            Map<String, Integer> returning = new HashMap<>();
+            for (String s : strippedSources) {
+                Matcher m = TR_FUN.matcher(s);
+                while (m.find()) {
+                    String name = m.group(1);
+                    if (TEST_RESULT_NOT_NAMES.contains(name) || TEST_RESULT_BASE.contains(name)) continue;
+                    declared.merge(name, 1, Integer::sum);
+                    int close = matchClose(s, m.end() - 1);
+                    if (close < 0) continue;
+                    Matcher after = afterSignature.matcher(s);
+                    after.region(close + 1, s.length());
+                    if (!after.lookingAt()) continue;
+                    if ("TestResult".equals(after.group(1)) || (after.group(2) != null && names.contains(after.group(2)))) returning.merge(name, 1, Integer::sum);
+                }
+            }
+            for (var e : returning.entrySet()) if (e.getValue().equals(declared.get(e.getKey()))) names.add(e.getKey());
+        }
+        return names;
+    }
+
+    /** Index of the first character of the statement or head that [open] (a `{`) belongs to; parentheses are skipped as a unit. */
+    static int headStart(String s, int open) {
+        int depth = 0;
+        for (int i = open - 1; i >= 0; i--) {
+            char ch = s.charAt(i);
+            if (ch == ')' || ch == ']') depth++;
+            else if (ch == '(' || ch == '[') depth--;
+            else if (depth <= 0 && (ch == '{' || ch == '}' || ch == ';')) return i + 1;
+        }
+        return 0;
+    }
+
+    /** The `{` that encloses [pos], or -1 at the top level. */
+    static int enclosingOpen(String s, int pos) {
+        int depth = 0;
+        for (int i = pos - 1; i >= 0; i--) {
+            char ch = s.charAt(i);
+            if (ch == '}') depth++;
+            else if (ch == '{' && depth-- == 0) return i;
+        }
+        return -1;
+    }
+
+    /** True when the expression that starts at [at] is a statement whose value is dropped. */
+    static boolean droppedStatement(String s, int at, int depthGuard) {
+        if (depthGuard > 8) return false;
+        int p = at - 1;
+        while (p >= 0 && Character.isWhitespace(s.charAt(p))) p--;
+        if (p >= 0) {
+            char prev = s.charAt(p);
+            boolean opener = prev == '{' || prev == '}' || prev == ';';
+            boolean newLine = s.substring(p + 1, at).indexOf('\n') >= 0;
+            if (!opener && !(newLine && (prev == ')' || prev == ']' || prev == '"' || Character.isJavaIdentifierPart(prev)))) return false;
+            if (!opener) {
+                int ws = p;
+                while (ws >= 0 && Character.isJavaIdentifierPart(s.charAt(ws))) ws--;
+                String word = s.substring(ws + 1, p + 1);
+                if (word.equals("return") || word.equals("else") || word.equals("yield") || word.equals("throw")) return false;
+            }
+        }
+        int end = callEnd(s, at);
+        if (end < 0) return false;
+        int q = end;
+        while (q < s.length() && Character.isWhitespace(s.charAt(q))) q++;
+        if (q < s.length() && (s.charAt(q) == '.' || s.charAt(q) == '?' || s.charAt(q) == '=' || s.charAt(q) == ',' || s.charAt(q) == ')')) return false;
+        boolean last = q >= s.length() || s.charAt(q) == '}';
+        int open = enclosingOpen(s, at);
+        if (open < 0) return false;
+        if (!last) return true;
+        int hs = headStart(s, open);
+        String head = s.substring(hs, open).strip();
+        // a function body (a block body returns with `return`); `= foo {` is a lambda of an expression body
+        Matcher fun = TR_FUN.matcher(head);
+        if (fun.find()) {
+            int close = matchClose(head, fun.end() - 1);
+            String rest = close < 0 ? "" : head.substring(close + 1);
+            return !rest.contains("=");
+        }
+        if (head.matches("(?s)(?:\\w+@\\s*)?(for|while)\\s*\\(.*\\)")) return true;
+        if (head.equals("do")) return true;
+        String calleeHead = head;
+        if (calleeHead.endsWith(")")) {
+            int depth = 0;
+            for (int k = calleeHead.length() - 1; k >= 0; k--) {
+                char ch = calleeHead.charAt(k);
+                if (ch == ')') depth++;
+                else if (ch == '(' && --depth == 0) { calleeHead = calleeHead.substring(0, k).strip(); break; }
+            }
+        }
+        Matcher callee = Pattern.compile("(\\w+)$").matcher(calleeHead);
+        if (callee.find() && UNIT_LAMBDAS.contains(callee.group(1))) return true;
+        // a block of if/else/try/catch/finally gives its value to the statement it belongs to
+        if (head.matches("(?s)(else|try|finally)") || head.matches("(?s)(if|catch)\\s*\\(.*\\)") || head.matches("(?s)else\\s+if\\s*\\(.*\\)")) {
+            int start = hs;
+            while (start < open && Character.isWhitespace(s.charAt(start))) start++;
+            return droppedStatement(s, start, depthGuard + 1);
+        }
+        return false;
+    }
+
+    /** End of the call that starts at [at]: the name, type arguments, arguments and trailing lambdas on the same line. */
+    static int callEnd(String s, int at) {
+        int i = at;
+        while (i < s.length() && Character.isJavaIdentifierPart(s.charAt(i))) i++;
+        while (true) {
+            int j = i;
+            while (j < s.length() && (s.charAt(j) == ' ' || s.charAt(j) == '\t')) j++;
+            if (j < s.length() && (s.charAt(j) == '(' || s.charAt(j) == '{' || (s.charAt(j) == '<' && i == j))) {
+                int c = matchClose(s, j);
+                if (c < 0) return -1;
+                i = c + 1;
+            } else return i;
+        }
+    }
+
+    /** TR over one source; [names] are the functions of the scope that return a TestResult. */
+    static List<Finding> ruleTestResult(String path, String source, Set<String> names) {
+        List<Finding> out = new ArrayList<>();
+        if (!inSurrogateScope(path)) return out;
+        String s = strip(source);
+        Matcher m = Pattern.compile("(?<![\\w.])(" + String.join("|", names) + ")\\b").matcher(s);
+        while (m.find()) {
+            int at = m.start();
+            int after = m.end();
+            while (after < s.length() && (s.charAt(after) == ' ' || s.charAt(after) == '\t')) after++;
+            if (after >= s.length() || (s.charAt(after) != '(' && s.charAt(after) != '{' && s.charAt(after) != '<')) continue;
+            int back = at - 1;
+            while (back >= 0 && Character.isWhitespace(s.charAt(back))) back--;
+            if (back >= 2 && s.startsWith("fun", back - 2)) continue;
+            if (droppedStatement(s, at, 0)) {
+                out.add(new Finding(path, lineOf(s, at), "TR", m.group(1) + " returns a TestResult that nobody waits for here: on Node and wasm the test"
+                    + " ends before its body does. Return it (`= runTest { for (..) { body() } }` over a suspend body), or make one test each."));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> testResultFindings(Path root) throws IOException {
+        List<Path> files = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) {
+                if (!module.getFileName().toString().startsWith(".")) tops.add(module.resolve("src"));
+            }
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    if (inSurrogateScope(root.relativize(file).toString().replace('\\', '/'))) files.add(file);
+                }
+            }
+        }
+        if (files.isEmpty()) {
+            System.err.println("rule TR found no JS-side source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        Map<Path, String> sources = new LinkedHashMap<>();
+        for (Path f : files) sources.put(f, Files.readString(f));
+        Set<String> names = testResultNames(sources.values().stream().map(CoreDefaultsCheck::strip).toList());
+        List<Finding> hits = new ArrayList<>();
+        for (var e : sources.entrySet()) {
+            hits.addAll(ruleTestResult(root.relativize(e.getKey()).toString().replace('\\', '/'), e.getValue(), names));
+        }
+        System.out.println("  rule TR: " + files.size() + " sources that compile to Kotlin/JS or wasmJs, " + names.size() + " functions that return a TestResult, " + hits.size() + " violations");
+        return hits;
+    }
+
+    static int selfTestTestResult() {
+        int failures = 0;
+        String t = "tcp/src/commonTest/kotlin/com/ditchoom/tcp/A.kt";
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("@Test\nfun a() {\n    for (i in 0..2) {\n        runTest { check(i) }\n    }\n}", t);
+        planted.put("@Test\nfun a() {\n    repeat(3) { runTest { check(it) } }\n}", t);
+        planted.put("@Test\nfun a() {\n    runTest { one() }\n    runTest { two() }\n}", t);
+        planted.put("@Test\nfun a() {\n    runTest { one() }\n}", t);
+        planted.put("@Test\nfun a() {\n    setUp()\n    recordedTest { one() }\n}", t);
+        planted.put("fun helper(): TestResult = runTest { one() }\n@Test\nfun a() {\n    helper()\n}", t);
+        planted.put("@Test\nfun a() {\n    if (x) {\n        runTest { one() }\n    }\n}", t);
+        planted.put("@Test\nfun a() {\n    listOf(1, 2).forEach { runTest { check(it) } }\n}", t);
+        planted.put("@Test\nfun a() {\n    runTestNoTimeSkipping { one() }\n    done()\n}", "x/src/jsTest/kotlin/A.kt");
+        Map<String, String> clean = new LinkedHashMap<>();
+        clean.put("@Test\nfun a() = runTest {\n    for (i in 0..2) check(i)\n}", t);
+        clean.put("@Test\nfun a(): TestResult {\n    setUp()\n    return runTest { one() }\n}", t);
+        clean.put("@Test\nfun a() = recordedTest {\n    one()\n}", t);
+        clean.put("@Test\nfun a(): TestResult = runTest {\n    runBlocking { one() }\n}", t);
+        clean.put("@Test\nfun a() = if (x) runTest { one() } else runTest { two() }", t);
+        clean.put("@Test\nfun a() {\n    for (i in 0..2) {\n        runTest { check(i) }\n    }\n}", "tcp/src/jvmTest/kotlin/A.kt");
+        clean.put("fun helper(): TestResult = runTest { one() }\n@Test\nfun a() = helper()", t);
+        clean.put("@Test\nfun a() = onEventLoop {\n    one()\n}", t);
+        clean.put("@Test\nfun a() {\n    val r = runTest { one() }\n    r.hashCode()\n}", t);
+        for (var e : planted.entrySet()) {
+            if (trFindings(e.getKey(), e.getValue()).isEmpty()) {
+                System.err.println("SELFTEST: a planted rule TR case was not caught: " + e.getValue() + "\n" + e.getKey());
+                failures++;
+            }
+        }
+        for (var e : clean.entrySet()) {
+            List<Finding> found = trFindings(e.getKey(), e.getValue());
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean rule TR case was flagged: " + found + "\n" + e.getKey());
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule TR: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    static List<Finding> trFindings(String text, String path) {
+        String source = text + "\n";
+        return ruleTestResult(path, source, testResultNames(List.of(strip(source))));
     }
 }

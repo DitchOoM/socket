@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftEnd
+import com.ditchoom.quic.quiche.core.udp.LeftSocket
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -293,7 +294,7 @@ internal class Endpoint(
         when (this) {
             is MoveEvent.OpenBeside -> true
             is MoveEvent.CloseBeside -> ticket == left.held.ticket
-            is BesideEvent.DrainOver -> false
+            is MoveEvent.KeepBeside, is BesideEvent.DrainOver -> false
         }
 
     /** Reads the [left] socket until it holds nothing, handing what it holds to the route ([CarriageIo.readBesideEmpty]). */
@@ -318,12 +319,21 @@ internal class Endpoint(
         poller: Poller,
         seats: Loop,
         ticket: SocketTicket,
-    ) = step(MoveEvent.Promote(ticket, leftRead()), poller, seats)
+        left: LeftSocket = LeftSocket.ReadOnly,
+    ) = step(MoveEvent.Promote(ticket, leftRead(left)), poller, seats)
 
     /** Whether the socket a landing leaves is read on: a dead one has nothing more to give, and the poller would report it for ever. */
-    private fun leftRead(): LeftRead =
+    private fun leftRead(left: LeftSocket): LeftRead =
         when (socket.health()) {
-            is SocketHealth.Live -> if (route.runs()) LeftRead.Kept else LeftRead.None
+            is SocketHealth.Live ->
+                if (!route.runs()) {
+                    LeftRead.None
+                } else {
+                    when (left) {
+                        is LeftSocket.ReadOnly -> LeftRead.Kept
+                        is LeftSocket.Open -> LeftRead.Spare(left.at)
+                    }
+                }
             is SocketHealth.Dead -> LeftRead.None
         }
 

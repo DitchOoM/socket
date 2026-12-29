@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.RETIRED_SCID_SLOT_BYTES
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.RetiredId
@@ -59,17 +60,10 @@ internal class IdIssuer(
         atLimit: AtLimit = AtLimit.Refuse,
     ): Taken {
         val bytes =
-            when (val held = held()) {
-                is Addressed.Native -> held.bytes
+            when (val written = written(id)) {
+                is Addressed.Native -> written.bytes
                 is Addressed.NotAddressable -> return Taken.Refused
             }
-        // Big-endian, as the server's routes read an id's bytes into its two halves.
-        val out = bytes.owner
-        out.resetForWrite()
-        out.writeLong(id.c0)
-        out.writeLong(id.c1)
-        out.writeLong(id.token0)
-        out.writeLong(id.token1)
         val at = bytes.address
         val pushOut =
             when (atLimit) {
@@ -82,6 +76,40 @@ internal class IdIssuer(
         val seq = bytes.longAt(SEQ)
         actions.idIssued(seq, atLimit.ordinal)
         return Taken.Seq(seq)
+    }
+
+    /** Hands quiche [id] for [path], one of several (RFC 10069) and not the handshake's. */
+    fun issueOn(
+        q: QuicheConnRef,
+        path: MultipathId,
+        id: SpareId,
+    ): Taken {
+        val at =
+            when (val written = written(id)) {
+                is Addressed.Native -> written.bytes.address
+                is Addressed.NotAddressable -> return Taken.Refused
+            }
+        return q.api.connNewScidOnPath(q.handle, path, at + CID, QUIC_ISSUED_CONN_ID_LEN, at + TOKEN).fold(
+            { seq ->
+                actions.idIssued(seq, AtLimit.Refuse.ordinal)
+                Taken.Seq(seq)
+            },
+            { Taken.Refused },
+        )
+    }
+
+    /** The scratch with [id] written: big-endian, as the server's routes read an id's bytes into its two halves. */
+    private fun written(id: SpareId): Addressed {
+        val held = held()
+        if (held is Addressed.Native) {
+            val out = held.bytes.owner
+            out.resetForWrite()
+            out.writeLong(id.c0)
+            out.writeLong(id.c1)
+            out.writeLong(id.token0)
+            out.writeLong(id.token1)
+        }
+        return held
     }
 
     fun free() {

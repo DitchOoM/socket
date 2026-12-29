@@ -59,6 +59,10 @@ internal class PathState(
     var carryingHeard = Answered.Not
         private set
 
+    /** What is held beside the path that carries. */
+    var several: Several = Several.Off
+        private set
+
     /** The move stands at [next] from now on. */
     fun stands(next: Move) {
         move = next
@@ -67,6 +71,11 @@ internal class PathState(
     /** What waits to move is [next] from now on. */
     fun holds(next: HeldMove) {
         held = next
+    }
+
+    /** Both ends hold several paths: [paths] says what is beside the one that carries. */
+    fun holds(paths: SeveralPaths) {
+        several = Several.On(paths)
     }
 
     fun askedBy(who: Asker) {

@@ -133,16 +133,13 @@ private class MonitoredHold(
     /** A network that no monitor had told of when it was taken is not missed later. */
     private val wasTold = routes.has(id)
 
-    override fun now(): NetworkStands {
-        val state = routes.whole.state.value
-        return when {
-            // A monitor that says nothing for a moment is no VPN: an end cannot be taken back.
-            state is NetworkState.Up && routes.sendsAt(state, route.network.pin) == Sends.Held -> NetworkStands.Ended(NetworkEnd.BesideVpn)
+    override fun now(): NetworkStands =
+        when {
+            // A VPN that comes up ends nothing: the connection started beside no VPN, and finishes where it is. Only a dial refuses one.
             wasTold && !routes.has(id) -> NetworkStands.Ended(NetworkEnd.Gone)
             asked is Asked.For && asked.hold.now() is StandbyNow.Unattached -> NetworkStands.Ended(NetworkEnd.Gone)
             else -> NetworkStands.Yet
         }
-    }
 
     override suspend fun ended(): NetworkEnd {
         val radio: Flow<*> = if (asked is Asked.For) asked.hold.changes else emptyFlow<Unit>()

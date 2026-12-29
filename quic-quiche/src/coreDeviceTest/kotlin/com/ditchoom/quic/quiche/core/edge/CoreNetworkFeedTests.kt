@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -104,12 +105,15 @@ class CoreNetworkFeedTests {
 
         @Volatile var promoteArrived = false
 
-        override fun carry(ticket: SocketTicket) {
+        override fun carry(
+            ticket: SocketTicket,
+            left: LeftWrites,
+        ) {
             promoteArrived = true
             holdingALoopOnPurpose("the loop's promote is held to show the old socket carries until it runs") {
                 promoteGate?.await(10, TimeUnit.SECONDS)
             }
-            real.carry(ticket)
+            real.carry(ticket, left)
         }
 
         override fun open(

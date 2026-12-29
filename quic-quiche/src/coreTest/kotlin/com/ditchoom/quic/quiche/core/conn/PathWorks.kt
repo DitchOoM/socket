@@ -42,6 +42,7 @@ internal class QuietHome : PathHome {
 
     override val stage = PathStage.Confirmed
     override val dataHanded = 0L
+    override val writesWaiting: Int get() = 0
     override val pings = 0L
     override val readsWaiting = 0
     override val handedUp = 0L

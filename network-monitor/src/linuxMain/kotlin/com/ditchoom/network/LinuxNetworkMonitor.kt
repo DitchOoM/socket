@@ -587,31 +587,17 @@ class LinuxNetworkMonitor : NetworkMonitor {
                 iface = iface,
                 hasWireless = access("$base/wireless", F_OK) == 0 || access("$base/phy80211", F_OK) == 0,
                 hasTunFlags = access("$base/tun_flags", F_OK) == 0,
-                arphrdType = readFileOrNull("$base/type")?.trim()?.toIntOrNull(),
+                arphrdType = arphrdTypeOf(readFileOrNull("$base/type").orEmpty()),
             )
         }
 
-        /**
-         * Pure link-kind classification from the `/sys/class/net/<iface>/` facts (unit-tested): a
-         * `wireless`/`phy80211` entry ([hasWireless]) ⇒ [NetworkKind.Wifi]; a `tun_flags` entry
-         * ([hasTunFlags]) ⇒ [NetworkKind.Vpn]; a `wwan`/`rmnet`/`ppp` name ⇒ [NetworkKind.Cellular];
-         * ARPHRD [arphrdType] 1 (`ARPHRD_ETHER`) ⇒ [NetworkKind.Ethernet]; else diagnostic
-         * [NetworkKind.Other]. Wi-Fi wins over the Ethernet ARPHRD type (a Wi-Fi NIC also reports
-         * `ARPHRD_ETHER`), and the tunnel check precedes the cellular name check.
-         */
+        /** The pure classification of the `/sys/class/net/<iface>/` facts, shared with the JVM ([linuxLinkKindOf]). */
         internal fun classifyLinkKind(
             iface: String,
             hasWireless: Boolean,
             hasTunFlags: Boolean,
-            arphrdType: Int?,
-        ): NetworkKind =
-            when {
-                hasWireless -> NetworkKind.Wifi
-                hasTunFlags -> NetworkKind.Vpn()
-                iface.startsWith("wwan") || iface.startsWith("rmnet") || iface.startsWith("ppp") -> NetworkKind.Cellular
-                arphrdType == ARPHRD_ETHER -> NetworkKind.Ethernet
-                else -> NetworkKind.Other(iface)
-            }
+            arphrdType: Int,
+        ): NetworkKind = linuxLinkKindOf(iface, hasWireless, hasTunFlags, arphrdType)
 
         /** Resolve an OS interface index to its name via `if_indextoname`, or null. */
         private fun interfaceName(index: InterfaceIndex): String? =
@@ -927,7 +913,6 @@ class LinuxNetworkMonitor : NetworkMonitor {
         // V6_ANY_ADDR is the 128-bit all-zero destination (::) that, with prefix length 0, is ::/0.
         private const val RTF_REJECT_FLAG = 0x0200L
         private const val V6_ANY_ADDR = "00000000000000000000000000000000"
-        private const val ARPHRD_ETHER = 1
     }
 }
 

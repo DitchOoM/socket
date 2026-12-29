@@ -522,6 +522,9 @@ public final class com/ditchoom/quic/EndedConnectionLetGo : com/ditchoom/sansio/
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface annotation class com/ditchoom/quic/ExperimentalMultipathApi : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/quic/FrameCallbacksKt {
 	public static final fun receiveFrames-4LXO5EI (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/quic/QuicFrameCallback;)Lcom/ditchoom/quic/StreamReceive;
 	public static synthetic fun receiveFrames-4LXO5EI$default (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/quic/QuicFrameCallback;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamReceive;
@@ -1040,6 +1043,7 @@ public final class com/ditchoom/quic/PathMoveStep : java/lang/Enum {
 	public static final field Answering Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Challenged Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Held Lcom/ditchoom/quic/PathMoveStep;
+	public static final field KeptBeside Lcom/ditchoom/quic/PathMoveStep;
 	public static final field LeftClosedFurtherMove Lcom/ditchoom/quic/PathMoveStep;
 	public static final field LeftClosedMoveGivenUp Lcom/ditchoom/quic/PathMoveStep;
 	public static final field LeftClosedSocketFailed Lcom/ditchoom/quic/PathMoveStep;
@@ -2388,6 +2392,23 @@ public final class com/ditchoom/quic/QuicLoss {
 	public final fun getSocketFailed-0OPBoro ()I
 }
 
+public abstract interface class com/ditchoom/quic/QuicMultipath {
+}
+
+public final class com/ditchoom/quic/QuicMultipath$Off : com/ditchoom/quic/QuicMultipath {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicMultipath$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicMultipath$OneSpare : com/ditchoom/quic/QuicMultipath {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicMultipath$OneSpare;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/QuicName {
 }
 
@@ -2445,6 +2466,7 @@ public final class com/ditchoom/quic/QuicOptions {
 	public final fun getKeepAlive ()Lcom/ditchoom/quic/KeepAlivePolicy;
 	public final fun getMaxUdpPayloadSize-6dmygjs ()J
 	public final fun getMigration ()Lcom/ditchoom/quic/MigrationPolicy;
+	public final fun getMultipath ()Lcom/ditchoom/quic/QuicMultipath;
 	public final fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing;
 	public final fun getPmtuDiscovery ()Lcom/ditchoom/quic/PmtuDiscovery;
 	public final fun getResumption ()Lcom/ditchoom/quic/session/QuicResumption;
@@ -2479,6 +2501,7 @@ public final class com/ditchoom/quic/QuicOptions {
 	public final fun withKeepAlive (Lcom/ditchoom/quic/KeepAlivePolicy;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withMaxUdpPayloadSize-LRkh7Os (J)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withMigration (Lcom/ditchoom/quic/MigrationPolicy;)Lcom/ditchoom/quic/QuicOptions;
+	public final fun withMultipath (Lcom/ditchoom/quic/QuicMultipath;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withPacing (Lcom/ditchoom/quic/tuning/Pacing;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withPmtuDiscovery (Lcom/ditchoom/quic/PmtuDiscovery;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withResumption (Lcom/ditchoom/quic/session/QuicResumption;)Lcom/ditchoom/quic/QuicOptions;

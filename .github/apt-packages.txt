@@ -54,6 +54,10 @@ clang
 # host. (Linux x64/arm64 use external BoringSSL + `ffi`, which needs no libclang.)
 libclang-dev
 
+# --- instruction counts ---
+# build-linux.yaml's quiche-rust-tests: quic-quiche/patches/multipath/same-cost.sh counts a packet's instructions with callgrind.
+valgrind
+
 # --- native-crash post-mortem ---
 # build-linux.yaml's `if: failure()` gdb-backtrace steps (quiche-jvm, malloc-check, fuzz-jvm) load
 # a core dump and print every thread's stack. Listing it here means a failed job's post-mortem no

@@ -46,13 +46,29 @@ internal sealed class BesideSocket(
         val input: SocketInput,
     ) : BesideSocket(held)
 
-    /** Bound to [at], open for a move whose path is probed from it. */
-    class Probed(
+    /** Bound to [at], and written too: it can carry. */
+    sealed class Open(
         held: Held,
         token: Int,
         input: SocketInput,
         val at: PeerKey,
     ) : Polled(held, token, input)
+
+    /** Open for a move whose path is probed from it. */
+    class Probed(
+        held: Held,
+        token: Int,
+        input: SocketInput,
+        at: PeerKey,
+    ) : Open(held, token, input, at)
+
+    /** No move is open for it: its path is proven, and it stays open (multipath) until a move takes it, or a further one needs the room. */
+    class Spare(
+        held: Held,
+        token: Int,
+        input: SocketInput,
+        at: PeerKey,
+    ) : Open(held, token, input, at)
 
     /**
      * The socket a landed move left, still read so what the peer had in flight to it reaches the connection; nothing is ever
@@ -203,11 +219,16 @@ internal sealed interface ClientEvent : CarriageEvent
 /** What [Endpoint.ask] hands on as it is: every client event but a promotion, whose drain the endpoint decides. */
 internal sealed interface Asked : ClientEvent
 
-/** Whether a promotion keeps reading the socket it leaves ([Kept]), or closes it at once ([None]) past the close point. */
+/** What a promotion does with the socket it leaves: reads it on ([Kept]), keeps it whole ([Spare]), or closes it at once ([None]) past the close point. */
 internal sealed interface LeftRead {
     data object None : LeftRead
 
     data object Kept : LeftRead
+
+    /** Its path stays open: the socket, bound to [at], is read and written. */
+    class Spare(
+        val at: PeerKey,
+    ) : LeftRead
 }
 
 /** What a client's connection asks of its sockets. */
@@ -230,6 +251,12 @@ internal sealed interface MoveEvent : ClientEvent {
         val ticket: SocketTicket,
         val left: LeftRead,
     ) : MoveEvent
+
+    /** Socket [ticket], opened for a move, stays open without one ([BesideSocket.Spare]). */
+    class KeepBeside(
+        val ticket: SocketTicket,
+    ) : MoveEvent,
+        Asked
 
     /** The connection wants socket [ticket], which does not carry, no more. */
     class CloseBeside(

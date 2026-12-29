@@ -323,6 +323,7 @@ sealed interface Tracing {
  * [com.ditchoom.transport.TransportConfig] alone: the memory, how long a stream's read and write wait, the time a connect has, the network
  * monitor.
  */
+@OptIn(ExperimentalMultipathApi::class)
 class QuicOptions
     private constructor(
         /** The protocols this endpoint offers, set by the connect or bind from its [Alpn]. */
@@ -525,6 +526,8 @@ class QuicOptions
          * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic]. Ignored for the server role.
          */
         val standbyLink: StandbyLink,
+        /** Whether the connection offers its peer several paths at once (RFC 10069): [QuicMultipath.Off] by default. */
+        @ExperimentalMultipathApi val multipath: QuicMultipath,
         /**
          * **Client-side**: verifiers consulted in order with the server's whole certificate chain after the
          * handshake and before the connection is handed to the caller; the first rejection fails the connect.
@@ -595,6 +598,7 @@ class QuicOptions
             trace: Tracing = this.trace,
             resumption: QuicResumption = this.resumption,
             standbyLink: StandbyLink = this.standbyLink,
+            multipath: QuicMultipath = this.multipath,
             serverCertVerifiers: List<ServerCertVerifier> = this.serverCertVerifiers,
             appleTrustSource: AppleTrustSource = this.appleTrustSource,
             handshakePacing: HandshakePacing = this.handshakePacing,
@@ -629,6 +633,7 @@ class QuicOptions
                 trace = trace,
                 resumption = resumption,
                 standbyLink = standbyLink,
+                multipath = multipath,
                 serverCertVerifiers = serverCertVerifiers,
                 appleTrustSource = appleTrustSource,
                 handshakePacing = handshakePacing,
@@ -721,6 +726,10 @@ class QuicOptions
         /** This value with [standbyLink]. */
         fun withStandbyLink(standbyLink: StandbyLink): QuicOptions = copy(standbyLink = standbyLink)
 
+        /** This value with [multipath]. */
+        @ExperimentalMultipathApi
+        fun withMultipath(multipath: QuicMultipath): QuicOptions = copy(multipath = multipath)
+
         /** This value with [serverCertVerifiers]. */
         fun withServerCertVerifiers(serverCertVerifiers: List<ServerCertVerifier>): QuicOptions =
             copy(serverCertVerifiers = serverCertVerifiers)
@@ -770,6 +779,7 @@ class QuicOptions
                 trace == other.trace &&
                 resumption == other.resumption &&
                 standbyLink == other.standbyLink &&
+                multipath == other.multipath &&
                 serverCertVerifiers == other.serverCertVerifiers &&
                 appleTrustSource == other.appleTrustSource &&
                 handshakePacing == other.handshakePacing &&
@@ -804,6 +814,7 @@ class QuicOptions
             h = 31 * h + trace.hashCode()
             h = 31 * h + resumption.hashCode()
             h = 31 * h + standbyLink.hashCode()
+            h = 31 * h + multipath.hashCode()
             h = 31 * h + serverCertVerifiers.hashCode()
             h = 31 * h + appleTrustSource.hashCode()
             h = 31 * h + handshakePacing.hashCode()
@@ -840,6 +851,7 @@ class QuicOptions
                 "trace=$trace, " +
                 "resumption=$resumption, " +
                 "standbyLink=$standbyLink, " +
+                "multipath=$multipath, " +
                 "serverCertVerifiers=$serverCertVerifiers, " +
                 "appleTrustSource=$appleTrustSource, " +
                 "handshakePacing=$handshakePacing, " +
@@ -877,6 +889,7 @@ class QuicOptions
                     trace = Tracing.Off,
                     resumption = QuicResumption.None,
                     standbyLink = StandbyLink.OnDemand,
+                    multipath = QuicMultipath.Off,
                     serverCertVerifiers = emptyList(),
                     appleTrustSource = AppleTrustSource.SystemTrustStore,
                     handshakePacing = HandshakePacing.Adaptive(),

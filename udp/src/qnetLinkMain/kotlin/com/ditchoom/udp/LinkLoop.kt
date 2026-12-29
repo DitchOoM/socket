@@ -281,7 +281,14 @@ internal class LinkLoop(
             if (watched == Watched.No) socketCame()
         }
 
-        /** The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on. */
+        /**
+         * The poller cannot watch the link any more: it is closed, and the machine hears it in its next turn. The others go on.
+         *
+         * Two answers are dropped here. The close's own (a `LinkClosed.Failed`) tells nothing more than the closing link already does, and
+         * nobody needs it. The poller's refusal ([PollerAnswer.Refused.failure]: out of memory, out of watches, a descriptor closed under the
+         * loop) is a different matter: the machine hears only that the link closed, as for any close, not why the poller refused. That cause
+         * does not reach the machine's `onLinkLost` yet: `DatagramRefusal.LinkRefusal` has no leaf for it.
+         */
         private fun lostToThePoller() {
             val _ = link.close()
             port.submit(called)

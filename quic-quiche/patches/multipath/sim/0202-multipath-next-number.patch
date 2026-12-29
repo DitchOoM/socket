@@ -1,0 +1,36 @@
+Patch:  multipath-next-number
+For:    The next packet number is used by one name where a packet is made, so that 0203-multipath-numbers.patch can let it be that of any path.
+        No behaviour changes.
+Proof:  multipath/same-packets.sh; the tests of 0203-multipath-numbers.patch
+Kind:   preparation
+Order:  Applied before multipath/0203-multipath-numbers.patch. A file of its own because the simulation library has other text around these lines
+        (sim/0089-told-skips.patch): multipath/sim/0202-multipath-next-number.patch is the same change there, and nothing else needs a second copy.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -5010,6 +5010,7 @@ impl<F: BufFactory> Connection<F> {
+         let pkt_space = &mut self.pkt_num_spaces[epoch];
+         let crypto_ctx = &mut self.crypto_ctx[epoch];
+         let pkt_num_manager = &mut self.pkt_num_manager;
++        let next_pkt_num = &mut self.next_pkt_num; // socket-multipath
+ 
+         let mut left = if let Some(pmtud) = path.pmtud.as_mut() {
+             // Limit output buffer size by estimated path MTU.
+@@ -5029,12 +5030,12 @@ impl<F: BufFactory> Connection<F> {
+         };
+ 
+         if skips {
+-            pkt_num_manager.set_skip_pn(Some(self.next_pkt_num));
+-            self.next_pkt_num += 1;
++            pkt_num_manager.set_skip_pn(Some(*next_pkt_num));
++            *next_pkt_num += 1;
+             // socket-skipped-numbers
+             self.socket_skipped_numbers += 1;
+         };
+-        let pn = self.next_pkt_num;
++        let pn = *next_pkt_num;
+ 
+         let largest_acked_pkt =
+             path.recovery.get_largest_acked_on_epoch(epoch).unwrap_or(0);

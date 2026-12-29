@@ -6,7 +6,7 @@ package com.ditchoom.quic.quiche.core.observe
  *
  * | call | path | a | b |
  * |---|---|---|---|
- * | [Edition] | 0 | which records the recording holds, first of all: from 1 on the passes that found quiche dry (`PASS 0 All`), from 2 on the skipped numbers too, from 3 on each datagram at the time quiche wrote it and, where its pacer held it, [Departs]. A recording without it holds neither. A later one with [CLAIM_ENDED] ends the claim: from there on the recording is not the whole connection | why the claim ended: [MORE_PATHS] |
+ * | [Edition] | 0 | which records the recording holds, first of all: from 1 on the passes that found quiche dry (`PASS 0 All`), from 2 on the skipped numbers too, from 3 on each datagram at the time quiche wrote it and, where its pacer held it, [Departs]. A recording without it holds neither. A later one with [CLAIM_ENDED] ends the claim: from there on the recording is not the whole connection | why the claim ended: [MORE_PATHS] or [SEVERAL_PATHS] |
  * | [FirstRtt] | 0 | the round trip the handshake assumes, ns | its first PTO ceiling, ns; 0 for none |
  * | [Resumed] | 0 | 1 when the handshake resumed a session, else 0 | 0 |
  * | [Ping] | 0 | quiche's code | 0 |
@@ -64,6 +64,9 @@ internal const val CLAIM_ENDED = 0L
 
 /** Why a claim ended: the connection met more addresses than a recording numbers, and the later ones share one number. */
 internal const val MORE_PATHS = 1L
+
+/** Why a claim ended: both ends hold several paths at once (RFC 10069), whose ids, opening and abandoning no recording tells and no replay plays yet. */
+internal const val SEVERAL_PATHS = 2L
 
 /** The [DriverCall.Edition] a traced connection records: its dry passes, its skipped numbers and the times of its writes are in its recording. */
 internal const val RECORDING_EDITION = 3L

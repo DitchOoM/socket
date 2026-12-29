@@ -1,0 +1,3121 @@
+Patch:  multipath-off-costs-nothing
+For:    A connection that does not offer multipath pays for it with one branch a datagram and one a packet, not with 5 to 10 % of its instructions.
+Proof:  multipath/same-cost.sh: instructions a packet with and without this folder; multipath/same-packets.sh; cargo test -p quiche --lib:
+        socket_multipath
+Kind:   performance
+Order:  Applied after multipath/0208-multipath-move.patch.
+
+Details:
+
+  What it cost, counted by callgrind on the static library as shipped (arm64 Linux; bulk, two packets a round trip, small answers both
+  ways, datagrams), against the tree without this folder:
+
+      send     +5.3 %  +5.9 %  +8.0 %  +8.0 %    now  +0.4 %  +0.4 %  +0.7 %  +0.5 %
+      receive  +5.2 %  +5.9 %  +7.8 %  +9.9 %    now  +0.6 %  +0.5 %  +0.5 %  +0.5 %
+
+  On x86-64 sending went from +5.3 to +7.7 % to +0.5 to +1.3 %, receiving from +5.1 to +10.7 % to 0 to +0.7 %.
+
+  Where it came from. Functions on the way of every packet called themselves through this module, or got a second caller, and the compiler
+  stopped making them a part of their caller. Work was done that only several paths need: three probe timeouts for a drain, a second look
+  for the connection id, a move of each frame. TransportParams grew over 256 bytes, and quiche copies it for every packet sent. A call that is
+  never made still took a stack frame from functions that had none, and a step that can fail between making the record of a sent packet and
+  giving it away cost a copy of that record.
+
+  Now recv() and send_on_path() ask once whether the extension holds, and what follows is compiled for that answer (SEVERAL): one source,
+  and without the extension none of its code runs. The library has the packet functions twice for that, about 60 KB on arm64. What the
+  other paths need lies behind one pointer, made when the peer agrees; so do the contexts they seal with, which every key had room for.
+
+  `#[inline(always)]` stands where the compiler had made the function a part of its caller by itself, before it had others.
+
+  An agreement that comes while send() goes on with the handshake is seen where nothing was written: what waits goes out in the same call.
+
+  What stays is 20 to 40 instructions a packet: a branch or two, the path in the nonce, and registers the compiler gives out in another
+  way in functions of thousands of instructions.
+
+diff --git a/quiche/src/cid.rs b/quiche/src/cid.rs
+--- a/quiche/src/cid.rs
++++ b/quiche/src/cid.rs
+@@ -101,10 +101,6 @@ struct BoundedNonEmptyConnectionIdVecDeque {
+ 
+     /// The maximum number of elements that the `VecDeque` can have.
+     capacity: usize,
+-
+-    /// socket-multipath: how many elements `remove` leaves in it: one of the first path's, none of another's, whose ids
+-    /// all come and go with frames of their own.
+-    least: usize,
+ }
+ 
+ impl BoundedNonEmptyConnectionIdVecDeque {
+@@ -113,11 +109,7 @@ impl BoundedNonEmptyConnectionIdVecDeque {
+     fn new(capacity: usize, initial_entry: ConnectionIdEntry) -> Self {
+         let mut inner = VecDeque::with_capacity(1);
+         inner.push_back(initial_entry);
+-        Self {
+-            inner,
+-            capacity,
+-            least: 1,
+-        }
++        Self { inner, capacity }
+     }
+ 
+     /// Updates the maximum capacity of the inner `VecDeque` to `new_capacity`.
+@@ -195,13 +187,16 @@ impl BoundedNonEmptyConnectionIdVecDeque {
+     /// `None` if it was not and nothing was modified.
+     ///
+     /// [`OutOfIdentifiers`]: enum.Error.html#OutOfIdentifiers
+-    fn remove(&mut self, seq: u64) -> Result<Option<ConnectionIdEntry>> {
++    /// socket-multipath: `least` is how many it leaves.
++    fn remove(
++        &mut self, seq: u64, least: usize,
++    ) -> Result<Option<ConnectionIdEntry>> {
+         let index = match self.inner.iter().position(|e| e.seq == seq) {
+             Some(i) => i,
+             None => return Ok(None),
+         };
+ 
+-        if self.inner.len() <= self.least {
++        if self.inner.len() <= least {
+             return Err(Error::OutOfIdentifiers);
+         }
+ 
+@@ -272,6 +267,9 @@ pub struct ConnectionIdentifiers {
+     /// Does the host use zero-length source Connection ID.
+     zero_length_scid: bool,
+ 
++    /// socket-multipath: whether these are the ids of a path beside the first.
++    socket_other_path: bool,
++
+     /// Does the host use zero-length destination Connection ID.
+     zero_length_dcid: bool,
+ }
+@@ -343,7 +341,6 @@ impl ConnectionIdentifiers {
+         let none_of = |capacity| BoundedNonEmptyConnectionIdVecDeque {
+             inner: VecDeque::new(),
+             capacity,
+-            least: 0,
+         };
+ 
+         ConnectionIdentifiers {
+@@ -353,10 +350,17 @@ impl ConnectionIdentifiers {
+                 self.retire_dcid_seqs.capacity,
+             ),
+             source_conn_id_limit: self.source_conn_id_limit,
++            socket_other_path: true,
+             ..Default::default()
+         }
+     }
+ 
++    /// socket-multipath: how many ids there are at least: one of the first path's, none of another's, whose ids all come and
++    /// go with frames of their own.
++    fn socket_least(&self) -> usize {
++        usize::from(!self.socket_other_path)
++    }
++
+     /// socket-multipath: whether `cid` is one of this path's, given by either end and still held.
+     pub fn socket_has(&self, cid: &[u8]) -> bool {
+         self.dcids
+@@ -674,7 +678,7 @@ impl ConnectionIdentifiers {
+             return Err(Error::InvalidState);
+         }
+ 
+-        let pid = if let Some(e) = self.scids.remove(seq)? {
++        let pid = if let Some(e) = self.scids.remove(seq, self.socket_least())? {
+             if e.cid == *pkt_dcid {
+                 return Err(Error::InvalidState);
+             }
+@@ -724,7 +728,7 @@ impl ConnectionIdentifiers {
+             return Err(Error::InvalidState);
+         }
+ 
+-        let e = self.dcids.remove(seq)?.ok_or(Error::InvalidState)?;
++        let e = self.dcids.remove(seq, self.socket_least())?.ok_or(Error::InvalidState)?;
+ 
+         self.mark_retire_dcid_seq(seq, true)?;
+ 
+@@ -802,6 +806,14 @@ impl ConnectionIdentifiers {
+         self.socket_retired_scids_seen.iter().any(|c| c == scid)
+     }
+ 
++    /// socket-multipath: the number of an id of ours. find_scid_seq() is for the first path's packets alone, so that the
++    /// compiler goes on making it a part of what receives them.
++    pub fn socket_scid_seq(&self, scid: &[u8]) -> Option<u64> {
++        let e = self.scids.iter().find(|e| e.cid.as_ref() == scid)?;
++
++        Some(e.seq)
++    }
++
+     pub fn find_scid_seq(
+         &self, scid: &ConnectionId,
+     ) -> Option<(u64, Option<usize>)> {
+diff --git a/quiche/src/crypto/boringssl.rs b/quiche/src/crypto/boringssl.rs
+--- a/quiche/src/crypto/boringssl.rs
++++ b/quiche/src/crypto/boringssl.rs
+@@ -147,6 +147,7 @@ impl PacketKey {
+         Ok(out_len)
+     }
+ 
++    #[inline(always)] // socket-multipath: as before it had other callers
+     pub fn seal_with_u64_counter(
+         &mut self, counter: PathPacketNumber, ad: &[u8], buf: &mut [u8], in_len: usize,
+         extra_in: Option<&[u8]>,
+@@ -239,6 +240,7 @@ impl HeaderProtectionKey {
+         }
+     }
+ 
++    #[inline(always)] // socket-multipath: as before there were other paths' keys
+     pub fn new_mask(&self, sample: &[u8]) -> Result<HeaderProtectionMask> {
+         match self {
+             Self::Aes(aes_key) => {
+diff --git a/quiche/src/crypto/mod.rs b/quiche/src/crypto/mod.rs
+--- a/quiche/src/crypto/mod.rs
++++ b/quiche/src/crypto/mod.rs
+@@ -225,9 +225,6 @@ pub struct Seal {
+     header: HeaderProtectionKey,
+ 
+     packet: PacketKey,
+-
+-    // socket-multipath: the same key for each path but the first, see socket_multipath::PathKeys.
+-    pub(crate) socket_paths: crate::socket_multipath::PathKeys,
+ }
+ 
+ impl Seal {
+@@ -248,8 +245,6 @@ impl Seal {
+             header: HeaderProtectionKey::new(alg, hp_key)?,
+ 
+             packet: PacketKey::new(alg, key, iv, Self::ENCRYPT)?,
+-
+-            socket_paths: Default::default(),
+         })
+     }
+ 
+@@ -262,8 +257,6 @@ impl Seal {
+             header: HeaderProtectionKey::from_secret(aead, secret)?,
+ 
+             packet: PacketKey::from_secret(aead, secret, Self::ENCRYPT)?,
+-
+-            socket_paths: Default::default(),
+         })
+     }
+ 
+@@ -279,6 +272,18 @@ impl Seal {
+         self.alg
+     }
+ 
++    /// socket-multipath: a context of the same key for another path, whose next packet is `next`.
++    pub(crate) fn socket_key_of_path(
++        &self, next: PathPacketNumber,
++    ) -> Result<PacketKey> {
++        PacketKey::for_path(self.alg, &self.secret, next)
++    }
++
++    /// socket-multipath: puts a path's context in the place of the one that is here, and that one in its.
++    pub(crate) fn socket_swap_key(&mut self, key: &mut PacketKey) {
++        std::mem::swap(&mut self.packet, key);
++    }
++
+     pub fn derive_next_packet_key(&self) -> Result<Seal> {
+         let next_secret = derive_next_secret(self.alg, &self.secret)?;
+ 
+@@ -293,8 +298,6 @@ impl Seal {
+             header: self.header.clone(),
+ 
+             packet: next_packet_key,
+-
+-            socket_paths: Default::default(),
+         })
+     }
+ 
+@@ -319,9 +322,7 @@ impl Seal {
+             return Ok(in_len + tag_len);
+         }
+ 
+-        // socket-multipath
+-        self.socket_paths
+-            .of(counter, &mut self.packet, self.alg, &self.secret)?
++        self.packet
+             .seal_with_u64_counter(counter, ad, buf, in_len, extra_in)
+     }
+ }
+@@ -506,13 +507,21 @@ fn hkdf_expand_label(
+ 
+ // socket-multipath: of the path id and the packet number (RFC 10069 section 2.4). For path 0, the only one of a
+ // connection without the extension, that is the packet number alone (RFC 9001 section 5.3).
++#[inline]
+ pub(crate) fn make_nonce(iv: &[u8], counter: PathPacketNumber) -> [u8; MAX_NONCE_LEN] {
+     let mut nonce = [0; MAX_NONCE_LEN];
+     nonce.copy_from_slice(iv);
+ 
+     // XOR the IV with the 96 bits of the path and packet number.
+-    for (a, b) in nonce.iter_mut().zip(counter.to_be_bytes()) {
+-        *a ^= b;
++    let bits = counter.to_be_bytes();
++
++    for (a, b) in nonce
++        .as_chunks_mut::<4>()
++        .0
++        .iter_mut()
++        .zip(bits.as_chunks::<4>().0)
++    {
++        *a = (u32::from_ne_bytes(*a) ^ u32::from_ne_bytes(*b)).to_ne_bytes();
+     }
+ 
+     nonce
+diff --git a/quiche/src/frame.rs b/quiche/src/frame.rs
+--- a/quiche/src/frame.rs
++++ b/quiche/src/frame.rs
+@@ -32,6 +32,7 @@ use crate::Result;
+ use crate::packet;
+ use crate::range_buf::RangeBuf;
+ use crate::ranges;
++use crate::socket_multipath::PathFrame; // socket-multipath
+ 
+ #[cfg(feature = "qlog")]
+ use qlog::events::quic::AckRange;
+@@ -192,7 +193,7 @@ pub enum Frame {
+     },
+ 
+     // socket-multipath: the frames of RFC 10069.
+-    Path(crate::socket_multipath::PathFrame),
++    Path(PathFrame),
+ }
+ 
+ impl Frame {
+@@ -340,12 +341,8 @@ impl Frame {
+ 
+             0x30 | 0x31 => parse_datagram_frame(frame_type, b)?,
+ 
+-            // socket-multipath
+-            0x3e | 0x3f | 0x3e75..=0x3e7c => Frame::Path(
+-                crate::socket_multipath::PathFrame::from_bytes(frame_type, b)?,
+-            ),
+-
+-            _ => return Err(Error::InvalidFrame),
++            // socket-multipath: one of RFC 10069, or an InvalidFrame.
++            _ => Frame::Path(PathFrame::from_bytes(frame_type, b)?),
+         };
+ 
+         let allowed = match (pkt, &frame) {
+@@ -833,33 +830,26 @@ impl Frame {
+     }
+ 
+     pub fn ack_eliciting(&self) -> bool {
+-        // socket-multipath
+-        if let Frame::Path(frame) = self {
+-            return frame.ack_eliciting();
+-        }
+-
+         // Any other frame is ack-eliciting (note the `!`).
+         !matches!(
+             self,
+             Frame::Padding { .. } |
+                 Frame::ACK { .. } |
+                 Frame::ApplicationClose { .. } |
+-                Frame::ConnectionClose { .. }
++                Frame::ConnectionClose { .. } |
++                Frame::Path(PathFrame::Ack { .. }) // socket-multipath
+         )
+     }
+ 
+     pub fn probing(&self) -> bool {
+-        // socket-multipath
+-        if let Frame::Path(frame) = self {
+-            return frame.probing();
+-        }
+-
+         matches!(
+             self,
+             Frame::Padding { .. } |
+                 Frame::NewConnectionId { .. } |
+                 Frame::PathChallenge { .. } |
+-                Frame::PathResponse { .. }
++                Frame::PathResponse { .. } |
++                // socket-multipath: what NEW_CONNECTION_ID is (RFC 10069 section 4.4).
++                Frame::Path(PathFrame::NewConnectionId { .. })
+         )
+     }
+ 
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -1351,12 +1351,12 @@ impl Config {
+     ///
+     /// [`InvalidState`]: enum.Error.html#InvalidState
+     pub fn socket_offer_multipath(&mut self, max_path_id: u32) -> Result<()> {
+-        if u64::from(max_path_id) > socket_multipath::LARGEST_OFFER {
+-            return Err(Error::InvalidState);
+-        }
++        let offer = u8::try_from(max_path_id)
++            .ok()
++            .filter(|max| u64::from(*max) <= socket_multipath::LARGEST_OFFER)
++            .ok_or(Error::InvalidState)?;
+ 
+-        self.local_transport_params.initial_max_path_id =
+-            Some(max_path_id.into());
++        self.local_transport_params.initial_max_path_id = Some(offer);
+ 
+         Ok(())
+     }
+@@ -2419,15 +2419,9 @@ impl<F: BufFactory> Connection<F> {
+             socket_key_updates: 0,
+ 
+             // socket-multipath
+-            socket_multipath: if config
+-                .local_transport_params
+-                .initial_max_path_id
+-                .is_some()
+-            {
+-                socket_multipath::Multipath::Offered
+-            } else {
+-                socket_multipath::Multipath::Off
+-            },
++            socket_multipath: socket_multipath::Multipath::new(
++                config.local_transport_params.initial_max_path_id.is_some(),
++            ),
+ 
+             ack_eliciting_sent: false,
+ 
+@@ -3129,7 +3123,7 @@ impl<F: BufFactory> Connection<F> {
+             if self.is_server && !recv_path.verified_peer_address {
+                 recv_path.max_send_bytes += len * self.max_amplification_factor;
+             }
+-        } else if !self.is_server && !self.socket_may_be_late(info.from) {
++        } else if !self.is_server && !self.socket_may_be_late(&info) {
+             // If a client receives packets from an unknown server address,
+             // the client MUST discard these packets.
+             trace!(
+@@ -3146,11 +3140,23 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Process coalesced packets.
+         while left > 0 {
+-            let read = match self.recv_single(
+-                &mut buf[len - left..len],
+-                &info,
+-                recv_pid,
+-            ) {
++            // socket-multipath: asked once for each packet, here. SEVERAL is known where the function is compiled, so that
++            // a connection without the extension runs none of what it needs.
++            let read = if self.socket_multipath.is_agreed() {
++                self.socket_recv_with_others(
++                    &mut buf[len - left..len],
++                    &info,
++                    recv_pid,
++                )
++            } else {
++                self.recv_single::<false>(
++                    &mut buf[len - left..len],
++                    &info,
++                    recv_pid,
++                )
++            };
++
++            let read = match read {
+                 Ok(v) => v,
+ 
+                 Err(Error::Done) => {
+@@ -3211,8 +3217,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+                     // In case of error processing the incoming packet, close
+                     // the connection.
+-                    self.close(false, e.to_wire(), b"").ok();
+-                    return Err(e);
++                    return Err(self.socket_close_for(e)); // socket-multipath
+                 },
+             };
+ 
+@@ -3302,7 +3307,8 @@ impl<F: BufFactory> Connection<F> {
+     /// On error, an error other than [`Done`] is returned.
+     ///
+     /// [`Done`]: enum.Error.html#variant.Done
+-    fn recv_single(
++    #[inline(always)] // socket-multipath: as the compiler did by itself before
++    fn recv_single<const SEVERAL: bool>(
+         &mut self, buf: &mut [u8], info: &RecvInfo, recv_pid: Option<usize>,
+     ) -> Result<usize> {
+         let now = crate::now();
+@@ -3618,12 +3624,11 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // socket-multipath: the id the packet came to says on which path its number was counted. A path that is not
+         // open reads nothing.
+-        let path_id = self.socket_path_of(&hdr);
+-        let largest_rx_pkt_num = self
+-            .socket_multipath
+-            .largest_received(path_id, &self.pkt_num_spaces[epoch])
+-            .or_else(|| self.socket_may_follow(path_id, info).then_some(0))
+-            .ok_or(Error::Done)?;
++        let (path_id, largest_rx_pkt_num) = if SEVERAL {
++            self.socket_path_and_largest(&hdr, epoch, info)?
++        } else {
++            (PathId::FIRST, self.pkt_num_spaces[epoch].largest_rx_pkt_num)
++        };
+ 
+         let pn = packet::decode_pkt_num(
+             largest_rx_pkt_num,
+@@ -3713,9 +3718,14 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         // socket-multipath
+-        self.socket_follow(path_id, &hdr, info, buf_len)?;
++        let known = if SEVERAL {
++            self.socket_follow(path_id, &hdr, info, buf_len)?;
++            self.socket_space(epoch, path_id)?.recv_pkt_num.contains(pn)
++        } else {
++            self.pkt_num_spaces[epoch].recv_pkt_num.contains(pn)
++        };
+ 
+-        if self.socket_space(epoch, path_id)?.recv_pkt_num.contains(pn) {
++        if known {
+             trace!("{} ignored duplicate packet {}", self.trace_id, pn);
+             return Err(Error::Done);
+         }
+@@ -3727,20 +3737,18 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // Now that we decrypted the packet, let's see if we can map it to an
+         // existing path.
+-        let recv_pid = if self.socket_multipath.is_ended(path_id) {
+-            // socket-multipath: late on a path that was abandoned. It is read, and belongs to no address any more.
+-            self.paths.get_active_path_id()?
+-        } else if path_id != PathId::FIRST ||
+-            (!self.is_server && recv_pid.is_none())
+-        {
+-            // socket-multipath
+-            self.socket_received_on(path_id, &hdr, info, buf_len)?
+-        } else if hdr.ty == Type::Short && self.got_peer_conn_id {
+-            // socket-multipath: these addresses are another path's.
+-            if recv_pid.is_some_and(|pid| self.paths.get(pid).is_ok_and(|p| !p.socket_on_first())) {
+-                return Err(Error::Done);
+-            }
++        // socket-multipath: another path's packet has another way, and so has what is late.
++        let elsewhere = if SEVERAL {
++            self.socket_received_elsewhere(
++                path_id, &hdr, info, buf_len, recv_pid,
++            )?
++        } else {
++            None
++        };
+ 
++        let recv_pid = if let Some(pid) = elsewhere {
++            pid
++        } else if hdr.ty == Type::Short && self.got_peer_conn_id {
+             let pkt_dcid = ConnectionId::from_ref(&hdr.dcid);
+             self.get_or_create_recv_path_id(recv_pid, &pkt_dcid, buf_len, info)?
+         } else {
+@@ -3776,7 +3784,8 @@ impl<F: BufFactory> Connection<F> {
+ 
+             self.crypto_ctx[epoch].key_update = Some(packet::KeyUpdate {
+                 crypto_open: open_prev,
+-                pn_on_update: u64::MAX, // socket-multipath: set below, on the packet's own path.
++                // socket-multipath: of the first path. The others have their own.
++                pn_on_update: if path_id == PathId::FIRST { pn } else { u64::MAX },
+                 update_acked: false,
+                 timer: now + retain,
+             });
+@@ -3826,6 +3835,10 @@ impl<F: BufFactory> Connection<F> {
+             if let Some(key_update) =
+                 self.crypto_ctx[epoch].key_update.as_mut()
+             {
++                // socket-multipath
++                if path_id == PathId::FIRST {
++                    key_update.pn_on_update = pn;
++                }
+                 key_update.update_acked = true;
+                 key_update.timer = now + retain;
+             }
+@@ -3833,12 +3846,11 @@ impl<F: BufFactory> Connection<F> {
+             self.socket_key_self_update_pending = false;
+         }
+ 
+-        // socket-multipath: where the new key began on this path.
+-        if hdr.ty == Type::Short && hdr.key_phase == self.key_phase {
+-            self.socket_multipath.opened_with_current_key(
+-                path_pn,
+-                self.crypto_ctx[epoch].key_update.as_mut(),
+-            );
++        // socket-multipath: where the new key began on this path, while the last one is kept.
++        if SEVERAL && hdr.ty == Type::Short && hdr.key_phase == self.key_phase {
++            if let Some(update) = self.crypto_ctx[epoch].key_update.as_mut() {
++                self.socket_multipath.opened_with_current_key(path_pn, update);
++            }
+         }
+ 
+         if !self.is_server && !self.got_peer_conn_id {
+@@ -3901,11 +3913,6 @@ impl<F: BufFactory> Connection<F> {
+                     e => e,
+                 })?;
+ 
+-            // socket-multipath
+-            if let frame::Frame::Path(_) = frame {
+-                self.socket_multipath.admits(hdr.ty)?;
+-            }
+-
+             qlog_with_type!(QLOG_PACKET_RX, self.qlog, _q, {
+                 qlog_frames.push(frame.to_qlog());
+             });
+@@ -3918,7 +3925,7 @@ impl<F: BufFactory> Connection<F> {
+                 probing = false;
+             }
+ 
+-            if let Err(e) = self.process_frame(frame, &hdr, recv_pid, epoch, now)
++            if let Err(e) = self.process_frame::<SEVERAL>(frame, &hdr, recv_pid, epoch, now)
+             {
+                 frame_processing_err = Some(e);
+                 break;
+@@ -3996,7 +4003,7 @@ impl<F: BufFactory> Connection<F> {
+             });
+         }
+ 
+-        // Process acked frames. Note that several packets from several paths
++        // Process acked frames. Note that SEVERAL packets from SEVERAL paths
+         // might have been acked by the received packet.
+         let (paths, path_events) = self.paths.iter_mut_and_events();
+         for (_, p) in paths {
+@@ -4071,7 +4078,7 @@ impl<F: BufFactory> Connection<F> {
+                         path_id,
+                         ranges,
+                         ..
+-                    }) => {
++                    }) if SEVERAL => {
+                         let space =
+                             PathId::from_wire(path_id).and_then(|path| {
+                                 self.socket_multipath.space(
+@@ -4194,8 +4201,13 @@ impl<F: BufFactory> Connection<F> {
+         // back (#395 for the first, #459 for the second).
+         // socket-shared-id-leaves-left-paths: nor does a path the peer comes back to with this packet share an id while
+         // there is a spare one (RFC 9000 section 9.5).
+-        let migrating_back = !probing &&
+-            pn >= self.socket_space(epoch, path_id)?.largest_rx_non_probing_pkt_num;
++        // socket-multipath: by the numbers of the packet's own path.
++        let largest_non_probing = if SEVERAL {
++            self.socket_space(epoch, path_id)?.largest_rx_non_probing_pkt_num
++        } else {
++            self.pkt_num_spaces[epoch].largest_rx_non_probing_pkt_num
++        };
++        let migrating_back = !probing && pn >= largest_non_probing;
+ 
+         // socket-active-path-takes-the-id-first: in their turn, not in the order of their numbers.
+         while let Some(pid) = self
+@@ -4203,14 +4215,14 @@ impl<F: BufFactory> Connection<F> {
+             .iter()
+             .filter(|(pid, p)| {
+                 p.active_dcid_seq.is_none() &&
+-                    p.socket_on_first() && // socket-multipath
+                     // socket-server-releases-abandoned-paths
+                     !(self.is_server && p.socket_abandoned_by_peer()) &&
+                     !p.socket_left_by_client() && // socket-client-releases-left-paths
+                     (p.socket_is_place() || // socket-multipath
+                         p.probing_required() ||
+                         // socket-shared-id-leaves-left-paths
+-                        (self.is_server && migrating_back && *pid == recv_pid))
++                        (self.is_server && migrating_back && *pid == recv_pid)) &&
++                    p.socket_on_first() // socket-multipath
+             })
+             .min_by_key(|(_, p)| (p.socket_dcid_turn(), cmp::Reverse(p.socket_last_recv)))
+             .map(|(pid, _)| pid)
+@@ -4231,10 +4243,13 @@ impl<F: BufFactory> Connection<F> {
+         // We only record the time of arrival of the largest packet number
+         // that still needs to be acked, to be used for ACK delay calculation.
+         // socket-multipath: of the packet's own path.
+-        let pkt_space = self
+-            .socket_multipath
+-            .space(path_id, &mut self.pkt_num_spaces[epoch])
+-            .ok_or(Error::InvalidState)?;
++        let pkt_space = if SEVERAL {
++            self.socket_multipath
++                .space(path_id, &mut self.pkt_num_spaces[epoch])
++                .ok_or(Error::InvalidState)?
++        } else {
++            &mut self.pkt_num_spaces[epoch]
++        };
+ 
+         if pkt_space.recv_pkt_need_ack.last() < Some(pn) {
+             pkt_space.largest_rx_pkt_time = now;
+@@ -4279,7 +4294,8 @@ impl<F: BufFactory> Connection<F> {
+                 } else {
+                     self.socket_move_place(path_id, recv_pid, now)?;
+                 }
+-            } else if self.is_server &&
++            } else if SEVERAL &&
++                self.is_server &&
+                 // socket-multipath: a path that does not carry moves as well.
+                 self.paths.get(active_path_id)?.socket_path_id != path_id &&
+                 !self.socket_multipath.is_ended(path_id) &&
+@@ -4317,10 +4333,6 @@ impl<F: BufFactory> Connection<F> {
+ 
+         self.ack_eliciting_sent = false;
+ 
+-        // socket-multipath
+-        self.socket_after_packet(now)?;
+-        self.socket_settle();
+-
+         Ok(read)
+     }
+ 
+@@ -4480,14 +4492,20 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::BufferTooShort);
+         }
+ 
+-        // socket-multipath: with more than one path open, each in turn that has something to send.
+-        if !self.is_closed() &&
+-            (from.is_none() || to.is_none()) &&
+-            self.socket_multipath.has_open_others()
+-        {
+-            return self.socket_send_over_paths(out, from, to);
++        // socket-multipath: asked once for each datagram, here. SEVERAL is known where the functions below are compiled, so
++        // that a connection without the extension runs none of what it needs.
++        if self.socket_multipath.is_agreed() {
++            return self.socket_send_with_others(out, from, to);
+         }
+ 
++        self.socket_send_on_one_path::<false>(out, from, to)
++    }
++
++    #[inline(always)] // a part of send_on_path(), as it was
++    pub(crate) fn socket_send_on_one_path<const SEVERAL: bool>(
++        &mut self, out: &mut [u8], from: Option<SocketAddr>,
++        to: Option<SocketAddr>,
++    ) -> Result<(usize, SendInfo)> {
+         // socket-close-before-confirmation: the datagram carrying the 1-RTT copy.
+         if self.is_closed() || (self.is_draining() && !self.socket_close_short_due()) {
+             return Err(Error::Done);
+@@ -4508,7 +4526,9 @@ impl<F: BufFactory> Connection<F> {
+         let _ = self.process_undecrypted_0rtt_packets();
+ 
+         // socket-multipath: the only path was abandoned.
+-        if self.socket_multipath.awaits_a_path() && self.local_error.is_none() {
++        if SEVERAL &&
++            self.socket_multipath.awaits_a_path() &&
++            self.local_error.is_none() {
+             return Err(Error::Done);
+         }
+ 
+@@ -4624,7 +4644,7 @@ impl<F: BufFactory> Connection<F> {
+                     .recovery
+                     .has_lost_frames(packet::Epoch::Application);
+ 
+-            let (ty, written) = match self.send_single(
++            let (ty, written) = match self.socket_send_single::<SEVERAL>(
+                 &mut out[done..done + left],
+                 send_pid,
+                 has_initial,
+@@ -4692,6 +4712,11 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         if done == 0 {
++            // socket-multipath: the handshake that this call went on with brought the extension, and what it has to send.
++            if !SEVERAL && self.socket_multipath.is_agreed() {
++                return self.socket_send_with_others(out, from, to);
++            }
++
+             self.last_tx_data = self.tx_data;
+ 
+             return Err(Error::Done);
+@@ -4733,9 +4758,19 @@ impl<F: BufFactory> Connection<F> {
+         Ok((done, info))
+     }
+ 
++    // socket-multipath: for quiche's own tests, which call it by this name.
++    #[cfg(test)]
+     fn send_single(
+         &mut self, out: &mut [u8], send_pid: usize, has_initial: bool,
+         now: Instant,
++    ) -> Result<(Type, usize)> {
++        self.socket_send_single::<false>(out, send_pid, has_initial, now)
++    }
++
++    #[inline(always)] // socket-multipath: as the compiler did by itself before
++    fn socket_send_single<const SEVERAL: bool>(
++        &mut self, out: &mut [u8], send_pid: usize, has_initial: bool,
++        now: Instant,
+     ) -> Result<(Type, usize)> {
+         if out.is_empty() {
+             return Err(Error::BufferTooShort);
+@@ -4758,7 +4793,7 @@ impl<F: BufFactory> Connection<F> {
+                     continue;
+                 }
+ 
+-                match self.send_single_for_type(
++                match self.send_single_for_type::<SEVERAL>(
+                     out,
+                     send_pid,
+                     has_initial,
+@@ -4788,7 +4823,7 @@ impl<F: BufFactory> Connection<F> {
+             sends_close ||
+             self.socket_datagram_floor != packet::Epoch::Initial;
+ 
+-        self.send_single_for_type(
++        self.send_single_for_type::<SEVERAL>(
+             out,
+             send_pid,
+             has_initial,
+@@ -4798,7 +4833,7 @@ impl<F: BufFactory> Connection<F> {
+         )
+     }
+ 
+-    fn send_single_for_type(
++    fn send_single_for_type<const SEVERAL: bool>(
+         &mut self, out: &mut [u8], send_pid: usize, has_initial: bool,
+         now: Instant, pkt_type: Type, bypass_cwnd: bool,
+     ) -> Result<(Type, usize)> {
+@@ -4827,13 +4862,15 @@ impl<F: BufFactory> Connection<F> {
+         if epoch == packet::Epoch::Application &&
+             !is_closing &&
+             // socket-multipath: of the streams whose data may leave on this path.
+-            self.paths.get(send_pid).is_ok_and(|p| {
+-                !self.socket_multipath.has_flushable_on(
++            !if SEVERAL {
++                self.socket_multipath.has_flushable_at(
+                     &self.streams,
+-                    p.socket_path_id,
+-                    p.active(),
++                    &self.paths,
++                    send_pid,
+                 )
+-            }) &&
++            } else {
++                self.streams.has_flushable()
++            } &&
+             !crypto_ctx.crypto_stream.is_flushable()
+         {
+             let recovery = &mut self.paths.get_mut(send_pid)?.recovery;
+@@ -5135,7 +5172,11 @@ impl<F: BufFactory> Connection<F> {
+         let crypto_ctx = &mut self.crypto_ctx[epoch];
+ 
+         // socket-multipath: the numbers of the path the packet leaves on.
+-        let path_id = path.socket_path_id;
++        let path_id = if SEVERAL {
++            path.socket_path_id
++        } else {
++            PathId::FIRST
++        };
+         let NumbersOf {
+             next: next_pkt_num,
+             manager: pkt_num_manager,
+@@ -5321,11 +5362,15 @@ impl<F: BufFactory> Connection<F> {
+                         .is_some_and(|le| le.is_app))) &&
+             // socket-multipath: the first path acknowledges for itself, or the one that carries does.
+             (epoch == packet::Epoch::Application || path.active()) &&
+-            self.socket_multipath.acknowledges(
+-                path_id,
+-                path.active(),
+-                PathId::FIRST,
+-            )
++            if SEVERAL {
++                self.socket_multipath.acknowledges(
++                    path_id,
++                    path.active(),
++                    PathId::FIRST,
++                )
++            } else {
++                path.active()
++            }
+         {
+             #[cfg(not(feature = "fuzzing"))]
+             let ack_delay = crate::now().saturating_duration_since(pkt_space.largest_rx_pkt_time);
+@@ -5342,7 +5387,7 @@ impl<F: BufFactory> Connection<F> {
+             // socket-multipath: an ACK frame, or PATH_ACK.
+             let frame = self.socket_multipath.ack_frame(
+                 epoch,
+-                self.handshake_completed,
++                SEVERAL && self.handshake_completed,
+                 ack_delay,
+                 pkt_space.recv_pkt_need_ack.clone(),
+             );
+@@ -5362,7 +5407,11 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         // socket-multipath: what the other paths received. As ACK-only packets are, not held to the congestion window.
+-        if epoch == packet::Epoch::Application && !is_closing {
++        if SEVERAL &&
++            !self.socket_multipath.others().is_empty() &&
++            epoch == packet::Epoch::Application &&
++            !is_closing
++        {
+             self.socket_multipath.acknowledge_others(
+                 (path_id, path.active()),
+                 now,
+@@ -5498,10 +5547,14 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         // socket-multipath: how long the connection drains if this packet closes it.
+-        let socket_drains_for = self.socket_multipath.longest(
+-            self.paths.get(send_pid)?.recovery.pto() * 3,
+-            &self.paths,
+-        );
++        let socket_drains_for = if is_closing {
++            self.socket_multipath.longest(
++                self.paths.get(send_pid)?.recovery.pto() * 3,
++                &self.paths,
++            )
++        } else {
++            Duration::ZERO
++        };
+ 
+         let path = self.paths.get_mut(send_pid)?;
+ 
+@@ -5532,11 +5585,14 @@ impl<F: BufFactory> Connection<F> {
+             }
+ 
+             // socket-multipath: the frames about the other paths.
+-            if path.active() && self.socket_multipath.write_frames(
+-                self.handshake_completed,
+-                (path_id, dcid_seq),
+-                |frame| Ok(push_frame_to_pkt!(b, frames, frame, left)),
+-            )? {
++            if SEVERAL &&
++                path.active() &&
++                self.socket_multipath.write_frames(
++                    self.handshake_completed,
++                    (path_id, dcid_seq),
++                    |frame| Ok(push_frame_to_pkt!(b, frames, frame, left)),
++                )?
++            {
+                 ack_eliciting = true;
+                 in_flight = true;
+             }
+@@ -5968,12 +6024,16 @@ impl<F: BufFactory> Connection<F> {
+         let mut dgram_emitted = false;
+         let dgrams_to_emit = max_dgram_len.is_some();
+         // socket-multipath: of the streams whose data may leave on this path.
+-        let carries = path.active();
+-        let stream_to_emit = self.socket_multipath.has_flushable_on(
+-            &self.streams,
+-            path_id,
+-            carries,
+-        );
++        let carries = SEVERAL && path.active();
++        let stream_to_emit = if SEVERAL {
++            self.socket_multipath.has_flushable_on(
++                &self.streams,
++                path_id,
++                carries,
++            )
++        } else {
++            self.streams.has_flushable()
++        };
+ 
+         let mut do_dgram = self.emit_dgram && dgrams_to_emit;
+         let do_stream = !self.emit_dgram && stream_to_emit;
+@@ -6068,15 +6128,19 @@ impl<F: BufFactory> Connection<F> {
+         // Create a single STREAM frame for the first stream that is flushable.
+         if (pkt_type == Type::Short || pkt_type == Type::ZeroRTT) &&
+             !is_closing &&
+-            stream_to_emit && // socket-multipath
++            (SEVERAL || path.active()) && // socket-multipath
+             !dgram_emitted
+         {
+             // socket-multipath
+-            while let Some(priority_key) = self.socket_multipath.flushable_on(
+-                &self.streams,
+-                path_id,
+-                carries,
+-            ) {
++            while let Some(priority_key) = if SEVERAL {
++                self.socket_multipath.flushable_on(
++                    &self.streams,
++                    path_id,
++                    carries,
++                )
++            } else {
++                self.streams.peek_flushable()
++            } {
+                 let stream_id = priority_key.id;
+                 let stream = match self.streams.get_mut(stream_id) {
+                     // A reset can abandon queued data or FINs while the stream
+@@ -6186,7 +6250,7 @@ impl<F: BufFactory> Connection<F> {
+                             fin,
+                         },
+                     );
+-                } else {
++                } else if SEVERAL {
+                     path.socket_owes_data = true;
+                 }
+ 
+@@ -6214,7 +6278,7 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         // socket-multipath: copies of what the path that carries sent.
+-        while pkt_type == Type::Short && !is_closing && !carries {
++        while SEVERAL && pkt_type == Type::Short && !is_closing && !carries {
+             let Some(copy) = self.socket_multipath.next_copy(path_id) else {
+                 break;
+             };
+@@ -6419,15 +6483,28 @@ impl<F: BufFactory> Connection<F> {
+             None => return Err(Error::InvalidState),
+         };
+ 
++        // socket-multipath: another path seals with a context of its own.
++        let path_pn = PathPacketNumber::new(path_id, pn)?;
++
++        if path_id != PathId::FIRST {
++            self.socket_multipath.swap_key(path_pn, aead)?;
++        }
++
+         let written = packet::encrypt_pkt(
+             &mut b,
+-            PathPacketNumber::new(path_id, pn)?, // socket-multipath
++            path_pn,
+             pn_len,
+             payload_len,
+             payload_offset,
+             None,
+             aead,
+-        )?;
++        );
++
++        if path_id != PathId::FIRST {
++            self.socket_multipath.swap_key(path_pn, aead)?;
++        }
++
++        let written = written?;
+ 
+         if hdr_ty == Type::Short {
+             self.socket_key_sealed += 1;
+@@ -6436,13 +6513,19 @@ impl<F: BufFactory> Connection<F> {
+         // socket-limit-of-tracked-packets: of an ACK only the largest number is read back once it is acknowledged,
+         // so the record of the packet keeps that one and no copy of the other ranges.
+         for frame in &mut frames {
+-            // socket-multipath: PATH_ACK too.
+-            if let frame::Frame::ACK { ranges, .. } |
+-            frame::Frame::Path(socket_multipath::PathFrame::Ack {
+-                ranges,
+-                ..
+-            }) = frame
+-            {
++            let ranges = match frame {
++                frame::Frame::ACK { ranges, .. } => Some(ranges),
++
++                // socket-multipath
++                frame::Frame::Path(socket_multipath::PathFrame::Ack {
++                    ranges,
++                    ..
++                }) if SEVERAL => Some(ranges),
++
++                _ => None,
++            };
++
++            if let Some(ranges) = ranges {
+                 if let Some(largest) = ranges.last() {
+                     *ranges = ranges::RangeSet::default();
+                     ranges.push_item(largest);
+@@ -6479,8 +6562,13 @@ impl<F: BufFactory> Connection<F> {
+             path.recovery.delivery_rate_update_app_limited(true);
+         }
+ 
+-        // socket-multipath
+-        *self.socket_next_pkt_num(path_id)? += 1;
++        // socket-multipath: a step that can fail here, between making the record and giving it away, costs each packet a
++        // copy of it.
++        if path_id == PathId::FIRST {
++            self.next_pkt_num += 1;
++        } else {
++            self.socket_multipath.number_used(path_id);
++        }
+ 
+         // socket-first-pto-from-handshake
+         self.socket_first_sent.get_or_insert(now);
+@@ -6573,21 +6661,22 @@ impl<F: BufFactory> Connection<F> {
+         // The skip counter may use values from an inactive path.
+         let cwnd = path.recovery.cwnd();
+         let max_datagram_size = path.recovery.max_datagram_size();
+-        // socket-multipath
+-        let numbers = self
+-            .socket_multipath
+-            .numbers_of(path.socket_path_id, NumbersOf {
+-                space: &mut self.pkt_num_spaces[epoch],
+-                next: &mut self.next_pkt_num,
+-                manager: &mut self.pkt_num_manager,
+-            })
+-            .ok_or(Error::InvalidState)?;
+-        numbers.space.on_packet_sent(&sent_pkt);
+-        numbers.manager.on_packet_sent(
+-            cwnd,
+-            max_datagram_size,
+-            self.handshake_completed,
+-        );
++        // socket-multipath: another path counts for itself.
++        if path.socket_path_id == PathId::FIRST {
++            self.pkt_num_spaces[epoch].on_packet_sent(&sent_pkt);
++            self.pkt_num_manager.on_packet_sent(
++                cwnd,
++                max_datagram_size,
++                self.handshake_completed,
++            );
++        } else {
++            self.socket_multipath.packet_sent(
++                path.socket_path_id,
++                sent_pkt.pkt_num,
++                cwnd,
++                max_datagram_size,
++            );
++        }
+ 
+         path.recovery.on_packet_sent(
+             sent_pkt,
+@@ -8334,10 +8423,13 @@ impl<F: BufFactory> Connection<F> {
+                 ask_after_loss_timer,
+                 key_update_timer,
+                 size_search_timer,
+-                self.socket_multipath.timer(), // socket-multipath
+             ];
+ 
+-            timers.iter().filter_map(|&x| x).min()
++            timers
++                .iter()
++                .filter_map(|&x| x)
++                .chain(self.socket_multipath.timer()) // socket-multipath
++                .min()
+         }
+     }
+ 
+@@ -8876,8 +8968,8 @@ impl<F: BufFactory> Connection<F> {
+         let mut left = false;
+         for (_, p) in self.paths.iter_mut() {
+             if p.active_dcid_seq.is_some() &&
+-                p.socket_on_first() &&
+-                p.socket_left_by_peer(scid)
++                p.socket_left_by_peer(scid) &&
++                p.socket_on_first() // socket-multipath
+             {
+                 left = true;
+                 p.active_dcid_seq =
+@@ -8954,8 +9046,8 @@ impl<F: BufFactory> Connection<F> {
+             let left: Vec<u64> = self
+                 .paths
+                 .iter()
+-                .filter(|(_, p)| p.socket_on_first()) // socket-multipath
+                 .filter(|(_, p)| p.socket_left_by_client())
++                .filter(|(_, p)| p.socket_on_first()) // socket-multipath
+                 .filter_map(|(_, p)| p.active_dcid_seq)
+                 .collect();
+ 
+@@ -8968,8 +9060,8 @@ impl<F: BufFactory> Connection<F> {
+         let mut abandoned: Vec<u64> = self
+             .paths
+             .iter()
+-            .filter(|(_, p)| p.socket_on_first()) // socket-multipath
+             .filter(|(_, p)| p.socket_abandoned_by_peer())
++            .filter(|(_, p)| p.socket_on_first()) // socket-multipath
+             .filter_map(|(_, p)| p.active_dcid_seq)
+             .collect();
+ 
+@@ -9006,8 +9098,8 @@ impl<F: BufFactory> Connection<F> {
+             abandoned.extend(
+                 self.paths
+                     .iter()
+-                    .filter(|(_, p)| p.socket_on_first()) // socket-multipath
+                     .filter(|(_, p)| p.socket_left_by_peer(active_scid))
++                    .filter(|(_, p)| p.socket_on_first()) // socket-multipath
+                     .filter_map(|(_, p)| p.active_dcid_seq)
+                     .filter(|seq| Some(*seq) != active_dcid),
+             );
+@@ -9879,6 +9971,7 @@ impl<F: BufFactory> Connection<F> {
+     /// Selects the packet type for the next outgoing packet.
+     // socket-close-before-confirmation: a transport close sent in a Handshake packet before the
+     // handshake is confirmed, with 1-RTT keys in hand, still owes its one 1-RTT copy.
++    #[inline(always)] // socket-multipath: as the compiler did by itself before
+     fn socket_close_short_due(&self) -> bool {
+         self.draining_timer.is_some() &&
+             !self.socket_close_short_sent &&
+@@ -10021,11 +10114,10 @@ impl<F: BufFactory> Connection<F> {
+                 self.ids.has_new_scids() ||
+                 self.ids.has_retire_dcids() ||
+                 // socket-multipath
+-                self.socket_multipath
+-                    .has_frames(self.handshake_completed) ||
+-                self.socket_multipath
+-                    .next_copy(send_path.socket_path_id)
+-                    .is_some() ||
++                self.socket_multipath.has_something_for(
++                    send_path.socket_path_id,
++                    self.handshake_completed,
++                ) ||
+                 send_path
+                     .pmtud
+                     .as_ref()
+@@ -10074,15 +10166,12 @@ impl<F: BufFactory> Connection<F> {
+     }
+ 
+     /// Processes an incoming frame.
+-    fn process_frame(
++    fn process_frame<const SEVERAL: bool>(
+         &mut self, frame: frame::Frame, hdr: &Header, recv_path_id: usize,
+         epoch: packet::Epoch, now: Instant,
+     ) -> Result<()> {
+         trace!("{} rx frm {:?}", self.trace_id, frame);
+ 
+-        // socket-multipath: whose packets an ACK, or a PATH_ACK, acknowledges.
+-        let (frame, acked_path) = self.socket_acknowledged_path(frame)?;
+-
+         match frame {
+             frame::Frame::Padding { .. } => (),
+ 
+@@ -10109,6 +10198,11 @@ impl<F: BufFactory> Connection<F> {
+                 let is_app_limited = self.delivery_rate_check_if_app_limited();
+ 
+                 // socket-multipath: of a path that is not open nothing was sent, or nothing is waited for any more.
++                let acked_path = if SEVERAL {
++                    self.socket_multipath.take_acked_path()
++                } else {
++                    PathId::FIRST
++                };
+                 let Some(acked) =
+                     self.socket_multipath.numbers_of(acked_path, NumbersOf {
+                         space: &mut self.pkt_num_spaces[epoch],
+@@ -10125,7 +10219,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+                 for (_, p) in self.paths.iter_mut() {
+                     // socket-multipath: another path's packets have the same numbers.
+-                    if p.socket_path_id != acked_path {
++                    if SEVERAL && p.socket_path_id != acked_path {
+                         continue;
+                     }
+ 
+@@ -10786,13 +10880,8 @@ impl<F: BufFactory> Connection<F> {
+             frame::Frame::DatagramHeader { .. } => unreachable!(),
+ 
+             // socket-multipath
+-            frame::Frame::Path(frame) => self.socket_process_path_frame(
+-                frame,
+-                hdr,
+-                recv_path_id,
+-                epoch,
+-                now,
+-            )?,
++            frame::Frame::Path(frame) =>
++                self.socket_process_path_frame(frame, hdr, recv_path_id, epoch, now)?,
+         }
+ 
+         Ok(())
+@@ -10929,10 +11018,17 @@ impl<F: BufFactory> Connection<F> {
+             Ok(p) => p.recovery.cwnd_available() as u64,
+             Err(_) => 0,
+         };
+-        // socket-multipath
+-        let cwin_available =
+-            cwin_available.saturating_add(self.socket_window_beside() as u64);
++        // socket-multipath: the call comes last, so that without the extension this needs no stack.
++        if self.socket_multipath.has_wishes() {
++            return self.socket_update_tx_cap(cwin_available);
++        }
++
++        self.socket_set_tx_cap(cwin_available);
++    }
+ 
++    // socket-multipath: update_tx_cap() with the window there is.
++    #[inline(always)]
++    pub(crate) fn socket_set_tx_cap(&mut self, cwin_available: u64) {
+         let cap =
+             cmp::min(cwin_available, self.max_tx_data - self.tx_data) as usize;
+         self.tx_cap = (cap as f64 * self.tx_cap_factor).ceil() as usize;
+@@ -11813,6 +11909,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// Before each 1-RTT packet is sealed: start an update once the key has sealed its share, and close
+     /// with AEAD_LIMIT_REACHED when the key reaches its confidentiality limit with no update possible.
++    #[inline(always)] // socket-multipath: as the compiler did by itself before
+     fn socket_key_update_before_seal(&mut self, send_pid: usize, now: Instant) {
+         let alg = match self.crypto_ctx[packet::Epoch::Application]
+             .crypto_seal
+diff --git a/quiche/src/packet.rs b/quiche/src/packet.rs
+--- a/quiche/src/packet.rs
++++ b/quiche/src/packet.rs
+@@ -1102,6 +1102,7 @@ impl PktNumManager {
+         }
+     }
+ 
++    #[inline(always)] // socket-multipath: as the compiler did by itself before
+     pub fn on_packet_sent(
+         &mut self, cwnd: usize, max_datagram_size: usize,
+         handshake_completed: bool,
+diff --git a/quiche/src/recovery/congestion/mod.rs b/quiche/src/recovery/congestion/mod.rs
+--- a/quiche/src/recovery/congestion/mod.rs
++++ b/quiche/src/recovery/congestion/mod.rs
+@@ -199,6 +199,7 @@ impl Congestion {
+         self.app_limited = v;
+     }
+ 
++    #[inline(always)] // socket-multipath: as the compiler did by itself before
+     #[allow(clippy::too_many_arguments)]
+     pub(crate) fn on_packet_sent(
+         &mut self, bytes_in_flight: usize, sent_bytes: usize, now: Instant,
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -1,8 +1,7 @@
+ //! socket-multipath: Managing Multiple Paths for a QUIC Connection (RFC 10069), written from the RFC.
+ //!
+ //! What the rest of quiche needs of it is a few hooks, each marked `socket-multipath`; everything else is
+-//! here. A connection that does not offer the extension never leaves [`Multipath::Off`], sends what it sent
+-//! before and reads the extension's frames as frames of an unknown type.
++//! here. A connection that does not offer the extension keeps nothing for it, sends what it sent before and reads the extension's frames as frames of an unknown type.
+ 
+ use crate::buffers::BufFactory;
+ use crate::cid;
+@@ -118,48 +117,42 @@ impl PathPacketNumber {
+     }
+ }
+ 
+-/// The contexts a 1-RTT key seals the packets of the paths beside the first with.
++/// The contexts the 1-RTT key seals the packets of the paths beside the first with. They go with the key.
+ ///
+ /// The key is the same for all (section 2.4). But BoringSSL's TLS 1.3 AES-GCM refuses a packet number that is not above
+ /// the last one the same context sealed, and every path counts for itself. With a context for each path it goes on
+ /// refusing a number used twice, on each of them.
++///
++/// They are kept here and not with the key, which every connection has: it would be larger for all.
+ #[derive(Default)]
+-pub(crate) struct PathKeys(Vec<(PathId, crypto::PacketKey)>);
++struct PathKeys(Vec<(PathId, crypto::PacketKey)>);
+ 
+ impl PathKeys {
+-    /// The context for the path of `number`, made when the path first needs it.
+-    pub(crate) fn of<'a>(
+-        &'a mut self, number: PathPacketNumber, first: &'a mut crypto::PacketKey,
+-        alg: crypto::Algorithm, secret: &[u8],
+-    ) -> Result<&'a mut crypto::PacketKey> {
+-        if number.path == PathId::FIRST {
+-            return Ok(first);
+-        }
+-
++    /// Puts the context of the number's path, made when the path first needs it, in the place of the first path's in `seal`,
++    /// or that one back.
++    fn swap(
++        &mut self, number: PathPacketNumber, seal: &mut crypto::Seal,
++    ) -> Result<()> {
+         let known = self.0.iter().position(|(path, _)| *path == number.path);
+ 
+         let at = match known {
+             Some(at) => at,
+ 
+             None => {
+-                let key = crypto::PacketKey::for_path(alg, secret, number)?;
+-                self.0.push((number.path, key));
++                self.0.push((number.path, seal.socket_key_of_path(number)?));
+                 self.0.len() - 1
+             },
+         };
+ 
+-        Ok(&mut self.0[at].1)
++        seal.socket_swap_key(&mut self.0[at].1);
++
++        Ok(())
+     }
+ 
+     /// The path is gone and seals no more.
+-    pub(crate) fn forget(&mut self, path: PathId) {
++    fn forget(&mut self, path: PathId) {
+         self.0.retain(|(known, _)| *known != path);
+     }
+-
+-    #[cfg(test)]
+-    pub(crate) fn count(&self) -> usize {
+-        self.0.len()
+-    }
+ }
+ 
+ /// What a path counts for itself: packet numbers both ways, what it has to acknowledge, and where the current key
+@@ -242,6 +235,8 @@ impl Agreed {
+             came_late: false,
+             ended: ranges::RangeSet::new(MOST_ENDED_RANGES),
+             due: Due::default(),
++            keys: PathKeys::default(),
++            acked: PathId::FIRST,
+         }
+     }
+ }
+@@ -253,13 +248,18 @@ pub(crate) struct NumbersOf<'a> {
+     pub(crate) manager: &'a mut packet::PktNumManager,
+ }
+ 
+-/// Whether RFC 10069 holds on a connection.
++/// Whether RFC 10069 holds on a connection. Every packet asks, so for one without it the answer is one null pointer, and
++/// everything else is behind it. The hooks that every packet passes are `#[inline(always)]` and end at that pointer; what they
++/// call when it is not null is `#[inline(never)]`, so that it is no part of the functions a packet goes through.
++/// `same-cost.sh` holds a connection without the extension to what it cost before there was one.
+ #[derive(Default)]
+-pub(crate) enum Multipath {
+-    /// It does not: this endpoint did not ask for it, or its peer did not.
+-    #[default]
+-    Off,
++pub(crate) struct Multipath(
++    /// None: this endpoint did not ask for it, or its peer did not.
++    Option<Box<Extension>>,
++);
+ 
++/// How far the two ends are.
++enum Extension {
+     /// This endpoint offers it, and the peer's transport parameters are not here yet.
+     Offered,
+ 
+@@ -268,7 +268,7 @@ pub(crate) enum Multipath {
+     Withheld,
+ 
+     /// Both ends offered it.
+-    On(Box<Agreed>),
++    On(Agreed),
+ }
+ 
+ /// What the two ends told each other, and the paths beside the first.
+@@ -305,6 +305,11 @@ pub(crate) struct Agreed {
+ 
+     /// What is to be sent.
+     due: Due,
++
++    keys: PathKeys,
++
++    /// Whose packets the ACK frame at hand acknowledges: another path's while it stands for a PATH_ACK.
++    acked: PathId,
+ }
+ 
+ /// Frames about paths that wait for a packet.
+@@ -402,39 +407,68 @@ impl Agreed {
+ }
+ 
+ impl Multipath {
++    /// Of a connection whose endpoint offers it or not.
++    pub(crate) fn new(offers: bool) -> Multipath {
++        Multipath(offers.then(|| Box::new(Extension::Offered)))
++    }
++
++    /// What was agreed on, if it was.
++    #[inline(always)]
++    fn agreed(&self) -> Option<&Agreed> {
++        match self.0.as_deref() {
++            None => None,
++            Some(Extension::On(agreed)) => Some(agreed),
++            Some(_) => None,
++        }
++    }
++
++    #[inline(always)]
++    fn agreed_mut(&mut self) -> Option<&mut Agreed> {
++        match self.0.as_deref_mut() {
++            None => None,
++            Some(Extension::On(agreed)) => Some(agreed),
++            Some(_) => None,
++        }
++    }
++
++    /// Whether it holds.
++    #[inline(always)]
++    pub(crate) fn is_agreed(&self) -> bool {
++        self.agreed().is_some()
++    }
++
+     /// Whether a frame of the extension may come in a packet of this type (section 4).
+     pub(crate) fn admits(&self, ty: Type) -> Result<()> {
+-        match self {
++        match self.0.as_deref() {
+             // As a frame of an unknown type always was.
+-            Multipath::Off => Err(Error::InvalidFrame),
++            None => Err(Error::InvalidFrame),
+ 
+             _ if ty != Type::Short => Err(Error::InvalidPacket),
+ 
+-            Multipath::On(_) => Ok(()),
++            Some(Extension::On(_)) => Ok(()),
+ 
+-            Multipath::Offered | Multipath::Withheld => Err(Error::InvalidFrame),
++            Some(Extension::Offered | Extension::Withheld) =>
++                Err(Error::InvalidFrame),
+         }
+     }
+ 
+-    fn others(&self) -> &[OtherPath] {
+-        match self {
+-            Multipath::On(agreed) => &agreed.others,
+-            _ => &[],
+-        }
++    #[inline(always)]
++    pub(crate) fn others(&self) -> &[OtherPath] {
++        self.agreed().map_or(&[], |agreed| &agreed.others)
+     }
+ 
+     fn others_mut(&mut self) -> &mut [OtherPath] {
+-        match self {
+-            Multipath::On(agreed) => &mut agreed.others,
+-            _ => &mut [],
+-        }
++        self.agreed_mut()
++            .map_or(&mut [], |agreed| &mut agreed.others)
+     }
+ 
+     /// Whether a path beside the first is open.
++    #[inline(always)]
+     pub(crate) fn has_open_others(&self) -> bool {
+         self.others().iter().any(|other| other.numbers.is_some())
+     }
+ 
++    #[inline(never)]
+     fn numbers(&self, path: PathId) -> Option<&Numbers> {
+         self.others()
+             .iter()
+@@ -442,6 +476,7 @@ impl Multipath {
+             .and_then(|other| other.numbers.as_deref())
+     }
+ 
++    #[inline(never)]
+     fn numbers_mut(&mut self, path: PathId) -> Option<&mut Numbers> {
+         self.others_mut()
+             .iter_mut()
+@@ -450,6 +485,7 @@ impl Multipath {
+     }
+ 
+     /// The ids of a path; `first` are those of the first.
++    #[inline(always)]
+     pub(crate) fn ids<'a>(
+         &'a self, path: PathId, first: &'a cid::ConnectionIdentifiers,
+     ) -> Option<&'a cid::ConnectionIdentifiers> {
+@@ -488,18 +524,28 @@ impl Multipath {
+     pub(crate) fn with_first_path_id(
+         &self, frame: Frame, handshake_completed: bool,
+     ) -> Frame {
+-        if !handshake_completed || !matches!(self, Multipath::On(_)) {
++        if !handshake_completed || !self.is_agreed() {
+             return frame;
+         }
+ 
+         with_path_id(PathId::FIRST, frame)
+     }
+ 
++    /// Whether a packet of `path`, which carries, has a frame or a copy of this module to take.
++    #[inline(always)]
++    pub(crate) fn has_something_for(
++        &self, path: PathId, handshake_completed: bool,
++    ) -> bool {
++        self.is_agreed() &&
++            (self.has_frames(handshake_completed) ||
++                self.next_copy(path).is_some())
++    }
++
+     /// Whether [`Multipath::write_frames`] has any to write.
+-    pub(crate) fn has_frames(&self, handshake_completed: bool) -> bool {
+-        let agreed = match self {
+-            Multipath::On(agreed) if handshake_completed => agreed,
+-            _ => return false,
++    #[inline(never)]
++    fn has_frames(&self, handshake_completed: bool) -> bool {
++        let Some(agreed) = self.agreed().filter(|_| handshake_completed) else {
++            return false;
+         };
+ 
+         agreed.due.any() ||
+@@ -513,6 +559,7 @@ impl Multipath {
+ 
+     /// Writes the frames about paths beside the first, and tells whether there was one. `leaves_with` is the path of the
+     /// packet and the number of the id it goes to. `push` tells whether a frame went into the packet.
++    #[inline(never)]
+     pub(crate) fn write_frames<P>(
+         &mut self, handshake_completed: bool, leaves_with: (PathId, u64),
+         mut push: P,
+@@ -520,9 +567,9 @@ impl Multipath {
+     where
+         P: FnMut(Frame) -> Result<bool>,
+     {
+-        let agreed = match self {
+-            Multipath::On(agreed) if handshake_completed => agreed,
+-            _ => return Ok(false),
++        let Some(agreed) = self.agreed_mut().filter(|_| handshake_completed)
++        else {
++            return Ok(false);
+         };
+ 
+         let mut wrote = false;
+@@ -649,7 +696,7 @@ impl Multipath {
+             return Ok(());
+         }
+ 
+-        let Multipath::On(agreed) = self else {
++        let Some(agreed) = self.agreed_mut() else {
+             return Ok(());
+         };
+ 
+@@ -704,6 +751,7 @@ impl Multipath {
+     }
+ 
+     /// The packet number space of a path; `first` is that of the first. None for a path that is not open.
++    #[inline(always)]
+     pub(crate) fn space<'a>(
+         &'a mut self, path: PathId, first: &'a mut packet::PktNumSpace,
+     ) -> Option<&'a mut packet::PktNumSpace> {
+@@ -715,6 +763,7 @@ impl Multipath {
+     }
+ 
+     /// The numbers of a path; `first` are those of the first. None for a path that is not open.
++    #[inline(always)]
+     pub(crate) fn numbers_of<'a>(
+         &'a mut self, path: PathId, first: NumbersOf<'a>,
+     ) -> Option<NumbersOf<'a>> {
+@@ -729,8 +778,35 @@ impl Multipath {
+         })
+     }
+ 
++    /// The next number of a path beside the first is taken.
++    #[inline(never)]
++    pub(crate) fn number_used(&mut self, path: PathId) {
++        if let Some(numbers) = self.numbers_mut(path) {
++            numbers.next += 1;
++        }
++    }
++
++    /// A packet left on a path beside the first.
++    #[inline(never)]
++    pub(crate) fn packet_sent(
++        &mut self, path: PathId, number: u64, cwnd: usize,
++        max_datagram_size: usize,
++    ) {
++        // Open, as the packet was numbered here.
++        let Some(numbers) = self.numbers_mut(path) else {
++            return;
++        };
++
++        numbers.space.largest_tx_pkt_num =
++            numbers.space.largest_tx_pkt_num.max(Some(number));
++        // There is no other path before the handshake is complete.
++        numbers
++            .manager
++            .on_packet_sent(cwnd, max_datagram_size, true);
++    }
++
+     /// The largest number that came on a path, which the next one is told from. None for a path that is not open.
+-    pub(crate) fn largest_received(
++    fn largest_received(
+         &self, path: PathId, first: &packet::PktNumSpace,
+     ) -> Option<u64> {
+         if path == PathId::FIRST {
+@@ -757,22 +833,44 @@ impl Multipath {
+     }
+ 
+     /// A packet of a path was opened with the current key while the last one is kept.
++    #[inline(never)]
+     pub(crate) fn opened_with_current_key(
+-        &mut self, pn: PathPacketNumber, update: Option<&mut packet::KeyUpdate>,
++        &mut self, pn: PathPacketNumber, update: &mut packet::KeyUpdate,
+     ) {
+         if pn.path != PathId::FIRST {
+             if let Some(numbers) = self.numbers_mut(pn.path) {
+                 numbers.first_opened.get_or_insert(pn.number);
+             }
+-        } else if let Some(update) =
+-            update.filter(|update| update.pn_on_update == u64::MAX)
+-        {
++        } else if update.pn_on_update == u64::MAX {
+             update.pn_on_update = pn.number;
+         }
+     }
+ 
++    /// Before a packet of a path beside the first is sealed, and after it: the path's context changes places with the first
++    /// path's.
++    #[inline(never)]
++    pub(crate) fn swap_key(
++        &mut self, number: PathPacketNumber, seal: &mut crypto::Seal,
++    ) -> Result<()> {
++        let agreed = self.agreed_mut().ok_or(Error::InvalidState)?;
++
++        agreed.keys.swap(number, seal)
++    }
++
++    /// Whose packets the ACK frame at hand acknowledges. Asked once for each.
++    #[inline(always)]
++    pub(crate) fn take_acked_path(&mut self) -> PathId {
++        self.agreed_mut().map_or(PathId::FIRST, |agreed| {
++            std::mem::replace(&mut agreed.acked, PathId::FIRST)
++        })
++    }
++
+     /// The keys were replaced: every path begins anew with them.
+     pub(crate) fn keys_replaced(&mut self) {
++        if let Some(agreed) = self.agreed_mut() {
++            agreed.keys = PathKeys::default();
++        }
++
+         for numbers in self
+             .others_mut()
+             .iter_mut()
+@@ -795,10 +893,11 @@ impl Multipath {
+ 
+     /// How long an old key and a closed connection are kept: `one` is three PTOs of the path at hand, and with the
+     /// extension it is three of the path with the largest (sections 2.5 and 2.6).
++    #[inline(always)]
+     pub(crate) fn longest(
+         &self, one: Duration, paths: &path::PathMap,
+     ) -> Duration {
+-        if !matches!(self, Multipath::On(_)) {
++        if !self.is_agreed() {
+             return one;
+         }
+ 
+@@ -809,6 +908,7 @@ impl Multipath {
+     }
+ 
+     /// Whether another path than the first has something to acknowledge.
++    #[inline(always)]
+     pub(crate) fn owes_acks(&self) -> bool {
+         self.others()
+             .iter()
+@@ -818,6 +918,7 @@ impl Multipath {
+ 
+     /// What the paths beside the first have to acknowledge, one PATH_ACK each. Any path may bring it (section 4.1).
+     /// `push` tells whether the frame went into the packet.
++    #[inline(never)]
+     pub(crate) fn acknowledge_others<P>(
+         &mut self, (leaves_on, carries): (PathId, bool), now: Instant,
+         ack_delay_exponent: u64, mut push: P,
+@@ -825,10 +926,6 @@ impl Multipath {
+     where
+         P: FnMut(Frame) -> Result<bool>,
+     {
+-        if self.others().is_empty() {
+-            return Ok(());
+-        }
+-
+         let here: SmallVec<[PathId; 4]> = self
+             .others()
+             .iter()
+@@ -874,31 +971,32 @@ impl Multipath {
+     /// Whether the last key update is long enough ago for this endpoint to start another. The extension asks for three
+     /// of the largest PTOs since it was confirmed (section 2.5), and that long its old key is kept.
+     pub(crate) fn may_update_keys(&self, last: Option<&packet::KeyUpdate>) -> bool {
+-        !matches!(self, Multipath::On(_)) || last.is_none()
++        !self.is_agreed() || last.is_none()
+     }
+ 
+     /// The frame that acknowledges what `space` received. PATH_ACK is for 1-RTT packets once the handshake is
+     /// complete (section 2.3), 0-RTT packets not acknowledged before then included.
++    #[inline(always)]
+     pub(crate) fn ack_frame(
+         &self, epoch: packet::Epoch, handshake_completed: bool, ack_delay: u64,
+         ranges: ranges::RangeSet,
+     ) -> Frame {
+-        match self {
+-            Multipath::On(_)
+-                if handshake_completed &&
+-                    epoch == packet::Epoch::Application =>
+-                Frame::Path(PathFrame::Ack {
+-                    path_id: PathId::FIRST.to_wire(),
+-                    ack_delay,
+-                    ranges,
+-                    ecn_counts: None, // sending ECN is not supported at this time
+-                }),
+-
+-            _ => Frame::ACK {
++        if handshake_completed &&
++            epoch == packet::Epoch::Application &&
++            self.is_agreed()
++        {
++            return Frame::Path(PathFrame::Ack {
++                path_id: PathId::FIRST.to_wire(),
+                 ack_delay,
+                 ranges,
+                 ecn_counts: None, // sending ECN is not supported at this time
+-            },
++            });
++        }
++
++        Frame::ACK {
++            ack_delay,
++            ranges,
++            ecn_counts: None, // sending ECN is not supported at this time
+         }
+     }
+ }
+@@ -1024,6 +1122,7 @@ fn ack_fields(
+ 
+ impl PathFrame {
+     /// Reads the frame whose type was read. `ty` is one of this module's.
++    #[inline(never)]
+     pub fn from_bytes(ty: u64, b: &mut octets::Octets) -> Result<PathFrame> {
+         Ok(match ty {
+             PATH_ACK | PATH_ACK_ECN => {
+@@ -1147,6 +1246,7 @@ impl PathFrame {
+         }
+     }
+ 
++    #[inline(never)]
+     pub fn to_bytes(&self, b: &mut octets::OctetsMut) -> Result<()> {
+         b.put_varint(self.wire_type())?;
+ 
+@@ -1192,6 +1292,7 @@ impl PathFrame {
+         Ok(())
+     }
+ 
++    #[inline(never)]
+     pub fn wire_len(&self) -> usize {
+         let (first, second) = self.numbers();
+ 
+@@ -1228,15 +1329,6 @@ impl PathFrame {
+             }
+     }
+ 
+-    /// Every frame of the extension but PATH_ACK is (sections 4.2 to 4.7).
+-    pub fn ack_eliciting(&self) -> bool {
+-        !matches!(self, PathFrame::Ack { .. })
+-    }
+-
+-    /// PATH_NEW_CONNECTION_ID is what NEW_CONNECTION_ID is (section 4.4), a probing frame (RFC 9000 section 9.1).
+-    pub fn probing(&self) -> bool {
+-        matches!(self, PathFrame::NewConnectionId { .. })
+-    }
+ }
+ 
+ impl std::fmt::Debug for PathFrame {
+@@ -1299,8 +1391,9 @@ impl std::fmt::Debug for PathFrame {
+ 
+ impl<F: BufFactory> Connection<F> {
+     /// Whether both ends offered RFC 10069. False until the peer's transport parameters are here.
++    #[inline(always)]
+     pub fn socket_multipath_agreed(&self) -> bool {
+-        matches!(self.socket_multipath, Multipath::On(_))
++        self.socket_multipath.is_agreed()
+     }
+ 
+     /// The client's connection id is empty, so this server must not send the parameter (section 2.1).
+@@ -1314,13 +1407,14 @@ impl<F: BufFactory> Connection<F> {
+             return Ok(());
+         }
+ 
+-        self.socket_multipath = Multipath::Withheld;
++        self.socket_multipath = Multipath(Some(Box::new(Extension::Withheld)));
+         self.encode_transport_params()
+     }
+ 
+     /// The peer's transport parameters are here: from now on the extension holds or it does not (section 2).
++    #[inline(never)]
+     pub(crate) fn socket_agree_on_multipath(&mut self) -> Result<()> {
+-        if matches!(self.socket_multipath, Multipath::Off) {
++        if self.socket_multipath.0.is_none() {
+             return Ok(());
+         }
+ 
+@@ -1340,33 +1434,50 @@ impl<F: BufFactory> Connection<F> {
+         let ours = self.local_transport_params.initial_max_path_id;
+         let peer = self.paths.get_active()?.peer_addr();
+ 
+-        self.socket_multipath = match ours.zip(theirs) {
+-            Some((ours, theirs)) =>
+-                Multipath::On(Box::new(Agreed::new(ours, theirs, peer))),
+-
+-            None => Multipath::Off,
+-        };
++        self.socket_multipath =
++            Multipath(ours.zip(theirs).map(|(ours, theirs)| {
++                let agreed = Agreed::new(ours.into(), theirs, peer);
++                Box::new(Extension::On(agreed))
++            }));
+ 
+         Ok(())
+     }
+ 
++    /// The path of a packet, and the largest number that came on it. Done for a path that is not open, unless this packet
++    /// may open it.
++    #[inline(never)]
++    pub(crate) fn socket_path_and_largest(
++        &self, hdr: &Header, epoch: packet::Epoch, info: &crate::RecvInfo,
++    ) -> Result<(PathId, u64)> {
++        let path = self.socket_path_of(hdr);
++
++        self.socket_multipath
++            .largest_received(path, &self.pkt_num_spaces[epoch])
++            .or_else(|| self.socket_may_follow(path, info).then_some(0))
++            .map(|largest| (path, largest))
++            .ok_or(Error::Done)
++    }
++
+     /// The path whose ids the packet's destination id is one of. An id of none is left to the first path, as before.
+     pub(crate) fn socket_path_of(&self, hdr: &Header) -> PathId {
+-        if hdr.ty != Type::Short || self.ids.find_scid_seq(&hdr.dcid).is_some() {
++        let others = self.socket_multipath.others();
++
++        if others.is_empty() ||
++            hdr.ty != Type::Short || self.ids.socket_scid_seq(&hdr.dcid).is_some() {
+             return PathId::FIRST;
+         }
+ 
+-        self.socket_multipath
+-            .others()
++        others
+             .iter()
+             .find(|other| {
+-                other.ids.find_scid_seq(&hdr.dcid).is_some() ||
++                other.ids.socket_scid_seq(&hdr.dcid).is_some() ||
+                     other.ids.socket_was_retired(&hdr.dcid)
+             })
+             .map_or(PathId::FIRST, |other| other.id)
+     }
+ 
+     /// The packet number space of an open path.
++    #[inline(always)]
+     pub(crate) fn socket_space(
+         &mut self, epoch: packet::Epoch, path: PathId,
+     ) -> Result<&mut packet::PktNumSpace> {
+@@ -1376,6 +1487,7 @@ impl<F: BufFactory> Connection<F> {
+     }
+ 
+     /// The next packet number of an open path.
++    #[cfg(test)]
+     pub(crate) fn socket_next_pkt_num(
+         &mut self, path: PathId,
+     ) -> Result<&mut u64> {
+@@ -1392,52 +1504,93 @@ impl<F: BufFactory> Connection<F> {
+     /// A PATH_ACK for a path that is not open: of one that ended it is ignored (section 3.4.3), and of any other it
+     /// acknowledges packets that were never sent (RFC 9000 section 13.1).
+     pub(crate) fn socket_ack_of_no_open_path(&self, path: PathId) -> Result<()> {
+-        match &self.socket_multipath {
+-            Multipath::On(agreed) if agreed.ended.contains(path.to_wire()) =>
+-                Ok(()),
+-
+-            _ => Err(Error::InvalidAckRange),
++        if self.socket_multipath.is_ended(path) {
++            return Ok(());
+         }
+-    }
+ 
+-    /// Takes a PATH_ACK apart into the ACK frame it extends (section 4.1) and the path whose packets it acknowledges;
+-    /// an ACK frame is for the first (section 2.3).
+-    pub(crate) fn socket_acknowledged_path(
+-        &self, frame: Frame,
+-    ) -> Result<(Frame, PathId)> {
+-        let Frame::Path(PathFrame::Ack {
+-            path_id,
+-            ack_delay,
+-            ranges,
+-            ecn_counts,
+-        }) = frame
+-        else {
+-            return Ok((frame, PathId::FIRST));
+-        };
++        Err(Error::InvalidAckRange)
++    }
+ 
+-        let Multipath::On(agreed) = &self.socket_multipath else {
++    /// Puts in the place of a frame of the extension the frame of RFC 9000 it stands for, if there is one. A PATH_ACK extends
++    /// an ACK frame (section 4.1), which is for the first path (section 2.3), and for the first path the frames that give
++    /// and retire ids do what those of RFC 9000 do (section 3.2).
++    fn socket_plain_frame(&mut self, frame: &mut Frame) -> Result<()> {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidFrame);
+         };
+ 
+-        // Section 4.
+-        let path = PathId::from_wire(path_id)
+-            .filter(|path| path.to_wire() <= agreed.ours)
+-            .ok_or(Error::InvalidPacket)?;
++        let first = PathId::FIRST.to_wire();
++        let first_ended = agreed.ended.contains(first);
+ 
+-        let frame = Frame::ACK {
+-            ack_delay,
+-            ranges,
+-            ecn_counts: ecn_counts.map(|counts| *counts),
++        let plain = match frame {
++            Frame::Path(PathFrame::Ack {
++                path_id,
++                ack_delay,
++                ranges,
++                ecn_counts,
++            }) => {
++                // Section 4.
++                agreed.acked = PathId::from_wire(*path_id)
++                    .filter(|path| path.to_wire() <= agreed.ours)
++                    .ok_or(Error::InvalidPacket)?;
++
++                Frame::ACK {
++                    ack_delay: *ack_delay,
++                    ranges: std::mem::take(ranges),
++                    ecn_counts: ecn_counts.take().map(|counts| *counts),
++                }
++            },
++
++            // What comes for a path that ended is ignored, as the others of its frames are.
++            _ if first_ended => return Ok(()),
++
++            Frame::Path(PathFrame::NewConnectionId {
++                path_id,
++                seq_num,
++                retire_prior_to,
++                conn_id,
++                reset_token,
++            }) if *path_id == first => Frame::NewConnectionId {
++                seq_num: *seq_num,
++                retire_prior_to: *retire_prior_to,
++                conn_id: std::mem::take(conn_id),
++                reset_token: *reset_token,
++            },
++
++            Frame::Path(PathFrame::RetireConnectionId { path_id, seq_num })
++                if *path_id == first =>
++                Frame::RetireConnectionId { seq_num: *seq_num },
++
++            _ => return Ok(()),
+         };
+ 
+-        Ok((frame, path))
++        *frame = plain;
++
++        Ok(())
+     }
+ 
++    /// A frame of the extension: as the one of RFC 9000 it stands for, or for itself.
++    #[inline(never)]
+     pub(crate) fn socket_process_path_frame(
+         &mut self, frame: PathFrame, hdr: &Header, recv_path_id: usize,
+         epoch: packet::Epoch, now: Instant,
+     ) -> Result<()> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        self.socket_multipath.admits(hdr.ty)?;
++
++        let mut frame = Frame::Path(frame);
++        self.socket_plain_frame(&mut frame)?;
++
++        match frame {
++            Frame::Path(frame) => self.socket_process_own_frame(frame, hdr, now),
++            plain => self
++                .process_frame::<true>(plain, hdr, recv_path_id, epoch, now),
++        }
++    }
++
++    fn socket_process_own_frame(
++        &mut self, frame: PathFrame, hdr: &Header, now: Instant,
++    ) -> Result<()> {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidFrame);
+         };
+ 
+@@ -1477,36 +1630,6 @@ impl<F: BufFactory> Connection<F> {
+         };
+ 
+         match frame {
+-            // For path 0 they do what the frames of RFC 9000 do (section 3.2).
+-            PathFrame::NewConnectionId {
+-                seq_num,
+-                retire_prior_to,
+-                conn_id,
+-                reset_token,
+-                ..
+-            } if path == PathId::FIRST => self.process_frame(
+-                Frame::NewConnectionId {
+-                    seq_num,
+-                    retire_prior_to,
+-                    conn_id,
+-                    reset_token,
+-                },
+-                hdr,
+-                recv_path_id,
+-                epoch,
+-                now,
+-            ),
+-
+-            PathFrame::RetireConnectionId { seq_num, .. }
+-                if path == PathId::FIRST =>
+-                self.process_frame(
+-                    Frame::RetireConnectionId { seq_num },
+-                    hdr,
+-                    recv_path_id,
+-                    epoch,
+-                    now,
+-                ),
+-
+             PathFrame::NewConnectionId {
+                 seq_num,
+                 retire_prior_to,
+@@ -1556,7 +1679,7 @@ impl<F: BufFactory> Connection<F> {
+                 Ok(())
+             },
+ 
+-            // Taken care of above, and PATH_ACK in process_frame.
++            // Taken care of above, and PATH_ACK in socket_plain_frame.
+             PathFrame::Ack { .. } |
+             PathFrame::MaxPathId { .. } |
+             PathFrame::PathsBlocked { .. } => Ok(()),
+@@ -1568,10 +1691,9 @@ impl<F: BufFactory> Connection<F> {
+     pub(crate) fn socket_id_is_elsewhere(
+         &self, path: PathId, cid: &[u8],
+     ) -> bool {
+-        match &self.socket_multipath {
+-            Multipath::On(agreed) => agreed.has_elsewhere(path, cid, &self.ids),
+-            _ => false,
+-        }
++        self.socket_multipath
++            .agreed()
++            .is_some_and(|agreed| agreed.has_elsewhere(path, cid, &self.ids))
+     }
+ 
+     /// PATH_NEW_CONNECTION_ID for a path beside the first (section 4.4).
+@@ -1583,7 +1705,7 @@ impl<F: BufFactory> Connection<F> {
+             return Err(Error::InvalidPacket);
+         }
+ 
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidFrame);
+         };
+ 
+@@ -1626,7 +1748,7 @@ impl<F: BufFactory> Connection<F> {
+     fn socket_retire_scid_of_path(
+         &mut self, path: PathId, seq_num: u64, hdr: &Header,
+     ) -> Result<()> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidFrame);
+         };
+ 
+@@ -1650,11 +1772,9 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// The largest path id both ends allow now. None without the extension.
+     pub fn socket_max_path_id(&self) -> Option<u32> {
+-        match &self.socket_multipath {
+-            Multipath::On(agreed) =>
+-                u32::try_from(agreed.ours.min(agreed.theirs)).ok(),
+-            _ => None,
+-        }
++        let agreed = self.socket_multipath.agreed()?;
++
++        u32::try_from(agreed.ours.min(agreed.theirs)).ok()
+     }
+ 
+     /// Gives the peer a connection id for a path, and returns its number, which is counted for the path alone. Path 0
+@@ -1682,7 +1802,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+         let first_len = self.source_id().len();
+ 
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -1722,7 +1842,7 @@ impl<F: BufFactory> Connection<F> {
+     ///
+     /// [`IdLimit`]: enum.Error.html#IdLimit
+     pub fn socket_raise_max_path_id(&mut self, max_path_id: u32) -> Result<()> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -1745,7 +1865,7 @@ impl<F: BufFactory> Connection<F> {
+     /// Tells the peer what keeps this endpoint from a new path (section 4.7): its limit, or, with a path id, that it
+     /// gave no id that is left for that path.
+     pub fn socket_tell_blocked(&mut self, path_id: Option<u32>) -> Result<()> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+diff --git a/quiche/src/socket_multipath_any_order_tests.rs b/quiche/src/socket_multipath_any_order_tests.rs
+--- a/quiche/src/socket_multipath_any_order_tests.rs
++++ b/quiche/src/socket_multipath_any_order_tests.rs
+@@ -17,10 +17,7 @@ fn runs(usual: u64) -> u64 {
+ }
+ 
+ fn agreed(conn: &Connection) -> &Agreed {
+-    match &conn.socket_multipath {
+-        Multipath::On(agreed) => agreed,
+-        _ => panic!("no agreement"),
+-    }
++    conn.socket_multipath.agreed().unwrap()
+ }
+ 
+ /// What holds at any time (section 7.1 for the bounds).
+diff --git a/quiche/src/socket_multipath_carry.rs b/quiche/src/socket_multipath_carry.rs
+--- a/quiche/src/socket_multipath_carry.rs
++++ b/quiche/src/socket_multipath_carry.rs
+@@ -86,6 +86,14 @@ impl Carrying {
+         }
+     }
+ 
++    /// The first flushable stream whose data may leave on `path`.
++    #[inline(never)]
++    fn first_admitted<F: BufFactory>(
++        &self, streams: &StreamMap<F>, path: PathId, carries: bool,
++    ) -> Option<Arc<StreamPriorityKey>> {
++        streams.socket_first_flushable(|id| self.admits(id, path, carries))
++    }
++
+     /// Whether some stream may leave on a path that does not carry.
+     fn binds_to(&self, path: PathId) -> bool {
+         self.wishes.iter().any(|(_, wish)| {
+@@ -96,19 +104,24 @@ impl Carrying {
+ 
+ impl Multipath {
+     fn carrying(&self) -> Option<&Carrying> {
+-        match self {
+-            Multipath::On(agreed) => Some(&agreed.carrying),
+-            _ => None,
+-        }
++        self.agreed().map(|agreed| &agreed.carrying)
++    }
++
++    /// Whether a stream has a path of its own.
++    #[inline(always)]
++    pub(crate) fn has_wishes(&self) -> bool {
++        self.carrying()
++            .is_some_and(|carrying| !carrying.wishes.is_empty())
+     }
+ 
+     /// The first stream with something to send whose data may leave on `path`.
++    #[inline(always)]
+     pub(crate) fn flushable_on<F: BufFactory>(
+         &self, streams: &StreamMap<F>, path: PathId, carries: bool,
+     ) -> Option<Arc<StreamPriorityKey>> {
+         match self.carrying() {
+-            Some(carrying) if !carrying.wishes.is_empty() => streams
+-                .socket_first_flushable(|id| carrying.admits(id, path, carries)),
++            Some(carrying) if !carrying.wishes.is_empty() =>
++                carrying.first_admitted(streams, path, carries),
+ 
+             _ if carries => streams.peek_flushable(),
+ 
+@@ -117,21 +130,36 @@ impl Multipath {
+     }
+ 
+     /// Whether there is such a stream.
+-    #[inline]
++    #[inline(always)]
+     pub(crate) fn has_flushable_on<F: BufFactory>(
+         &self, streams: &StreamMap<F>, path: PathId, carries: bool,
+     ) -> bool {
+         match self.carrying() {
+             Some(carrying) if !carrying.wishes.is_empty() =>
+-                self.flushable_on(streams, path, carries).is_some(),
++                carrying.first_admitted(streams, path, carries).is_some(),
+ 
+             _ => carries && streams.has_flushable(),
+         }
+     }
+ 
++    /// The same for the path `pid` of `paths`. Without the extension every one is asked for all streams.
++    #[inline(always)]
++    pub(crate) fn has_flushable_at<F: BufFactory>(
++        &self, streams: &StreamMap<F>, paths: &PathMap, pid: usize,
++    ) -> bool {
++        if !self.is_agreed() {
++            return streams.has_flushable();
++        }
++
++        paths.get(pid).is_ok_and(|p| {
++            self.has_flushable_on(streams, p.socket_path_id, p.active())
++        })
++    }
++
+     /// Whether `path` acknowledges what came on `of`. Each path does so for itself, so that one that stopped working takes no
+     /// other's acknowledgements with it, and what a round trip is stays the same (section 5.4). For one that cannot, the
+     /// path that carries does.
++    #[inline(always)]
+     pub(crate) fn acknowledges(
+         &self, path: PathId, carries: bool, of: PathId,
+     ) -> bool {
+@@ -142,8 +170,9 @@ impl Multipath {
+     }
+ 
+     /// A piece of a stream left on the path that carries.
++    #[inline(always)]
+     pub(crate) fn sent_on_carrying(&mut self, piece: Copy) {
+-        if let Multipath::On(agreed) = self {
++        if let Some(agreed) = self.agreed_mut() {
+             let carrying = &mut agreed.carrying;
+ 
+             if !carrying.wishes.is_empty() &&
+@@ -157,6 +186,7 @@ impl Multipath {
+     }
+ 
+     /// The next copy to send on `path`.
++    #[inline(always)]
+     pub(crate) fn next_copy(&self, path: PathId) -> Option<Copy> {
+         self.carrying()
+             .filter(|carrying| carrying.second == Some(path))
+@@ -165,7 +195,7 @@ impl Multipath {
+ 
+     /// Of the next copy `sent` bytes are done with, or all if None.
+     pub(crate) fn copied(&mut self, sent: Option<usize>) {
+-        if let Multipath::On(agreed) = self {
++        if let Some(agreed) = self.agreed_mut() {
+             let copies = &mut agreed.carrying.copies;
+ 
+             match (copies.front_mut(), sent) {
+@@ -224,7 +254,7 @@ impl<F: BufFactory> Connection<F> {
+                 .is_some_and(|p| p.validated())
+         });
+ 
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -247,7 +277,7 @@ impl<F: BufFactory> Connection<F> {
+     pub fn socket_set_stream_path(
+         &mut self, stream_id: u64, wish: StreamPath,
+     ) -> Result<()> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -290,29 +320,31 @@ impl<F: BufFactory> Connection<F> {
+             multipath.has_flushable_on(&self.streams, path, false)
+     }
+ 
+-    /// The congestion windows of the paths that streams are bound to and that do not carry.
+-    pub(crate) fn socket_window_beside(&self) -> usize {
+-        let Some(carrying) = self
+-            .socket_multipath
+-            .carrying()
+-            .filter(|carrying| !carrying.wishes.is_empty())
+-        else {
+-            return 0;
++    /// What may be sent: `carrying_window`, and the congestion windows of the paths that streams are bound to and that do not
++    /// carry.
++    #[inline(never)]
++    pub(crate) fn socket_update_tx_cap(&mut self, carrying_window: u64) {
++        let Some(carrying) = self.socket_multipath.carrying() else {
++            return;
+         };
+ 
+-        self.paths
++        let window = self
++            .paths
+             .iter()
+             .filter(|(_, p)| p.socket_is_place() && !p.active())
+             .filter(|(_, p)| carrying.proven.contains(&p.socket_path_id))
+             .filter(|(_, p)| carrying.binds_to(p.socket_path_id))
+-            .map(|(_, p)| p.recovery.cwnd_available())
+-            .fold(0, usize::saturating_add)
++            .map(|(_, p)| p.recovery.cwnd_available() as u64)
++            .fold(carrying_window, u64::saturating_add);
++
++        self.socket_set_tx_cap(window);
+     }
+ 
+     /// Decides anew which path carries, after anything that may change it. What a silent path did not get acknowledged is
+     /// sent on the one that carries too (section 5.7), once each time it falls silent.
++    #[inline(never)]
+     pub(crate) fn socket_settle(&mut self) {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return;
+         };
+ 
+@@ -323,7 +355,7 @@ impl<F: BufFactory> Connection<F> {
+         self.paths.socket_find_places();
+         self.socket_drop_left_addresses();
+ 
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return;
+         };
+ 
+diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
+--- a/quiche/src/socket_multipath_carry_tests.rs
++++ b/quiche/src/socket_multipath_carry_tests.rs
+@@ -451,7 +451,7 @@ fn s5_6_an_urgent_stream_goes_on_both() {
+         if written < 500_000 {
+             written = net.write(false, 0, written, 500_000, true);
+         }
+-        if let Multipath::On(agreed) = &net.client.socket_multipath {
++        if let Some(agreed) = net.client.socket_multipath.agreed() {
+             most = most.max(agreed.carrying.copy_count());
+         }
+         all_read(net, true, 0, 500_000)
+@@ -568,7 +568,7 @@ fn s7_wishes_and_copies_are_bounded() {
+             .is_ok_and(|(_, fin)| !fin)
+         {}
+     }
+-    let Multipath::On(agreed) = &net.client.socket_multipath else {
++    let Some(agreed) = net.client.socket_multipath.agreed() else {
+         panic!("no agreement");
+     };
+     assert!(agreed.carrying.wish_count() <= net.client.streams.len() + 1);
+diff --git a/quiche/src/socket_multipath_close.rs b/quiche/src/socket_multipath_close.rs
+--- a/quiche/src/socket_multipath_close.rs
++++ b/quiche/src/socket_multipath_close.rs
+@@ -6,7 +6,6 @@ use super::*;
+ use crate::path::Path;
+ use crate::path::PathMap;
+ 
+-use std::net::SocketAddr;
+ 
+ /// A wish about a path (section 3.3): which paths the peer is to send on. It need not follow it.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -180,41 +179,47 @@ impl Agreed {
+ impl Multipath {
+     /// Whether a path was opened and not abandoned.
+     pub(super) fn is_open(&self, path: PathId) -> bool {
+-        matches!(self, Multipath::On(agreed) if agreed.is_open(path))
++        self.agreed().is_some_and(|agreed| agreed.is_open(path))
+     }
+ 
+     /// Whether what is asked in a packet of `path` cannot be answered where it came from.
+     pub(crate) fn is_not_answered(&self, path: PathId) -> bool {
+         self.is_ended(path) ||
+-            matches!(self, Multipath::On(agreed) if agreed.came_late)
++            self.agreed().is_some_and(|agreed| agreed.came_late)
+     }
+ 
+     /// Whether a path was abandoned by either end.
++    #[inline(always)]
+     pub(crate) fn is_ended(&self, path: PathId) -> bool {
+-        match self {
+-            Multipath::On(agreed) => agreed.ended.contains(path.to_wire()),
+-            _ => false,
+-        }
++        self.agreed()
++            .is_some_and(|agreed| agreed.ended.contains(path.to_wire()))
+     }
+ 
+     /// Whether everything of the first path is gone.
++    #[inline(always)]
+     pub(super) fn first_is_over(&self) -> bool {
+-        matches!(self, Multipath::On(agreed) if agreed.first.end == End::Over)
++        self.agreed()
++            .is_some_and(|agreed| agreed.first.end == End::Over)
+     }
+ 
+     /// Whether a server's last path was abandoned and it waits for another.
++    #[inline(always)]
+     pub(crate) fn awaits_a_path(&self) -> bool {
+-        matches!(self, Multipath::On(agreed) if agreed.leaving.last.is_some())
++        self.agreed()
++            .is_some_and(|agreed| agreed.leaving.last.is_some())
+     }
+ 
+     /// When the next path is to be forgotten or given up.
++    #[inline(always)]
+     pub(crate) fn timer(&self) -> Option<Instant> {
+-        let Multipath::On(agreed) = self else {
+-            return None;
+-        };
++        self.agreed().and_then(Agreed::timer)
++    }
++}
+ 
+-        agreed
+-            .lives()
++impl Agreed {
++    #[inline(never)]
++    fn timer(&self) -> Option<Instant> {
++        self.lives()
+             .flat_map(|life| {
+                 let end = match life.end {
+                     End::Until(at) => Some(at),
+@@ -223,7 +228,7 @@ impl Multipath {
+                 [end, life.given_up_at]
+             })
+             .flatten()
+-            .chain(agreed.leaving.last.as_ref().map(|last| last.until))
++            .chain(self.leaving.last.as_ref().map(|last| last.until))
+             .min()
+     }
+ }
+@@ -254,7 +259,7 @@ impl<F: BufFactory> Connection<F> {
+         &mut self, path_id: u32, error_code: u64,
+     ) -> Result<()> {
+         let path = PathId(path_id);
+-        let Multipath::On(agreed) = &self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -279,7 +284,7 @@ impl<F: BufFactory> Connection<F> {
+         &mut self, path_id: u32, status: PathStatus,
+     ) -> Result<()> {
+         let path = PathId(path_id);
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -301,7 +306,7 @@ impl<F: BufFactory> Connection<F> {
+     pub fn socket_path_status(
+         &self, path_id: u32,
+     ) -> (Option<PathStatus>, Option<PathStatus>) {
+-        let Multipath::On(agreed) = &self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed() else {
+             return (None, None);
+         };
+ 
+@@ -317,7 +322,7 @@ impl<F: BufFactory> Connection<F> {
+     pub(super) fn socket_status_received(
+         &mut self, path: PathId, status: PathStatus, seq_num: u64,
+     ) {
+-        if let Multipath::On(agreed) = &mut self.socket_multipath {
++        if let Some(agreed) = self.socket_multipath.agreed_mut() {
+             agreed
+                 .life_or_new(path, &self.ids)
+                 .status
+@@ -330,7 +335,7 @@ impl<F: BufFactory> Connection<F> {
+         &mut self, path: PathId, now: Instant,
+     ) -> Result<()> {
+         let wait = self.socket_late_packets_for();
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidFrame);
+         };
+ 
+@@ -362,7 +367,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// The place that carries on for a path that ends.
+     pub(super) fn socket_heir(&self, path: PathId) -> Option<usize> {
+-        let Multipath::On(agreed) = &self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed() else {
+             return None;
+         };
+ 
+@@ -375,9 +380,33 @@ impl<F: BufFactory> Connection<F> {
+             .is_some_and(|p| p.validated())
+     }
+ 
++    /// Reads a packet on a connection with the extension, and does what it leads to.
++    #[inline(never)]
++    pub(crate) fn socket_recv_with_others(
++        &mut self, buf: &mut [u8], info: &crate::RecvInfo,
++        recv_pid: Option<usize>,
++    ) -> Result<usize> {
++        let read = self.recv_single::<true>(buf, info, recv_pid)?;
++
++        self.socket_after_packet(crate::now())?;
++        self.socket_settle();
++
++        Ok(read)
++    }
++
++    /// Closes the connection for an error, and gives it back. Apart from recv(), where the switch over all errors would
++    /// stand in the way of every packet.
++    #[inline(never)]
++    pub(crate) fn socket_close_for(&mut self, e: Error) -> Error {
++        self.close(false, e.to_wire(), b"").ok();
++
++        e
++    }
++
+     /// The end of the packet at hand: the paths the peer abandoned in it go.
+-    pub(crate) fn socket_after_packet(&mut self, now: Instant) -> Result<()> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++    #[inline(never)]
++    fn socket_after_packet(&mut self, now: Instant) -> Result<()> {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Ok(());
+         };
+ 
+@@ -413,7 +442,7 @@ impl<F: BufFactory> Connection<F> {
+                 .and_then(|pid| self.paths.get(pid).ok())
+                 .map_or(Duration::ZERO, |p| p.recovery.pto());
+ 
+-            if let Multipath::On(agreed) = &mut self.socket_multipath {
++            if let Some(agreed) = self.socket_multipath.agreed_mut() {
+                 agreed.leaving.last = Some(LastPath {
+                     path,
+                     until: waiting
+@@ -437,22 +466,18 @@ impl<F: BufFactory> Connection<F> {
+     ) -> Result<()> {
+         let heir = self.socket_heir(path);
+         let late_for = self.socket_late_packets_for();
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+         let open = agreed.is_open(path);
+         let id = path.to_wire();
+-        agreed.ended.insert(id..id + 1);
++        agreed.ended.push_item(id);
+         agreed.due.cids_blocked.retain(|blocked| *blocked != path);
+         agreed.owe_abandon(path, error_code);
+         agreed.refused.retain(|(refused, _)| *refused != path);
+ 
+-        if let Some(seal) =
+-            &mut self.crypto_ctx[packet::Epoch::Application].crypto_seal
+-        {
+-            seal.socket_paths.forget(path);
+-        }
++        agreed.keys.forget(path);
+ 
+         if !open {
+             self.socket_forget_path(path);
+@@ -484,7 +509,7 @@ impl<F: BufFactory> Connection<F> {
+             ids.socket_end();
+         }
+ 
+-        if let Multipath::On(agreed) = &mut self.socket_multipath {
++        if let Some(agreed) = self.socket_multipath.agreed_mut() {
+             if let Some(life) = agreed.life_mut(path) {
+                 *life = Life {
+                     end,
+@@ -502,7 +527,7 @@ impl<F: BufFactory> Connection<F> {
+     /// Nothing is kept of a path but that its id was used. The application is told of our ids for it, which it need not
+     /// know any more.
+     fn socket_forget_path(&mut self, path: PathId) {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return;
+         };
+ 
+@@ -540,7 +565,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+         self.paths.socket_find_places();
+ 
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return;
+         };
+ 
+@@ -566,7 +591,7 @@ impl<F: BufFactory> Connection<F> {
+     fn socket_path_timeout(&mut self, path: PathId, now: Instant) {
+         let works = self.paths.socket_place_of(path).is_some();
+         let others = self.socket_heir(path).is_some();
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return;
+         };
+ 
+diff --git a/quiche/src/socket_multipath_close_tests.rs b/quiche/src/socket_multipath_close_tests.rs
+--- a/quiche/src/socket_multipath_close_tests.rs
++++ b/quiche/src/socket_multipath_close_tests.rs
+@@ -9,10 +9,7 @@ const FIRST: usize = 0;
+ const SECOND: usize = 1;
+ 
+ fn agreed(conn: &Connection) -> &Agreed {
+-    match &conn.socket_multipath {
+-        Multipath::On(agreed) => agreed,
+-        _ => panic!("no agreement"),
+-    }
++    conn.socket_multipath.agreed().unwrap()
+ }
+ 
+ fn open_ids(conn: &Connection) -> Vec<u32> {
+@@ -236,7 +233,7 @@ fn s3_4_the_last_path_abandoned_by_the_peer() {
+     let mut net = Net::new(2, 26);
+     net.links[SECOND].delay = 15 * MS;
+     net.open(SECOND).unwrap();
+-    if let Multipath::On(agreed) = &mut net.client.socket_multipath {
++    if let Some(agreed) = net.client.socket_multipath.agreed_mut() {
+         agreed.owe_abandon(PathId::FIRST, 0);
+     }
+     net.until("the wait", |net| net.server.socket_multipath.awaits_a_path());
+@@ -430,9 +427,7 @@ fn s7_1_paths_opened_and_dropped_in_a_loop_leave_nothing() {
+                 0
+             );
+             assert_eq!(agreed(conn).ended.iter().count(), 1);
+-            let keys = &conn.crypto_ctx[packet::Epoch::Application];
+-            let seal = keys.crypto_seal.as_ref().unwrap();
+-            assert_eq!(seal.socket_paths.count(), 0);
++            assert_eq!(agreed(conn).keys.0.len(), 0);
+         }
+     }
+     net.is_well();
+diff --git a/quiche/src/socket_multipath_move.rs b/quiche/src/socket_multipath_move.rs
+--- a/quiche/src/socket_multipath_move.rs
++++ b/quiche/src/socket_multipath_move.rs
+@@ -171,8 +171,8 @@ impl<F: BufFactory> Connection<F> {
+             .ok_or(Error::Done)?;
+         let old = self.paths.get(old)?;
+         let same_id = ids
+-            .find_scid_seq(&hdr.dcid)
+-            .is_some_and(|(seq, _)| old.active_scid_seq == Some(seq));
++            .socket_scid_seq(&hdr.dcid)
++            .is_some_and(|seq| old.active_scid_seq == Some(seq));
+         let seq = ids
+             .lowest_available_dcid_seq()
+             .filter(|_| !same_id)
+@@ -189,6 +189,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// The client sent more than questions from another address than its path's: the path is there now. Until that is
+     /// proven the old address stays known.
++    #[inline(never)]
+     pub(crate) fn socket_move_place(
+         &mut self, path: PathId, to: usize, now: Instant,
+     ) -> Result<()> {
+@@ -298,9 +299,11 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// Whether a client takes a packet from addresses it does not use, any more or yet: one of a server it has a path to. It
+     /// may be late, on a path that ended or moved.
+-    pub(crate) fn socket_may_be_late(&self, from: SocketAddr) -> bool {
+-        matches!(&self.socket_multipath, Multipath::On(agreed) if !agreed.others.is_empty()) &&
+-            self.paths.iter().any(|(_, p)| p.peer_addr() == from)
++    #[inline(never)]
++    pub(crate) fn socket_may_be_late(&self, info: &crate::RecvInfo) -> bool {
++        self.socket_multipath.is_agreed() &&
++            !self.socket_multipath.others().is_empty() &&
++            self.paths.iter().any(|(_, p)| p.peer_addr() == info.from)
+     }
+ 
+     /// The client tries to open a path between the addresses of another one (section 5.2), which is not done here. If that
+@@ -309,7 +312,7 @@ impl<F: BufFactory> Connection<F> {
+     pub(super) fn socket_refuse_path(&mut self, path: PathId) -> Result<()> {
+         let now = crate::now();
+         let wait = self.socket_multipath.longest(Duration::ZERO, &self.paths);
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Ok(());
+         };
+ 
+diff --git a/quiche/src/socket_multipath_move_tests.rs b/quiche/src/socket_multipath_move_tests.rs
+--- a/quiche/src/socket_multipath_move_tests.rs
++++ b/quiche/src/socket_multipath_move_tests.rs
+@@ -10,10 +10,7 @@ const FIRST: usize = 0;
+ const SECOND: usize = 1;
+ 
+ fn agreed(conn: &Connection) -> &Agreed {
+-    match &conn.socket_multipath {
+-        Multipath::On(agreed) => agreed,
+-        _ => panic!("no agreement"),
+-    }
++    conn.socket_multipath.agreed().unwrap()
+ }
+ 
+ /// What a router makes of the client's address from now on.
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+--- a/quiche/src/socket_multipath_open.rs
++++ b/quiche/src/socket_multipath_open.rs
+@@ -184,7 +184,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+         let forbids = self.peer_transport_params.disable_active_migration;
+ 
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+ 
+@@ -235,8 +235,34 @@ impl<F: BufFactory> Connection<F> {
+             })
+     }
+ 
++    /// send_on_path() on a connection with the extension: with more than one path open, each in turn that has something to
++    /// send.
++    #[inline(never)]
++    pub(crate) fn socket_send_with_others(
++        &mut self, out: &mut [u8], from: Option<SocketAddr>,
++        to: Option<SocketAddr>,
++    ) -> Result<(usize, crate::SendInfo)> {
++        if self.socket_multipath.has_open_others() &&
++            !self.is_closed() &&
++            (from.is_none() || to.is_none())
++        {
++            return self.socket_send_over_paths(out, from, to);
++        }
++
++        self.socket_send_between(out, from, to)
++    }
++
++    #[inline(never)]
++    fn socket_send_between(
++        &mut self, out: &mut [u8], from: Option<SocketAddr>,
++        to: Option<SocketAddr>,
++    ) -> Result<(usize, crate::SendInfo)> {
++        self.socket_send_on_one_path::<true>(out, from, to)
++    }
++
+     /// `send_on_path()` where several paths are open: the first of them, in the order of [`Self::socket_send_order()`], that
+     /// has a packet. One whose congestion window is full holds no other up.
++    #[inline(never)]
+     pub(crate) fn socket_send_over_paths(
+         &mut self, out: &mut [u8], from: Option<SocketAddr>,
+         to: Option<SocketAddr>,
+@@ -261,7 +287,7 @@ impl<F: BufFactory> Connection<F> {
+                 continue;
+             }
+ 
+-            match self.send_on_path(out, Some(local), Some(peer)) {
++            match self.socket_send_between(out, Some(local), Some(peer)) {
+                 Err(Error::Done) => (),
+                 sent => return sent,
+             }
+@@ -304,7 +330,7 @@ impl<F: BufFactory> Connection<F> {
+     fn socket_put_path(
+         &mut self, path: PathId, local: SocketAddr, peer: SocketAddr,
+     ) -> Result<usize> {
+-        let Multipath::On(agreed) = &mut self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed_mut() else {
+             return Err(Error::InvalidState);
+         };
+         agreed.refused.retain(|(refused, _)| *refused != path);
+@@ -336,10 +362,10 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// Whether this server would follow the client onto a path that is not open: both ends gave an id for it, no other path
+     /// has these addresses, and few enough wait for a proof.
+-    pub(crate) fn socket_may_follow(
++    pub(super) fn socket_may_follow(
+         &self, path: PathId, info: &crate::RecvInfo,
+     ) -> bool {
+-        let Multipath::On(agreed) = &self.socket_multipath else {
++        let Some(agreed) = self.socket_multipath.agreed() else {
+             return false;
+         };
+ 
+@@ -367,6 +393,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+     /// The first packet of a path that is not open was the client's: the server follows. It may send there three times what
+     /// came until the client answered (section 3.1).
++    #[inline(never)]
+     pub(crate) fn socket_follow(
+         &mut self, path: PathId, hdr: &Header, info: &crate::RecvInfo,
+         len: usize,
+@@ -393,9 +420,36 @@ impl<F: BufFactory> Connection<F> {
+         self.socket_note_scid(path, hdr, pid)
+     }
+ 
++    /// The place a packet counts for, if it is not for the first path to say: one of another path, or a late one.
++    #[inline(never)]
++    pub(crate) fn socket_received_elsewhere(
++        &mut self, path: PathId, hdr: &Header, info: &crate::RecvInfo,
++        len: usize, known: Option<usize>,
++    ) -> Result<Option<usize>> {
++        // Late on a path that was abandoned. It is read, and belongs to no address any more.
++        if self.socket_multipath.is_ended(path) {
++            return self.paths.get_active_path_id().map(Some);
++        }
++
++        if path != PathId::FIRST || (!self.is_server && known.is_none()) {
++            return self.socket_received_on(path, hdr, info, len).map(Some);
++        }
++
++        // These addresses are another path's.
++        if hdr.ty == Type::Short &&
++            known
++                .and_then(|pid| self.paths.get(pid).ok())
++                .is_some_and(|p| !p.socket_on_first())
++        {
++            return Err(Error::Done);
++        }
++
++        Ok(None)
++    }
++
+     /// Where a packet of an open path came to. A server follows it to new addresses. To a client only what is late comes from
+     /// elsewhere than the path is, and it counts for where the path is now.
+-    pub(crate) fn socket_received_on(
++    fn socket_received_on(
+         &mut self, path: PathId, hdr: &Header, info: &crate::RecvInfo,
+         len: usize,
+     ) -> Result<usize> {
+@@ -414,7 +468,7 @@ impl<F: BufFactory> Connection<F> {
+                 let place =
+                     self.paths.socket_place_of(path).ok_or(Error::Done)?;
+ 
+-                if let Multipath::On(agreed) = &mut self.socket_multipath {
++                if let Some(agreed) = self.socket_multipath.agreed_mut() {
+                     agreed.came_late = true;
+                 }
+ 
+@@ -436,7 +490,7 @@ impl<F: BufFactory> Connection<F> {
+         };
+ 
+         // One the peer retired since says nothing.
+-        if let Some((seq, _)) = ids.find_scid_seq(&hdr.dcid) {
++        if let Some(seq) = ids.socket_scid_seq(&hdr.dcid) {
+             ids.link_scid_to_path_id(seq, pid)?;
+             self.paths.get_mut(pid)?.active_scid_seq = Some(seq);
+         }
+diff --git a/quiche/src/socket_multipath_open_tests.rs b/quiche/src/socket_multipath_open_tests.rs
+--- a/quiche/src/socket_multipath_open_tests.rs
++++ b/quiche/src/socket_multipath_open_tests.rs
+@@ -134,10 +134,7 @@ fn s3_2_1_what_is_missing_for_a_path_is_told() {
+ }
+ 
+ fn agreed(conn: &Connection) -> &Agreed {
+-    match &conn.socket_multipath {
+-        Multipath::On(agreed) => agreed,
+-        _ => panic!("no agreement"),
+-    }
++    conn.socket_multipath.agreed().unwrap()
+ }
+ 
+ /// Section 2.2: a server that forbids moves has no second path to the address of the handshake, and may to another.
+diff --git a/quiche/src/socket_multipath_tests.rs b/quiche/src/socket_multipath_tests.rs
+--- a/quiche/src/socket_multipath_tests.rs
++++ b/quiche/src/socket_multipath_tests.rs
+@@ -39,10 +39,30 @@ fn closed_with<F: BufFactory>(conn: &Connection<F>) -> Option<u64> {
+     conn.local_error.as_ref().map(|e| e.error_code)
+ }
+ 
+-/// Makes `conn` send the parameter whatever it was configured with, as a peer may.
++/// Makes `conn` send the parameter whatever it was configured with, as a peer may. Written by hand: a value that we never
++/// offer has no place in `TransportParams`.
+ fn send_parameter(conn: &mut Connection, max: u64) {
+-    conn.local_transport_params.initial_max_path_id = Some(max);
+-    conn.encode_transport_params().unwrap();
++    conn.local_transport_params.initial_max_path_id = None;
++    let mut raw = [0; 512];
++    let len = crate::TransportParams::encode(
++        &conn.local_transport_params,
++        conn.is_server,
++        &mut raw,
++    )
++    .unwrap()
++    .len();
++    let mut b = octets::OctetsMut::with_slice(&mut raw[len..]);
++    crate::TransportParams::encode_param(
++        &mut b,
++        INITIAL_MAX_PATH_ID,
++        octets::varint_len(max),
++    )
++    .unwrap();
++    b.put_varint(max).unwrap();
++    let len = len + b.off();
++    conn.handshake
++        .socket_set_raw_transport_params(&raw[..len])
++        .unwrap();
+ }
+ 
+ /// Bytes of a stream the peer has not acknowledged.
+@@ -450,7 +470,7 @@ fn s2_3_one_rtt_packets_are_acknowledged_with_path_ack() {
+ 
+ #[test]
+ fn s2_3_no_path_ack_before_the_handshake_is_complete() {
+-    let multipath = Multipath::On(Box::new(Agreed::new(0, 0, Pipe::server_addr())));
++    let multipath = Multipath(Some(Box::new(Extension::On(Agreed::new(0, 0, Pipe::server_addr())))));
+     let frame = |epoch, completed| {
+         multipath.ack_frame(epoch, completed, 1, ranges(&[0..1]))
+     };
+@@ -768,8 +788,8 @@ fn s4_4_an_id_is_1_to_20_bytes_long() {
+ /// Section 4: a frame of the extension in any packet but a 1-RTT one is a PROTOCOL_VIOLATION.
+ #[test]
+ fn s4_only_one_rtt_packets_bring_them() {
+-    let on = Multipath::On(Box::new(Agreed::new(0, 0, Pipe::server_addr())));
+-    for multipath in [on, Multipath::Offered, Multipath::Withheld] {
++    let on = Multipath(Some(Box::new(Extension::On(Agreed::new(0, 0, Pipe::server_addr())))));
++    for multipath in [on, Multipath::new(true), Multipath(Some(Box::new(Extension::Withheld)))] {
+         for ty in [Type::Initial, Type::Handshake, Type::ZeroRTT] {
+             assert_eq!(multipath.admits(ty), Err(Error::InvalidPacket));
+         }
+@@ -888,10 +908,7 @@ fn s4_6_max_path_id_only_rises_within_its_bounds() {
+             &[Frame::Path(PathFrame::MaxPathId { max })],
+             &mut buf,
+         )
+-        .map(|_| match &pipe.server.socket_multipath {
+-            Multipath::On(agreed) => agreed.theirs,
+-            _ => panic!("no agreement"),
+-        })
++        .map(|_| pipe.server.socket_multipath.agreed().unwrap().theirs)
+     };
+ 
+     assert_eq!(told(&mut pipe, 0), Ok(0));
+@@ -1021,18 +1038,37 @@ const ALGORITHMS: [crypto::Algorithm; 3] = [
+     crypto::Algorithm::ChaCha20_Poly1305,
+ ];
+ 
+-fn keys(alg: crypto::Algorithm) -> (crypto::Seal, crypto::Open) {
++/// A key and the contexts of the paths beside the first, as a connection has them.
++struct Sealing {
++    key: crypto::Seal,
++    paths: PathKeys,
++}
++
++fn keys(alg: crypto::Algorithm) -> (Sealing, crypto::Open) {
+     let secret = [0x42; 32];
+     (
+-        crypto::Seal::from_secret(alg, &secret).unwrap(),
++        Sealing {
++            key: crypto::Seal::from_secret(alg, &secret).unwrap(),
++            paths: PathKeys::default(),
++        },
+         crypto::Open::from_secret(alg, &secret).unwrap(),
+     )
+ }
+ 
+-fn seal(key: &mut crypto::Seal, pn: PathPacketNumber) -> Result<Vec<u8>> {
++/// As send_single_for_type() seals.
++fn seal(sealing: &mut Sealing, pn: PathPacketNumber) -> Result<Vec<u8>> {
++    let Sealing { key, paths } = sealing;
+     let mut buf = vec![0x11; 40];
+-    let len = key.seal_with_u64_counter(pn, b"header", &mut buf, 24, None)?;
+-    buf.truncate(len);
++
++    if pn.path != PathId::FIRST {
++        paths.swap(pn, key)?;
++    }
++    let len = key.seal_with_u64_counter(pn, b"header", &mut buf, 24, None);
++    if pn.path != PathId::FIRST {
++        paths.swap(pn, key)?;
++    }
++
++    buf.truncate(len?);
+     Ok(buf)
+ }
+ 
+@@ -1097,7 +1133,10 @@ fn s2_4_a_number_is_sealed_once_on_each_path() {
+ fn s2_5_a_path_goes_on_counting_with_the_next_key() {
+     for alg in ALGORITHMS {
+         let (sealing, opening) = keys(alg);
+-        let mut next = sealing.derive_next_packet_key().unwrap();
++        let mut next = Sealing {
++            key: sealing.key.derive_next_packet_key().unwrap(),
++            paths: PathKeys::default(),
++        };
+         let next_open = opening.derive_next_packet_key().unwrap();
+ 
+         for id in [1, 2] {
+@@ -1123,7 +1162,7 @@ fn with_open_paths(ids: &[u32]) -> Multipath {
+         agreed.other_or_new(path(*id), &first).numbers =
+             Some(Box::new(Numbers::new()));
+     }
+-    Multipath::On(Box::new(agreed))
++    Multipath(Some(Box::new(Extension::On(agreed))))
+ }
+ 
+ fn an_update() -> packet::KeyUpdate {
+@@ -1148,19 +1187,19 @@ fn s2_5_the_older_key_is_told_on_the_packets_own_path() {
+         assert!(multipath.before_key_update(number(id, 1 << 50), &update));
+     }
+ 
+-    multipath.opened_with_current_key(number(1, 10), Some(&mut update));
++    multipath.opened_with_current_key(number(1, 10), &mut update);
+     assert!(multipath.before_key_update(number(1, 9), &update));
+     assert!(!multipath.before_key_update(number(1, 10), &update));
+     assert!(multipath.before_key_update(number(0, 5000), &update));
+     assert!(multipath.before_key_update(number(2, 5000), &update));
+ 
+-    multipath.opened_with_current_key(number(0, 4000), Some(&mut update));
++    multipath.opened_with_current_key(number(0, 4000), &mut update);
+     assert!(multipath.before_key_update(number(0, 3999), &update));
+     assert!(!multipath.before_key_update(number(0, 4000), &update));
+     assert!(!multipath.before_key_update(number(1, 10), &update));
+ 
+     // A later packet does not move the mark, and the next update takes it away.
+-    multipath.opened_with_current_key(number(1, 20), Some(&mut update));
++    multipath.opened_with_current_key(number(1, 20), &mut update);
+     assert!(!multipath.before_key_update(number(1, 15), &update));
+     multipath.keys_replaced();
+     assert!(multipath.before_key_update(number(1, 15), &an_update()));
+@@ -1247,10 +1286,7 @@ fn pipe_with_paths(max: u32) -> Pipe {
+ }
+ 
+ fn agreement(conn: &Connection) -> &Agreed {
+-    match &conn.socket_multipath {
+-        Multipath::On(agreed) => agreed,
+-        _ => panic!("no agreement"),
+-    }
++    conn.socket_multipath.agreed().unwrap()
+ }
+ 
+ fn give(conn: &mut Connection, path_id: u32) -> Result<(u64, Vec<u8>)> {
+@@ -1940,6 +1976,9 @@ pub(super) fn one_rtt(
+         .crypto_seal
+         .as_mut()
+         .unwrap();
++    if pn.path != PathId::FIRST {
++        conn.socket_multipath.swap_key(pn, seal).unwrap();
++    }
+     let len = packet::encrypt_pkt(
+         &mut b,
+         pn,
+@@ -1950,6 +1989,9 @@ pub(super) fn one_rtt(
+         seal,
+     )
+     .unwrap();
++    if pn.path != PathId::FIRST {
++        conn.socket_multipath.swap_key(pn, seal).unwrap();
++    }
+     out.truncate(len);
+     out
+ }
+@@ -1992,7 +2034,7 @@ fn two_paths_with(rtt: Option<Duration>) -> Pipe {
+         at.peer_verified_local_address = true;
+         let pid = conn.paths.insert_path(at, conn.is_server).unwrap();
+ 
+-        let Multipath::On(agreed) = &mut conn.socket_multipath else {
++        let Some(agreed) = conn.socket_multipath.agreed_mut() else {
+             panic!("no agreement");
+         };
+         let other = agreed.other_mut(path(1)).unwrap();
+@@ -2080,6 +2122,53 @@ fn s1_data_goes_over_either_path_each_counting_for_itself() {
+     assert_eq!(pipe.server.lost_count, 0);
+ }
+ 
++/// Section 2.3: an ACK frame is for the first path, also behind a PATH_ACK of another path in the same packet.
++#[test]
++fn s2_3_an_ack_frame_is_for_the_first_path_after_any_path_ack() {
++    let mut pipe = two_paths();
++    assert_eq!(pipe.advance(), Ok(()));
++
++    // Both paths of the server sent a packet that was not acknowledged, with numbers that the other did not use.
++    send_on(&mut pipe.server, 1);
++    pipe.server.stream_send(1, b"on path 1", false).unwrap();
++    let _ = test_utils::emit_flight(&mut pipe.server).unwrap();
++    send_on(&mut pipe.server, 0);
++    pipe.server.stream_send(5, b"on path 0", false).unwrap();
++    let _ = test_utils::emit_flight(&mut pipe.server).unwrap();
++    let sent = [0, 1].map(|id| {
++        space(&mut pipe.server, id).largest_tx_pkt_num.unwrap()
++    });
++    assert!(sent[1] < sent[0]);
++
++    let dcid = pipe.client.destination_id().into_owned();
++    let on = pipe.client.paths.get_active().unwrap();
++    let (id, info) = (on.socket_path_id, crate::RecvInfo {
++        from: on.local_addr(),
++        to: on.peer_addr(),
++    });
++    let next = *pipe.client.socket_next_pkt_num(id).unwrap();
++    let pn = PathPacketNumber::new(id, next).unwrap();
++    let mut packet = one_rtt(&mut pipe.client, &dcid, pn, &[
++        Frame::Path(PathFrame::Ack {
++            path_id: 1,
++            ack_delay: 0,
++            ranges: ranges(&[sent[1]..sent[1] + 1]),
++            ecn_counts: None,
++        }),
++        Frame::ACK {
++            ack_delay: 0,
++            ranges: ranges(&[sent[0]..sent[0] + 1]),
++            ecn_counts: None,
++        },
++    ]);
++
++    let len = packet.len();
++    assert_eq!(pipe.server.recv(&mut packet, info), Ok(len));
++    assert_eq!(closed_with(&pipe.server), None);
++    assert_eq!(unacknowledged(&pipe.server, 1), 0);
++    assert_eq!(unacknowledged(&pipe.server, 5), 0);
++}
++
+ /// Sections 2.3 and 4.1: a PATH_ACK is for the packets of its path. The same numbers on the other stay unacknowledged.
+ #[test]
+ fn s4_1_a_path_ack_never_touches_another_paths_packets() {
+@@ -2212,7 +2301,10 @@ fn s2_5_a_late_packet_of_the_old_key_is_read_on_either_path() {
+         carry(&mut pipe, 0, 30_000);
+         assert_eq!(pipe.advance(), Ok(()));
+ 
++        // The path the late one is on has gone far ahead: its number is higher than the first with the new key.
+         send_on(&mut pipe.client, late_on);
++        carry(&mut pipe, 16, 200_000);
++        assert_eq!(pipe.advance(), Ok(()));
+         pipe.client.stream_send(4, b"late", true).unwrap();
+         let late = test_utils::emit_flight(&mut pipe.client).unwrap();
+ 
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -654,6 +654,14 @@ impl Handshake {
+         })
+     }
+ 
++    /// socket-multipath: parameters that TransportParams cannot hold, as a peer may send them.
++    #[cfg(test)]
++    pub fn socket_set_raw_transport_params(&mut self, raw: &[u8]) -> Result<()> {
++        map_result(unsafe {
++            SSL_set_quic_transport_params(self.as_mut_ptr(), raw.as_ptr(), raw.len())
++        })
++    }
++
+     pub fn set_quic_transport_params(
+         &mut self, params: &crate::TransportParams, is_server: bool,
+     ) -> Result<()> {
+diff --git a/quiche/src/transport_params.rs b/quiche/src/transport_params.rs
+--- a/quiche/src/transport_params.rs
++++ b/quiche/src/transport_params.rs
+@@ -191,7 +191,8 @@ pub struct TransportParams {
+     pub max_datagram_frame_size: Option<u64>,
+     /// socket-multipath: the largest path id this endpoint offers (RFC 10069 section 2.1). Of parameters that
+     /// were read it is always None: see socket_multipath::peer_initial_max_path_id.
+-    pub initial_max_path_id: Option<u64>,
++    /// A byte is enough for the largest offer, and there was room for it: do_handshake copies all of these for each packet.
++    pub initial_max_path_id: Option<u8>,
+     /// Unknown peer transport parameters and values, if any.
+     pub unknown_params: Option<UnknownTransportParameters>,
+     // pub preferred_address: ...,
+@@ -572,7 +573,7 @@ impl TransportParams {
+         }
+ 
+         // socket-multipath
+-        if let Some(max) = tp.initial_max_path_id {
++        if let Some(max) = tp.initial_max_path_id.map(u64::from) {
+             TransportParams::encode_param(
+                 &mut b,
+                 crate::socket_multipath::INITIAL_MAX_PATH_ID,

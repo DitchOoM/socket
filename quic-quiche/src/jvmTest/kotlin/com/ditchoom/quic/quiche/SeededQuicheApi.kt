@@ -179,6 +179,81 @@ internal class SeededQuicheApi(
         peerLen: Int,
     ): ProbeOutcome = seeded { delegate.connProbePath(conn, localAddr, localLen, peerAddr, peerLen) }
 
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit = seeded { delegate.connMaxPathId(conn) }
+
+    override fun connRaiseMaxPathId(
+        conn: QuicheConn,
+        largest: MultipathId,
+    ): Int = seeded { delegate.connRaiseMaxPathId(conn, largest) }
+
+    override fun connScidsLeftOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+    ): Long = seeded { delegate.connScidsLeftOnPath(conn, path) }
+
+    override fun connNewScidOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): QuicheNumber = seeded { delegate.connNewScidOnPath(conn, path, scidAddr, scidLen, resetTokenAddr) }
+
+    override fun connOpenPath(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): PathOpening = seeded { delegate.connOpenPath(conn, localAddr, localLen, peerAddr, peerLen, initialRttNanos) }
+
+    override fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int = seeded { delegate.connCarryOnPath(conn, order) }
+
+    override fun connMovePath(
+        conn: QuicheConn,
+        path: MultipathId,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): QuicheNumber = seeded { delegate.connMovePath(conn, path, localAddr, localLen, peerAddr, peerLen) }
+
+    override fun connAbandonPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        errorCode: Long,
+    ): Int = seeded { delegate.connAbandonPath(conn, path, errorCode) }
+
+    override fun connSetPathWish(
+        conn: QuicheConn,
+        path: MultipathId,
+        wish: PathWish,
+    ): Int = seeded { delegate.connSetPathWish(conn, path, wish) }
+
+    override fun connSetStreamPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        place: StreamPlace,
+    ): Int = seeded { delegate.connSetStreamPlace(conn, streamId, place) }
+
+    override fun connHoldPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        writes: PathWrites,
+    ): Int = seeded { delegate.connHoldPath(conn, path, writes) }
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int = seeded { delegate.connAnswerWhereAsked(conn) }
+
+    override fun connPaths(
+        conn: QuicheConn,
+        out: Long,
+        maxPaths: Int,
+    ): Int = seeded { delegate.connPaths(conn, out, maxPaths) }
+
     override fun connProbePathWith(
         conn: QuicheConn,
         localAddr: Long,

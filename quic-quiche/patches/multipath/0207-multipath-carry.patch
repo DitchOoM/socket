@@ -1,0 +1,1726 @@
+Patch:  multipath-carry
+For:    RFC 10069 sections 5.3 to 5.8: which path carries what. One path carries the connection and the others are spare; the application
+        chooses it (socket_carry_on_path) or a rule does. A stream can have a path of its own (socket_set_stream_path).
+Proof:  cargo test -p quiche --lib: socket_multipath::carry_tests; multipath/same-packets.sh
+Kind:   feature
+Order:  Applied after multipath/0206-multipath-close.patch.
+
+Details:
+
+  The rule: the proven path that answers, is not a backup, and has the shortest round trip, where a change for that alone needs a round
+  trip a quarter shorter. A path is silent from a probe timeout until something sent there is acknowledged. What it owes is then sent
+  on the path that carries too (section 5.7), while its probes go on. A choice of the application is obeyed whatever the state of the path,
+  until the path is abandoned.
+
+  A stream is sent on the path that carries, on one it prefers, on one only, or on two. Copies are bounded in number. DATAGRAMs and
+  control frames go with the path that carries. Each path has its own congestion window.
+
+  Each path acknowledges for itself, so that its round trip is its own (section 5.4); for one that is silent or not proven the path
+  that carries does.
+
+---
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -4306,6 +4306,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // socket-multipath
+         self.socket_after_packet(now)?;
++        self.socket_settle();
+ 
+         Ok(read)
+     }
+@@ -4811,7 +4812,14 @@ impl<F: BufFactory> Connection<F> {
+         // socket-pto-probes: a PTO's second probe, when the first left nothing waiting to be sent.
+         if epoch == packet::Epoch::Application &&
+             !is_closing &&
+-            !self.streams.has_flushable() &&
++            // socket-multipath: of the streams whose data may leave on this path.
++            self.paths.get(send_pid).is_ok_and(|p| {
++                !self.socket_multipath.has_flushable_on(
++                    &self.streams,
++                    p.socket_path_id,
++                    p.active(),
++                )
++            }) &&
+             !crypto_ctx.crypto_stream.is_flushable()
+         {
+             let recovery = &mut self.paths.get_mut(send_pid)?.recovery;
+@@ -5297,7 +5305,13 @@ impl<F: BufFactory> Connection<F> {
+                     self.local_error
+                         .as_ref()
+                         .is_some_and(|le| le.is_app))) &&
+-            path.active()
++            // socket-multipath: the first path acknowledges for itself, or the one that carries does.
++            (epoch == packet::Epoch::Application || path.active()) &&
++            self.socket_multipath.acknowledges(
++                path_id,
++                path.active(),
++                PathId::FIRST,
++            )
+         {
+             #[cfg(not(feature = "fuzzing"))]
+             let ack_delay = crate::now().saturating_duration_since(pkt_space.largest_rx_pkt_time);
+@@ -5333,10 +5347,10 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
+-        // socket-multipath: what the other paths received, on the path that carries. As ACK-only packets are, not held to
+-        // the congestion window.
+-        if epoch == packet::Epoch::Application && !is_closing && path.active() {
++        // socket-multipath: what the other paths received. As ACK-only packets are, not held to the congestion window.
++        if epoch == packet::Epoch::Application && !is_closing {
+             self.socket_multipath.acknowledge_others(
++                (path_id, path.active()),
+                 now,
+                 self.local_transport_params.ack_delay_exponent,
+                 |frame| Ok(push_frame_to_pkt!(b, frames, frame, left)),
+@@ -5939,7 +5953,13 @@ impl<F: BufFactory> Connection<F> {
+         // to the other type in order not to waste this function call.
+         let mut dgram_emitted = false;
+         let dgrams_to_emit = max_dgram_len.is_some();
+-        let stream_to_emit = self.streams.has_flushable();
++        // socket-multipath: of the streams whose data may leave on this path.
++        let carries = path.active();
++        let stream_to_emit = self.socket_multipath.has_flushable_on(
++            &self.streams,
++            path_id,
++            carries,
++        );
+ 
+         let mut do_dgram = self.emit_dgram && dgrams_to_emit;
+         let do_stream = !self.emit_dgram && stream_to_emit;
+@@ -6034,10 +6054,15 @@ impl<F: BufFactory> Connection<F> {
+         // Create a single STREAM frame for the first stream that is flushable.
+         if (pkt_type == Type::Short || pkt_type == Type::ZeroRTT) &&
+             !is_closing &&
+-            path.active() &&
++            stream_to_emit && // socket-multipath
+             !dgram_emitted
+         {
+-            while let Some(priority_key) = self.streams.peek_flushable() {
++            // socket-multipath
++            while let Some(priority_key) = self.socket_multipath.flushable_on(
++                &self.streams,
++                path_id,
++                carries,
++            ) {
+                 let stream_id = priority_key.id;
+                 let stream = match self.streams.get_mut(stream_id) {
+                     // A reset can abandon queued data or FINs while the stream
+@@ -6137,6 +6162,20 @@ impl<F: BufFactory> Connection<F> {
+                     has_data = true;
+                 }
+ 
++                // socket-multipath
++                if carries {
++                    self.socket_multipath.sent_on_carrying(
++                        socket_multipath::Copy {
++                            stream_id,
++                            offset: stream_off,
++                            length: len,
++                            fin,
++                        },
++                    );
++                } else {
++                    path.socket_owes_data = true;
++                }
++
+                 let priority_key = Arc::clone(&stream.priority_key);
+                 // Remove the stream when it is no longer flushable.
+                 if !stream.is_flushable() {
+@@ -6160,6 +6199,68 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        // socket-multipath: copies of what the path that carries sent.
++        while pkt_type == Type::Short && !is_closing && !carries {
++            let Some(copy) = self.socket_multipath.next_copy(path_id) else {
++                break;
++            };
++
++            let hdr_off = b.off();
++            let hdr_len = 1 + // frame type
++                octets::varint_len(copy.stream_id) + // stream_id
++                octets::varint_len(copy.offset) + // offset
++                2; // length, always encode as 2-byte varint
++
++            let len = match left.checked_sub(hdr_len) {
++                Some(room) if room > 0 || copy.length == 0 =>
++                    cmp::min(copy.length, room),
++
++                _ => break,
++            };
++
++            let (mut stream_hdr, mut stream_payload) =
++                b.split_at(hdr_off + hdr_len)?;
++
++            // Not what was acknowledged meanwhile, or is not wanted any more.
++            if !self.streams.get(copy.stream_id).is_some_and(|stream| {
++                !stream.send.is_reset() &&
++                    stream.send.socket_read_again(
++                        copy.offset,
++                        &mut stream_payload.as_mut()[..len],
++                    )
++            }) {
++                self.socket_multipath.copied(None);
++                continue;
++            }
++
++            let fin = copy.fin && len == copy.length;
++            stream_hdr.skip(hdr_off)?;
++            frame::encode_stream_header(
++                copy.stream_id,
++                copy.offset,
++                len as u64,
++                fin,
++                &mut stream_hdr,
++            )?;
++            b.skip(hdr_len + len)?;
++
++            let frame = frame::Frame::StreamHeader {
++                stream_id: copy.stream_id,
++                offset: copy.offset,
++                length: len,
++                fin,
++            };
++
++            if push_frame_to_pkt!(b, frames, frame, left) {
++                ack_eliciting = true;
++                in_flight = true;
++                has_data = true;
++            }
++
++            self.socket_multipath
++                .copied((len < copy.length).then_some(len));
++        }
++
+         // Alternate trying to send DATAGRAMs next time.
+         self.emit_dgram = !dgram_emitted;
+ 
+@@ -8345,6 +8446,10 @@ impl<F: BufFactory> Connection<F> {
+                         elsewhere, // socket-spent-allowance-waits
+                     );
+ 
++                    // socket-multipath
++                    p.socket_silent |=
++                        p.recovery.loss_probes(packet::Epoch::Application) > 0;
++
+                     self.lost_count += lost_packets;
+                     self.lost_bytes += lost_bytes as u64;
+ 
+@@ -8401,6 +8506,7 @@ impl<F: BufFactory> Connection<F> {
+ 
+         // socket-multipath
+         self.socket_paths_timeout(now);
++        self.socket_settle();
+ 
+         // If the active path failed, try to find a new candidate.
+         if self.paths.get_active_path_id().is_err() {
+@@ -9888,6 +9994,9 @@ impl<F: BufFactory> Connection<F> {
+                 // socket-multipath
+                 self.socket_multipath
+                     .has_frames(self.handshake_completed) ||
++                self.socket_multipath
++                    .next_copy(send_path.socket_path_id)
++                    .is_some() ||
+                 send_path
+                     .pmtud
+                     .as_ref()
+@@ -10024,6 +10133,11 @@ impl<F: BufFactory> Connection<F> {
+                         &self.trace_id,
+                     )?;
+ 
++                    // socket-multipath
++                    if acked_bytes > 0 || spurious_losses > 0 {
++                        p.socket_silent = false;
++                    }
++
+                     let skip_pn = acked.manager.skip_pn();
+                     let largest_acked =
+                         p.recovery.get_largest_acked_on_epoch(epoch);
+@@ -10783,6 +10897,9 @@ impl<F: BufFactory> Connection<F> {
+             Ok(p) => p.recovery.cwnd_available() as u64,
+             Err(_) => 0,
+         };
++        // socket-multipath
++        let cwin_available =
++            cwin_available.saturating_add(self.socket_window_beside() as u64);
+ 
+         let cap =
+             cmp::min(cwin_available, self.max_tx_data - self.tx_data) as usize;
+@@ -11421,6 +11538,7 @@ pub use crate::path::SocketAddrIter;
+ pub use crate::socket_multipath::abandon; // socket-multipath
+ pub use crate::socket_multipath::OpenPath; // socket-multipath
+ pub use crate::socket_multipath::PathStatus; // socket-multipath
++pub use crate::socket_multipath::StreamPath; // socket-multipath
+ 
+ pub use crate::recovery::BbrBwLoReductionStrategy;
+ pub use crate::recovery::BbrParams;
+diff --git a/quiche/src/path.rs b/quiche/src/path.rs
+--- a/quiche/src/path.rs
++++ b/quiche/src/path.rs
+@@ -184,6 +184,12 @@ pub struct Path {
+     /// socket-multipath: this is where its path id is, while another path id carries the connection. Never set without the extension.
+     pub(crate) socket_place: bool,
+ 
++    /// socket-multipath: a probe timeout passed, and nothing sent here was acknowledged since.
++    pub(crate) socket_silent: bool,
++
++    /// socket-multipath: data was sent here that was not sent again elsewhere since the path fell silent.
++    pub(crate) socket_owes_data: bool,
++
+     /// The current validation state of the path.
+     state: PathState,
+ 
+@@ -339,6 +345,8 @@ impl Path {
+             active_dcid_seq,
+             socket_path_id: PathId::FIRST, // socket-multipath
+             socket_place: false,           // socket-multipath
++            socket_silent: false,          // socket-multipath
++            socket_owes_data: false,       // socket-multipath
+             state,
+             active: false,
+             recovery: recovery::Recovery::new_with_config(recovery_config),
+@@ -1421,8 +1429,6 @@ impl PathMap {
+     pub fn on_response_received(&mut self, data: [u8; 8]) -> Result<()> {
+         let active_pid = self.get_active_path_id()?;
+ 
+-        self.socket_take_late_answer(data); // socket-multipath
+-
+         let challenge_pending =
+             self.iter_mut().find(|(_, p)| p.has_pending_challenge(data));
+ 
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -719,6 +719,16 @@ impl RecoveryOps for LegacyRecovery {
+         frames
+     }
+ 
++    // socket-multipath
++    fn socket_outstanding_frames(&self, epoch: Epoch) -> Vec<frame::Frame> {
++        self.epochs[epoch]
++            .sent_packets
++            .iter()
++            .filter(|p| p.time_acked.is_none() && p.time_lost.is_none())
++            .flat_map(|p| p.frames.iter().cloned())
++            .collect()
++    }
++
+     // socket-evicted-path-frames-requeued
+     fn socket_requeue_lost_frames(&mut self, epoch: Epoch, frames: Vec<frame::Frame>) {
+         self.epochs[epoch].lost_frames_ack.extend(frames);
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -817,6 +817,20 @@ impl RecoveryOps for GRecovery {
+         frames
+     }
+ 
++    // socket-multipath
++    fn socket_outstanding_frames(&self, epoch: packet::Epoch) -> Vec<frame::Frame> {
++        self.epochs[epoch]
++            .sent_packets
++            .iter()
++            .filter_map(|p| match &p.status {
++                SentStatus::Sent { frames, .. } => Some(frames),
++                _ => None,
++            })
++            .flatten()
++            .cloned()
++            .collect()
++    }
++
+     // socket-evicted-path-frames-requeued
+     fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>) {
+         self.epochs[epoch].lost_frames_ack.extend(frames);
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -355,6 +355,9 @@ pub trait RecoveryOps {
+     // frame not yet resent, taken out of this recovery.
+     fn socket_take_outstanding_frames(&mut self, epoch: packet::Epoch) -> Vec<frame::Frame>;
+ 
++    // socket-multipath: a copy of every frame of a packet neither acknowledged nor declared lost.
++    fn socket_outstanding_frames(&self, epoch: packet::Epoch) -> Vec<frame::Frame>;
++
+     // socket-evicted-path-frames-requeued: queue [frames] for retransmission as if this path had declared them lost.
+     fn socket_requeue_lost_frames(&mut self, epoch: packet::Epoch, frames: Vec<frame::Frame>);
+     fn loss_probes(&self, epoch: packet::Epoch) -> usize;
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -199,6 +199,12 @@ pub use open::OpenPath;
+ mod close;
+ pub use close::abandon;
+ pub use close::PathStatus;
++#[path = "socket_multipath_carry.rs"]
++mod carry;
++use carry::Carrying;
++pub(crate) use carry::Copy;
++pub use carry::StreamPath;
++use carry::goes_elsewhere;
+ use close::End;
+ use close::Leaving;
+ use close::Life;
+@@ -228,6 +234,7 @@ impl Agreed {
+             first: Life::default(),
+             others: Vec::new(),
+             leaving: Leaving::default(),
++            carrying: Carrying::default(),
+             ended: ranges::RangeSet::new(MOST_ENDED_RANGES),
+             due: Due::default(),
+         }
+@@ -280,6 +287,8 @@ pub(crate) struct Agreed {
+ 
+     leaving: Leaving,
+ 
++    carrying: Carrying,
++
+     /// The ids of the paths that ended. None of them is used again (section 3.4), and what comes for one is ignored
+     /// (section 4).
+     ended: ranges::RangeSet,
+@@ -800,12 +809,28 @@ impl Multipath {
+     /// What the paths beside the first have to acknowledge, one PATH_ACK each. Any path may bring it (section 4.1).
+     /// `push` tells whether the frame went into the packet.
+     pub(crate) fn acknowledge_others<P>(
+-        &mut self, now: Instant, ack_delay_exponent: u64, mut push: P,
++        &mut self, (leaves_on, carries): (PathId, bool), now: Instant,
++        ack_delay_exponent: u64, mut push: P,
+     ) -> Result<()>
+     where
+         P: FnMut(Frame) -> Result<bool>,
+     {
++        if self.others().is_empty() {
++            return Ok(());
++        }
++
++        let here: SmallVec<[PathId; 4]> = self
++            .others()
++            .iter()
++            .map(|other| other.id)
++            .filter(|of| self.acknowledges(leaves_on, carries, *of))
++            .collect();
++
+         for OtherPath { id, numbers, .. } in self.others_mut() {
++            if !here.contains(id) {
++                continue;
++            }
++
+             let Some(numbers) = numbers.as_deref_mut() else {
+                 continue;
+             };
+@@ -1749,3 +1774,7 @@ mod open_tests;
+ #[cfg(test)]
+ #[path = "socket_multipath_close_tests.rs"]
+ mod close_tests;
++
++#[cfg(test)]
++#[path = "socket_multipath_carry_tests.rs"]
++mod carry_tests;
+diff --git a/quiche/src/socket_multipath_carry.rs b/quiche/src/socket_multipath_carry.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_carry.rs
+@@ -0,0 +1,436 @@
++//! socket-multipath: which path carries what (RFC 10069 sections 5.4 to 5.8).
++//!
++//! One path carries the connection, and the others are spare. The application says which one with
++//! [`Connection::socket_carry_on_path()`]; while it does not, a small rule does. A stream may have a path of its own. Each path has its
++//! own congestion window, so none waits for another.
++
++use super::*;
++
++use crate::path::PathMap;
++use crate::stream::StreamMap;
++use crate::stream::StreamPriorityKey;
++
++use std::collections::VecDeque;
++use std::sync::Arc;
++
++/// Where the data of a stream is sent.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub enum StreamPath {
++    /// On the path that carries.
++    #[default]
++    Carrying,
++
++    /// On this path, and on the one that carries while this one is not open, not proven or silent.
++    Prefer(u32),
++
++    /// On this path and no other. While it is not open and proven the data waits, if it was abandoned until the application
++    /// wishes for something else.
++    Only(u32),
++
++    /// On the path that carries, with a copy on the next best one. For little data that is urgent: what is beyond
++    /// [`MOST_COPIES`] pieces that wait is not copied.
++    Both,
++}
++
++/// The most pieces of stream data whose copy waits for its path.
++const MOST_COPIES: usize = 64;
++
++/// A piece of a stream that was sent, whose copy goes out on another path.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Copy {
++    pub(crate) stream_id: u64,
++    pub(crate) offset: u64,
++    pub(crate) length: usize,
++    pub(crate) fin: bool,
++}
++
++/// Who sends what where.
++#[derive(Default)]
++pub(super) struct Carrying {
++    /// The path the application chose. One that ended has no place, and its id is not used again.
++    pub(super) told: Option<PathId>,
++
++    /// The proven paths, and those of them that answer.
++    proven: SmallVec<[PathId; 4]>,
++    answering: SmallVec<[PathId; 4]>,
++
++    /// The best path beside the one that carries.
++    second: Option<PathId>,
++
++    /// Streams with a wish. Only streams that exist are here.
++    wishes: Vec<(u64, StreamPath)>,
++
++    copies: VecDeque<Copy>,
++}
++
++impl Carrying {
++    fn wish(&self, stream_id: u64) -> StreamPath {
++        self.wishes
++            .iter()
++            .find(|(id, _)| *id == stream_id)
++            .map_or(StreamPath::Carrying, |(_, wish)| *wish)
++    }
++
++    /// Whether a stream's data may leave on `path`, which carries or not.
++    fn admits(&self, stream_id: u64, path: PathId, carries: bool) -> bool {
++        match self.wish(stream_id) {
++            StreamPath::Carrying | StreamPath::Both => carries,
++
++            StreamPath::Prefer(id) if self.answering.contains(&PathId(id)) =>
++                path.0 == id,
++
++            StreamPath::Prefer(_) => carries,
++
++            StreamPath::Only(id) =>
++                path.0 == id && self.proven.contains(&path),
++        }
++    }
++
++    /// Whether some stream may leave on a path that does not carry.
++    fn binds_to(&self, path: PathId) -> bool {
++        self.wishes.iter().any(|(_, wish)| {
++            matches!(wish, StreamPath::Prefer(id) | StreamPath::Only(id) if *id == path.0)
++        })
++    }
++}
++
++impl Multipath {
++    fn carrying(&self) -> Option<&Carrying> {
++        match self {
++            Multipath::On(agreed) => Some(&agreed.carrying),
++            _ => None,
++        }
++    }
++
++    /// The first stream with something to send whose data may leave on `path`.
++    pub(crate) fn flushable_on<F: BufFactory>(
++        &self, streams: &StreamMap<F>, path: PathId, carries: bool,
++    ) -> Option<Arc<StreamPriorityKey>> {
++        match self.carrying() {
++            Some(carrying) if !carrying.wishes.is_empty() => streams
++                .socket_first_flushable(|id| carrying.admits(id, path, carries)),
++
++            _ if carries => streams.peek_flushable(),
++
++            _ => None,
++        }
++    }
++
++    /// Whether there is such a stream.
++    #[inline]
++    pub(crate) fn has_flushable_on<F: BufFactory>(
++        &self, streams: &StreamMap<F>, path: PathId, carries: bool,
++    ) -> bool {
++        match self.carrying() {
++            Some(carrying) if !carrying.wishes.is_empty() =>
++                self.flushable_on(streams, path, carries).is_some(),
++
++            _ => carries && streams.has_flushable(),
++        }
++    }
++
++    /// Whether `path` acknowledges what came on `of`. Each path does so for itself, so that one that stopped working takes no
++    /// other's acknowledgements with it, and what a round trip is stays the same (section 5.4). For one that cannot, the
++    /// path that carries does.
++    pub(crate) fn acknowledges(
++        &self, path: PathId, carries: bool, of: PathId,
++    ) -> bool {
++        match self.carrying() {
++            Some(carrying) if carrying.answering.contains(&of) => path == of,
++            _ => carries,
++        }
++    }
++
++    /// A piece of a stream left on the path that carries.
++    pub(crate) fn sent_on_carrying(&mut self, piece: Copy) {
++        if let Multipath::On(agreed) = self {
++            let carrying = &mut agreed.carrying;
++
++            if !carrying.wishes.is_empty() &&
++                carrying.second.is_some() &&
++                carrying.copies.len() < MOST_COPIES &&
++                carrying.wish(piece.stream_id) == StreamPath::Both
++            {
++                carrying.copies.push_back(piece);
++            }
++        }
++    }
++
++    /// The next copy to send on `path`.
++    pub(crate) fn next_copy(&self, path: PathId) -> Option<Copy> {
++        self.carrying()
++            .filter(|carrying| carrying.second == Some(path))
++            .and_then(|carrying| carrying.copies.front().copied())
++    }
++
++    /// Of the next copy `sent` bytes are done with, or all if None.
++    pub(crate) fn copied(&mut self, sent: Option<usize>) {
++        if let Multipath::On(agreed) = self {
++            let copies = &mut agreed.carrying.copies;
++
++            match (copies.front_mut(), sent) {
++                (Some(copy), Some(sent)) if sent < copy.length => {
++                    copy.offset += sent as u64;
++                    copy.length -= sent;
++                },
++
++                _ => {
++                    copies.pop_front();
++                },
++            }
++        }
++    }
++}
++
++impl PathMap {
++    /// The best place for what may go anywhere, among those that `path_id` admits: one that is proven, answers, is not only a
++    /// backup, and has the shortest round trip. To leave the one that carries for that alone it has to be a quarter shorter.
++    pub(super) fn socket_best<P>(
++        &self, agreed: &Agreed, mut admits: P,
++    ) -> Option<usize>
++    where
++        P: FnMut(PathId) -> bool,
++    {
++        self.iter()
++            .filter(|(_, p)| p.socket_is_place() && p.active_dcid_seq.is_some())
++            .filter(|(_, p)| admits(p.socket_path_id))
++            .min_by_key(|(_, p)| {
++                let rtt = p.recovery.rtt();
++                (
++                    !p.validated(),
++                    p.socket_silent,
++                    agreed.is_backup(p.socket_path_id),
++                    if p.active() { rtt * 3 / 4 } else { rtt },
++                )
++            })
++            .map(|(pid, _)| pid)
++    }
++}
++
++impl<F: BufFactory> Connection<F> {
++    /// Chooses the path that carries the connection: control frames, DATAGRAMs, and the streams without a path of their own.
++    /// It is obeyed, whatever the path's status is and also while it does not answer, until the path is abandoned. With
++    /// None a rule chooses, as it does from the start: the proven path with the shortest round trip that answers, a backup
++    /// (section 3.3) only without another.
++    ///
++    /// [`InvalidState`] is returned for a path that is not open, or not proven yet.
++    ///
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    pub fn socket_carry_on_path(&mut self, path_id: Option<u32>) -> Result<()> {
++        let proven = path_id.is_none_or(|id| {
++            self.paths
++                .socket_place_of(PathId(id))
++                .and_then(|pid| self.paths.get(pid).ok())
++                .is_some_and(|p| p.validated())
++        });
++
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++
++        if !proven {
++            return Err(Error::InvalidState);
++        }
++
++        agreed.carrying.told = path_id.map(PathId);
++        self.socket_settle();
++
++        Ok(())
++    }
++
++    /// Chooses where the data of a stream is sent. What was sent already is not sent again for it.
++    ///
++    /// [`InvalidState`] is returned without an agreement, [`InvalidStreamState`] for a stream that does not exist.
++    ///
++    /// [`InvalidState`]: enum.Error.html#InvalidState
++    /// [`InvalidStreamState`]: enum.Error.html#InvalidStreamState
++    pub fn socket_set_stream_path(
++        &mut self, stream_id: u64, wish: StreamPath,
++    ) -> Result<()> {
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return Err(Error::InvalidState);
++        };
++
++        if self.streams.get(stream_id).is_none() {
++            return Err(Error::InvalidStreamState(stream_id));
++        }
++
++        // Those of streams that are gone go here, so there are never more than streams.
++        let streams = &self.streams;
++        let wishes = &mut agreed.carrying.wishes;
++        wishes.retain(|(id, _)| *id != stream_id && streams.get(*id).is_some());
++
++        if wish != StreamPath::Carrying {
++            wishes.push((stream_id, wish));
++        }
++
++        self.update_tx_cap();
++
++        Ok(())
++    }
++
++    /// Whether a path that does not carry has something to send that is its own.
++    pub(super) fn socket_has_own_work(&self, p: &path::Path) -> bool {
++        let epoch = packet::Epoch::Application;
++        let path = p.socket_path_id;
++
++        if p.needs_ack_eliciting || p.recovery.loss_probes(epoch) > 0 {
++            return true;
++        }
++
++        let multipath = &self.socket_multipath;
++
++        let owes_ack = match multipath.numbers(path) {
++            Some(numbers) => numbers.space.ready(),
++            None => path == PathId::FIRST && self.pkt_num_spaces[epoch].ready(),
++        };
++
++        (owes_ack && multipath.acknowledges(path, false, path)) ||
++            multipath.next_copy(path).is_some() ||
++            multipath.has_flushable_on(&self.streams, path, false)
++    }
++
++    /// The congestion windows of the paths that streams are bound to and that do not carry.
++    pub(crate) fn socket_window_beside(&self) -> usize {
++        let Some(carrying) = self
++            .socket_multipath
++            .carrying()
++            .filter(|carrying| !carrying.wishes.is_empty())
++        else {
++            return 0;
++        };
++
++        self.paths
++            .iter()
++            .filter(|(_, p)| p.socket_is_place() && !p.active())
++            .filter(|(_, p)| carrying.proven.contains(&p.socket_path_id))
++            .filter(|(_, p)| carrying.binds_to(p.socket_path_id))
++            .map(|(_, p)| p.recovery.cwnd_available())
++            .fold(0, usize::saturating_add)
++    }
++
++    /// Decides anew which path carries, after anything that may change it. What a silent path did not get acknowledged is
++    /// sent on the one that carries too (section 5.7), once each time it falls silent.
++    pub(crate) fn socket_settle(&mut self) {
++        let Multipath::On(agreed) = &mut self.socket_multipath else {
++            return;
++        };
++
++        if agreed.others.is_empty() {
++            return;
++        }
++
++        self.paths.socket_find_places();
++
++        let told = agreed.carrying.told.and_then(|path| {
++            self.paths.socket_best(agreed, |id| id == path).filter(|pid| {
++                self.paths.get(*pid).is_ok_and(|p| p.validated())
++            })
++        });
++
++        let Some(best) =
++            told.or_else(|| self.paths.socket_best(agreed, |_| true))
++        else {
++            return;
++        };
++
++        if self.paths.get_active_path_id().ok() != Some(best) &&
++            self.paths.socket_carry(best).is_err()
++        {
++            return;
++        }
++
++        let carrier = self.paths.get(best).map(|p| p.socket_path_id).ok();
++        let second = self.paths.socket_best(agreed, |id| Some(id) != carrier);
++        let carrying = &mut agreed.carrying;
++        carrying.proven.clear();
++        carrying.answering.clear();
++        carrying.second = None;
++
++        for (pid, p) in self.paths.iter() {
++            if !p.socket_is_place() ||
++                !p.validated() ||
++                p.active_dcid_seq.is_none()
++            {
++                continue;
++            }
++
++            carrying.proven.push(p.socket_path_id);
++
++            if !p.socket_silent {
++                carrying.answering.push(p.socket_path_id);
++
++                if second == Some(pid) {
++                    carrying.second = Some(p.socket_path_id);
++                }
++            }
++        }
++
++        if carrying.second.is_none() {
++            carrying.copies.clear();
++        }
++
++        let epoch = packet::Epoch::Application;
++        let mut again = Vec::new();
++
++        for (pid, p) in self.paths.iter_mut() {
++            if pid == best {
++                p.socket_owes_data = true;
++            } else if p.socket_silent && p.socket_owes_data {
++                p.socket_owes_data = false;
++                again.extend(
++                    p.recovery
++                        .socket_outstanding_frames(epoch)
++                        .into_iter()
++                        .filter(|frame| {
++                            goes_elsewhere(frame) &&
++                                !carrying.keeps(frame, p.socket_path_id)
++                        }),
++                );
++            }
++        }
++
++        if !again.is_empty() {
++            if let Ok(p) = self.paths.get_mut(best) {
++                p.recovery.socket_requeue_lost_frames(epoch, again);
++            }
++        }
++
++        self.update_tx_cap();
++    }
++}
++
++impl Carrying {
++    /// Whether a frame is of a stream that is to use `path` only.
++    fn keeps(&self, frame: &Frame, path: PathId) -> bool {
++        matches!(frame, Frame::StreamHeader { stream_id, .. }
++            if self.wish(*stream_id) == StreamPath::Only(path.0))
++    }
++}
++
++/// Whether a frame of a path that ends or is silent is of use on another: what is about the path itself is not, nor is what
++/// is never sent twice.
++pub(super) fn goes_elsewhere(frame: &Frame) -> bool {
++    !matches!(
++        frame,
++        Frame::Padding { .. } |
++            Frame::Ping { .. } |
++            Frame::ACK { .. } |
++            Frame::Path(PathFrame::Ack { .. }) |
++            Frame::PathChallenge { .. } |
++            Frame::PathResponse { .. } |
++            Frame::Datagram { .. } |
++            Frame::DatagramHeader { .. }
++    )
++}
++
++#[cfg(test)]
++impl Carrying {
++    pub(super) fn wish_count(&self) -> usize {
++        self.wishes.len()
++    }
++
++    pub(super) fn copy_count(&self) -> usize {
++        self.copies.len()
++    }
++}
+diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/socket_multipath_carry_tests.rs
+@@ -0,0 +1,576 @@
++//! Tests of which path carries what. A name starts with the section of RFC 10069 whose rule it holds the code to.
++
++use super::net::*;
++use super::*;
++
++const FIRST: usize = 0;
++const SECOND: usize = 1;
++
++/// Two proven paths, the first over 10 ms, the second over `delay` one way.
++fn two(delay: u64, seed: u64) -> Net {
++    let mut net = Net::new(2, seed);
++    net.links[SECOND].delay = delay;
++    net.open_and_wait(SECOND);
++    net.run(300 * MS);
++    net
++}
++
++fn silent(net: &mut Net, server: bool, path_id: u32) -> bool {
++    net.end(server)
++        .socket_paths()
++        .any(|p| p.path_id == path_id && p.silent)
++}
++
++fn all_read(net: &Net, server: bool, id: u64, len: usize) -> bool {
++    net.read.get(&(server, id)) == Some(&(len, true))
++}
++
++fn stream(net: &mut Net, id: u64) -> u64 {
++    net.client.stream_send(id, b"", false).unwrap();
++    id
++}
++
++/// Section 5: what carries is the best path: a clearly shorter one takes over, one that is about as good does not.
++#[test]
++fn s5_the_best_path_carries() {
++    let mut net = two(9 * MS, 40);
++    assert_eq!((net.carries(false), net.carries(true)), (Some(0), Some(0)));
++    drop(net);
++
++    let mut net = two(2 * MS, 41);
++    assert_eq!((net.carries(false), net.carries(true)), (Some(1), Some(1)));
++    let before = net.bytes_over(false, FIRST);
++    net.transfer(false, 0, 300_000);
++    assert!(net.bytes_over(false, SECOND) > 300_000);
++    assert!(net.bytes_over(false, FIRST) - before < 2_000);
++    net.is_well();
++}
++
++/// Section 3.1: nothing is carried by a path that is not proven, however short its round trip is said to be.
++#[test]
++fn s3_1_a_path_that_is_not_proven_does_not_carry() {
++    let mut net = Net::new(2, 56);
++    net.links[SECOND].down = false;
++    net.write(false, 0, 0, 9_000, false);
++    net.client
++        .socket_open_path(
++            client_addr(SECOND),
++            server_addr(),
++            Duration::from_millis(1),
++        )
++        .unwrap();
++    // At every moment: once a probe timeout passed there the path is silent, which rules it out as well.
++    let end = net.now + 2_000 * MS;
++    while net.step(end) {
++        assert_eq!(net.carries(false), Some(0));
++    }
++    net.transfer(false, 4, 20_000);
++    assert_eq!(net.carries(false), Some(0));
++    net.is_well();
++}
++
++/// A path that is not proven holds up no move to one that is, however short its round trip is said to be.
++#[test]
++fn s3_1_a_path_that_is_not_proven_holds_nothing_up() {
++    let mut net = Net::new(3, 59);
++    net.open_and_wait(SECOND);
++    net.run(300 * MS);
++    net.client.socket_carry_on_path(Some(0)).unwrap();
++    net.client.socket_carry_on_path(None).unwrap();
++    net.links[2].dead();
++    net.client
++        .socket_open_path(
++            client_addr(2),
++            server_addr(),
++            Duration::from_millis(1),
++        )
++        .unwrap();
++    net.links[FIRST].dead();
++    net.write(false, 0, 0, 9_000, true);
++    net.until("the other path", |net| {
++        // As if it had been opened this moment.
++        let place = net.client.paths.socket_place_of(PathId(2)).unwrap();
++        net.client.paths.get_mut(place).unwrap().socket_silent = false;
++        net.client.socket_settle();
++        net.carries(false) == Some(1)
++    });
++    assert!(!net.proven(false, 2));
++}
++
++/// Section 5.7: what a silent path owes is sent on the other once, not with every packet that comes there.
++#[test]
++fn s5_7_what_a_silent_path_owes_is_sent_once() {
++    let mut net = two(20 * MS, 57);
++    stream(&mut net, 4);
++    net.run(100 * MS);
++    // What the server says comes over the path that works, all the time.
++    net.server.socket_carry_on_path(Some(1)).unwrap();
++    let before = net.bytes_over(false, SECOND);
++    net.links[FIRST].dead();
++    net.client.dgram_send(&[1; 100]).unwrap();
++    net.client.stream_shutdown(4, crate::Shutdown::Write, 7).unwrap();
++    // Few bytes, so that no window hides what is sent again.
++    assert_eq!(net.write(false, 0, 0, 2_000, true), 2_000);
++    let mut said = 0;
++    while !all_read(&net, true, 0, 2_000) {
++        said = net.write(true, 1, said, said + 10, false);
++        net.run(5 * MS);
++    }
++    let sent = net.bytes_over(false, SECOND) - before;
++    assert!((2_000..4_000).contains(&sent), "{sent}");
++    assert_eq!(net.server.stats().reset_stream_count_remote, 1);
++    // A DATAGRAM is not sent again, and is not lost on the path it was not sent on.
++    assert!(net.client.path_stats().all(|p| p.dgram_lost == 0));
++    assert_eq!(net.server.dgram_recv(&mut [0; 200]), Err(Error::Done));
++    net.is_well();
++}
++
++/// The full window of the path that carries holds up no stream that has another one (section 5.3).
++#[test]
++fn s5_3_a_bound_stream_has_a_window_of_its_own() {
++    let mut net = two(20 * MS, 58);
++    net.client.socket_carry_on_path(Some(0)).unwrap();
++    net.links[FIRST].dead();
++    stream(&mut net, 4);
++    let full = net.write(false, 0, 0, 200_000, true);
++    assert!(full < 200_000);
++    net.run(MS);
++    net.client
++        .socket_set_stream_path(4, StreamPath::Only(1))
++        .unwrap();
++    assert_eq!(net.write(false, 4, 0, 5_000, true), 5_000);
++    let took = net.until("the stream", |net| all_read(net, true, 4, 5_000));
++    assert_eq!(took, 20 * MS);
++}
++
++/// Section 3.3: a backup is used only while no other answers, whichever end calls it one.
++#[test]
++fn s3_3_a_backup_waits_until_no_other_answers() {
++    for by_server in [false, true] {
++        let mut net = Net::new(2, 42);
++        net.end(by_server)
++            .socket_set_path_status(1, PathStatus::Backup)
++            .unwrap();
++        net.links[SECOND].delay = 2 * MS;
++        net.open_and_wait(SECOND);
++        net.run(300 * MS);
++        assert_eq!((net.carries(false), net.carries(true)), (Some(0), Some(0)));
++
++        net.links[FIRST].dead();
++        net.transfer(false, 0, 100_000);
++        assert_eq!(net.carries(false), Some(1));
++        assert!(silent(&mut net, false, 0));
++
++        // Back it goes once the other answers, which the probes there find out.
++        net.links[FIRST].back();
++        net.until("the first path", |net| net.carries(false) == Some(0));
++        net.transfer(false, 4, 100_000);
++        net.is_well();
++    }
++}
++
++/// Section 5.7: a network goes in the middle of a transfer, in either direction and either of the two. A probe timeout later
++/// the other one carries, and everything arrives.
++#[test]
++fn s5_7_a_path_dies_in_the_middle_of_a_transfer() {
++    for server in [false, true] {
++        for carries in [0, 1] {
++            let delay = if carries == 0 { 30 * MS } else { 2 * MS };
++            let mut net = two(delay, 43);
++            assert_eq!(net.carries(server), Some(carries));
++            let id = u64::from(server);
++            let len = 1_000_000;
++            let mut written = 0;
++            net.until("the middle", |net| {
++                written = net.write(server, id, written, len, true);
++                net.read.get(&(!server, id)).is_some_and(|r| r.0 > len / 2)
++            });
++            let pto = net
++                .end(server)
++                .paths
++                .get_active()
++                .unwrap()
++                .recovery
++                .pto()
++                .as_nanos() as u64;
++            net.links[carries as usize].dead();
++            let took = net.until("the other path", |net| {
++                net.carries(server) == Some(1 - carries)
++            });
++            assert!(took <= 2 * pto + 25 * MS, "{took} for a PTO of {pto}");
++            net.until("the rest", |net| {
++                if written < len {
++                    written = net.write(server, id, written, len, true);
++                }
++                all_read(net, !server, id, len)
++            });
++            assert_eq!(net.carries(server), Some(1 - carries));
++            net.is_well();
++        }
++    }
++}
++
++/// Section 5.7: only one direction of a network goes. The end whose packets still arrive has to learn it too.
++#[test]
++fn s5_7_a_path_dies_in_one_direction() {
++    for up in [false, true] {
++        for server in [false, true] {
++            let mut net = two(30 * MS, 44);
++            if up {
++                net.links[FIRST].up = false;
++            } else {
++                net.links[FIRST].down = false;
++            }
++            net.transfer(server, u64::from(server), 200_000);
++            net.is_well();
++        }
++    }
++}
++
++/// Both networks go. The connection waits, and goes on over the one that comes back; without one it ends by its idle timeout.
++#[test]
++fn s5_7_both_paths_die() {
++    for back in [FIRST, SECOND] {
++        let mut net = two(20 * MS, 45);
++        assert_eq!(net.write(false, 0, 0, 9_000, true), 9_000);
++        net.run(5 * MS);
++        net.links[FIRST].dead();
++        net.links[SECOND].dead();
++        net.run(5_000 * MS);
++        assert!(silent(&mut net, false, 0) && silent(&mut net, false, 1));
++        net.links[back].back();
++        net.until("the data", |net| all_read(net, true, 0, 9_000));
++        net.is_well();
++    }
++
++    let mut net = two(20 * MS, 45);
++    net.links[FIRST].dead();
++    net.links[SECOND].dead();
++    assert_eq!(net.write(false, 0, 0, 9_000, true), 9_000);
++    net.run(70_000 * MS);
++    assert!(net.client.is_timed_out() && net.server.is_timed_out());
++}
++
++/// Networks that come and go in turn, also both at once: everything arrives, and nothing piles up.
++#[test]
++fn s5_7_paths_that_flap() {
++    for seed in 0..12 {
++        let mut net = two((5 + seed * 4) * MS, 100 + seed);
++        let len = 400_000;
++        let mut written = [0, 0];
++        for round in 0..40 {
++            for (server, id) in [(false, 0), (true, 1)] {
++                let at = &mut written[id as usize];
++                if *at < len {
++                    *at = net.write(server, id, *at, len, true);
++                }
++            }
++            let n = net.random(2) as usize;
++            if round % 3 == 2 {
++                net.links[n].back();
++            } else {
++                net.links[n].dead();
++            }
++            let wait = (20 + net.random(300)) * MS;
++            net.run(wait);
++            for server in [false, true] {
++                let frames: usize = net
++                    .end(server)
++                    .paths
++                    .iter()
++                    .map(|(_, p)| {
++                        p.recovery
++                            .socket_outstanding_frames(
++                                packet::Epoch::Application,
++                            )
++                            .len()
++                    })
++                    .sum();
++                assert!(frames < 2_000, "{frames}");
++            }
++        }
++        net.links[FIRST].back();
++        net.links[SECOND].back();
++        net.until("both streams", |net| {
++            for (server, id) in [(false, 0), (true, 1)] {
++                let at = &mut written[id as usize];
++                if *at < len {
++                    *at = net.write(server, id, *at, len, true);
++                }
++            }
++            all_read(net, true, 0, len) && all_read(net, false, 1, len)
++        });
++        net.is_well();
++    }
++}
++
++/// Section 5.3 and RFC 9002: loss and reordering on both paths, with data on both, the content being whole.
++#[test]
++fn s5_3_loss_and_reordering_on_two_paths() {
++    for seed in 0..12 {
++        let mut net = two(25 * MS, 200 + seed);
++        for link in &mut net.links {
++            link.loss = 50;
++            link.jitter = 15 * MS;
++        }
++        stream(&mut net, 0);
++        stream(&mut net, 4);
++        net.client
++            .socket_set_stream_path(4, StreamPath::Prefer(1))
++            .unwrap();
++        let mut written = [0, 0];
++        net.until("both streams", |net| {
++            for n in 0..2 {
++                if written[n] < 150_000 {
++                    written[n] =
++                        net.write(false, n as u64 * 4, written[n], 150_000, true);
++                }
++            }
++            all_read(net, true, 0, 150_000) && all_read(net, true, 4, 150_000)
++        });
++        net.is_well();
++    }
++}
++
++/// Section 5.6: two streams, each with a path of its own, use both networks at once.
++#[test]
++fn s5_6_streams_with_paths_of_their_own() {
++    let mut net = two(10 * MS, 46);
++    for (id, path_id) in [(0, 0), (4, 1)] {
++        stream(&mut net, id);
++        net.client
++            .socket_set_stream_path(id, StreamPath::Only(path_id))
++            .unwrap();
++    }
++    let before = [FIRST, SECOND].map(|n| net.bytes_over(false, n));
++    let mut written = [0, 0];
++    net.until("both streams", |net| {
++        for n in 0..2 {
++            if written[n] < 200_000 {
++                written[n] =
++                    net.write(false, n as u64 * 4, written[n], 200_000, true);
++            }
++        }
++        all_read(net, true, 0, 200_000) && all_read(net, true, 4, 200_000)
++    });
++    for n in [FIRST, SECOND] {
++        let sent = net.bytes_over(false, n) - before[n];
++        assert!((200_000..230_000).contains(&sent), "{sent} on {n}");
++    }
++    net.is_well();
++}
++
++/// A stream that wishes for a path moves off it while it is silent; one that is bound to it waits.
++#[test]
++fn s5_6_a_wish_gives_way_and_a_binding_waits() {
++    let mut net = two(10 * MS, 47);
++    for (id, wish) in [(0, StreamPath::Prefer(1)), (4, StreamPath::Only(1))] {
++        stream(&mut net, id);
++        net.client.socket_set_stream_path(id, wish).unwrap();
++    }
++    net.links[SECOND].dead();
++    let before = net.bytes_over(false, SECOND);
++    net.write(false, 0, 0, 2_000, true);
++    net.write(false, 4, 0, 2_000, true);
++    net.until("the wish", |net| all_read(net, true, 0, 2_000));
++    net.run(3_000 * MS);
++    // Once, and what probes a silent path bring.
++    let sent = net.bytes_over(false, SECOND) - before;
++    assert!(sent < 15_000, "{sent}");
++    assert_eq!(net.read.get(&(true, 4)).map_or(0, |r| r.0), 0);
++    net.links[SECOND].back();
++    net.until("the binding", |net| all_read(net, true, 4, 2_000));
++
++    // With its path abandoned it waits for another wish.
++    stream(&mut net, 8);
++    net.client
++        .socket_set_stream_path(8, StreamPath::Only(1))
++        .unwrap();
++    net.client.socket_abandon_path(1, 0).unwrap();
++    net.write(false, 8, 0, 5_000, true);
++    net.run(2_000 * MS);
++    assert_eq!(net.read.get(&(true, 8)).map_or(0, |r| r.0), 0);
++    net.client
++        .socket_set_stream_path(8, StreamPath::Carrying)
++        .unwrap();
++    net.until("the new wish", |net| all_read(net, true, 8, 5_000));
++
++    assert_eq!(
++        net.client.socket_set_stream_path(400, StreamPath::Both),
++        Err(Error::InvalidStreamState(400))
++    );
++    net.is_well();
++}
++
++/// A bound stream that waits holds neither other streams nor DATAGRAMs up.
++#[test]
++fn s5_6_a_bound_stream_holds_nothing_up() {
++    let mut net = two(10 * MS, 48);
++    stream(&mut net, 0);
++    net.client
++        .socket_set_stream_path(0, StreamPath::Only(3))
++        .unwrap();
++    net.write(false, 0, 0, 5_000, true);
++    for n in 0..5 {
++        net.client.dgram_send(&[n; 100]).unwrap();
++        net.run(50 * MS);
++        let mut buf = [0; 200];
++        assert_eq!(net.server.dgram_recv(&mut buf), Ok(100));
++        assert_eq!(buf[..100], [n; 100]);
++    }
++    net.transfer(false, 4, 50_000);
++    net.is_well();
++}
++
++/// A small urgent stream is sent on both: the loss of either copy costs nothing.
++#[test]
++fn s5_6_an_urgent_stream_goes_on_both() {
++    for lost in [FIRST, SECOND] {
++        let mut net = two(12 * MS, 49);
++        stream(&mut net, 0);
++        net.client
++            .socket_set_stream_path(0, StreamPath::Both)
++            .unwrap();
++        net.links[lost].dead();
++        net.write(false, 0, 0, 3_000, true);
++        let took = net.until("the stream", |net| all_read(net, true, 0, 3_000));
++        assert_eq!(took, if lost == FIRST { 12 * MS } else { 10 * MS });
++        net.links[lost].back();
++        net.run(3_000 * MS);
++        net.is_well();
++    }
++
++    // Of much data only a bounded part is copied at a time.
++    let mut net = two(300 * MS, 50);
++    stream(&mut net, 0);
++    net.client
++        .socket_set_stream_path(0, StreamPath::Both)
++        .unwrap();
++    let (mut written, mut most) = (0, 0);
++    net.until("the stream", |net| {
++        if written < 500_000 {
++            written = net.write(false, 0, written, 500_000, true);
++        }
++        if let Multipath::On(agreed) = &net.client.socket_multipath {
++            most = most.max(agreed.carrying.copy_count());
++        }
++        all_read(net, true, 0, 500_000)
++    });
++    assert_eq!(most, 64);
++    net.is_well();
++}
++
++/// The application's choice is obeyed: for a slower path, a backup, and one that does not answer, until it is abandoned.
++#[test]
++fn s5_the_application_decides_which_path_carries() {
++    let mut net = two(40 * MS, 51);
++    assert_eq!(
++        net.client.socket_carry_on_path(Some(2)),
++        Err(Error::InvalidState)
++    );
++    net.client
++        .socket_set_path_status(1, PathStatus::Backup)
++        .unwrap();
++    net.client.socket_carry_on_path(Some(1)).unwrap();
++    net.transfer(false, 0, 50_000);
++    assert_eq!(net.carries(false), Some(1));
++
++    net.links[SECOND].dead();
++    net.write(false, 4, 0, 5_000, true);
++    net.run(3_000 * MS);
++    assert_eq!(net.carries(false), Some(1));
++    assert!(silent(&mut net, false, 1));
++    assert_eq!(net.read.get(&(true, 4)).map_or(0, |r| r.0), 0);
++
++    // Told to use the other, what is owed goes there at once.
++    net.client.socket_carry_on_path(Some(0)).unwrap();
++    let took = net.until("the data", |net| all_read(net, true, 4, 5_000));
++    assert_eq!(took, 10 * MS);
++    net.links[SECOND].back();
++    net.until("the second", |net| !silent(net, false, 1));
++    net.client.socket_abandon_path(0, 0).unwrap();
++    assert_eq!(net.carries(false), Some(1));
++    net.transfer(false, 8, 5_000);
++    net.is_well();
++}
++
++/// Section 5.4: each path's packets are acknowledged on it, so what is measured is its own round trip.
++#[test]
++fn s5_4_each_path_measures_its_own_round_trip() {
++    let mut net = two(50 * MS, 52);
++    stream(&mut net, 0);
++    net.client
++        .socket_set_stream_path(0, StreamPath::Only(1))
++        .unwrap();
++    net.transfer(false, 0, 1_000_000);
++    net.transfer(false, 4, 100_000);
++    net.run(300 * MS);
++    for (path_id, rtt) in [(0, 20), (1, 100)] {
++        let pid = net.client.paths.socket_place_of(PathId(path_id)).unwrap();
++        let measured = net.client.paths.get(pid).unwrap().recovery.rtt();
++        let off = measured.abs_diff(Duration::from_millis(rtt));
++        assert!(off < Duration::from_millis(rtt / 5), "{measured:?}");
++    }
++    net.is_well();
++}
++
++/// Section 2.5: the keys change by either end while both paths carry data.
++#[test]
++fn s2_5_the_keys_change_while_both_paths_carry() {
++    for server in [false, true] {
++        let mut net = two(35 * MS, 53);
++        stream(&mut net, 0);
++        stream(&mut net, 4);
++        net.client
++            .socket_set_stream_path(4, StreamPath::Only(1))
++            .unwrap();
++        let len = 600_000;
++        let mut written = [0, 0];
++        let mut changes = 0;
++        net.until("both streams", |net| {
++            for n in 0..2 {
++                if written[n] < len {
++                    written[n] =
++                        net.write(false, n as u64 * 4, written[n], len, true);
++                }
++            }
++            if written[1] > len / 4 &&
++                changes < 2 &&
++                net.end(server).socket_key_update_allowed()
++            {
++                net.end(server).socket_start_key_update(crate::now()).unwrap();
++                changes += 1;
++            }
++            all_read(net, true, 0, len) && all_read(net, true, 4, len)
++        });
++        assert!(changes > 0);
++        net.is_well();
++    }
++}
++
++/// Section 7: wishes and copies are bounded by the streams there are and by a number, whatever is asked for.
++#[test]
++fn s7_wishes_and_copies_are_bounded() {
++    let mut net = two(10 * MS, 54);
++    for id in (0..100 * 4).step_by(4) {
++        stream(&mut net, id);
++        net.client
++            .socket_set_stream_path(id, StreamPath::Both)
++            .unwrap();
++        net.write(false, id, 0, 100, true);
++        net.run(30 * MS);
++        net.server.stream_shutdown(id, crate::Shutdown::Write, 0).ok();
++        net.server.stream_send(id, b"", true).ok();
++        net.run(60 * MS);
++        while net
++            .client
++            .stream_recv(id, &mut [0; 10])
++            .is_ok_and(|(_, fin)| !fin)
++        {}
++    }
++    let Multipath::On(agreed) = &net.client.socket_multipath else {
++        panic!("no agreement");
++    };
++    assert!(agreed.carrying.wish_count() <= net.client.streams.len() + 1);
++    net.is_well();
++}
+diff --git a/quiche/src/socket_multipath_close.rs b/quiche/src/socket_multipath_close.rs
+--- a/quiche/src/socket_multipath_close.rs
++++ b/quiche/src/socket_multipath_close.rs
+@@ -3,7 +3,6 @@
+ 
+ use super::*;
+ 
+-use crate::frame;
+ use crate::path::Path;
+ use crate::path::PathMap;
+ 
+@@ -144,6 +143,16 @@ impl Agreed {
+             .chain(self.others.iter().map(|other| &other.life))
+     }
+ 
++    /// Whether either end wishes a path to be used only without another.
++    pub(super) fn is_backup(&self, path: PathId) -> bool {
++        self.life(path).is_some_and(|life| {
++            [life.status.ours, life.status.theirs]
++                .into_iter()
++                .flatten()
++                .any(|(status, _)| status == PathStatus::Backup)
++        })
++    }
++
+     /// Whether a path was opened and not abandoned.
+     pub(super) fn is_open(&self, path: PathId) -> bool {
+         !self.ended.contains(path.to_wire()) &&
+@@ -272,6 +281,7 @@ impl<F: BufFactory> Connection<F> {
+         }
+ 
+         agreed.life_or_new(path, &self.ids).status.wish(status);
++        self.socket_settle();
+ 
+         Ok(())
+     }
+@@ -339,14 +349,13 @@ impl<F: BufFactory> Connection<F> {
+         self.socket_multipath.longest(Duration::ZERO, &self.paths)
+     }
+ 
+-    /// The place that carries on for a path that ends: one that is proven, before all the one that carries.
++    /// The place that carries on for a path that ends.
+     pub(super) fn socket_heir(&self, path: PathId) -> Option<usize> {
+-        self.paths
+-            .iter()
+-            .filter(|(_, p)| p.socket_is_place() && p.socket_path_id != path)
+-            .filter(|(_, p)| p.active_dcid_seq.is_some())
+-            .min_by_key(|(_, p)| (!p.validated(), !p.active, p.recovery.rtt()))
+-            .map(|(pid, _)| pid)
++        let Multipath::On(agreed) = &self.socket_multipath else {
++            return None;
++        };
++
++        self.paths.socket_best(agreed, |id| id != path)
+     }
+ 
+     fn socket_heir_is_proven(&self, path: PathId) -> bool {
+@@ -483,6 +492,8 @@ impl<F: BufFactory> Connection<F> {
+             }
+         }
+ 
++        self.socket_settle();
++
+         Ok(())
+     }
+ 
+@@ -598,13 +609,3 @@ impl Agreed {
+         &mut self.other_or_new(path, first).life
+     }
+ }
+-
+-/// Whether a frame of a path that ends is of use on another: what is about the path itself is not.
+-fn goes_elsewhere(frame: &Frame) -> bool {
+-    !matches!(
+-        frame,
+-        frame::Frame::Ping { .. } |
+-            frame::Frame::PathChallenge { .. } |
+-            frame::Frame::PathResponse { .. }
+-    )
+-}
+diff --git a/quiche/src/socket_multipath_close_tests.rs b/quiche/src/socket_multipath_close_tests.rs
+--- a/quiche/src/socket_multipath_close_tests.rs
++++ b/quiche/src/socket_multipath_close_tests.rs
+@@ -271,6 +271,31 @@ fn s3_4_3_a_late_packet_counts_and_is_acknowledged_elsewhere() {
+     net.is_well();
+ }
+ 
++/// Section 3.4: that holds for three PTOs after the peer's PATH_ABANDON, not only until it.
++#[test]
++fn s3_4_a_late_packet_is_read_after_both_ends_abandoned() {
++    let mut net = Net::new(2, 32);
++    net.links[SECOND].delay = 300 * MS;
++    net.open_and_wait(SECOND);
++    net.run(1_500 * MS);
++    net.client.socket_carry_on_path(Some(1)).unwrap();
++    net.write(false, 0, 0, 500, true);
++    net.run(MS);
++    let sent = net.client.socket_multipath.numbers(PathId(1)).unwrap().next;
++    net.server.socket_abandon_path(1, 0).unwrap();
++    net.run(100 * MS);
++    // Any timer: it is not due yet.
++    net.server.on_timeout();
++    let life = agreed(&net.server).life(PathId(1)).unwrap();
++    assert!(matches!(life.end, End::Until(_)));
++    net.run(210 * MS);
++    let kept = net.server.socket_multipath.numbers(PathId(1)).unwrap();
++    assert_eq!(kept.space.largest_rx_pkt_num, sent - 1);
++    net.run(10_000 * MS);
++    assert!(agreed(&net.server).other(PathId(1)).is_none());
++    net.is_well();
++}
++
+ /// Section 3.1: a path that cannot be proven is abandoned, by both ends, and its id is not used again.
+ #[test]
+ fn s3_1_a_path_that_does_not_answer_is_abandoned() {
+diff --git a/quiche/src/socket_multipath_open.rs b/quiche/src/socket_multipath_open.rs
+--- a/quiche/src/socket_multipath_open.rs
++++ b/quiche/src/socket_multipath_open.rs
+@@ -7,7 +7,6 @@ use super::*;
+ 
+ use crate::path::Path;
+ use crate::path::PathMap;
+-use crate::path::PathState;
+ 
+ use std::net::SocketAddr;
+ 
+@@ -34,6 +33,9 @@ pub struct OpenPath {
+ 
+     /// Whether what has no path of its own is sent there.
+     pub carries: bool,
++
++    /// Whether what was sent there last was not acknowledged in time.
++    pub silent: bool,
+ }
+ 
+ /// Why a path is asked for a packet, in the order they are asked.
+@@ -72,24 +74,8 @@ impl PathMap {
+         Ok(())
+     }
+ 
+-    /// An answer that comes after its path was given up still proves it (RFC 9000 section 8.2.3): the path is there again.
+-    pub(crate) fn socket_take_late_answer(&mut self, data: [u8; 8]) {
+-        let late = self.iter().find(|(_, p)| {
+-            !p.socket_on_first() &&
+-                p.stats().validation_state == PathState::Failed &&
+-                p.has_pending_challenge(data)
+-        });
+-
+-        if let Some((pid, id)) = late.map(|(pid, p)| (pid, p.socket_path_id)) {
+-            if self.socket_place_of(id).is_none() {
+-                if let Ok(p) = self.get_mut(pid) {
+-                    p.socket_place = true;
+-                }
+-            }
+-        }
+-    }
+-
+-    /// An open path id whose newest address failed goes back to one that is proven (RFC 9000 section 9.3.2).
++    /// An open path id whose newest address failed goes back to one that is proven (RFC 9000 section 9.3.2), its own if the
++    /// answer came after that one was given up.
+     pub(crate) fn socket_find_places(&mut self) {
+         let without: SmallVec<[(usize, PathId); 2]> = self
+             .iter()
+@@ -229,6 +215,7 @@ impl<F: BufFactory> Connection<F> {
+                 peer: p.peer_addr(),
+                 proven: p.validated(),
+                 carries: p.active(),
++                silent: p.socket_silent,
+             })
+     }
+ 
+@@ -297,12 +284,6 @@ impl<F: BufFactory> Connection<F> {
+         Ok(order)
+     }
+ 
+-    /// Whether a path that does not carry has something to send that is its own.
+-    fn socket_has_own_work(&self, p: &Path) -> bool {
+-        p.needs_ack_eliciting ||
+-            p.recovery.loss_probes(packet::Epoch::Application) > 0
+-    }
+-
+     /// Opens `path` between two addresses no other one has, with the next of the peer's ids for it.
+     fn socket_put_path(
+         &mut self, path: PathId, local: SocketAddr, peer: SocketAddr,
+diff --git a/quiche/src/socket_multipath_tests.rs b/quiche/src/socket_multipath_tests.rs
+--- a/quiche/src/socket_multipath_tests.rs
++++ b/quiche/src/socket_multipath_tests.rs
+@@ -1207,7 +1207,7 @@ fn s4_1_each_path_is_acknowledged_with_its_id() {
+     let mut frames = vec![];
+     // The first one does not fit, and is owed on.
+     multipath
+-        .acknowledge_others(crate::now(), 3, |frame| {
++        .acknowledge_others((PathId::FIRST, true), crate::now(), 3, |frame| {
+             frames.push(frame);
+             Ok(frames.len() > 1)
+         })
+@@ -1226,7 +1226,7 @@ fn s4_1_each_path_is_acknowledged_with_its_id() {
+ 
+     frames.clear();
+     multipath
+-        .acknowledge_others(crate::now(), 3, |frame| {
++        .acknowledge_others((PathId::FIRST, true), crate::now(), 3, |frame| {
+             frames.push(frame);
+             Ok(true)
+         })
+@@ -2008,8 +2008,9 @@ fn two_paths_with(rtt: Option<Duration>) -> Pipe {
+ 
+ /// Makes a path the one `conn` sends on.
+ fn send_on(conn: &mut Connection, path_id: u32) {
+-    let pid = conn.paths.socket_place_of(path(path_id)).unwrap();
+-    conn.paths.socket_carry(pid).unwrap();
++    assert_eq!(conn.socket_carry_on_path(Some(path_id)), Ok(()));
++    let pid = conn.paths.socket_place_of(path(path_id));
++    assert_eq!(conn.paths.get_active_path_id().ok(), pid);
+ }
+ 
+ fn space(conn: &mut Connection, path_id: u32) -> &mut packet::PktNumSpace {
+diff --git a/quiche/src/stream/mod.rs b/quiche/src/stream/mod.rs
+--- a/quiche/src/stream/mod.rs
++++ b/quiche/src/stream/mod.rs
+@@ -505,6 +505,26 @@ impl<F: BufFactory> StreamMap<F> {
+         self.flushable.front().clone_pointer()
+     }
+ 
++    /// socket-multipath: the first flushable stream that `admits` takes, in the order of priorities.
++    pub fn socket_first_flushable<P>(
++        &self, admits: P,
++    ) -> Option<Arc<StreamPriorityKey>>
++    where
++        P: Fn(u64) -> bool,
++    {
++        let mut cursor = self.flushable.front();
++
++        while let Some(key) = cursor.get() {
++            if admits(key.id) {
++                return cursor.clone_pointer();
++            }
++
++            cursor.move_next();
++        }
++
++        None
++    }
++
+     /// Updates the priorities of a stream.
+     pub fn update_priority(
+         &mut self, old: &Arc<StreamPriorityKey>, new: &Arc<StreamPriorityKey>,
+diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
+--- a/quiche/src/stream/send_buf.rs
++++ b/quiche/src/stream/send_buf.rs
+@@ -431,6 +431,32 @@ impl<F: BufFactory> SendBuf<F> {
+         Ok((out.len() - out_len, fin))
+     }
+ 
++    /// socket-multipath: reads data that was sent before into `out`, and changes nothing. False if it is not held any more.
++    pub fn socket_read_again(&self, off: u64, out: &mut [u8]) -> bool {
++        let mut done = 0;
++
++        for buf in &self.data {
++            let at = off + done as u64;
++
++            if done == out.len() || at < buf.off {
++                break;
++            }
++
++            if at >= buf.max_off() {
++                continue;
++            }
++
++            let skip = (at - buf.off) as usize;
++            let len = cmp::min(buf.len - skip, out.len() - done);
++            let from = buf.start + skip;
++            out[done..done + len]
++                .copy_from_slice(&buf.data.as_ref()[from..from + len]);
++            done += len;
++        }
++
++        done == out.len()
++    }
++
+     /// Updates the max_data limit to the given value.
+     pub fn update_max_data(&mut self, max_data: u64) {
+         self.max_data = cmp::max(self.max_data, max_data);

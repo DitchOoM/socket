@@ -354,12 +354,20 @@ internal fun standbyRun(
     spread: Spread = AS_MEANT,
     networks: AllowedNetworks = AllowedNetworks.All,
     around: AroundVpn = QUIC_AROUND_VPN,
+    delivery: Delivery = Delivery.ToEnd,
     body: suspend CoroutineScope.(StandbyRun) -> Unit,
 ) {
     if (attached) standby.attach()
     val monitor = ScriptedMonitor(STANDBY_WIFI)
     val routes = AllowedRoutes(networks, around, Dialed.Target(Dial("192.0.2.1", 443)), monitor)
-    VirtualPair.with(options, standby = routes.standby(source), clientApi = clientApi, spread = spread, around = around) { pair ->
+    VirtualPair.with(
+        options,
+        standby = routes.standby(source),
+        clientApi = clientApi,
+        spread = spread,
+        around = around,
+        delivery = delivery,
+    ) { pair ->
         pair.pinnedSends = routes.sendsOn(assertIs<BindAnswer.By>(routes.on(testPin())).binding)
         val run = StandbyRun(pair, standby, monitor, routes.monitor)
         run.start(this)

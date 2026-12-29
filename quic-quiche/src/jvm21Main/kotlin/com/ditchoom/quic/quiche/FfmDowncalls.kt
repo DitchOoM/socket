@@ -837,6 +837,74 @@ internal object PathCalls {
     val hPathEventFree: MethodHandle = FfmLibrary.downcall("quiche_path_event_free", FunctionDescriptor.ofVoid(JAVA_LONG))
 }
 
+/** Multipath (RFC 10069), each a patched-in export: paths come and go rarely, and [hConnPaths] is asked once a turn of a connection that has it. */
+internal object MultipathCalls {
+    @JvmField
+    val hConfigOfferMultipath: MethodHandle =
+        FfmLibrary.downcall("quiche_config_offer_multipath", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT))
+
+    @JvmField
+    val hConnMaxPathId: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_max_path_id", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
+    val hConnRaiseMaxPathId: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_raise_max_path_id", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT))
+
+    @JvmField
+    val hConnScidsLeftOnPath: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_scids_left_on_path", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_INT))
+
+    @JvmField
+    val hConnNewScidOnPath: MethodHandle =
+        FfmLibrary.downcall(
+            "quiche_conn_new_scid_on_path",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
+    val hConnOpenPath: MethodHandle =
+        FfmLibrary.downcall(
+            "quiche_conn_open_path",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG),
+        )
+
+    @JvmField
+    val hConnCarryOnPath: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_carry_on_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG))
+
+    @JvmField
+    val hConnMovePath: MethodHandle =
+        FfmLibrary.downcall(
+            "quiche_conn_move_path",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT),
+        )
+
+    @JvmField
+    val hConnAbandonPath: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_abandon_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG))
+
+    @JvmField
+    val hConnSetPathWish: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_set_path_backup", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_BOOLEAN))
+
+    @JvmField
+    val hConnSetStreamPlace: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_set_stream_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT))
+
+    @JvmField
+    val hConnHoldPath: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_hold_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_BOOLEAN))
+
+    @JvmField
+    val hConnAnswerWhereAsked: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_answer_where_asked", FunctionDescriptor.of(JAVA_INT, JAVA_LONG))
+
+    @JvmField
+    val hConnPaths: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_paths", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG))
+}
+
 /** Clock downcalls of the patched libquiche: the simulation clock and the loop's monotonic pin. */
 internal object SimulationCalls {
     // Caller-clock (RFC §6.1): thread-local virtual clock in the patched libquiche. Simulation-only.

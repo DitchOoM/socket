@@ -1,4 +1,5 @@
 import com.ditchoom.conventions.LayerGroup
+import com.ditchoom.conventions.UnpackCommonKlibs
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.security.MessageDigest
@@ -805,6 +806,53 @@ tasks.withType<Test>().configureEach {
 dependencies {
     add("kspCommonMainMetadata", libs.buffer.codec.processor)
     add("kspCommonMainMetadata", libs.buffer.codec)
+}
+
+// What the processor reads beside this module's sources: the common klibs of the buffer library, and of no project of this build. The
+// plugin hands it commonMain's metadata class path, for which each project on it builds the metadata of ALL its source sets: the native
+// ones with their commonized cinterops, and the C libraries under those. Every compile of this module and its ktlint wait for the
+// processor, so once this module took `api(project(":udp"))`, the lint job, the consumer projects and h3specServer built liburing for
+// arm64, which needs a cross compiler. A wire message is written in buffer's types and this module's own, and needs none of that. The root
+// build fails any task graph in which a JVM compile or a lint waits for a cinterop ("nativeFreeGraph").
+val codecLibraries by configurations.creating {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "kotlin-metadata"))
+        attribute(
+            org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.attribute,
+            org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.common,
+        )
+    }
+}
+dependencies {
+    codecLibraries(libs.buffer)
+    codecLibraries(libs.buffer.codec)
+    codecLibraries(kotlin("stdlib"))
+}
+val unpackCodecLibraries by tasks.registering(UnpackCommonKlibs::class) {
+    metadataJars.from(codecLibraries)
+    outputDir.set(layout.buildDirectory.dir("codec-libraries"))
+}
+// When all is evaluated: the plugin registers the task, and fills the same property, later than this project's afterEvaluate.
+gradle.projectsEvaluated {
+    tasks.named<com.google.devtools.ksp.gradle.KspAATask>("kspCommonMainKotlinMetadata") {
+        val markers =
+            listOf(
+                "http-core/src/commonMain/kotlin/com/ditchoom/http/ExperimentalHttpApi.kt",
+                "http-core/src/commonMain/kotlin/com/ditchoom/http/InternalHttpApi.kt",
+                "outcome/src/commonMain/kotlin/com/ditchoom/outcome/Value.kt",
+            ).map { rootProject.file(it) }
+        markers.forEach { check(it.isFile) { "$it is gone: name the marker's new place here" } }
+        val klibs =
+            codecLibraries.elements.zip(unpackCodecLibraries.flatMap { it.outputDir }) { jars, dir ->
+                jars.map { File(dir.asFile, UnpackCommonKlibs.klibOf(it.asFile)) }.filter { it.isDirectory }
+            }
+        kspConfig.libraries.setFrom(files(klibs).builtBy(unpackCodecLibraries))
+        // The other modules' markers on the messages, as sources. The processor leaves out, without a word, a message with an annotation it
+        // cannot resolve; the compile then misses its codec.
+        kspConfig.sourceRoots.from(markers)
+        kspConfig.commonSourceRoots.from(markers)
+    }
 }
 
 kotlin.sourceSets.named("commonMain") {

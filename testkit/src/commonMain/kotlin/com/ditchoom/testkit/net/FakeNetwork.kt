@@ -41,7 +41,6 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.AttemptVerdict
-import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.DialTransport
@@ -59,7 +58,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
-import com.ditchoom.transport.beside
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import kotlinx.coroutines.CoroutineDispatcher
@@ -426,8 +424,6 @@ class FakeNetwork private constructor(
         val default = networks.firstOrNull()
         return when {
             route.network !in networks -> NetworkStands.Ended(NetworkEnd.Gone)
-            default != route.network && default != null && around.beside(default.asDefault) is BesideDefault.No ->
-                NetworkStands.Ended(NetworkEnd.BesideVpn)
             else -> NetworkStands.Yet
         }
     }

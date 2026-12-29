@@ -21,13 +21,25 @@ internal class FfmBinding private constructor(
     private val config: ConfigCalls,
     private val server: ServerCalls,
     private val path: PathCalls,
+    private val multipath: MultipathCalls,
     private val simulation: SimulationCalls,
     private val libc: LibcCalls,
 ) {
     companion object {
         /** Opens the library and builds every handle. Blocks: only a loader calls it. */
         fun link(): FfmBinding =
-            FfmBinding(FfmLibrary, FfmAccessors, HotCalls, ConnCalls, ConfigCalls, ServerCalls, PathCalls, SimulationCalls, LibcCalls)
+            FfmBinding(
+                FfmLibrary,
+                FfmAccessors,
+                HotCalls,
+                ConnCalls,
+                ConfigCalls,
+                ServerCalls,
+                PathCalls,
+                MultipathCalls,
+                SimulationCalls,
+                LibcCalls,
+            )
     }
 }
 

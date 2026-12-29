@@ -21,6 +21,7 @@ quic-quiche/LinkBreaches.kt:LinkBreach defect the loop's single-reader rule or a
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoGuardFull defect the guard of the receive infos, of test runs
 quic-quiche/RecvInfoLifecycleGuard.kt:RecvInfoLifecycleViolation defect a receive info freed and used again
 quic-quiche/SessionResumption.kt:SessionTicketKeyRefused defect quiche refuses a key of the one length it takes
+quic-quiche/ApiQuicConfigCalls.kt:MultipathOfferRefused defect quiche refuses the one number of paths we ever offer
 quic-quiche/ServerHandshake.kt:NotACipher defect the engine that only presents a handshake is asked to encrypt or be configured
 quic/QuicVarInt.kt:QuicVarIntOutOfRange defect a number no QUIC integer can hold
 

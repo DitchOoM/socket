@@ -2,8 +2,11 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -49,14 +52,33 @@ class CoreActiveMoveEchoTests {
     fun aStreamEchoesAcrossAMoveToALoopbackAlias() =
         recordedBlocking(Dispatchers.IO) {
             if (!aliasBindable()) return@recordedBlocking aliasMissing()
-            val alias =
-                UdpSocket
-                    .resolve(Host(ALIAS), Port(1))
-                    .getOrElse { error("$it") }
-                    .toPeerKey()
-                    .withPort(0)
+            val alias = aliasKey()
             withEchoListener(ANY, platformTlsConfig(), options) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })
+            }
+        }
+
+    /** With several paths agreed on (RFC 10069) the move opens the new path beside the old one, and abandons that one once the new one carries. */
+    @OptIn(ExperimentalMultipathApi::class)
+    @Test
+    fun aStreamEchoesAcrossAMoveToAnotherPathOfTheConnection() =
+        recordedBlocking(Dispatchers.IO) {
+            val several = options.withMultipath(QuicMultipath.OneSpare)
+            withEchoListener(LOOPBACK, platformTlsConfig(), several) { port ->
+                assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, several, ::wildcardOf))
+            }
+        }
+
+    /** The same between two addresses. */
+    @OptIn(ExperimentalMultipathApi::class)
+    @Test
+    fun aStreamEchoesAcrossAMoveToAnotherPathFromALoopbackAlias() =
+        recordedBlocking(Dispatchers.IO) {
+            if (!aliasBindable()) return@recordedBlocking aliasMissing()
+            val several = options.withMultipath(QuicMultipath.OneSpare)
+            val alias = aliasKey()
+            withEchoListener(ANY, platformTlsConfig(), several) { port ->
+                assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, several) { alias })
             }
         }
 
@@ -82,6 +104,13 @@ class CoreActiveMoveEchoTests {
         }
         assumeTrue("the loopback alias $ALIAS is not bindable here", false)
     }
+
+    private suspend fun aliasKey(): PeerKey =
+        UdpSocket
+            .resolve(Host(ALIAS), Port(1))
+            .getOrElse { error("$it") }
+            .toPeerKey()
+            .withPort(0)
 
     private fun aliasBindable(): Boolean =
         try {

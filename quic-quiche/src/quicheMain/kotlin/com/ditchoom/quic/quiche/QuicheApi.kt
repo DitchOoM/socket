@@ -68,6 +68,15 @@ internal interface QuicheApi {
         nanos: Long,
     )
 
+    /**
+     * Offers multipath (RFC 10069) and allows the peer path ids up to [largest] (`quiche_config_offer_multipath`, a patched-in export,
+     * as all of multipath). Both ends have to offer it. Returns 0, or a negative quiche error for more than quiche keeps.
+     */
+    fun configOfferMultipath(
+        config: QuicheConfig,
+        largest: MultipathId,
+    ): Int
+
     fun configSetInitialMaxStreamDataBidiLocal(
         config: QuicheConfig,
         v: Long,
@@ -1040,6 +1049,105 @@ internal interface QuicheApi {
         peerOut: Long,
         peerLenOut: Long,
     ): QuichePathEventType?
+
+    // --- Multipath (RFC 10069) ---
+
+    /** The largest path id both ends allow now ([PathIdLimit.Without] until the handshake agreed on multipath). */
+    fun connMaxPathId(conn: QuicheConn): PathIdLimit
+
+    /** Allows the peer path ids up to [largest]: one that ended makes room for one more. Returns 0 or a negative quiche error. */
+    fun connRaiseMaxPathId(
+        conn: QuicheConn,
+        largest: MultipathId,
+    ): Int
+
+    /** How many more of our connection ids the peer takes for [path]. */
+    fun connScidsLeftOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+    ): Long
+
+    /**
+     * Gives the peer one of our connection ids for [path]: the [scidLen] bytes at [scidAddr], with the 16-byte stateless reset token at
+     * [resetTokenAddr]. The answer is the id's number, which is counted for that path alone.
+     */
+    fun connNewScidOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): QuicheNumber
+
+    /** A client opens a path between two sockaddrs. Its round trip is taken for [initialRttNanos] until measured; 0 keeps the configured one. */
+    fun connOpenPath(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): PathOpening
+
+    /** Says which path carries from now on. Returns 0, or a negative quiche error for a path that is not open or not proven. */
+    fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int
+
+    /** A client moves [path] to other addresses: its id stays. The answer is the number of the peer's connection id used there. */
+    fun connMovePath(
+        conn: QuicheConn,
+        path: MultipathId,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): QuicheNumber
+
+    /** Ends [path], telling the peer [errorCode]; what it owed goes out on another. Returns 0 or a negative quiche error. */
+    fun connAbandonPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        errorCode: Long,
+    ): Int
+
+    /** Tells the peer what to use [path] for. Returns 0 or a negative quiche error. */
+    fun connSetPathWish(
+        conn: QuicheConn,
+        path: MultipathId,
+        wish: PathWish,
+    ): Int
+
+    /** Says where the data of [streamId] is sent. Returns 0 or a negative quiche error. */
+    fun connSetStreamPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        place: StreamPlace,
+    ): Int
+
+    /** Lets [connSend] write packets for [path], or not while the path's socket is full. Returns 0 or a negative quiche error. */
+    fun connHoldPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        writes: PathWrites,
+    ): Int
+
+    /**
+     * From now on what is sent on a stream of the peer's leaves on the path its last bytes came on, while that one answers and unless
+     * [connSetStreamPlace] says otherwise. Returns 0, or a negative quiche error without multipath.
+     */
+    fun connAnswerWhereAsked(conn: QuicheConn): Int
+
+    /**
+     * Writes a row of [PATH_ROW_BYTES] bytes at [out] for each of the first [maxPaths] open paths, as [PathRows] reads them, and answers how
+     * many paths are open, which may be more than fit.
+     */
+    fun connPaths(
+        conn: QuicheConn,
+        out: Long,
+        maxPaths: Int,
+    ): Int
 
     // --- Server-side ---
 

@@ -89,6 +89,16 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun configOfferMultipath(config: QuicheConfig, largest: MultipathId): Int {
+        val key = config.handle
+        val owned = guard.enter(key, "configOfferMultipath")
+        try {
+            return inner.configOfferMultipath(config, largest)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun configSetInitialMaxStreamDataBidiLocal(config: QuicheConfig, v: Long): Unit {
         val key = config.handle
         val owned = guard.enter(key, "configSetInitialMaxStreamDataBidiLocal")
@@ -1162,6 +1172,136 @@ internal class OverlapCheckQuicheApi(
         val owned = guard.enter(key, "connPathEventNext")
         try {
             return inner.connPathEventNext(conn, localOut, localLenOut, peerOut, peerLenOut)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit {
+        val key = conn.handle
+        val owned = guard.enter(key, "connMaxPathId")
+        try {
+            return inner.connMaxPathId(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connRaiseMaxPathId(conn: QuicheConn, largest: MultipathId): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connRaiseMaxPathId")
+        try {
+            return inner.connRaiseMaxPathId(conn, largest)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connScidsLeftOnPath(conn: QuicheConn, path: MultipathId): Long {
+        val key = conn.handle
+        val owned = guard.enter(key, "connScidsLeftOnPath")
+        try {
+            return inner.connScidsLeftOnPath(conn, path)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connNewScidOnPath(conn: QuicheConn, path: MultipathId, scidAddr: Long, scidLen: Int, resetTokenAddr: Long): QuicheNumber {
+        val key = conn.handle
+        val owned = guard.enter(key, "connNewScidOnPath")
+        try {
+            return inner.connNewScidOnPath(conn, path, scidAddr, scidLen, resetTokenAddr)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connOpenPath(conn: QuicheConn, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int, initialRttNanos: Long): PathOpening {
+        val key = conn.handle
+        val owned = guard.enter(key, "connOpenPath")
+        try {
+            return inner.connOpenPath(conn, localAddr, localLen, peerAddr, peerLen, initialRttNanos)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connCarryOnPath(conn: QuicheConn, order: CarryOrder): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connCarryOnPath")
+        try {
+            return inner.connCarryOnPath(conn, order)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connMovePath(conn: QuicheConn, path: MultipathId, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): QuicheNumber {
+        val key = conn.handle
+        val owned = guard.enter(key, "connMovePath")
+        try {
+            return inner.connMovePath(conn, path, localAddr, localLen, peerAddr, peerLen)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connAbandonPath(conn: QuicheConn, path: MultipathId, errorCode: Long): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connAbandonPath")
+        try {
+            return inner.connAbandonPath(conn, path, errorCode)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connSetPathWish(conn: QuicheConn, path: MultipathId, wish: PathWish): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connSetPathWish")
+        try {
+            return inner.connSetPathWish(conn, path, wish)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connSetStreamPlace(conn: QuicheConn, streamId: QuicStreamId, place: StreamPlace): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connSetStreamPlace")
+        try {
+            return inner.connSetStreamPlace(conn, streamId, place)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connHoldPath(conn: QuicheConn, path: MultipathId, writes: PathWrites): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connHoldPath")
+        try {
+            return inner.connHoldPath(conn, path, writes)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connAnswerWhereAsked")
+        try {
+            return inner.connAnswerWhereAsked(conn)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connPaths(conn: QuicheConn, out: Long, maxPaths: Int): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connPaths")
+        try {
+            return inner.connPaths(conn, out, maxPaths)
         } finally {
             guard.leave(key, owned)
         }

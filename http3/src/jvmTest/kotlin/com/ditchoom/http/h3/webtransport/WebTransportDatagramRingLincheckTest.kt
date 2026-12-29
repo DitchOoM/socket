@@ -1,9 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -20,7 +20,7 @@ import kotlin.test.Test
  * nobody inside, the memory has gone.
  */
 class WebTransportDatagramRingLincheckTest {
-    private val ring = SessionDatagramRing((DatagramQueueBound.of(2) as DatagramQueueBoundOf.Made).bound, BufferFactory.Default)
+    private val ring = SessionDatagramRing((DatagramQueueBound.of(2) as DatagramQueueBoundOf.Made).bound, BufferFactory.managed())
     private val next = AtomicInteger(1)
     private val queued = AtomicInteger(0)
     private val droppedNewest = AtomicInteger(0)
@@ -32,7 +32,7 @@ class WebTransportDatagramRingLincheckTest {
     @Operation
     fun offer() {
         val n = next.getAndIncrement()
-        val datagram = BufferFactory.Default.allocate(n.bytes)
+        val datagram = BufferFactory.managed().allocate(n.bytes)
         repeat(n) { datagram.writeByte(n.toByte()) }
         datagram.resetForRead()
         when (ring.offer(datagram, SENDER)) {

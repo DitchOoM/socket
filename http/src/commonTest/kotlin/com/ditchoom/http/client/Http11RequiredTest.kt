@@ -121,9 +121,9 @@ class Http11RequiredTest {
 
     /** The GOAWAY's last stream is the POST's own: the server may have acted on it (RFC 9113 section 6.8). */
     @Test
-    fun aPostTheGoAwayDoesNotDisownIsNotSaidAgainHoweverTheConnectionEnds() {
-        for (ends in listOf<(Http2Peer, MachineHarness) -> Unit>({ peer, _ -> peer.finish() }, { _, link -> link.lose() })) {
-            runTest {
+    fun aPostTheGoAwayDoesNotDisownIsNotSaidAgainHoweverTheConnectionEnds() =
+        runTest {
+            for (ends in listOf<(Http2Peer, MachineHarness) -> Unit>({ peer, _ -> peer.finish() }, { _, link -> link.lose() })) {
                 val rig = ClientRig()
                 val call = async { rig.http.send(post, Bodies.Text) }
                 runCurrent()
@@ -139,7 +139,6 @@ class Http11RequiredTest {
                 rig.cut()
             }
         }
-    }
 
     /** On the stream itself the code says that the request was not served: a POST goes again too, as in browsers. */
     @Test

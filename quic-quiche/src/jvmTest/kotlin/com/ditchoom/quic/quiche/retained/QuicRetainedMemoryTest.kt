@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMultipathApi::class)
+
 package com.ditchoom.quic.quiche.retained
 
 import com.ditchoom.address.BindTo
@@ -9,8 +11,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.AcceptQueueLength
+import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
@@ -19,6 +23,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.edge.StreamInbox
 import com.ditchoom.quic.quiche.echoConnection
+import com.ditchoom.quic.quiche.retained.QuicRetainedPeer.SEVERAL
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.fixtures.pemIdentity
@@ -134,6 +139,34 @@ class QuicRetainedMemoryTest {
                         repeat(count) {
                             held +=
                                 connectEchoed(port)
+                        }
+                    })
+                } finally {
+                    held.forEach { runCatching { it.close() } }
+                }
+            }
+        }
+
+    /** The same with multipath agreed by both ends: what the option costs a connection that has no second path to open. */
+    @Test
+    fun quicClientIdleWithMultipath() =
+        asAnApp {
+            val identity = arrayOf(certPath("cert.crt"), certPath("cert.key"))
+            Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", *identity, SEVERAL).use { peer ->
+                val port =
+                    peer
+                        .line("READY port=")
+                        .removePrefix("READY port=")
+                        .trim()
+                        .toInt()
+                val held = ArrayList<QuicConnection>()
+                try {
+                    repeat(WARM_UP) { connectEchoed(port, options = retainedSeveralOptions).close() }
+                    val name = "quic-client-idle-multipath"
+                    measure(name, GATE_CLIENT_MP_HEAP, GATE_CLIENT_MP_NATIVE, fdsPerConnection = 1.0, open = { count ->
+                        repeat(count) {
+                            held +=
+                                connectEchoed(port, options = retainedSeveralOptions)
                         }
                     })
                 } finally {
@@ -320,6 +353,9 @@ class QuicRetainedMemoryTest {
     @Test
     fun quicServerIdle() = serverCase("quic-server-idle", GATE_SERVER_HEAP, GATE_SERVER_NATIVE, "echo")
 
+    @Test
+    fun quicServerIdleWithMultipath() = serverCase("quic-server-idle-multipath", GATE_SERVER_MP_HEAP, GATE_SERVER_MP_NATIVE, SEVERAL)
+
     /** Connections that ended before anybody accepted them, each with one byte to read: what the line of those that wait keeps of one. */
     @Test
     fun quicServerEndedUnread() = serverCase("quic-server-ended-unread", GATE_SERVER_ENDED_HEAP, GATE_SERVER_ENDED_NATIVE, "ends-unread")
@@ -337,6 +373,7 @@ class QuicRetainedMemoryTest {
                 .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withAcceptQueue((AcceptQueueLength.of(WARM_UP + many) as AcceptQueueLength.Made.Ok).length)
+                .let { if (mode == SEVERAL) it.withMultipath(QuicMultipath.OneSpare) else it }
         val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
         val served = serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
@@ -384,7 +421,8 @@ class QuicRetainedMemoryTest {
         val firstHeap = (atFew.heapBytes - base.heapBytes) / few.toDouble()
         val summary =
             "RETAINED $name: per idle connection, slope $few->$many: live %.1f B, heap %.0f B, native %.0f B, rss %.0f B, fds %.2f; " +
-                "first $few from baseline: heap %.0f B (descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
+                "first $few from baseline: heap %.0f B (descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})" +
+                "; idle in the buffer pool, the process's and not counted: ${atFew.poolIdleBytes / 1024} -> ${atMany.poolIdleBytes / 1024} KiB"
         println(summary.format(live, heap, native, rss, descriptors, firstHeap))
         if (report != null) {
             File(report, "$name.txt").writeText(
@@ -447,6 +485,10 @@ class QuicRetainedMemoryTest {
         private val GATE_CLIENT_NATIVE = onMacOrLinux(62_620L, 56_790L) // measured 61,996 and 55,667
         private const val GATE_SERVER_HEAP = 23_290L // measured 23,045, x64 Linux 23,057
         private val GATE_SERVER_NATIVE = onMacOrLinux(42_900L, 38_710L) // measured 42,473 and 37,941
+        private const val GATE_CLIENT_MP_HEAP = 30_370L // measured 29,913 (option off 29,190)
+        private const val GATE_CLIENT_MP_NATIVE = 74_530L // measured 73,421 on macOS (option off 62,051)
+        private const val GATE_SERVER_MP_HEAP = 24_890L // measured 24,517 (option off 23,204)
+        private const val GATE_SERVER_MP_NATIVE = 55_140L // measured 54,321 on macOS (option off 42,510)
         private const val GATE_SERVER_ENDED_HEAP = 16_670L // measured 16,503, x64 Linux 16,557
         private const val GATE_SERVER_ENDED_NATIVE = 2_048L // measured 9 and 864, and 61
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)

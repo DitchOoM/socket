@@ -676,6 +676,88 @@ internal class StubQuicheApi(
         return 0
     }
 
+    // Multipath: a stub connection did not agree on it, so every call is refused as quiche refuses it then.
+
+    override fun configOfferMultipath(
+        config: QuicheConfig,
+        largest: MultipathId,
+    ): Int = 0
+
+    override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit.Without
+
+    override fun connRaiseMaxPathId(
+        conn: QuicheConn,
+        largest: MultipathId,
+    ): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connScidsLeftOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+    ): Long = 0L
+
+    override fun connNewScidOnPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        scidAddr: Long,
+        scidLen: Int,
+        resetTokenAddr: Long,
+    ): QuicheNumber = QuicheNumber(QUICHE_ERR_INVALID_STATE.toLong())
+
+    override fun connOpenPath(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+        initialRttNanos: Long,
+    ): PathOpening = PathOpening(QUICHE_ERR_INVALID_STATE.toLong())
+
+    override fun connCarryOnPath(
+        conn: QuicheConn,
+        order: CarryOrder,
+    ): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connMovePath(
+        conn: QuicheConn,
+        path: MultipathId,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): QuicheNumber = QuicheNumber(QUICHE_ERR_INVALID_STATE.toLong())
+
+    override fun connAbandonPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        errorCode: Long,
+    ): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connSetPathWish(
+        conn: QuicheConn,
+        path: MultipathId,
+        wish: PathWish,
+    ): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connSetStreamPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        place: StreamPlace,
+    ): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connHoldPath(
+        conn: QuicheConn,
+        path: MultipathId,
+        writes: PathWrites,
+    ): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connAnswerWhereAsked(conn: QuicheConn): Int = QUICHE_ERR_INVALID_STATE
+
+    override fun connPaths(
+        conn: QuicheConn,
+        out: Long,
+        maxPaths: Int,
+    ): Int = 0
+
     /** What [connPathState] answers. */
     var pathStanding: PathStanding = PathStanding.Validated
 

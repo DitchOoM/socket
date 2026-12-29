@@ -99,69 +99,69 @@ class CodecWriteGatherTests {
     }
 
     /** 1000 x 64 B over four runs from one turn; returns (operating-system calls, buffers named) the burst took, a round at a time. */
-    private fun burstCosts(early: EarlyRuns): List<Pair<Long, Long>> {
+    private suspend fun burstCosts(early: EarlyRuns): List<Pair<Long, Long>> {
         val costs = mutableListOf<Pair<Long, Long>>()
-        runTestNoTimeSkipping {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
-            WriteCounting.enable()
-            val server = PlatformTcpListener.allocate()
-            val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-            val accepted = CompletableDeferred<TcpConnection>()
-            val scope = CoroutineScope(Dispatchers.Default)
-            val job = scope.launch { flow.collect { accepted.complete(it) } }
-            val config =
-                TcpConfig.client(
-                    TransportConfig.Default
-                        .leaked()
-                        .withConnectTimeout(5.seconds)
-                        .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early)),
-                )
-            val client = TcpConnection.allocate(config)
-            client.open(Dial("127.0.0.1", server.port()))
-            val peer = accepted.await()
-            try {
-                val codec = Message(64)
-                val turn = Dispatchers.Default.limitedParallelism(1)
-                repeat(3) { round ->
-                    val before = counted()
-                    withContext(turn) {
-                        for (i in 0 until 1000) client.write(i, codec).fold({ }, { error("$it") })
-                        client.flush().fold({ }, { error("$it") })
-                    }
-                    peer.expect(1000, 64)
-                    val after = counted()
-                    assertEquals(4, after.osBuffers - before.osBuffers, "round $round: naming all four runs")
-                    assertEquals(64_000L, after.osBytes - before.osBytes)
-                    costs.add((after.osCalls - before.osCalls) to (after.osBuffers - before.osBuffers))
+        if (!tcpAvailable()) return costs
+        WriteCounting.enable()
+        val server = PlatformTcpListener.allocate()
+        val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+        val accepted = CompletableDeferred<TcpConnection>()
+        val scope = CoroutineScope(Dispatchers.Default)
+        val job = scope.launch { flow.collect { accepted.complete(it) } }
+        val config =
+            TcpConfig.client(
+                TransportConfig.Default
+                    .leaked()
+                    .withConnectTimeout(5.seconds)
+                    .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early)),
+            )
+        val client = TcpConnection.allocate(config)
+        client.open(Dial("127.0.0.1", server.port()))
+        val peer = accepted.await()
+        try {
+            val codec = Message(64)
+            val turn = Dispatchers.Default.limitedParallelism(1)
+            repeat(3) { round ->
+                val before = counted()
+                withContext(turn) {
+                    for (i in 0 until 1000) client.write(i, codec).fold({ }, { error("$it") })
+                    client.flush().fold({ }, { error("$it") })
                 }
-            } finally {
-                client.close()
-                peer.close()
-                server.close()
-                job.cancel()
-                WriteCounting.disable()
+                peer.expect(1000, 64)
+                val after = counted()
+                assertEquals(4, after.osBuffers - before.osBuffers, "round $round: naming all four runs")
+                assertEquals(64_000L, after.osBytes - before.osBytes)
+                costs.add((after.osCalls - before.osCalls) to (after.osBuffers - before.osBuffers))
             }
+        } finally {
+            client.close()
+            peer.close()
+            server.close()
+            job.cancel()
+            WriteCounting.disable()
         }
         return costs
     }
 
     @Test
-    fun aBurstOverSeveralRunsIsOneOperationNamingEveryRun() {
-        burstCosts(EarlyRuns.Never).forEachIndexed { round, (calls, _) ->
-            assertEquals(1L, calls, "round $round: 1000 messages over four runs are one operation")
+    fun aBurstOverSeveralRunsIsOneOperationNamingEveryRun() =
+        runTestNoTimeSkipping {
+            burstCosts(EarlyRuns.Never).forEachIndexed { round, (calls, _) ->
+                assertEquals(1L, calls, "round $round: 1000 messages over four runs are one operation")
+            }
         }
-    }
 
     /**
      * The first run leaves as it fills so the first message is not held for the burst, and the other three are one gather: at most
      * two operations (one when the connection was still writing the first and took the rest with it).
      */
     @Test
-    fun aBurstWithTheFirstRunLeavingEarlyIsAtMostTwoOperations() {
-        burstCosts(EarlyRuns.FirstRun).forEachIndexed { round, (calls, _) ->
-            assertTrue(calls in 1L..2L, "round $round: the first run, then the other three in one gather, got $calls operations")
+    fun aBurstWithTheFirstRunLeavingEarlyIsAtMostTwoOperations() =
+        runTestNoTimeSkipping {
+            burstCosts(EarlyRuns.FirstRun).forEachIndexed { round, (calls, _) ->
+                assertTrue(calls in 1L..2L, "round $round: the first run, then the other three in one gather, got $calls operations")
+            }
         }
-    }
 
     @Test
     fun aCloseInTheTurnOfTheWritesLosesNoByte() =

@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.LowestOwnId
+import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.OwnIdRoom
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.SpareId
@@ -121,6 +122,12 @@ internal class OwnIds(
         }
     }
 
-    private fun issue(atLimit: AtLimit): Taken =
-        issuer.issue(q, SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong()), atLimit)
+    /** Gives the peer an id for [path], which is not the handshake's. */
+    fun issueOn(path: MultipathId) {
+        issuer.issueOn(q, path, drawn())
+    }
+
+    private fun issue(atLimit: AtLimit): Taken = issuer.issue(q, drawn(), atLimit)
+
+    private fun drawn() = SpareId(random.nextLong(), random.nextLong(), random.nextLong(), random.nextLong())
 }

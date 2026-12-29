@@ -32,6 +32,7 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.link.BatchDoesNotFit
 import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.BesideLink
@@ -251,7 +252,7 @@ class HeldLinksRecordsTests {
         assertIs<ReceiveResult.Got>(moved.receive(second, probed))
         assertEquals(70, probed.bytesAt(0).byteAt(0))
         probed.release()
-        moved.carry(second)
+        moved.carry(second, LeftWrites.Never)
         // The old link is left, not closed: the server's data still on its way there is read, and nothing is written to it.
         assertEquals(0, old.closes)
         assertIs<BatchSent.All>(moved.send(ticketed(listOf(second, SocketTicket.FIRST))))
@@ -271,6 +272,31 @@ class HeldLinksRecordsTests {
         // Nothing goes by the closed one's ticket any more, and least of all the socket that carries now.
         assertEquals(SocketTicket.FIRST.value, assertFailsWith<LinkNotHeld> { moved.waitsOf(SocketTicket.FIRST) }.ticket)
         assertSame(new.waits, moved.waitsOf(second))
+    }
+
+    /** A path that stays open keeps its socket: both links take what is for their ticket, there and back, until the kept one is closed. */
+    @Test
+    fun aLinkLeftOpenIsWrittenAndReadAndCarriesAgain() {
+        val old = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
+        val new = ScriptedLink(LinkCapability(SendBatching.Multi(SLOTS), ReceiveBatching.Multi(SLOTS)))
+        val moved =
+            HeldLinks(
+                BoundLink(old, PeerKey.v4(50000, 0x7F000001L), SendRule.Always),
+                LinkLedger(),
+                { SocketProbe.Open },
+                { _, _ -> BesideLink.Made(BoundLink(new, PeerKey.v4(50001, 0x7F000001L), SendRule.Always), peerPath) },
+            )
+        val second = SocketTicket(1)
+        assertIs<com.ditchoom.quic.quiche.core.udp.Beside.Opened>(moved.open(second, peerPath, SocketPin.Default))
+        for ((round, carries) in listOf(second, SocketTicket.FIRST, second).withIndex()) {
+            moved.carry(carries, LeftWrites.BestEffort)
+            assertSame(if (carries == second) new.waits else old.waits, moved.carryingWaits())
+            assertIs<BatchSent.All>(moved.send(ticketed(listOf(second, SocketTicket.FIRST))))
+            assertEquals(listOf(round + 1, round + 1), listOf(new.sends.size, old.sends.size), "round $round")
+        }
+        assertEquals(listOf(0, 0), listOf(new.closes, old.closes))
+        moved.close(SocketTicket.FIRST)
+        assertEquals(listOf(0, 1), listOf(new.closes, old.closes))
     }
 
     /**

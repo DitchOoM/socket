@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMultipathApi::class)
+
 package com.ditchoom.quic.quiche.retained
 
 import com.ditchoom.address.BindTo
@@ -8,8 +10,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
@@ -44,7 +48,7 @@ internal object QuicRetainedPeer {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        if (args[0] == "serve") return serve(args[1], args[2])
+        if (args[0] == "serve") return serve(args[1], args[2], args.getOrNull(3))
         val port = args[0].toInt()
         val mode = args.getOrNull(1)
         val stdin = BufferedReader(InputStreamReader(System.`in`))
@@ -70,6 +74,7 @@ internal object QuicRetainedPeer {
     private fun serve(
         certificate: String,
         key: String,
+        mode: String?,
     ) {
         Thread {
             while (System.`in`.read() >= 0) Unit
@@ -80,6 +85,7 @@ internal object QuicRetainedPeer {
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
+                .let { if (mode == SEVERAL) it.withMultipath(QuicMultipath.OneSpare) else it }
         recordedBlocking {
             serveQuic(
                 QuicTlsConfig.of(pemIdentity(pathOf(certificate), pathOf(key))),
@@ -108,10 +114,14 @@ internal object QuicRetainedPeer {
             held +=
                 when (mode) {
                     "ends-unread" -> connectEchoed(port, echoed = false).also { sendOneAndClose(it) }
+                    SEVERAL -> connectEchoed(port, options = retainedSeveralOptions)
                     else -> connectEchoed(port, echoed = mode != "no-stream")
                 }
         }
     }
+
+    /** The mode in which both ends agree on multipath; on the loopback interface no second path is there to open. */
+    const val SEVERAL = "several"
 
     /** The mode in which every count is of streams, on one connection. */
     const val STREAMS = "streams"
@@ -137,10 +147,13 @@ internal val retainedClientOptions =
         .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
+internal val retainedSeveralOptions = retainedClientOptions.withMultipath(QuicMultipath.OneSpare)
+
 /** Connects to a server on loopback [port], sends one byte on a stream, reads it back and finishes the stream: the connection is then idle. */
 internal suspend fun connectEchoed(
     port: Int,
     echoed: Boolean = true,
+    options: QuicOptions = retainedClientOptions,
 ): QuicConnection =
     connectEchoedWith(
         port,
@@ -148,6 +161,7 @@ internal suspend fun connectEchoed(
             .leaked(),
         {},
         echoed,
+        options = options,
     )
 
 internal suspend fun connectEchoedWith(
@@ -156,12 +170,13 @@ internal suspend fun connectEchoedWith(
     phase: (String) -> Unit,
     echoed: Boolean = true,
     factory: com.ditchoom.buffer.BufferFactory? = null,
+    options: QuicOptions = retainedClientOptions,
 ): QuicConnection {
     val connection: QuicConnection =
         if (factory == null) {
             connectQuic(
                 Dial("127.0.0.1", port),
-                retainedClientOptions,
+                options,
                 transport,
                 timeout = 60.seconds,
             ).getOrElse { error("no connection: $it") }
@@ -169,7 +184,7 @@ internal suspend fun connectEchoedWith(
             com.ditchoom.quic.quiche.core.edge
                 .connectOnTheCore(
                     Dial("127.0.0.1", port),
-                    retainedClientOptions,
+                    options,
                     transport,
                     com.ditchoom.quic.quiche.core.edge.ConnectDeadline
                         .after(60.seconds, realClock.clocks),

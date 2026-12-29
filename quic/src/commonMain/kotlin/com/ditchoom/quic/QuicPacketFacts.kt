@@ -256,6 +256,10 @@ enum class PathMoveStep {
      * another socket at once and again until one carries ([Migrated]), and ends only when its idle timeout passes.
      */
     SocketLost,
+
+    /** A path opened ahead of any need answered, and stays open beside the one that carries ([QuicMultipath.OneSpare]). */
+    @ExperimentalMultipathApi
+    KeptBeside,
     ;
 
     /** How much the step matters: a refusal, a failed probe and a silent path are warnings; the rest is told as it happens. */

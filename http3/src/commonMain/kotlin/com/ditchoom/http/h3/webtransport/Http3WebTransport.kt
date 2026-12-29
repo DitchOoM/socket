@@ -184,7 +184,15 @@ private class OwnedHttp3Session(
     override val at: Where.Link,
     override val onThrow: OnThrow,
 ) : Owned {
-    /** Asks for the session to be wound down and waits for its end; the owner cancels the wait at its limit. */
+    /**
+     * Asks for the session to be wound down and waits for its end; the owner cancels the wait at its limit.
+     *
+     * It answers [OwnedEnd.Clean] whichever way the session ended, on purpose. The ask's answer is a failure only when the session had ended
+     * already, and the end ([awaitEnd]) is the session's own word, which the app that holds the session reads there; neither is anything the
+     * owner left undelivered. What a session owed at its end is not the session's to list: the streams it found open are reset with
+     * WT_SESSION_GONE by design, their bytes owed are counted by QUIC's own `QuicUnfinished` for the connection, and a session that a
+     * connection's end cut short is listed by that connection's `WebTransportUnfinished`. Listing the session again here would count it twice.
+     */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
