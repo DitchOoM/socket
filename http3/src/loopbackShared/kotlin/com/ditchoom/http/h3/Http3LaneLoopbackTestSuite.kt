@@ -461,6 +461,13 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
         assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3Only(Quiche, checking) }
     }
 
+    @Test
+    fun optionsWithAClientIdentityAreRefusedWhereTheSettingsAreBuilt() {
+        val presenting = QuicClientOptions.Default.withClientIdentity(TestAuthorities.named.identity())
+        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3(Quiche, presenting) }
+        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3Only(Quiche, presenting) }
+    }
+
     /** Runs [ask] against a server of [tls] that answers 200 to everything: it makes clients of an owner that ends with it, and has the server's origin. */
     private fun answersOf(
         tls: QuicTlsConfig,

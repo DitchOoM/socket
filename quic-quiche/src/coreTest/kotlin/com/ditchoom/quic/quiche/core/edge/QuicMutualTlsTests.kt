@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalIoApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -7,6 +7,10 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.crypto.SHA256_DIGEST_BYTES
+import com.ditchoom.buffer.crypto.Sha256Digest
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.read
@@ -33,6 +37,7 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.core.testing.testCertBytes
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
@@ -43,9 +48,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerifier
-import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsAlert
@@ -62,11 +65,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.io.File
-import java.security.MessageDigest
-import java.security.cert.CertificateFactory
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.update
+import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -82,14 +85,17 @@ class QuicMutualTlsTests {
     private class Identity(
         stem: String,
     ) {
-        private val chain = File(coreCertPath("$stem.crt"))
-        val pem = chain.readText()
-        val credentials = assertIs<TlsIdentity.Pem>(pemIdentity(pathOf(chain.absolutePath), pathOf(coreCertPath("$stem.key"))))
+        val pem = testCertBytes("$stem.crt").decodeToString()
+        private val key = BufferFactory.Default.wrap(testCertBytes("$stem.key"))
+        val credentials = assertIs<TlsIdentity.Pem>(TlsIdentity.pem(pem.toReadBuffer(), key))
         val anchors = ClientTrust.Anchors(pem.toReadBuffer())
         val hash: CertificateHash by lazy {
-            val der = chain.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it).encoded }
-            val digest = MessageDigest.getInstance("SHA-256").digest(der)
-            CertificateHash.sha256(BufferFactory.Default.wrap(digest)).getOrElse { fail("$it") }
+            val body = pem.substringAfter("-----BEGIN CERTIFICATE-----").substringBefore("-----END CERTIFICATE-----")
+            val der = BufferFactory.managed().wrap(Base64.Mime.decode(body))
+            val digest = BufferFactory.managed().allocate(SHA256_DIGEST_BYTES.bytes)
+            Sha256Digest().update(der).digestInto(digest)
+            digest.resetForRead()
+            CertificateHash.sha256(digest).getOrElse { fail("$it") }
         }
     }
 
@@ -100,7 +106,7 @@ class QuicMutualTlsTests {
     private val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(host.anchors))
 
     private fun secondStore(password: String): TlsIdentity {
-        val store = File(coreCertPath("client-b.p12")).readBytes()
+        val store = testCertBytes("client-b.p12")
         return TlsIdentity.pkcs12(BufferFactory.Default.wrap(store), password.toCharArray())
     }
 
@@ -173,7 +179,7 @@ class QuicMutualTlsTests {
                     val ticket = cache.issued.await()
                     val presenting = cached.withClientIdentity(first.credentials)
                     verifiedExchange(port, presenting)
-                    assertEquals(1, cache.taken.get(), "the credentialed client must not consult the session store")
+                    assertEquals(1, cache.taken.load(), "the credentialed client must not consult the session store")
                     val early = QuicResumption.ResumeWithEarlyData(ticket) { fail("early block ran with a client identity") }
                     for (resume in listOf(QuicResumption.Resume(ticket), early)) {
                         val refusal = rejected(exchange(port, presenting.withResumption(resume)))
@@ -235,10 +241,10 @@ class QuicMutualTlsTests {
 
     private class Tickets : QuicSessionCache {
         val issued = CompletableDeferred<QuicSessionTicket>()
-        val taken = AtomicInteger()
+        val taken = AtomicInt(0)
 
         override fun take(server: QuicSessionKey): QuicSessionTicketState {
-            taken.incrementAndGet()
+            taken.update { it + 1 }
             return QuicSessionTicketState.NotIssued
         }
 
@@ -302,14 +308,14 @@ class QuicMutualTlsTests {
         exercise: suspend (Int) -> Unit,
     ): List<QuicHandshakeFacts> =
         withTimeout(30.seconds) {
-            val calls = ConcurrentLinkedQueue<QuicHandshakeFacts>()
+            val calls = AtomicReference(emptyList<QuicHandshakeFacts>())
             bindQuic(Quiche, at, protocol, server.withClientAuth(auth), serverOptions) {
                 val listener = this
                 coroutineScope {
                     val job =
                         launch {
                             listener.serve {
-                                calls.add(handshake)
+                                calls.update { it + handshake }
                                 acceptEachStream {
                                     check(this is QuicStream)
                                     check(read(atLeast = 4) { readInt() }.getOrElse { error("$it") } == REQUEST)
@@ -325,7 +331,7 @@ class QuicMutualTlsTests {
                     }
                 }
             }.getOrElse { fail("bind: $it") }
-            calls.toList()
+            calls.load()
         }
 
     private companion object {
