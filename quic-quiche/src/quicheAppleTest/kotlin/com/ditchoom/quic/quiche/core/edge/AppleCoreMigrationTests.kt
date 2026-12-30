@@ -8,7 +8,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -68,7 +68,7 @@ class AppleCoreMigrationTests {
                         identity = Host("localhost"),
                         options =
                             coreTestOptions
-                                .withMigration(MigrationPolicy.Automatic),
+                                .withMigration(ClientMigration.WhenPossible),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(10.seconds, realClock.clocks),

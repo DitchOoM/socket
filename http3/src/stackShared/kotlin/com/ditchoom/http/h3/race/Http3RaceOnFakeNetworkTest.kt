@@ -38,6 +38,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
@@ -102,6 +103,7 @@ class Http3RaceOnFakeNetworkTest {
         var serverAnswers = true
 
         override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
+        override val migration: MigrationSupport get() = MigrationSupport.Unavailable
 
         override suspend fun connect(
             to: Dial,

@@ -70,8 +70,8 @@ public sealed interface ResetWhy {
     /** This end sent a CONNECT, and what came back left no session: the CONNECT stream is given up. */
     public data object ConnectNotEstablished : ResetWhy
 
-    /** The server chose a subprotocol the client did not offer. */
-    public data object SubprotocolMismatch : ResetWhy
+    /** The server chose a protocol the client did not offer. */
+    public data object ProtocolMismatch : ResetWhy
 
     /** A WebTransport stream arrived while as many wait for their session as the connection allows. */
     public data object HoldsFull : ResetWhy
@@ -90,7 +90,7 @@ internal fun FactWriter.put(
     when (why) {
         ResetWhy.Cancelled, ResetWhy.ByApplication, ResetWhy.LeftUnread, ResetWhy.HeaderIncomplete,
         ResetWhy.HandlerFailed, ResetWhy.OverSessionLimit, ResetWhy.SettingsNotInTime, ResetWhy.PeerLacksWebTransport,
-        ResetWhy.ConnectNotEstablished, ResetWhy.SubprotocolMismatch, ResetWhy.HoldsFull, ResetWhy.SessionGone,
+        ResetWhy.ConnectNotEstablished, ResetWhy.ProtocolMismatch, ResetWhy.HoldsFull, ResetWhy.SessionGone,
         ResetWhy.SessionNotEstablished, ResetWhy.RejectedAfterGoAway, ResetWhy.AnsweredEarly,
         -> put(name, Shown(why::class.simpleName ?: "ResetWhy"))
         is ResetWhy.PeerStalled -> group(name, Shown("PeerStalled")) { put("deadline", why.deadline) }

@@ -163,7 +163,7 @@ enum class MulticastOperation(
 ) {
     JoinGroup("joinGroup"),
     LeaveGroup("leaveGroup"),
-    SetTimeToLive("setTimeToLive"),
+    SetHopLimit("setHopLimit"),
     SetLoopback("setLoopback"),
     SetOutboundInterface("setOutboundInterface"),
 }

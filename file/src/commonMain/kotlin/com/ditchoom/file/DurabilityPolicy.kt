@@ -7,7 +7,7 @@ import com.ditchoom.io.ExperimentalIoApi
  * a server that would rather be fast than safe, or the other way round; anything else is a function:
  *
  * ```
- * val policy = DurabilityPolicy { power -> if (power == Power.NoBattery) Durability.Flushed else Durability.Ordered }
+ * val policy = DurabilityPolicy { power -> if (power == Power.NoBattery) Durability.OnDisk else Durability.Ordered }
  * ```
  *
  * A [DurabilityFollower] applies a policy to the power as it changes.
@@ -25,7 +25,7 @@ fun interface DurabilityPolicy {
         override fun durability(power: Power): Durability =
             when (power) {
                 Power.BatteryNotLow -> onABatteryThatIsNotLow
-                Power.BatteryLow, Power.NoBattery, Power.Unknown -> Durability.Flushed
+                Power.BatteryLow, Power.NoBattery, Power.Unknown -> Durability.OnDisk
             }
 
         override fun toString(): String = "DurabilityPolicy.ByPower"

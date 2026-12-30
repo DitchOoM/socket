@@ -52,7 +52,7 @@ class BrowserSessionEndJsTest {
         onEventLoop {
             val session = BrowserWebTransportSession(drainingWithProtocol("chat"), "https://example.test/wt")
             assertTrue(session.awaitDrain().fold({ true }, { false }))
-            assertEquals(WebTransportSubprotocol.Chosen("chat"), session.subprotocol)
+            assertEquals(WebTransportProtocol.Chosen("chat"), session.protocol)
         }
 
     @Test
@@ -60,7 +60,7 @@ class BrowserSessionEndJsTest {
         onEventLoop {
             val session = BrowserWebTransportSession(closedResolving(7, "bye"), "https://example.test/wt")
             assertEquals(session.awaitEnd(), session.awaitDrain().fold({ error("no drain was asked") }, { it }))
-            assertEquals(WebTransportSubprotocol.None, session.subprotocol)
+            assertEquals(WebTransportProtocol.None, session.protocol)
         }
 
     /** node has no `WebTransport`: the constructor throws, and that is an answer, not an exception. */

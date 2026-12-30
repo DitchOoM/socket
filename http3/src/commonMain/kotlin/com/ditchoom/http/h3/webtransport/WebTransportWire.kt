@@ -57,7 +57,7 @@ internal object WebTransportWire {
     /** `WT_FLOW_CONTROL_ERROR` (§9.5): a session's flow-control limit was broken. */
     const val WT_FLOW_CONTROL_ERROR: Long = 0x045d4487
 
-    /** `WT_ALPN_ERROR` (§9.5): the session's subprotocol negotiation failed. */
+    /** `WT_ALPN_ERROR` (§9.5): the session's protocol negotiation failed. */
     const val WT_ALPN_ERROR: Long = 0x0817b3dd
 
     /** `WT_REQUIREMENTS_NOT_MET` (§9.5): the connection lacks a setting or transport parameter WebTransport needs. */

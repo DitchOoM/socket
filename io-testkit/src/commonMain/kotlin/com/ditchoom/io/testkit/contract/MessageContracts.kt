@@ -486,7 +486,7 @@ abstract class MessageLimitContract<K, C : StreamCode>(
  * What every lossy message channel does: the sends never wait and answer a typed result at once.
  *
  * - a send is `Sent` and the message arrives, its bytes lent for the block;
- * - a send over the channel's maximum is `Dropped.TooBig`, to a full queue `Dropped.Full`, to a gone path `Dropped.PathGone`, and to a
+ * - a send over the channel's maximum is `Dropped.TooBig`, to a full queue `Dropped.Full`, to a gone path `Dropped.Unreachable`, and to a
  *   closed channel `Dropped.Closed`;
  * - the caller's buffer is borrowed: its position is where it was before the send;
  * - a closed channel ends the peer's receive `Closed`.
@@ -542,11 +542,11 @@ abstract class LossyChannelContract(
 
     @Test
     @JupiterTest
-    fun aSeveredPathDropsAsPathGone() =
+    fun aSeveredPathDropsAsUnreachable() =
         runTest {
             val pair = factory.create()
             pair.sever()
-            assertEquals(DatagramDrop.PathGone, assertIs<DatagramSend.Dropped>(pair.left.send(text("gone"))).reason)
+            assertEquals(DatagramDrop.Unreachable, assertIs<DatagramSend.Dropped>(pair.left.send(text("gone"))).reason)
         }
 
     @Test

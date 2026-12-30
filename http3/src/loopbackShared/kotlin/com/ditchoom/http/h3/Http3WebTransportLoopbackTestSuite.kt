@@ -78,12 +78,12 @@ import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOffer
+import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
-import com.ditchoom.webtransport.WebTransportSubprotocol
 import com.ditchoom.webtransport.end
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -244,8 +244,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         }
                     },
                 ) {
-                    val (subprotocol, id) = withSession(request) { subprotocol to core.id.id }.session()
-                    assertEquals(WebTransportSubprotocol.None, subprotocol)
+                    val (protocol, id) = withSession(request) { protocol to core.id.id }.session()
+                    assertEquals(WebTransportProtocol.None, protocol)
                     val (authority, path, serverId) = withTimeout(5.seconds.scaled) { serverSaw.await() }
                     assertEquals("localhost", authority)
                     assertEquals("/wt", path)
@@ -357,21 +357,21 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         }
 
     @Test
-    fun webTransport_subprotocol_isOfferedAndTheServersChoiceIsKnown() =
+    fun webTransport_protocol_isOfferedAndTheServersChoiceIsKnown() =
         runHttp3LoopbackTest {
             wrapTestBody {
                 val offered = CompletableDeferred<List<String>>()
                 viaWebTransport(
                     onWebTransport = { offer ->
-                        offered.complete(offer.offeredSubprotocols)
-                        offer.accept(WebTransportAnswer.Default.withSubprotocol("b")) { awaitEnd() }
+                        offered.complete(offer.offeredProtocols)
+                        offer.accept(WebTransportAnswer.Default.withProtocol("b")) { awaitEnd() }
                     },
                 ) {
                     val chosen =
                         withSession(
-                            WebTransportRequest(Authority("localhost"), "/wt", subprotocols = listOf("a", "b")),
-                        ) { subprotocol }.session()
-                    assertEquals<WebTransportSubprotocol>(WebTransportSubprotocol.Chosen("b"), chosen)
+                            WebTransportRequest(Authority("localhost"), "/wt", protocols = listOf("a", "b")),
+                        ) { protocol }.session()
+                    assertEquals<WebTransportProtocol>(WebTransportProtocol.Chosen("b"), chosen)
                     assertEquals(listOf("a", "b"), withTimeout(5.seconds.scaled) { offered.await() })
                 }
             }

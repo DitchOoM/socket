@@ -1857,15 +1857,15 @@ public final class com/ditchoom/io/datagram/DatagramDrop$Full : com/ditchoom/io/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/datagram/DatagramDrop$PathGone : com/ditchoom/io/datagram/DatagramDrop {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramDrop$PathGone;
+public final class com/ditchoom/io/datagram/DatagramDrop$TooBig : com/ditchoom/io/datagram/DatagramDrop {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramDrop$TooBig;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/datagram/DatagramDrop$TooBig : com/ditchoom/io/datagram/DatagramDrop {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramDrop$TooBig;
+public final class com/ditchoom/io/datagram/DatagramDrop$Unreachable : com/ditchoom/io/datagram/DatagramDrop {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramDrop$Unreachable;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2516,8 +2516,8 @@ public final class com/ditchoom/io/datagram/DatagramSend$Dropped : com/ditchoom/
 public final class com/ditchoom/io/datagram/DatagramSend$Dropped$Companion {
 	public final fun getClosed ()Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
 	public final fun getFull ()Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
-	public final fun getPathGone ()Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
 	public final fun getTooBig ()Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
+	public final fun getUnreachable ()Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
 	public final fun of (Lcom/ditchoom/io/datagram/DatagramDrop;)Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
 }
 

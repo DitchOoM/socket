@@ -630,6 +630,8 @@ abstract interface com.ditchoom.quic/QuicConnection : com.ditchoom.io/BidiStream
 }
 
 abstract interface com.ditchoom.quic/QuicEngine { // com.ditchoom.quic/QuicEngine|null[0]
+    abstract val migration // com.ditchoom.quic/QuicEngine.migration|{}migration[0]
+        abstract fun <get-migration>(): com.ditchoom.quic/MigrationSupport // com.ditchoom.quic/QuicEngine.migration.<get-migration>|<get-migration>(){}[0]
     abstract val peerCertificates // com.ditchoom.quic/QuicEngine.peerCertificates|{}peerCertificates[0]
         abstract fun <get-peerCertificates>(): com.ditchoom.quic.trust/PeerCertificateSupport // com.ditchoom.quic/QuicEngine.peerCertificates.<get-peerCertificates>|<get-peerCertificates>(){}[0]
 
@@ -1998,6 +2000,20 @@ sealed interface com.ditchoom.quic/AbortCode { // com.ditchoom.quic/AbortCode|nu
     }
 }
 
+sealed interface com.ditchoom.quic/ClientMigration { // com.ditchoom.quic/ClientMigration|null[0]
+    final object Never : com.ditchoom.quic/ClientMigration { // com.ditchoom.quic/ClientMigration.Never|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ClientMigration.Never.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/ClientMigration.Never.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/ClientMigration.Never.toString|toString(){}[0]
+    }
+
+    final object WhenPossible : com.ditchoom.quic/ClientMigration { // com.ditchoom.quic/ClientMigration.WhenPossible|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ClientMigration.WhenPossible.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/ClientMigration.WhenPossible.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/ClientMigration.WhenPossible.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic/DatagramMaxAge { // com.ditchoom.quic/DatagramMaxAge|null[0]
     final class Within : com.ditchoom.quic/DatagramMaxAge { // com.ditchoom.quic/DatagramMaxAge.Within|null[0]
         constructor <init>(kotlin.time/Duration) // com.ditchoom.quic/DatagramMaxAge.Within.<init>|<init>(kotlin.time.Duration){}[0]
@@ -2266,23 +2282,17 @@ sealed interface com.ditchoom.quic/KeepAlivePolicy { // com.ditchoom.quic/KeepAl
     }
 }
 
-sealed interface com.ditchoom.quic/MigrationPolicy { // com.ditchoom.quic/MigrationPolicy|null[0]
-    final object Automatic : com.ditchoom.quic/MigrationPolicy { // com.ditchoom.quic/MigrationPolicy.Automatic|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationPolicy.Automatic.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationPolicy.Automatic.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/MigrationPolicy.Automatic.toString|toString(){}[0]
+sealed interface com.ditchoom.quic/MigrationSupport { // com.ditchoom.quic/MigrationSupport|null[0]
+    final object Available : com.ditchoom.quic/MigrationSupport { // com.ditchoom.quic/MigrationSupport.Available|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationSupport.Available.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationSupport.Available.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/MigrationSupport.Available.toString|toString(){}[0]
     }
 
-    final object Forbidden : com.ditchoom.quic/ServerMigration { // com.ditchoom.quic/MigrationPolicy.Forbidden|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationPolicy.Forbidden.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationPolicy.Forbidden.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/MigrationPolicy.Forbidden.toString|toString(){}[0]
-    }
-
-    final object Manual : com.ditchoom.quic/ServerMigration { // com.ditchoom.quic/MigrationPolicy.Manual|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationPolicy.Manual.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationPolicy.Manual.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/MigrationPolicy.Manual.toString|toString(){}[0]
+    final object Unavailable : com.ditchoom.quic/MigrationSupport { // com.ditchoom.quic/MigrationSupport.Unavailable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/MigrationSupport.Unavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/MigrationSupport.Unavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/MigrationSupport.Unavailable.toString|toString(){}[0]
     }
 }
 
@@ -2339,6 +2349,20 @@ sealed interface com.ditchoom.quic/NotNow { // com.ditchoom.quic/NotNow|null[0]
     }
 }
 
+sealed interface com.ditchoom.quic/OwnMigration { // com.ditchoom.quic/OwnMigration|null[0]
+    final object SwitchedOff : com.ditchoom.quic/OwnMigration { // com.ditchoom.quic/OwnMigration.SwitchedOff|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/OwnMigration.SwitchedOff.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/OwnMigration.SwitchedOff.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/OwnMigration.SwitchedOff.toString|toString(){}[0]
+    }
+
+    final object Willing : com.ditchoom.quic/OwnMigration { // com.ditchoom.quic/OwnMigration.Willing|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/OwnMigration.Willing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/OwnMigration.Willing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/OwnMigration.Willing.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic/PacketNumbers { // com.ditchoom.quic/PacketNumbers|null[0]
     final object NotVisible : com.ditchoom.quic/PacketNumbers { // com.ditchoom.quic/PacketNumbers.NotVisible|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PacketNumbers.NotVisible.equals|equals(kotlin.Any?){}[0]
@@ -2371,6 +2395,20 @@ sealed interface com.ditchoom.quic/PeerAnswering { // com.ditchoom.quic/PeerAnsw
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PeerAnswering.Yes.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/PeerAnswering.Yes.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/PeerAnswering.Yes.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.quic/PeerMigration { // com.ditchoom.quic/PeerMigration|null[0]
+    final object Allows : com.ditchoom.quic/PeerMigration { // com.ditchoom.quic/PeerMigration.Allows|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PeerMigration.Allows.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PeerMigration.Allows.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/PeerMigration.Allows.toString|toString(){}[0]
+    }
+
+    final object Forbids : com.ditchoom.quic/PeerMigration { // com.ditchoom.quic/PeerMigration.Forbids|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PeerMigration.Forbids.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PeerMigration.Forbids.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/PeerMigration.Forbids.toString|toString(){}[0]
     }
 }
 
@@ -3272,6 +3310,32 @@ sealed interface com.ditchoom.quic/QuicIncomingStream { // com.ditchoom.quic/Qui
         abstract fun <get-id>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.quic/QuicIncomingStream.id.<get-id>|<get-id>(){}[0]
 }
 
+sealed interface com.ditchoom.quic/QuicMigration { // com.ditchoom.quic/QuicMigration|null[0]
+    final object EngineCannot : com.ditchoom.quic/QuicMigration { // com.ditchoom.quic/QuicMigration.EngineCannot|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMigration.EngineCannot.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicMigration.EngineCannot.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicMigration.EngineCannot.toString|toString(){}[0]
+    }
+
+    final object PeerForbids : com.ditchoom.quic/QuicMigration { // com.ditchoom.quic/QuicMigration.PeerForbids|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMigration.PeerForbids.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicMigration.PeerForbids.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicMigration.PeerForbids.toString|toString(){}[0]
+    }
+
+    final object Possible : com.ditchoom.quic/QuicMigration { // com.ditchoom.quic/QuicMigration.Possible|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMigration.Possible.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicMigration.Possible.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicMigration.Possible.toString|toString(){}[0]
+    }
+
+    final object SwitchedOff : com.ditchoom.quic/QuicMigration { // com.ditchoom.quic/QuicMigration.SwitchedOff|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMigration.SwitchedOff.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicMigration.SwitchedOff.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicMigration.SwitchedOff.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic/QuicMultipath { // com.ditchoom.quic/QuicMultipath|null[0]
     final object Off : com.ditchoom.quic/QuicMultipath { // com.ditchoom.quic/QuicMultipath.Off|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicMultipath.Off.equals|equals(kotlin.Any?){}[0]
@@ -3338,8 +3402,6 @@ sealed interface com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOption
         abstract fun <get-keepAlive>(): com.ditchoom.quic/KeepAlivePolicy // com.ditchoom.quic/QuicOptions.keepAlive.<get-keepAlive>|<get-keepAlive>(){}[0]
     abstract val maxUdpPayloadSize // com.ditchoom.quic/QuicOptions.maxUdpPayloadSize|{}maxUdpPayloadSize[0]
         abstract fun <get-maxUdpPayloadSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicOptions.maxUdpPayloadSize.<get-maxUdpPayloadSize>|<get-maxUdpPayloadSize>(){}[0]
-    abstract val migration // com.ditchoom.quic/QuicOptions.migration|{}migration[0]
-        abstract fun <get-migration>(): com.ditchoom.quic/MigrationPolicy // com.ditchoom.quic/QuicOptions.migration.<get-migration>|<get-migration>(){}[0]
     abstract val multipath // com.ditchoom.quic/QuicOptions.multipath|{}multipath[0]
         abstract fun <get-multipath>(): com.ditchoom.quic/QuicMultipath // com.ditchoom.quic/QuicOptions.multipath.<get-multipath>|<get-multipath>(){}[0]
     abstract val pacing // com.ditchoom.quic/QuicOptions.pacing|{}pacing[0]
@@ -4216,7 +4278,19 @@ sealed interface com.ditchoom.quic/ServerCertificateConstraintSupport { // com.d
     }
 }
 
-sealed interface com.ditchoom.quic/ServerMigration : com.ditchoom.quic/MigrationPolicy // com.ditchoom.quic/ServerMigration|null[0]
+sealed interface com.ditchoom.quic/ServerMigration { // com.ditchoom.quic/ServerMigration|null[0]
+    final object Allowed : com.ditchoom.quic/ServerMigration { // com.ditchoom.quic/ServerMigration.Allowed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerMigration.Allowed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerMigration.Allowed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/ServerMigration.Allowed.toString|toString(){}[0]
+    }
+
+    final object Forbidden : com.ditchoom.quic/ServerMigration { // com.ditchoom.quic/ServerMigration.Forbidden|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerMigration.Forbidden.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerMigration.Forbidden.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/ServerMigration.Forbidden.toString|toString(){}[0]
+    }
+}
 
 sealed interface com.ditchoom.quic/StandbyLinkChange { // com.ditchoom.quic/StandbyLinkChange|null[0]
     final class Refused : com.ditchoom.quic/StandbyLinkChange { // com.ditchoom.quic/StandbyLinkChange.Refused|null[0]
@@ -5256,7 +5330,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final val maxUdpPayloadSize // com.ditchoom.quic/QuicClientOptions.maxUdpPayloadSize|{}maxUdpPayloadSize[0]
         final fun <get-maxUdpPayloadSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicClientOptions.maxUdpPayloadSize.<get-maxUdpPayloadSize>|<get-maxUdpPayloadSize>(){}[0]
     final val migration // com.ditchoom.quic/QuicClientOptions.migration|{}migration[0]
-        final fun <get-migration>(): com.ditchoom.quic/MigrationPolicy // com.ditchoom.quic/QuicClientOptions.migration.<get-migration>|<get-migration>(){}[0]
+        final fun <get-migration>(): com.ditchoom.quic/ClientMigration // com.ditchoom.quic/QuicClientOptions.migration.<get-migration>|<get-migration>(){}[0]
     final val multipath // com.ditchoom.quic/QuicClientOptions.multipath|{}multipath[0]
         final fun <get-multipath>(): com.ditchoom.quic/QuicMultipath // com.ditchoom.quic/QuicClientOptions.multipath.<get-multipath>|<get-multipath>(){}[0]
     final val pacing // com.ditchoom.quic/QuicClientOptions.pacing|{}pacing[0]
@@ -5294,7 +5368,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final fun withInitialCongestionWindow(com.ditchoom.quic.tuning/InitialCongestionWindow): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withInitialCongestionWindow|withInitialCongestionWindow(com.ditchoom.quic.tuning.InitialCongestionWindow){}[0]
     final fun withKeepAlive(com.ditchoom.quic/KeepAlivePolicy): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withKeepAlive|withKeepAlive(com.ditchoom.quic.KeepAlivePolicy){}[0]
     final fun withMaxUdpPayloadSize(com.ditchoom.buffer/ByteCount): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withMaxUdpPayloadSize|withMaxUdpPayloadSize(com.ditchoom.buffer.ByteCount){}[0]
-    final fun withMigration(com.ditchoom.quic/MigrationPolicy): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withMigration|withMigration(com.ditchoom.quic.MigrationPolicy){}[0]
+    final fun withMigration(com.ditchoom.quic/ClientMigration): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withMigration|withMigration(com.ditchoom.quic.ClientMigration){}[0]
     final fun withMultipath(com.ditchoom.quic/QuicMultipath): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withMultipath|withMultipath(com.ditchoom.quic.QuicMultipath){}[0]
     final fun withPacing(com.ditchoom.quic.tuning/Pacing): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withPacing|withPacing(com.ditchoom.quic.tuning.Pacing){}[0]
     final fun withPmtuDiscovery(com.ditchoom.quic/PmtuDiscovery): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withPmtuDiscovery|withPmtuDiscovery(com.ditchoom.quic.PmtuDiscovery){}[0]
@@ -5490,10 +5564,12 @@ final class com.ditchoom.quic/QuicErrorCode : com.ditchoom.outcome/WireCode { //
 }
 
 final class com.ditchoom.quic/QuicHandshakeFacts { // com.ditchoom.quic/QuicHandshakeFacts|null[0]
-    constructor <init>(com.ditchoom.transport.tls/ApplicationProtocol, com.ditchoom.quic/QuicResumptionOutcome, com.ditchoom.quic/QuicPeerLeaf) // com.ditchoom.quic/QuicHandshakeFacts.<init>|<init>(com.ditchoom.transport.tls.ApplicationProtocol;com.ditchoom.quic.QuicResumptionOutcome;com.ditchoom.quic.QuicPeerLeaf){}[0]
+    constructor <init>(com.ditchoom.transport.tls/ApplicationProtocol, com.ditchoom.quic/QuicResumptionOutcome, com.ditchoom.quic/QuicPeerLeaf, com.ditchoom.quic/QuicMigration) // com.ditchoom.quic/QuicHandshakeFacts.<init>|<init>(com.ditchoom.transport.tls.ApplicationProtocol;com.ditchoom.quic.QuicResumptionOutcome;com.ditchoom.quic.QuicPeerLeaf;com.ditchoom.quic.QuicMigration){}[0]
 
     final val applicationProtocol // com.ditchoom.quic/QuicHandshakeFacts.applicationProtocol|{}applicationProtocol[0]
         final fun <get-applicationProtocol>(): com.ditchoom.transport.tls/ApplicationProtocol // com.ditchoom.quic/QuicHandshakeFacts.applicationProtocol.<get-applicationProtocol>|<get-applicationProtocol>(){}[0]
+    final val migration // com.ditchoom.quic/QuicHandshakeFacts.migration|{}migration[0]
+        final fun <get-migration>(): com.ditchoom.quic/QuicMigration // com.ditchoom.quic/QuicHandshakeFacts.migration.<get-migration>|<get-migration>(){}[0]
     final val peerLeaf // com.ditchoom.quic/QuicHandshakeFacts.peerLeaf|{}peerLeaf[0]
         final fun <get-peerLeaf>(): com.ditchoom.quic/QuicPeerLeaf // com.ditchoom.quic/QuicHandshakeFacts.peerLeaf.<get-peerLeaf>|<get-peerLeaf>(){}[0]
     final val resumption // com.ditchoom.quic/QuicHandshakeFacts.resumption|{}resumption[0]
@@ -6630,6 +6706,7 @@ final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/withoutIntercepto
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/describe(): kotlin/String // com.ditchoom.quic/describe|describe@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final fun (com.ditchoom.quic/QuicOptions).com.ditchoom.quic/forServer(): com.ditchoom.quic/QuicServerOptions // com.ditchoom.quic/forServer|forServer@com.ditchoom.quic.QuicOptions(){}[0]
+final fun (com.ditchoom.quic/QuicOptions).com.ditchoom.quic/ownMigration(): com.ditchoom.quic/OwnMigration // com.ditchoom.quic/ownMigration|ownMigration@com.ditchoom.quic.QuicOptions(){}[0]
 final fun (com.ditchoom.quic/QuicSendStream).com.ditchoom.quic/trySend(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/trySend|trySend@com.ditchoom.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd){}[0]
 final fun (com.ditchoom.quic/QuicServerOptions).com.ditchoom.quic/offering(com.ditchoom.quic/Alpn): com.ditchoom.quic/QuicServerOptions // com.ditchoom.quic/offering|offering@com.ditchoom.quic.QuicServerOptions(com.ditchoom.quic.Alpn){}[0]
 final fun (com.ditchoom.quic/ScopedRead.End).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.ScopedRead.End(){}[0]
@@ -6640,6 +6717,7 @@ final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicServe<#A>).com.ditchoom.quic/
 final fun com.ditchoom.quic/checkServerCertificatePinConstraints(com.ditchoom.quic/X509PinFields, kotlin.time/Instant): com.ditchoom.transport/CertificateHashPinningFailure? // com.ditchoom.quic/checkServerCertificatePinConstraints|checkServerCertificatePinConstraints(com.ditchoom.quic.X509PinFields;kotlin.time.Instant){}[0]
 final fun com.ditchoom.quic/encodeAlpnList(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.quic/encodeAlpnList|encodeAlpnList(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.quic/pem(kotlin/String, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.quic/pem|pem(kotlin.String;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.BufferFactory){}[0]
+final fun com.ditchoom.quic/quicMigrationOf(com.ditchoom.quic/OwnMigration, com.ditchoom.quic/MigrationSupport, com.ditchoom.quic/PeerMigration): com.ditchoom.quic/QuicMigration // com.ditchoom.quic/quicMigrationOf|quicMigrationOf(com.ditchoom.quic.OwnMigration;com.ditchoom.quic.MigrationSupport;com.ditchoom.quic.PeerMigration){}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.io/StreamOpen<#B>).com.ditchoom.quic/getOrElse(kotlin/Function1<com.ditchoom.io/StreamOpen.NotOpened, #A>): #A // com.ditchoom.quic/getOrElse|getOrElse@com.ditchoom.io.StreamOpen<0:1>(kotlin.Function1<com.ditchoom.io.StreamOpen.NotOpened,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.quic/QuicConnect<#B>).com.ditchoom.quic/getOrElse(kotlin/Function1<com.ditchoom.quic/QuicConnect.NotConnected, #A>): #A // com.ditchoom.quic/getOrElse|getOrElse@com.ditchoom.quic.QuicConnect<0:1>(kotlin.Function1<com.ditchoom.quic.QuicConnect.NotConnected,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.quic/QuicServe<#B>).com.ditchoom.quic/getOrElse(kotlin/Function1<com.ditchoom.quic/QuicServe.NotServing, #A>): #A // com.ditchoom.quic/getOrElse|getOrElse@com.ditchoom.quic.QuicServe<0:1>(kotlin.Function1<com.ditchoom.quic.QuicServe.NotServing,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]

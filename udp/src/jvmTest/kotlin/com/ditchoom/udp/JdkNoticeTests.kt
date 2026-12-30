@@ -171,7 +171,7 @@ class JdkNoticeTests {
                     // What the read swallowed is told once, by the next send, where it says that the peer cannot be reached.
                     val gone = row.onARead is Unreachable
                     assertEquals(
-                        listOf(if (gone) DatagramSend.Dropped.PathGone else DatagramSend.Sent, DatagramSend.Sent),
+                        listOf(if (gone) DatagramSend.Dropped.Unreachable else DatagramSend.Sent, DatagramSend.Sent),
                         between,
                         row.words,
                     )
@@ -194,7 +194,7 @@ class JdkNoticeTests {
             val channel =
                 OnePeerNioDatagramChannel(stub, SocketAddress(IpAddress("127.0.0.1"), Port(PEER.port)), LocalAddress.Unknown)
             stub.nextSend = row.send
-            assertSame(DatagramSend.Dropped.PathGone, channel.send(oneByte()), row.words)
+            assertSame(DatagramSend.Dropped.Unreachable, channel.send(oneByte()), row.words)
             assertSame(DatagramSend.Sent, channel.send(oneByte()), row.words)
             channel.close()
         }

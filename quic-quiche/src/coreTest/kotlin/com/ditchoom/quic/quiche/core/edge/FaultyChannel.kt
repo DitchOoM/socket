@@ -62,7 +62,7 @@ internal class FaultyChannel(
         when (error) {
             is DatagramSendError.TooLarge -> DatagramSend.Dropped.TooBig
             is DatagramSendError.WouldBlock -> DatagramSend.Dropped.Full
-            is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> DatagramSend.Dropped.PathGone
+            is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> DatagramSend.Dropped.Unreachable
             is DatagramSendError.Fault -> DatagramSend.Failed(error)
         }
 

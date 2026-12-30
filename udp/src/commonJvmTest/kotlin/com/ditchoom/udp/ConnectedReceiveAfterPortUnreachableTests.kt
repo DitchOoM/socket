@@ -44,7 +44,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
                     DatagramChannel.open().use { server ->
                         server.bind(InetSocketAddress("127.0.0.1", port))
                         server.configureBlocking(false)
-                        // Darwin and Linux report the earlier ICMP on a send and drop that one (PathGone); Windows reports it on
+                        // Darwin and Linux report the earlier ICMP on a send and drop that one (Unreachable); Windows reports it on
                         // the receive. Either way the datagram that matters is sent once the error is out of the way.
                         while (client.send(datagramOf(2)) != DatagramSend.Sent) {
                             delay(10)
@@ -69,7 +69,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
 
     /**
      * The fact is not lost with the swallowed error: where a host tells the socket on a send (Darwin, Linux) the send says
-     * `Dropped.PathGone`; where it tells it on a read (Windows) the read goes on, and the next send says the same. One answer
+     * `Dropped.Unreachable`; where it tells it on a read (Windows) the read goes on, and the next send says the same. One answer
      * on every host, with nothing ended.
      */
     @Test
@@ -81,7 +81,7 @@ class ConnectedReceiveAfterPortUnreachableTests {
                     var told = false
                     var rounds = 0
                     while (!told && rounds++ < 20) {
-                        told = client.send(datagramOf(1)) == DatagramSend.Dropped.PathGone
+                        told = client.send(datagramOf(1)) == DatagramSend.Dropped.Unreachable
                         // A host that reports on the read has it consumed here; the read finds nothing else and gives up.
                         if (!told) withTimeoutOrNull(100) { client.receiveCopied() }
                     }

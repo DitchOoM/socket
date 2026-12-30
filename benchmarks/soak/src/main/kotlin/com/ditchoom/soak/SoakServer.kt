@@ -9,9 +9,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
@@ -83,7 +83,7 @@ fun quicOptions(): QuicClientOptions =
     QuicClientOptions.Default
         .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(8.seconds) as IdleTimeout.After.Made.Ok).timeout)
-        .withMigration(MigrationPolicy.Forbidden)
+        .withMigration(ClientMigration.Never)
         .withFlowControl(
             FlowControl.Default
                 .withInitialMaxData((32L * 1024 * 1024).bytes)

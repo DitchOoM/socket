@@ -425,6 +425,44 @@ neither issues nor accepts tickets and refuses shared ticket keys and early data
 handshake. Optional servers keep their existing resumption behavior. An engine unable to enforce required mode refuses
 the bind with `QuicRefusal.Option.ClientAuth.RequiredNotEnforced`.
 
+## Who moves a connection
+
+Only a client moves a connection (RFC 9000 section 9). A server's address does not change, except at the one move its `preferred_address` asks for. So a client and a server
+have a choice of their own, and neither has a word that the other could be given:
+
+```kotlin
+import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.ServerMigration
+
+val follows = QuicClientOptions.Default.withMigration(ClientMigration.WhenPossible) // the default
+val stays = QuicClientOptions.Default.withMigration(ClientMigration.Never)
+val lets = QuicServerOptions.Default.withMigration(ServerMigration.Allowed) // the default
+val keeps = QuicServerOptions.Default.withMigration(ServerMigration.Forbidden)
+```
+
+`WhenPossible` moves the connection to the new network when its own goes, if moving is possible: the server has not forbidden it, the engine can do it, and the network
+monitor can tell one network from another. There is no call that moves a connection by hand. When moving is not possible the connection does not end because of it: it keeps its
+socket, probes it, and waits, as "When the connection moves to another network" says below. `Never` is the same wait, chosen. It sends nothing on the wire: the
+`disable_active_migration` parameter tells the receiver not to use a new local address, and a server never does. A server that is `Forbidden` sends it, to tell its clients
+not to move.
+
+What the handshake settled is a fact on the connection, never a connect failure:
+
+```kotlin given="connection: QuicConnection"
+import com.ditchoom.quic.QuicMigration
+
+when (connection.handshake.migration) {
+    QuicMigration.Possible -> println("it can move to another network")
+    QuicMigration.PeerForbids -> println("the peer sent disable_active_migration")
+    QuicMigration.EngineCannot -> println("the engine cannot move a connection")
+    QuicMigration.SwitchedOff -> println("this side chose never to move")
+}
+```
+
+`Possible` says that moving is possible, not that something starts it. Where the network monitor cannot identify the link (the browser, Android without the permission to read the
+network state) nothing reports a change, so only the loss of the socket moves the connection. Pass a monitor that can tell with `TransportConfig.withNetworkMonitor`. On a server the
+same words are about the client that connected.
+
 ## When the connection moves to another network
 
 When a client moves to a new local address (Wi-Fi to cellular, a new port), it opens a second socket, validates the path,
@@ -444,17 +482,17 @@ library's own server resends them on the new path.
 
 A report that a network changed, was lost, or no longer has the socket's address never ends a connection. The report is
 already old when the library acts on it, and data may still flow. It makes the connection react sooner: an immediate probe on
-the socket it has, a shorter judgement of the path, a move to another network where `MigrationPolicy.Automatic` allows one.
+the socket it has, a shorter judgement of the path, a move to another network where `ClientMigration.WhenPossible` allows one.
 Only the socket's own final error, the connection's close, the peer, or the idle timeout end a connection.
 
-- A client that does not move on its own (`MigrationPolicy.Forbidden` or `Manual`) that is told the route now leaves from
+- A client that does not move on its own (`ClientMigration.Never`) that is told the route now leaves from
   another address keeps its socket, probes it at once, and waits. If the old address still works, the peer answers and nothing
   changed. If it does not, the idle timeout ends it as `Network.LocalAddressGone`. The same holds where the peer forbids
   migration: the move is refused, the socket stays, and it is probed.
 - A connection that was opened on a network beside the system's own, because its config [allows only that one](../guides/choosing-the-network),
   stays on that radio and never sends on another network. When the platform reports the radio's network lost, it probes its socket at once. Once its path
   is silent, or its socket failed for good, it goes on from a new socket on the network the radio has now, the same one or the next one the radio joins, with
-  `MigrationPolicy.Automatic`. While the radio has none it waits, until the idle timeout ends it as `Network.Lost`.
+  `ClientMigration.WhenPossible`. While the radio has none it waits, until the idle timeout ends it as `Network.Lost`.
 - A report that the socket's address is now on another network has the library open a new socket on the same address and a
   fresh port (never the old port: no address is shared with the old socket, on any platform). Nothing waits a round trip for
   it. When the old path is dark (the network was reported gone, or the path was read silent, and nothing has come back since),

@@ -30,20 +30,20 @@ sealed interface WebTransportOrigin {
 @OptIn(ExperimentalSansIoApi::class)
 @Value
 class WebTransportAnswer private constructor(
-    /** The subprotocol chosen from the client's offer (`WT-Protocol`). */
-    val subprotocol: WebTransportSubprotocol,
+    /** The protocol chosen from the client's offer (`WT-Protocol`). */
+    val protocol: WebTransportProtocol,
     /** Extra response fields. */
     val headers: Fields,
 ) {
-    /** This answer choosing [name], one of [WebTransportOffer.offeredSubprotocols]. */
-    fun withSubprotocol(name: String): WebTransportAnswer = WebTransportAnswer(WebTransportSubprotocol.Chosen(name), headers)
+    /** This answer choosing [name], one of [WebTransportOffer.offeredProtocols]. */
+    fun withProtocol(name: String): WebTransportAnswer = WebTransportAnswer(WebTransportProtocol.Chosen(name), headers)
 
     /** This answer with [headers] as its extra response fields. */
-    fun withHeaders(headers: Fields): WebTransportAnswer = WebTransportAnswer(subprotocol, headers)
+    fun withHeaders(headers: Fields): WebTransportAnswer = WebTransportAnswer(protocol, headers)
 
     companion object {
-        /** No subprotocol, no extra fields. */
-        val Default: WebTransportAnswer = WebTransportAnswer(WebTransportSubprotocol.None, Fields.Empty)
+        /** No protocol, no extra fields. */
+        val Default: WebTransportAnswer = WebTransportAnswer(WebTransportProtocol.None, Fields.Empty)
     }
 }
 
@@ -71,7 +71,7 @@ interface WebTransportOffer {
     val origin: WebTransportOrigin
 
     /** The application protocols the client offers, in its preference order; empty when it offered none. */
-    val offeredSubprotocols: List<String>
+    val offeredProtocols: List<String>
 
     /** The request's other fields. */
     val headers: Fields

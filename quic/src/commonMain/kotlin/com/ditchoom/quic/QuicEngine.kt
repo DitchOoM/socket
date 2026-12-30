@@ -20,6 +20,13 @@ interface QuicEngine {
     /** Whether this engine, on this platform, can mint a [com.ditchoom.quic.trust.PeerCertificate]. */
     val peerCertificates: PeerCertificateSupport
 
+    /**
+     * Whether this engine can move a connection to another network and follow a client that moved. An engine that cannot says
+     * [MigrationSupport.Unavailable], and its connections read [QuicMigration.EngineCannot] in [QuicHandshakeFacts.migration]: a fact, never a
+     * failure of the connect.
+     */
+    val migration: MigrationSupport
+
     /** Connects to [to], racing its endpoints, or answers why not. */
     @InternalQuicApi
     suspend fun connect(

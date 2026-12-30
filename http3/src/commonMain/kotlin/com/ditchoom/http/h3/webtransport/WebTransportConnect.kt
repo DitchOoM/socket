@@ -14,7 +14,7 @@ internal class WebTransportRequest(
     val authority: Authority,
     val path: String = "/",
     /** Offered in `WT-Available-Protocols`, in preference order; empty offers none. */
-    val subprotocols: List<String> = emptyList(),
+    val protocols: List<String> = emptyList(),
     /** Extra request fields, sent after the pseudo-headers. A Host among them is not sent: [authority] is the host. */
     val headers: Fields = Fields.Empty,
     /**

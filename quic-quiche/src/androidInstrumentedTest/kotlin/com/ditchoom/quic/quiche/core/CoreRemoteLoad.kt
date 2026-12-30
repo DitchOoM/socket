@@ -11,9 +11,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
@@ -201,7 +201,7 @@ class CoreRemoteLoad {
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ClientMigration.Never)
                 .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * 1024 * 1024).bytes)

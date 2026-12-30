@@ -8,7 +8,9 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.io.loop.Span
+import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.NetworkAtClose
+import com.ditchoom.quic.OwnMigration
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -16,9 +18,11 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTransportError
 import com.ditchoom.quic.QuicUnreadAtClose
+import com.ditchoom.quic.quicMigrationOf
 import com.ditchoom.quic.quiche.EarlyDataAcceptance
 import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.HandshakeRecord
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.ConnSink
 import com.ditchoom.quic.quiche.core.conn.ConnectReport
@@ -98,6 +102,10 @@ internal class EdgeState(
     val watch: EdgeWatch,
     /** What the application reads of whether the peer answers. */
     val answers: PeerAnswers = PeerAnswers.OfAServer,
+    /** What this end chose about moving: the part of [QuicMigration] that is known before the handshake. */
+    private val own: OwnMigration = OwnMigration.Willing,
+    /** What the engine declares it can do about moving. */
+    private val engine: MigrationSupport = Quiche.migration,
 ) : ConnSink {
     /** Where the connection stands: open, open with its caller gone ([giveUp]), or over. One cell, so the end and the give-up meet in it. */
     private val standing = AtomicReference<Standing>(Standing.Open)
@@ -205,7 +213,8 @@ internal class EdgeState(
     override fun earlyData(report: EarlyReport) {
         val alpn = alpnOf(report.alpnLength)
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
-        handshake.value = HandshakeRecord.Settled(alpn, report.resumption, report.leaf, report.datagrams)
+        handshake.value =
+            HandshakeRecord.Settled(alpn, report.resumption, report.leaf, report.datagrams, quicMigrationOf(own, engine, report.moves))
         start.value = HandlerStart.Now
     }
 
@@ -389,7 +398,8 @@ internal class EdgeState(
 
     /** What the handshake settled is kept: the same facts, from the report or from the end. */
     private fun settled(facts: HandshakeFacts) {
-        handshake.value = HandshakeRecord.Settled(facts.alpn, facts.resumption, facts.leaf, facts.datagrams)
+        handshake.value =
+            HandshakeRecord.Settled(facts.alpn, facts.resumption, facts.leaf, facts.datagrams, quicMigrationOf(own, engine, facts.moves))
     }
 
     /** A handler starts for a connection whose handshake completed, whatever ended it after. */

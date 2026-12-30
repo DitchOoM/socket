@@ -35,7 +35,7 @@ class NativeAccessTests {
     @Test
     fun onAJvmWithoutIpv6EveryRefusalOfItIsTyped() {
         assertEquals(
-            listOf("UdpBindException", "UdpConnectException", "Dropped(reason=PathGone)"),
+            listOf("UdpBindException", "UdpConnectException", "Dropped(reason=Unreachable)"),
             answersOfAChild(OPENS, "-Djava.net.preferIPv4Stack=true", child = Ipv4OnlyChild::class.java),
         )
     }

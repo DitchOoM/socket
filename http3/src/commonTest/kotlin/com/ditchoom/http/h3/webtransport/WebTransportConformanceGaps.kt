@@ -71,7 +71,7 @@ internal val webTransportGaps: List<Gap> =
         Gap(
             "draft-17 §3.3",
             "WT-Available-Protocols / WT-Protocol negotiation and WT_ALPN_ERROR",
-            GapReason.HeldBy(listOf("WebTransportSubprotocolTests")),
+            GapReason.HeldBy(listOf("WebTransportProtocolTests")),
         ),
         Gap("draft-17 §4.4", "RESET_STREAM_AT with a Reliable Size covering the header (the QUIC frame)", GapReason.TransportOwned),
         Gap(

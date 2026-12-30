@@ -118,7 +118,7 @@ private class Nio(
                 } else {
                     for (record in records) call { channel.write(record) }
                 }
-                if (shape.durability != Durability.None) call { channel.force(shape.durability == Durability.Flushed) }
+                if (shape.durability != Durability.InSystem) call { channel.force(shape.durability == Durability.OnDisk) }
                 times.add(System.nanoTime() - start)
             }
         }
@@ -183,7 +183,7 @@ private object Okio : Contender {
                     }
                     sink.emit()
                     // Okio has one level of sync.
-                    if (shape.durability != Durability.None) handle.flush()
+                    if (shape.durability != Durability.InSystem) handle.flush()
                     times.add(System.nanoTime() - start)
                 }
             }

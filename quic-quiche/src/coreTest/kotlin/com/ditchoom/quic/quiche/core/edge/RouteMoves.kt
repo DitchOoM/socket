@@ -9,7 +9,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
@@ -41,7 +41,7 @@ internal class RouteMover {
 
     fun options(base: QuicClientOptions): QuicClientOptions =
         base
-            .withMigration(MigrationPolicy.Automatic)
+            .withMigration(ClientMigration.WhenPossible)
             .withSessionStore(QuicSessionStore.NotKept)
 
     /** The monitor the client's feed reads. */

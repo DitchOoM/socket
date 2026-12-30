@@ -56,12 +56,12 @@ In a browser the call is the same and the engine is `BrowserWebTransport()`. An 
 and shares everything after it.
 
 What only a native client can say is `Http3WebTransportOptions`: QUIC's options, extra request headers, how long the server may take to
-answer (15 seconds by default). What every client can say is `WebTransportOptions`: the subprotocols it offers and pinned certificate hashes.
+answer (15 seconds by default). What every client can say is `WebTransportOptions`: the protocols it offers and pinned certificate hashes.
 
 ## A server
 
 A server gets each session a client asks for as a `WebTransportOffer` and answers it: `accept { }` runs a block with the session, `refuse(status)`
-answers a 4xx or 5xx. The offer says the path, the `origin` of the page that asks and the subprotocols it offers.
+answers a 4xx or 5xx. The offer says the path, the `origin` of the page that asks and the protocols it offers.
 Check the origin when only your own pages may connect: a browser lets any page dial.
 
 `serveWebTransport` serves nothing else. It takes a QUIC listener and not a port, so it also serves a listener that has no

@@ -1728,6 +1728,12 @@ sealed interface com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWh
         final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.PeerLacksWebTransport.toString|toString(){}[0]
     }
 
+    final object ProtocolMismatch : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.ProtocolMismatch|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.ProtocolMismatch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.ProtocolMismatch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.ProtocolMismatch.toString|toString(){}[0]
+    }
+
     final object RejectedAfterGoAway : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.RejectedAfterGoAway|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.RejectedAfterGoAway.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.RejectedAfterGoAway.hashCode|hashCode(){}[0]
@@ -1750,12 +1756,6 @@ sealed interface com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWh
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime.toString|toString(){}[0]
-    }
-
-    final object SubprotocolMismatch : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch.toString|toString(){}[0]
     }
 }
 
@@ -2410,10 +2410,10 @@ final class com.ditchoom.http.h3.webtransport/SessionOpened : com.ditchoom.http.
         final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionOpened.at.<get-at>|<get-at>(){}[0]
     final val level // com.ditchoom.http.h3.webtransport/SessionOpened.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionOpened.level.<get-level>|<get-level>(){}[0]
+    final val protocol // com.ditchoom.http.h3.webtransport/SessionOpened.protocol|{}protocol[0]
+        final fun <get-protocol>(): com.ditchoom.webtransport/WebTransportProtocol // com.ditchoom.http.h3.webtransport/SessionOpened.protocol.<get-protocol>|<get-protocol>(){}[0]
     final val role // com.ditchoom.http.h3.webtransport/SessionOpened.role|{}role[0]
         final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3.webtransport/SessionOpened.role.<get-role>|<get-role>(){}[0]
-    final val subprotocol // com.ditchoom.http.h3.webtransport/SessionOpened.subprotocol|{}subprotocol[0]
-        final fun <get-subprotocol>(): com.ditchoom.webtransport/WebTransportSubprotocol // com.ditchoom.http.h3.webtransport/SessionOpened.subprotocol.<get-subprotocol>|<get-subprotocol>(){}[0]
     final val version // com.ditchoom.http.h3.webtransport/SessionOpened.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http.h3.webtransport/WebTransportVersion // com.ditchoom.http.h3.webtransport/SessionOpened.version.<get-version>|<get-version>(){}[0]
 

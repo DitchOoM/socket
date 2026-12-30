@@ -5,6 +5,7 @@ import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.PeerMigration
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.LeafCert
@@ -38,6 +39,8 @@ internal class EarlyReport(
     val leaf: LeafCert,
     /** Whether the client's transport parameters, which came in its ClientHello, agree to carry datagrams. */
     val datagrams: Negotiation,
+    /** What the client's transport parameters say of moving. */
+    val moves: PeerMigration,
 )
 
 /** Whether a stream the peer opened arrived before the handshake completed, so what it carries can be a 0-RTT replay. */

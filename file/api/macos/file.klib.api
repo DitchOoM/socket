@@ -19,8 +19,8 @@ final enum class com.ditchoom.file/Create : kotlin/Enum<com.ditchoom.file/Create
 }
 
 final enum class com.ditchoom.file/Durability : kotlin/Enum<com.ditchoom.file/Durability> { // com.ditchoom.file/Durability|null[0]
-    enum entry Flushed // com.ditchoom.file/Durability.Flushed|null[0]
-    enum entry None // com.ditchoom.file/Durability.None|null[0]
+    enum entry InSystem // com.ditchoom.file/Durability.InSystem|null[0]
+    enum entry OnDisk // com.ditchoom.file/Durability.OnDisk|null[0]
     enum entry Ordered // com.ditchoom.file/Durability.Ordered|null[0]
 
     final val entries // com.ditchoom.file/Durability.entries|#static{}entries[0]

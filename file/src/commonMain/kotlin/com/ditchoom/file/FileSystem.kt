@@ -303,10 +303,10 @@ suspend inline fun <R> FileSystem.append(
  * its new file (`<name>.replacing`, or `<name>.replacing-1` and so on when that name is taken). Nothing removes it, since it could be
  * a running replace's: a program that knows it is the only one (it runs inside [lock]) may.
  *
- * With a [durability] other than [Durability.None] the new file's name is made durable too, by a sync of its directory. When only that
+ * With a [durability] other than [Durability.InSystem] the new file's name is made durable too, by a sync of its directory. When only that
  * fails, the new file is in place and the answer is [FileFailure.NameNotDurable].
  *
- * **[Durability.None] can lose both files.** It guards against a crash of the program and not against a power loss: a system may put the
+ * **[Durability.InSystem] can lose both files.** It guards against a crash of the program and not against a power loss: a system may put the
  * new name on the drive before the new bytes, and then what is at [path] afterwards is neither the old file nor the new one, but an empty
  * or a half written one. Ask for [Durability.Ordered] or more for anything that cannot be made again.
  *
@@ -361,7 +361,7 @@ suspend inline fun <R> FileSystem.replace(
                 settled = true
                 return Outcome.failed(abandoned(scope, beside, it))
             })
-        if (durability != Durability.None) {
+        if (durability != Durability.InSystem) {
             val synced = syncedScope(scope, durability)
             if (synced is Failure) {
                 settled = true
@@ -381,7 +381,7 @@ suspend inline fun <R> FileSystem.replace(
             return Outcome.failed(abandoned(scope, beside, renamed))
         }
         settled = true
-        if (durability != Durability.None) {
+        if (durability != Durability.InSystem) {
             val named = syncedName(path, durability)
             if (named is Failure) return Outcome.failed(named)
         }

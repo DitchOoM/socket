@@ -574,7 +574,7 @@ public abstract class com/ditchoom/io/testkit/contract/LossyChannelContract {
 	public final fun aFullQueueDropsTheNextSendAsFull ()V
 	public final fun aMessageOverTheMaximumIsDroppedTooBig ()V
 	public final fun aSentMessageArrivesLent ()V
-	public final fun aSeveredPathDropsAsPathGone ()V
+	public final fun aSeveredPathDropsAsUnreachable ()V
 	public final fun theCallersPositionIsWhereItWasBeforeTheSend ()V
 	public final fun theChannelsLabelIsTheOneItWasOpenedWith ()V
 }

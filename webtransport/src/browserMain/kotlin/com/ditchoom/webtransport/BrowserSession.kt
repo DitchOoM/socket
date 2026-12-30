@@ -89,7 +89,7 @@ internal class BrowserWebTransportSession(
         ) { } // Nobody is left waiting: awaitDrain waits for the session's end too.
     }
 
-    override val subprotocol: WebTransportSubprotocol get() = page.subprotocol
+    override val protocol: WebTransportProtocol get() = page.protocol
 
     override suspend fun awaitEnd(): End = ended.await()
 

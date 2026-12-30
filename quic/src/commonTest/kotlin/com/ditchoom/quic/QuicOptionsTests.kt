@@ -35,7 +35,7 @@ class QuicOptionsTests {
                 .withClientIdentity(key)
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withCertificateCheck(QuicCertificateCheck.Required.Default)
-                .withMigration(MigrationPolicy.Manual)
+                .withMigration(ClientMigration.Never)
         assertSame(key, assertIs<QuicClientIdentity.Presents>(presenting.clientIdentity).identity)
         assertIs<QuicClientIdentity.None>(presenting.withoutClientIdentity().clientIdentity)
         assertIs<QuicClientIdentity.None>(QuicClientOptions.Default.clientIdentity)
@@ -277,12 +277,12 @@ class QuicOptionsTests {
                 .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
                 .withFlowControl(FlowControl.Default.withInitialMaxData(5_000_000.bytes))
                 .withMaxUdpPayloadSize(1400.bytes)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ClientMigration.Never)
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
         val copy = original.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
         kotlin.test.assertEquals(5_000_000.bytes, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400.bytes, copy.maxUdpPayloadSize)
-        kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
+        kotlin.test.assertEquals(ClientMigration.Never, copy.migration)
         kotlin.test.assertEquals(QuicCertificateCheck.Skipped, copy.certificateCheck)
         kotlin.test.assertEquals<IdleTimeout>((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout, copy.idleTimeout)
     }
@@ -290,7 +290,7 @@ class QuicOptionsTests {
     @Test
     fun migrationDefaultsToAutomatic() {
         val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
-        kotlin.test.assertEquals(MigrationPolicy.Automatic, options.migration)
+        kotlin.test.assertEquals(ClientMigration.WhenPossible, options.migration)
     }
 
     @Test

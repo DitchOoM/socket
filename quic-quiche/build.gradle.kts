@@ -3616,7 +3616,7 @@ kotlin {
             // api: this is the engine of :quic; its API names the contract's types, and Quiche is a QuicEngine.
             api(project(":quic"))
             api(project(":"))
-            // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
+            // api: ClientMigration, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
             api(project(":transport-network"))
             // TraceSink / TraceEvent live in the small :trace module (NOT :testkit, the
             // test/field-walk harness, which must never reach a production consumer's classpath).

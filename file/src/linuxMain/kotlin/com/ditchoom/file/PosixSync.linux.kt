@@ -18,16 +18,16 @@ import platform.posix.fsync
 import platform.posix.stat
 import kotlin.time.Instant
 
-/** Both calls wait for the drive, so whichever was asked for, the bytes are [Durability.Flushed]. */
+/** Both calls wait for the drive, so whichever was asked for, the bytes are [Durability.OnDisk]. */
 internal actual fun syncDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
 ): Outcome<Durability> =
     when (durability) {
-        Durability.None -> Outcome.ok(durability)
+        Durability.InSystem -> Outcome.ok(durability)
         Durability.Ordered -> flushed(path) { fdatasync(fd) }
-        Durability.Flushed -> flushed(path) { fsync(fd) }
+        Durability.OnDisk -> flushed(path) { fsync(fd) }
     }
 
 /** `fsync` for both: `fdatasync` may leave out metadata it thinks a reader of data does not need, and a directory is metadata. */
@@ -35,14 +35,14 @@ internal actual fun syncDirectoryDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability> = syncDescriptor(fd, if (durability == Durability.None) durability else Durability.Flushed, path)
+): Outcome<Durability> = syncDescriptor(fd, if (durability == Durability.InSystem) durability else Durability.OnDisk, path)
 
 private inline fun flushed(
     path: FilePath,
     call: () -> Int,
 ): Outcome<Durability> {
     val failed = untilUninterrupted(call)
-    return if (failed == 0) Outcome.ok(Durability.Flushed) else Outcome.failed(failureOf(failed, path))
+    return if (failed == 0) Outcome.ok(Durability.OnDisk) else Outcome.failed(failureOf(failed, path))
 }
 
 /**

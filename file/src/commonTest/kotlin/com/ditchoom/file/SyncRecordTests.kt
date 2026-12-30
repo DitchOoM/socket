@@ -14,11 +14,11 @@ class SyncRecordTests {
     @Test
     fun theFirstFailureIsKeptAndNoLaterSuccessCoversIt() {
         val record = SyncRecord()
-        record.settle(Durability.Flushed, Outcome.ok(Durability.Flushed)).fold({ }, { error("$it") })
+        record.settle(Durability.OnDisk, Outcome.ok(Durability.OnDisk)).fold({ }, { error("$it") })
         record.soFar().fold({ }, { error("$it") })
-        val first = assertIs<FileFailure.SyncFailed>(record.settle(Durability.Flushed, Outcome.failed(FileFailure.Os(OsCode(5)))).why())
+        val first = assertIs<FileFailure.SyncFailed>(record.settle(Durability.OnDisk, Outcome.failed(FileFailure.Os(OsCode(5)))).why())
         assertEquals(OsCode(5), assertIs<FileFailure.Os>(first.why).code)
-        assertSame(first, record.settle(Durability.Flushed, Outcome.failed(FileFailure.ReadOnlyVolume)).why())
+        assertSame(first, record.settle(Durability.OnDisk, Outcome.failed(FileFailure.ReadOnlyVolume)).why())
         assertSame(first, record.soFar().why())
     }
 
@@ -42,7 +42,7 @@ class SyncRecordTests {
     @Test
     fun aClosedFileIsNotAFailedSync() {
         val record = SyncRecord()
-        assertSame(FileFailure.Closed, record.settle(Durability.Flushed, Outcome.failed(FileFailure.Closed)).why())
+        assertSame(FileFailure.Closed, record.settle(Durability.OnDisk, Outcome.failed(FileFailure.Closed)).why())
         record.soFar().fold({ }, { error("$it") })
     }
 }

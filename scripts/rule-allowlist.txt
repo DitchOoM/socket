@@ -82,7 +82,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportOffer.
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportPeerSupport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSessionEnd.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSessions.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportSubprotocol.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportProtocol.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportReadAllocationTest.kt|RT|2|measurement: allocation or measurement gate: counts bytes or time on purpose
 http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportReadsOverHttp3Test.kt|RT|1|real integration or CPU proof: few real markers (1) and 2.7 s: second look
 http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport/WebTransportDatagramAllocationTest.kt|RT|1|measurement: allocation or measurement gate: counts bytes or time on purpose

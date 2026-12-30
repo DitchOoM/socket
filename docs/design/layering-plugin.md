@@ -133,7 +133,7 @@ TransportAddOns:
 
 | Edge | Evidence |
 |---|---|
-| `:quic` (Contracts) -> `:transport-network` (TransportAddOns) | `quic/build.gradle.kts:92` `api(project(":transport-network"))`; comment at 91: `MigrationPolicy`, `QuicOptions` and `NetworkAtClose` carry `NetworkMonitor`, `NetworkState`, `NetworkId` |
+| `:quic` (Contracts) -> `:transport-network` (TransportAddOns) | `quic/build.gradle.kts:92` `api(project(":transport-network"))`; comment at 91: `ClientMigration`, `QuicOptions` and `NetworkAtClose` carry `NetworkMonitor`, `NetworkState`, `NetworkId` |
 | `:quic-quiche` (Engines) -> `:transport-network` (TransportAddOns) | `quic-quiche/build.gradle.kts:12461` `api(...)`, `:12082` implementation (`jvmJava21`); source `quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt` |
 
 Both go away if `transport-network` is Contracts (it depends only on `:`, `:network-monitor`, `:trace`, all Contracts, with

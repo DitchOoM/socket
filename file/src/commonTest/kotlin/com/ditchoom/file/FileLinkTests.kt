@@ -133,12 +133,12 @@ class FileLinkTests {
     fun aSyncThatFailsAtTheLinksFinishIsTheCauseOfItsEnd() =
         runTest {
             val fake = FakeFileSystem()
-            fake.keeps = Durability.None
+            fake.keeps = Durability.InSystem
             val log = fake.openAppend(path("/log")).fold({ it }, { error("$it") })
             val report = Report()
-            log.link(Durability.Flushed).finish(report)
+            log.link(Durability.OnDisk).finish(report)
             val why = assertIs<LossCause.Failed>(assertIs<End.Lost>(report.end).cause).failure
-            assertEquals(Durability.None, assertIs<FileFailure.NotDurable>(why).reached)
+            assertEquals(Durability.InSystem, assertIs<FileFailure.NotDurable>(why).reached)
             log.close().fold({ }, { error("$it") })
         }
 

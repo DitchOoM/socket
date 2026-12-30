@@ -43,7 +43,7 @@ fun WriteScope.link(
     from: FilePosition = FilePosition.Start,
     extent: Extent = Extent.ToEnd,
     writeAt: FilePosition,
-    durability: Durability = Durability.None,
+    durability: Durability = Durability.InSystem,
 ): ByteLink {
     val file = this
     var at = writeAt
@@ -65,7 +65,7 @@ fun WriteScope.link(
 /** A link that only appends: its read is the end at once. The link's finish makes what it appended [durability] durable. */
 @InternalIoApi
 @ExperimentalIoApi
-fun AppendScope.link(durability: Durability = Durability.None): ByteLink {
+fun AppendScope.link(durability: Durability = Durability.InSystem): ByteLink {
     val file = this
     val sink =
         object : Sink {

@@ -95,7 +95,7 @@ interface WriteScope : ReadScope {
 
     /**
      * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for.
-     * [Durability.None] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
+     * [Durability.InSystem] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
     suspend fun sync(durability: Durability): Outcome<Durability>
@@ -119,7 +119,7 @@ interface AppendScope {
      */
     suspend fun append(
         from: ReadBuffer,
-        durability: Durability = Durability.None,
+        durability: Durability = Durability.InSystem,
     ): Outcome<FilePosition>
 
     /**
@@ -131,12 +131,12 @@ interface AppendScope {
      */
     suspend fun append(
         from: List<ReadBuffer>,
-        durability: Durability = Durability.None,
+        durability: Durability = Durability.InSystem,
     ): Outcome<FilePosition>
 
     /**
      * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for.
-     * [Durability.None] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
+     * [Durability.InSystem] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
     suspend fun sync(durability: Durability): Outcome<Durability>

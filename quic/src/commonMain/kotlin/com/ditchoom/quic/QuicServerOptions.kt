@@ -22,10 +22,10 @@ class QuicServerOptions
     private constructor(
         internal val shared: SharedQuicOptions,
         /**
-         * Whether a client may move its path to this server (RFC 9000 §9): [MigrationPolicy.Manual], the default, lets it;
-         * [MigrationPolicy.Forbidden] tells it not to. A server never moves its own.
+         * Whether a client may move its path to this server (RFC 9000 §9): [ServerMigration.Allowed], the default, lets it;
+         * [ServerMigration.Forbidden] tells it not to. A server never moves its own.
          */
-        override val migration: ServerMigration,
+        val migration: ServerMigration,
         /**
          * [ServerEarlyData.Accepted] accepts 0-RTT from resuming clients, and issues session tickets that permit it
          * (RFC 9001 §4.6.1). 0-RTT data can be replayed (RFC 8446 §8, RFC 9001 §9.2): a stream the client
@@ -147,23 +147,22 @@ class QuicServerOptions
             val Default: QuicServerOptions =
                 QuicServerOptions(
                     shared = SharedQuicOptions.Default,
-                    migration = MigrationPolicy.Manual,
+                    migration = ServerMigration.Allowed,
                     earlyData = ServerEarlyData.Refused,
                     acceptQueue = AcceptQueueLength.Default,
                 )
         }
     }
 
-/** A server's options with everything both roles have as these options have it, the application protocols too: for a program that is client and server. */
+/**
+ * A server's options with everything both roles have as these options have it, the application protocols too: for a program that is client and server.
+ * Its [QuicServerOptions.migration] is the server's default, [ServerMigration.Allowed]: whether this program's own client moves says nothing of
+ * whether its clients may.
+ */
 @InternalQuicApi
 fun QuicOptions.forServer(): QuicServerOptions =
     when (this) {
         is QuicServerOptions -> this
         is QuicClientOptions ->
-            QuicServerOptions.having(shared).withMigration(
-                when (val moves = migration) {
-                    is ServerMigration -> moves
-                    MigrationPolicy.Automatic -> MigrationPolicy.Manual
-                },
-            )
+            QuicServerOptions.having(shared)
     }

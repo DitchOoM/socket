@@ -11,10 +11,13 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.SimQuicConfigCalls
@@ -212,7 +215,7 @@ class CorePinnedRadioTests {
     @Test
     fun anUnpinnedConnectAsksForNoRadio() =
         quiche {
-            for (policy in listOf(MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic)) {
+            for (policy in listOf(ClientMigration.Never, ClientMigration.WhenPossible)) {
                 withCoreEchoServer(realClock) { server ->
                     val radios = FakeRadios()
                     val client = connect(server.port, coreTestOptions.withMigration(policy), radios.source, AllowedNetworks.All)
@@ -273,11 +276,16 @@ class CorePinnedRadioTests {
             assertEquals(1, refused.releases, "the radio's request is let go with the failed connect")
         }
 
-    /** A peer told that nothing moves would answer no new socket of the radio's. */
+    /**
+     * A peer told that nothing moves would answer no new socket of the radio's. Only a server tells it (RFC 9000, 18.2: a client's would bind a
+     * server's new local address, which a server never takes), so a client that never moves says nothing and a server that forbids says it.
+     */
     @Test
-    fun onlyForbiddenMovesAreAdvertisedAsSuch() {
-        assertEquals(true, disableActiveMigrationUnder(MigrationPolicy.Forbidden))
-        assertEquals(false, disableActiveMigrationUnder(coreTestOptions.migration))
+    fun onlyAServerThatForbidsAdvertisesIt() {
+        assertEquals(false, disableActiveMigrationUnder(clientOptions.withMigration(ClientMigration.Never)))
+        assertEquals(false, disableActiveMigrationUnder(clientOptions.withMigration(ClientMigration.WhenPossible)))
+        assertEquals(true, disableActiveMigrationUnder(serverOptions.withMigration(ServerMigration.Forbidden)))
+        assertEquals(false, disableActiveMigrationUnder(serverOptions.withMigration(ServerMigration.Allowed)))
     }
 
     /**
@@ -307,7 +315,10 @@ class CorePinnedRadioTests {
         5.seconds,
     )
 
-    private fun disableActiveMigrationUnder(policy: MigrationPolicy): Boolean {
+    private val clientOptions = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+    private val serverOptions = QuicServerOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+
+    private fun disableActiveMigrationUnder(options: QuicOptions): Boolean {
         val written = mutableListOf<Boolean>()
         val calls =
             object : QuicConfigCalls by SimQuicConfigCalls(StubQuicheApi(), QuicheConfig(1L)) {
@@ -315,10 +326,7 @@ class CorePinnedRadioTests {
                     written += v
                 }
             }
-        applyQuicOptions(
-            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(policy),
-            calls,
-        )
+        applyQuicOptions(options, calls)
         return written.single()
     }
 

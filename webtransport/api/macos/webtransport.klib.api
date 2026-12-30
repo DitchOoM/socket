@@ -15,8 +15,8 @@ abstract interface com.ditchoom.webtransport/WebTransportOffer { // com.ditchoom
         abstract fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.webtransport/WebTransportOffer.authority.<get-authority>|<get-authority>(){}[0]
     abstract val headers // com.ditchoom.webtransport/WebTransportOffer.headers|{}headers[0]
         abstract fun <get-headers>(): com.ditchoom.sansio/Fields // com.ditchoom.webtransport/WebTransportOffer.headers.<get-headers>|<get-headers>(){}[0]
-    abstract val offeredSubprotocols // com.ditchoom.webtransport/WebTransportOffer.offeredSubprotocols|{}offeredSubprotocols[0]
-        abstract fun <get-offeredSubprotocols>(): kotlin.collections/List<kotlin/String> // com.ditchoom.webtransport/WebTransportOffer.offeredSubprotocols.<get-offeredSubprotocols>|<get-offeredSubprotocols>(){}[0]
+    abstract val offeredProtocols // com.ditchoom.webtransport/WebTransportOffer.offeredProtocols|{}offeredProtocols[0]
+        abstract fun <get-offeredProtocols>(): kotlin.collections/List<kotlin/String> // com.ditchoom.webtransport/WebTransportOffer.offeredProtocols.<get-offeredProtocols>|<get-offeredProtocols>(){}[0]
     abstract val origin // com.ditchoom.webtransport/WebTransportOffer.origin|{}origin[0]
         abstract fun <get-origin>(): com.ditchoom.webtransport/WebTransportOrigin // com.ditchoom.webtransport/WebTransportOffer.origin.<get-origin>|<get-origin>(){}[0]
     abstract val path // com.ditchoom.webtransport/WebTransportOffer.path|{}path[0]
@@ -41,8 +41,8 @@ abstract interface com.ditchoom.webtransport/WebTransportSession : com.ditchoom.
         abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.webtransport/WebTransportSession.clock.<get-clock>|<get-clock>(){}[0]
     abstract val datagrams // com.ditchoom.webtransport/WebTransportSession.datagrams|{}datagrams[0]
         abstract fun <get-datagrams>(): com.ditchoom.io.datagram/Datagrams.OnePeer // com.ditchoom.webtransport/WebTransportSession.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
-    abstract val subprotocol // com.ditchoom.webtransport/WebTransportSession.subprotocol|{}subprotocol[0]
-        abstract fun <get-subprotocol>(): com.ditchoom.webtransport/WebTransportSubprotocol // com.ditchoom.webtransport/WebTransportSession.subprotocol.<get-subprotocol>|<get-subprotocol>(){}[0]
+    abstract val protocol // com.ditchoom.webtransport/WebTransportSession.protocol|{}protocol[0]
+        abstract fun <get-protocol>(): com.ditchoom.webtransport/WebTransportProtocol // com.ditchoom.webtransport/WebTransportSession.protocol.<get-protocol>|<get-protocol>(){}[0]
 
     abstract suspend fun awaitDrain(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.webtransport/WebTransportSession.awaitDrain|awaitDrain(){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportSession.awaitEnd|awaitEnd(){}[0]
@@ -119,18 +119,18 @@ sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom
             final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.toString|toString(){}[0]
         }
 
-        final class SubprotocolNotOffered : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered|null[0]
-            constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.<init>|<init>(kotlin.String){}[0]
+        final class ProtocolNotOffered : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.<init>|<init>(kotlin.String){}[0]
 
-            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.kind.<get-kind>|<get-kind>(){}[0]
-            final val name // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.name|{}name[0]
-                final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.name.<get-name>|<get-name>(){}[0]
+            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.kind.<get-kind>|<get-kind>(){}[0]
+            final val name // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.name|{}name[0]
+                final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.name.<get-name>|<get-name>(){}[0]
 
-            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.describe|describe(){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.SubprotocolNotOffered.toString|toString(){}[0]
+            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.describe|describe(){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.toString|toString(){}[0]
         }
 
         final object AlreadyAnswered : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered|null[0]
@@ -242,6 +242,34 @@ sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom
         final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.toString|toString(){}[0]
     }
 
+    final class ProtocolMismatch : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.<init>|<init>(kotlin.String){}[0]
+
+        final val answered // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.answered|{}answered[0]
+            final fun <get-answered>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.answered.<get-answered>|<get-answered>(){}[0]
+        final val kind // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.toString|toString(){}[0]
+    }
+
+    final class ProtocolUnencodable : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.<init>|<init>(kotlin.String){}[0]
+
+        final val kind // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.kind.<get-kind>|<get-kind>(){}[0]
+        final val name // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.name.<get-name>|<get-name>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.toString|toString(){}[0]
+    }
+
     final class SessionLimitReached : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached|null[0]
         constructor <init>(kotlin/UInt) // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.<init>|<init>(kotlin.UInt){}[0]
 
@@ -254,34 +282,6 @@ sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.toString|toString(){}[0]
-    }
-
-    final class SubprotocolMismatch : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.<init>|<init>(kotlin.String){}[0]
-
-        final val answered // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.answered|{}answered[0]
-            final fun <get-answered>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.answered.<get-answered>|<get-answered>(){}[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SubprotocolMismatch.toString|toString(){}[0]
-    }
-
-    final class SubprotocolUnencodable : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.<init>|<init>(kotlin.String){}[0]
-
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.kind.<get-kind>|<get-kind>(){}[0]
-        final val name // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.name|{}name[0]
-            final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.name.<get-name>|<get-name>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SubprotocolUnencodable.toString|toString(){}[0]
     }
 
     final object ConnectDeadlinePassed : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed|null[0]
@@ -364,6 +364,25 @@ sealed interface com.ditchoom.webtransport/WebTransportOrigin { // com.ditchoom.
     }
 }
 
+sealed interface com.ditchoom.webtransport/WebTransportProtocol { // com.ditchoom.webtransport/WebTransportProtocol|null[0]
+    final class Chosen : com.ditchoom.webtransport/WebTransportProtocol { // com.ditchoom.webtransport/WebTransportProtocol.Chosen|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportProtocol.Chosen.<init>|<init>(kotlin.String){}[0]
+
+        final val name // com.ditchoom.webtransport/WebTransportProtocol.Chosen.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportProtocol.Chosen.name.<get-name>|<get-name>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportProtocol.Chosen.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportProtocol.Chosen.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportProtocol.Chosen.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.webtransport/WebTransportProtocol { // com.ditchoom.webtransport/WebTransportProtocol.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportProtocol.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportProtocol.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportProtocol.None.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.webtransport/WebTransportStreamCode { // com.ditchoom.webtransport/WebTransportStreamCode|null[0]
     final class Application : com.ditchoom.webtransport/WebTransportStreamCode { // com.ditchoom.webtransport/WebTransportStreamCode.Application|null[0]
         constructor <init>(com.ditchoom.webtransport/WebTransportAppErrorCode) // com.ditchoom.webtransport/WebTransportStreamCode.Application.<init>|<init>(com.ditchoom.webtransport.WebTransportAppErrorCode){}[0]
@@ -438,25 +457,6 @@ sealed interface com.ditchoom.webtransport/WebTransportStreamDelivery { // com.d
     }
 }
 
-sealed interface com.ditchoom.webtransport/WebTransportSubprotocol { // com.ditchoom.webtransport/WebTransportSubprotocol|null[0]
-    final class Chosen : com.ditchoom.webtransport/WebTransportSubprotocol { // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen.<init>|<init>(kotlin.String){}[0]
-
-        final val name // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen.name|{}name[0]
-            final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen.name.<get-name>|<get-name>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportSubprotocol.Chosen.toString|toString(){}[0]
-    }
-
-    final object None : com.ditchoom.webtransport/WebTransportSubprotocol { // com.ditchoom.webtransport/WebTransportSubprotocol.None|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportSubprotocol.None.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportSubprotocol.None.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportSubprotocol.None.toString|toString(){}[0]
-    }
-}
-
 final class com.ditchoom.webtransport/DialedWebTransport { // com.ditchoom.webtransport/DialedWebTransport|null[0]
     constructor <init>(com.ditchoom.webtransport/WebTransportSession, kotlin.coroutines/SuspendFunction1<kotlin/Throwable, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/Shutdown, kotlin/Unit>) // com.ditchoom.webtransport/DialedWebTransport.<init>|<init>(com.ditchoom.webtransport.WebTransportSession;kotlin.coroutines.SuspendFunction1<kotlin.Throwable,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.Shutdown,kotlin.Unit>){}[0]
 
@@ -471,14 +471,14 @@ final class com.ditchoom.webtransport/DialedWebTransport { // com.ditchoom.webtr
 final class com.ditchoom.webtransport/WebTransportAnswer { // com.ditchoom.webtransport/WebTransportAnswer|null[0]
     final val headers // com.ditchoom.webtransport/WebTransportAnswer.headers|{}headers[0]
         final fun <get-headers>(): com.ditchoom.sansio/Fields // com.ditchoom.webtransport/WebTransportAnswer.headers.<get-headers>|<get-headers>(){}[0]
-    final val subprotocol // com.ditchoom.webtransport/WebTransportAnswer.subprotocol|{}subprotocol[0]
-        final fun <get-subprotocol>(): com.ditchoom.webtransport/WebTransportSubprotocol // com.ditchoom.webtransport/WebTransportAnswer.subprotocol.<get-subprotocol>|<get-subprotocol>(){}[0]
+    final val protocol // com.ditchoom.webtransport/WebTransportAnswer.protocol|{}protocol[0]
+        final fun <get-protocol>(): com.ditchoom.webtransport/WebTransportProtocol // com.ditchoom.webtransport/WebTransportAnswer.protocol.<get-protocol>|<get-protocol>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportAnswer.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportAnswer.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportAnswer.toString|toString(){}[0]
     final fun withHeaders(com.ditchoom.sansio/Fields): com.ditchoom.webtransport/WebTransportAnswer // com.ditchoom.webtransport/WebTransportAnswer.withHeaders|withHeaders(com.ditchoom.sansio.Fields){}[0]
-    final fun withSubprotocol(kotlin/String): com.ditchoom.webtransport/WebTransportAnswer // com.ditchoom.webtransport/WebTransportAnswer.withSubprotocol|withSubprotocol(kotlin.String){}[0]
+    final fun withProtocol(kotlin/String): com.ditchoom.webtransport/WebTransportAnswer // com.ditchoom.webtransport/WebTransportAnswer.withProtocol|withProtocol(kotlin.String){}[0]
 
     final object Companion { // com.ditchoom.webtransport/WebTransportAnswer.Companion|null[0]
         final val Default // com.ditchoom.webtransport/WebTransportAnswer.Companion.Default|{}Default[0]
@@ -487,16 +487,16 @@ final class com.ditchoom.webtransport/WebTransportAnswer { // com.ditchoom.webtr
 }
 
 final class com.ditchoom.webtransport/WebTransportOptions { // com.ditchoom.webtransport/WebTransportOptions|null[0]
+    final val protocols // com.ditchoom.webtransport/WebTransportOptions.protocols|{}protocols[0]
+        final fun <get-protocols>(): kotlin.collections/List<kotlin/String> // com.ditchoom.webtransport/WebTransportOptions.protocols.<get-protocols>|<get-protocols>(){}[0]
     final val serverCertificateHashes // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes|{}serverCertificateHashes[0]
         final fun <get-serverCertificateHashes>(): kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash> // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes.<get-serverCertificateHashes>|<get-serverCertificateHashes>(){}[0]
-    final val subprotocols // com.ditchoom.webtransport/WebTransportOptions.subprotocols|{}subprotocols[0]
-        final fun <get-subprotocols>(): kotlin.collections/List<kotlin/String> // com.ditchoom.webtransport/WebTransportOptions.subprotocols.<get-subprotocols>|<get-subprotocols>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportOptions.toString|toString(){}[0]
+    final fun withProtocols(kotlin.collections/List<kotlin/String>): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.withProtocols|withProtocols(kotlin.collections.List<kotlin.String>){}[0]
     final fun withServerCertificateHashes(kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.withServerCertificateHashes|withServerCertificateHashes(kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
-    final fun withSubprotocols(kotlin.collections/List<kotlin/String>): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.withSubprotocols|withSubprotocols(kotlin.collections.List<kotlin.String>){}[0]
 
     final object Companion { // com.ditchoom.webtransport/WebTransportOptions.Companion|null[0]
         final val Default // com.ditchoom.webtransport/WebTransportOptions.Companion.Default|{}Default[0]

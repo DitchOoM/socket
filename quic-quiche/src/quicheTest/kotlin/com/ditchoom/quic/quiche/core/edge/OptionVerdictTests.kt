@@ -5,9 +5,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.Tracing
@@ -94,8 +94,8 @@ class OptionVerdictTests {
     }
 
     @Test
-    fun everyMigrationPolicyIsHonoured() {
-        for (policy in listOf(MigrationPolicy.Forbidden, MigrationPolicy.Manual, MigrationPolicy.Automatic)) {
+    fun everyClientMigrationIsHonoured() {
+        for (policy in listOf(ClientMigration.Never, ClientMigration.WhenPossible)) {
             assertHonoured(verdictOn(base.withMigration(policy), StandbySource.None))
         }
     }
@@ -144,15 +144,15 @@ class OptionVerdictTests {
      * platform has not refused it; anywhere else it is refused typed, as a change asked later is.
      */
     @Test
-    fun everyStandbyLinkIsDecidedWhateverTheMigrationPolicy() {
+    fun everyStandbyLinkIsDecidedWhateverTheClientMigration() {
         val holdable = UntakenStandby()
         val refusedHere = UntakenStandby(StandbyGrant.NotHeld)
-        for (migration in listOf(MigrationPolicy.Automatic, MigrationPolicy.Manual, MigrationPolicy.Forbidden)) {
+        for (migration in listOf(ClientMigration.WhenPossible, ClientMigration.Never)) {
             for (link in listOf(StandbyLink.OnDemand, StandbyLink.KeepReady)) {
                 val options = base.withStandbyLink(link).withMigration(migration)
                 for (source in listOf(StandbySource.None, holdable, refusedHere, holdable.claimable)) {
                     val verdict = verdictOn(options, source)
-                    val honoured = link == StandbyLink.OnDemand || (migration == MigrationPolicy.Automatic && source === holdable)
+                    val honoured = link == StandbyLink.OnDemand || (migration == ClientMigration.WhenPossible && source === holdable)
                     if (honoured) {
                         assertHonoured(verdict)
                     } else {

@@ -165,7 +165,7 @@ class UdpProxyServerTests {
         for (goes in listOf<(TunnelRig, ScriptedTarget) -> Unit>(
             { _, target -> target.dies(LinkFailures.networkGone) },
             { rig, target ->
-                target.nextSend = DatagramSend.Dropped.PathGone
+                target.nextSend = DatagramSend.Dropped.Unreachable
                 rig.datagrams.arrive(wired(httpDatagram(0, listOf(0, 1))))
             },
         )) {

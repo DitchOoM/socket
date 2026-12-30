@@ -48,10 +48,10 @@ internal suspend fun fileWorkload(
                 .append(log) {
                     repeat(4) {
                         bytes.position(0)
-                        append(bytes, if (it == 0) Durability.Ordered else Durability.None).orReturn { why -> error("$why") }
+                        append(bytes, if (it == 0) Durability.Ordered else Durability.InSystem).orReturn { why -> error("$why") }
                     }
                     bytes.position(0)
-                    append(listOf(bytes), Durability.Flushed).orReturn { why -> error("$why") }
+                    append(listOf(bytes), Durability.OnDisk).orReturn { why -> error("$why") }
                     Outcome.Ok
                 }.orReturn { error("$it") }
             fs

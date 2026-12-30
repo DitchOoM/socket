@@ -226,7 +226,7 @@ class JvmAppendFaultTests {
         runBlocking {
             val channel = Unkind(FileChannel.open(file, StandardOpenOption.WRITE), failingSyncs = 1)
             val scope = JvmWriteScope(path, channel, FileLane(Dispatchers.IO, capacity = 4), BufferPool.io)
-            assertIs<FileFailure.SyncFailed>(scope.sync(Durability.Flushed).fold({ error("synced") }, { it }))
+            assertIs<FileFailure.SyncFailed>(scope.sync(Durability.OnDisk).fold({ error("synced") }, { it }))
             for (durability in Durability.entries) {
                 assertIs<FileFailure.SyncFailed>(scope.sync(durability).fold({ error("synced") }, { it }))
             }

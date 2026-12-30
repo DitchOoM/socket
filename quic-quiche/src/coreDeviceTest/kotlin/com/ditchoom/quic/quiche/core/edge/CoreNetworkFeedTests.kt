@@ -13,7 +13,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
@@ -238,7 +238,7 @@ class CoreNetworkFeedTests {
         monitor: NetworkMonitor,
         wrapIo: (EndpointLinks) -> EndpointLinks = { it },
         routeSource: suspend (com.ditchoom.quic.quiche.UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
-        migration: MigrationPolicy = MigrationPolicy.Automatic,
+        migration: ClientMigration = ClientMigration.WhenPossible,
     ): CoreClient =
         onIo {
             coreConnect(
@@ -494,7 +494,7 @@ class CoreNetworkFeedTests {
                     val monitor = FakeMonitor()
                     monitor.state.value = WIFI_BEFORE
                     var source: RouteSource = RouteSource.Resolved("127.0.0.1")
-                    val client = connectWatched(port, monitor, routeSource = { source }, migration = MigrationPolicy.Manual)
+                    val client = connectWatched(port, monitor, routeSource = { source }, migration = ClientMigration.Never)
 
                     monitor.state.value = NetworkState.Offline
                     delay(200)

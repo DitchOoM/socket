@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.LinkClass
+import com.ditchoom.quic.PeerMigration
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
@@ -38,6 +39,8 @@ internal class HandshakeFacts(
     val leaf: LeafCert,
     /** Whether the peer agreed to carry datagrams, read from its transport parameters. */
     val datagrams: Negotiation,
+    /** What the peer said of moving, read from its transport parameters. */
+    val moves: PeerMigration,
     /** How the handshake went, as of its completion: what a connect that fails after it reports of it. */
     val went: HandshakeWent,
 )

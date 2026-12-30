@@ -104,7 +104,7 @@ class MulticastNativeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            ch.setHopLimit((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
             ch.setLoopback(MulticastLoopback.Delivered).value()
             ch.setLoopback(MulticastLoopback.Suppressed).value()
             ch.setOutboundInterface(MulticastInterface.Default).value()
@@ -210,7 +210,7 @@ class MulticastNativeConformanceTests {
             receiver.joinGroup(MulticastMembership.of(group).withNetworkInterface(iface)).orReturn { return null }
             sender.setOutboundInterface(iface)
             sender.setLoopback(MulticastLoopback.Delivered).value()
-            sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            sender.setHopLimit((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
             val got = CompletableDeferred<String?>()
             val job =
                 launch {

@@ -19,11 +19,11 @@ public final class com/ditchoom/webtransport/WebTransportAnswer {
 	public static final field Companion Lcom/ditchoom/webtransport/WebTransportAnswer$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeaders ()Lcom/ditchoom/sansio/Fields;
-	public final fun getSubprotocol ()Lcom/ditchoom/webtransport/WebTransportSubprotocol;
+	public final fun getProtocol ()Lcom/ditchoom/webtransport/WebTransportProtocol;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withHeaders (Lcom/ditchoom/sansio/Fields;)Lcom/ditchoom/webtransport/WebTransportAnswer;
-	public final fun withSubprotocol (Ljava/lang/String;)Lcom/ditchoom/webtransport/WebTransportAnswer;
+	public final fun withProtocol (Ljava/lang/String;)Lcom/ditchoom/webtransport/WebTransportAnswer;
 }
 
 public final class com/ditchoom/webtransport/WebTransportAnswer$Companion {
@@ -188,7 +188,7 @@ public final class com/ditchoom/webtransport/WebTransportFailure$Offer$NotAnErro
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/webtransport/WebTransportFailure$Offer$SubprotocolNotOffered : com/ditchoom/webtransport/WebTransportFailure$Offer {
+public final class com/ditchoom/webtransport/WebTransportFailure$Offer$ProtocolNotOffered : com/ditchoom/webtransport/WebTransportFailure$Offer {
 	public fun <init> (Ljava/lang/String;)V
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
@@ -237,6 +237,26 @@ public final class com/ditchoom/webtransport/WebTransportFailure$PlatformFailed 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/webtransport/WebTransportFailure$ProtocolMismatch : com/ditchoom/webtransport/WebTransportFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswered ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/WebTransportFailure$ProtocolUnencodable : com/ditchoom/webtransport/WebTransportFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/webtransport/WebTransportFailure$SessionLimitReached : com/ditchoom/webtransport/WebTransportFailure {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describe ()Ljava/lang/String;
@@ -256,32 +276,12 @@ public final class com/ditchoom/webtransport/WebTransportFailure$SettingsDeadlin
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/webtransport/WebTransportFailure$SubprotocolMismatch : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAnswered ()Ljava/lang/String;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$SubprotocolUnencodable : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/webtransport/WebTransportOffer {
 	public abstract fun accept-lPfEYJk (Lcom/ditchoom/webtransport/WebTransportAnswer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun accept-lPfEYJk$default (Lcom/ditchoom/webtransport/WebTransportOffer;Lcom/ditchoom/webtransport/WebTransportAnswer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getAuthority-CWHblLA ()Ljava/lang/String;
 	public abstract fun getHeaders ()Lcom/ditchoom/sansio/Fields;
-	public abstract fun getOfferedSubprotocols ()Ljava/util/List;
+	public abstract fun getOfferedProtocols ()Ljava/util/List;
 	public abstract fun getOrigin ()Lcom/ditchoom/webtransport/WebTransportOrigin;
 	public abstract fun getPath ()Ljava/lang/String;
 	public abstract fun refuse-Z5ntZtE (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -296,12 +296,12 @@ public final class com/ditchoom/webtransport/WebTransportOffer$DefaultImpls {
 public final class com/ditchoom/webtransport/WebTransportOptions {
 	public static final field Companion Lcom/ditchoom/webtransport/WebTransportOptions$Companion;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProtocols ()Ljava/util/List;
 	public final fun getServerCertificateHashes ()Ljava/util/List;
-	public final fun getSubprotocols ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withProtocols (Ljava/util/List;)Lcom/ditchoom/webtransport/WebTransportOptions;
 	public final fun withServerCertificateHashes (Ljava/util/List;)Lcom/ditchoom/webtransport/WebTransportOptions;
-	public final fun withSubprotocols (Ljava/util/List;)Lcom/ditchoom/webtransport/WebTransportOptions;
 }
 
 public final class com/ditchoom/webtransport/WebTransportOptions$Companion {
@@ -322,6 +322,24 @@ public final class com/ditchoom/webtransport/WebTransportOrigin$Present : com/di
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/webtransport/WebTransportProtocol {
+}
+
+public final class com/ditchoom/webtransport/WebTransportProtocol$Chosen : com/ditchoom/webtransport/WebTransportProtocol {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/WebTransportProtocol$None : com/ditchoom/webtransport/WebTransportProtocol {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportProtocol$None;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -359,7 +377,7 @@ public abstract interface class com/ditchoom/webtransport/WebTransportSession : 
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
-	public abstract fun getSubprotocol ()Lcom/ditchoom/webtransport/WebTransportSubprotocol;
+	public abstract fun getProtocol ()Lcom/ditchoom/webtransport/WebTransportProtocol;
 }
 
 public final class com/ditchoom/webtransport/WebTransportSession$DefaultImpls {
@@ -490,23 +508,5 @@ public abstract interface class com/ditchoom/webtransport/WebTransportStreamDeli
 public final class com/ditchoom/webtransport/WebTransportStreamTransportKt {
 	public static final fun streamTransport (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/Transport;
 	public static synthetic fun streamTransport$default (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/sansio/Clock;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
-}
-
-public abstract interface class com/ditchoom/webtransport/WebTransportSubprotocol {
-}
-
-public final class com/ditchoom/webtransport/WebTransportSubprotocol$Chosen : com/ditchoom/webtransport/WebTransportSubprotocol {
-	public fun <init> (Ljava/lang/String;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportSubprotocol$None : com/ditchoom/webtransport/WebTransportSubprotocol {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportSubprotocol$None;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 

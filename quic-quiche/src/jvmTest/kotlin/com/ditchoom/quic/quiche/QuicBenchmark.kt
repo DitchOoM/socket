@@ -7,9 +7,9 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
@@ -89,7 +89,7 @@ fun main(args: Array<String>) {
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
             .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            .withMigration(MigrationPolicy.Forbidden)
+            .withMigration(ClientMigration.Never)
             .withFlowControl(
                 FlowControl.Default
                     .withInitialMaxData((64L * 1024 * 1024).bytes)

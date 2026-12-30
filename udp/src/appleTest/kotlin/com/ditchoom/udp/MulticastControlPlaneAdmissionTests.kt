@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  * `MulticastPosixUdpDatagramChannel` delegates its data plane to a [PosixUdpDatagramChannel] and used to
  * hold that channel's descriptor *number* as well, `setsockopt`ing it directly. The number's owner —
  * [LastOutHandoff] — never knew: it admits `receive`, `send` and `close`, and releases the descriptor when
- * the last of *those* leaves. So a `joinGroup`/`setTimeToLive` in flight was invisible, `close()` could see
+ * the last of *those* leaves. So a `joinGroup`/`setHopLimit` in flight was invisible, `close()` could see
  * an empty channel and release the descriptor, and the next `socket()` in the process took the number.
  *
  * [controlCallNotYetAdmittedWhenCloseRuns_isRefusedAndNeverTouchesTheRecycledDescriptor] measures exactly
@@ -62,7 +62,7 @@ class MulticastControlPlaneAdmissionTests {
         runBlocking {
             val parked = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-            // Parked on entry to the control op, before admission: the caller is inside setTimeToLive and
+            // Parked on entry to the control op, before admission: the caller is inside setHopLimit and
             // close() has not run yet — the whole window the unadmitted control plane lived in.
             val bound =
                 boundLoopbackMulticastChannel(
@@ -75,7 +75,7 @@ class MulticastControlPlaneAdmissionTests {
             try {
                 val control =
                     async(Dispatchers.Default) {
-                        bound.channel.setTimeToLive(
+                        bound.channel.setHopLimit(
                             (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
                         )
                     }
@@ -101,13 +101,13 @@ class MulticastControlPlaneAdmissionTests {
                     VICTIM_TTL,
                     multicastTtl(victim),
                     "fresh socket fd=$victim (the channel's recycled number ${bound.fd}) had its multicast TTL " +
-                        "rewritten by setTimeToLive($ATTEMPTED_TTL) on a channel that was already closed; that call " +
+                        "rewritten by setHopLimit($ATTEMPTED_TTL) on a channel that was already closed; that call " +
                         "reported $outcome",
                 )
                 assertIs<MulticastRefused.ChannelClosed>(
                     outcome.refusal(),
                     "a control call racing close() is owed ChannelClosed; channel fd=${bound.fd} was recycled as the " +
-                        "fresh socket fd=$victim, and setTimeToLive($ATTEMPTED_TTL) reported $outcome",
+                        "fresh socket fd=$victim, and setHopLimit($ATTEMPTED_TTL) reported $outcome",
                 )
             } finally {
                 fresh.forEach { close(it) }
@@ -132,7 +132,7 @@ class MulticastControlPlaneAdmissionTests {
             try {
                 val control =
                     async(Dispatchers.Default) {
-                        bound.channel.setTimeToLive(
+                        bound.channel.setHopLimit(
                             (HopLimitPreference.Hops.of(ATTEMPTED_TTL) as HopLimitPreference.Hops.Made.Ok).hops,
                         )
                     }

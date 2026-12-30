@@ -120,7 +120,7 @@ internal class Ours(
                         append(records, shape.durability).orStop()
                     } else {
                         for (record in records) append(record).orStop()
-                        if (shape.durability != Durability.None) sync(shape.durability).orStop()
+                        if (shape.durability != Durability.InSystem) sync(shape.durability).orStop()
                     }
                     times.add(machine.nowNs() - start)
                 }

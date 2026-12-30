@@ -253,7 +253,7 @@ private class PumpTurns(
 private fun dropOf(reason: DatagramDrop): LentDrop =
     when (reason) {
         is DatagramDrop.TooBig -> LentDrop.SendTooLarge
-        is DatagramDrop.PathGone -> LentDrop.SendUnreachable
+        is DatagramDrop.Unreachable -> LentDrop.SendUnreachable
         is DatagramDrop.Full -> LentDrop.SendWouldBlock
         is DatagramDrop.Closed -> LentDrop.SendRefused
     }

@@ -154,7 +154,7 @@ class FakeFileSystem(
     var readOnly: Boolean = false
 
     /** The strongest durability the volume keeps: what asks for more fails with [FileFailure.NotDurable], as on a network volume. */
-    var keeps: Durability = Durability.Flushed
+    var keeps: Durability = Durability.OnDisk
 
     /** How many handles are open now. */
     val openHandles: Int get() = opened
@@ -373,7 +373,7 @@ class FakeFileSystem(
         dir: FilePath,
         durability: Durability,
     ): Outcome<Durability> {
-        if (durability == Durability.None) return Outcome.ok(durability)
+        if (durability == Durability.InSystem) return Outcome.ok(durability)
         return step(FileCall.SyncDirectory) {
             when (find(dir.segments)) {
                 null -> Outcome.failed(FileFailure.NotFound(dir))
@@ -546,7 +546,7 @@ class FakeFileSystem(
 
         fun sync(durability: Durability): Outcome<Durability> {
             broken.fold({ }, { return Outcome.failed(it) })
-            if (durability == Durability.None) return Outcome.ok(durability)
+            if (durability == Durability.InSystem) return Outcome.ok(durability)
             val why = scriptedFailure(FileCall.Sync)
             if (why != null) {
                 broken = Outcome.failed(FileFailure.SyncFailed(why))

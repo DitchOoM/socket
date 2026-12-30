@@ -333,7 +333,7 @@ internal class NwUdpDatagramChannel(
         // Parity guard: NW reports failures in its own (domain, code) namespace, so an oversized payload would surface as a
         // platform error rather than the drop every other backend reports.
         if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
-        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.Unreachable
         if (inFlight.addAndGet(1) > MAX_IN_FLIGHT) {
             inFlight.addAndGet(-1).let { }
             return DatagramSend.Dropped.Full

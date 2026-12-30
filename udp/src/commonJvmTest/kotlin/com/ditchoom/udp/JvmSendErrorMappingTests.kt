@@ -245,7 +245,7 @@ class JvmSendErrorRealSocketTests {
                 withTimeout(10_000) {
                     repeat(10) {
                         when (val answer = sender.send(payload())) {
-                            DatagramSend.Dropped.PathGone -> return@withTimeout
+                            DatagramSend.Dropped.Unreachable -> return@withTimeout
                             DatagramSend.Sent -> Unit
                             else -> fail("the JDK's PortUnreachableException must reach a consumer as a path that is gone, not as $answer")
                         }
@@ -401,7 +401,7 @@ class JvmSendErrorRealSocketTests {
                             continue
                         }
                         assertEquals<DatagramSend>(
-                            DatagramSend.Dropped.PathGone,
+                            DatagramSend.Dropped.Unreachable,
                             answer,
                             "$name: the host refused the route (cause $cause)",
                         )

@@ -33,9 +33,9 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
@@ -44,6 +44,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
@@ -433,7 +434,7 @@ class MainActivity : Activity() {
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout(
                     (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
-                ).withMigration(MigrationPolicy.Forbidden)
+                ).withMigration(ClientMigration.Never)
                 .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
 
         /** The same for the serving end. */
@@ -441,7 +442,7 @@ class MainActivity : Activity() {
             QuicServerOptions.Default
                 .withIdleTimeout(
                     (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
-                ).withMigration(MigrationPolicy.Forbidden)
+                ).withMigration(ServerMigration.Forbidden)
                 .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
     }
 }

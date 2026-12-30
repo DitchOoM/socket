@@ -23,8 +23,8 @@ public final class com/ditchoom/file/Create : java/lang/Enum {
 }
 
 public final class com/ditchoom/file/Durability : java/lang/Enum {
-	public static final field Flushed Lcom/ditchoom/file/Durability;
-	public static final field None Lcom/ditchoom/file/Durability;
+	public static final field InSystem Lcom/ditchoom/file/Durability;
+	public static final field OnDisk Lcom/ditchoom/file/Durability;
 	public static final field Ordered Lcom/ditchoom/file/Durability;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/file/Durability;

@@ -43,7 +43,7 @@ interface WebTransportSession :
     BidiStreams<WebTransportStream>,
     UniStreams<WebTransportSendStream, WebTransportReceiveStream> {
     /** The application protocol both ends agreed for the session. */
-    val subprotocol: WebTransportSubprotocol
+    val protocol: WebTransportProtocol
 
     /** The memory of the session's connection: what a protocol on its streams builds its bytes in. */
     val bufferFactory: BufferFactory

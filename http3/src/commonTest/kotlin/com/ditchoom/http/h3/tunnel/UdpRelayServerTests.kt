@@ -485,7 +485,7 @@ class UdpRelayServerTests {
     fun aDropOfTheSystemsEndsNothing() =
         listening { client ->
             client.knock(BEN)
-            for (drop in listOf(DatagramSend.Dropped.PathGone, DatagramSend.Dropped.TooBig, DatagramSend.Dropped.Full)) {
+            for (drop in listOf(DatagramSend.Dropped.Unreachable, DatagramSend.Dropped.TooBig, DatagramSend.Dropped.Full)) {
                 client.door.nextSend = drop
                 client.sends(BEN, listOf(1))
             }

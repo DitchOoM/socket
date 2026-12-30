@@ -1,13 +1,13 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.webtransport.WebTransportSubprotocol
+import com.ditchoom.webtransport.WebTransportProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** `WT-Available-Protocols` and `WT-Protocol` (draft-ietf-webtrans-http3-17 §3.3) as Structured Field Strings. */
-class WebTransportSubprotocolTests {
-    private fun list(value: String) = WebTransportSubprotocols.parseAvailable(value)
+class WebTransportProtocolTests {
+    private fun list(value: String) = WebTransportProtocols.parseAvailable(value)
 
     private fun offered(vararg names: String) = AvailableProtocols.Offered(names.toList())
 
@@ -48,59 +48,59 @@ class WebTransportSubprotocolTests {
 
     @Test
     fun item_isOneString() {
-        assertEquals(ProtocolChoice.Answered("a"), WebTransportSubprotocols.parseChoice("\"a\""))
-        assertEquals(ProtocolChoice.Answered("a"), WebTransportSubprotocols.parseChoice(" \"a\";p=1 "))
+        assertEquals(ProtocolChoice.Answered("a"), WebTransportProtocols.parseChoice("\"a\""))
+        assertEquals(ProtocolChoice.Answered("a"), WebTransportProtocols.parseChoice(" \"a\";p=1 "))
         for (value in listOf("", "a", "\"a\", \"b\"", "\"a\" x", "1")) {
-            assertEquals(ProtocolChoice.Ignored, WebTransportSubprotocols.parseChoice(value), value)
+            assertEquals(ProtocolChoice.Ignored, WebTransportProtocols.parseChoice(value), value)
         }
     }
 
     @Test
     fun encode_quotesAndEscapes_andRoundTrips() {
         val names = listOf("chat.v1", "a\"b\\c", "with space")
-        val encoded = WebTransportSubprotocols.encodeAvailable(names) as SubprotocolEncoding.Encoded
+        val encoded = WebTransportProtocols.encodeAvailable(names) as ProtocolEncoding.Encoded
         assertEquals(AvailableProtocols.Offered(names), list(encoded.value))
-        assertEquals(SubprotocolEncoding.Encoded("\"x\""), WebTransportSubprotocols.encodeChosen("x"))
-        assertEquals(SubprotocolEncoding.NothingToOffer, WebTransportSubprotocols.encodeAvailable(emptyList()))
-        assertEquals(SubprotocolEncoding.Unencodable("café"), WebTransportSubprotocols.encodeAvailable(listOf("ok", "café")))
-        assertEquals(SubprotocolEncoding.Unencodable("a\nb"), WebTransportSubprotocols.encodeChosen("a\nb"))
+        assertEquals(ProtocolEncoding.Encoded("\"x\""), WebTransportProtocols.encodeChosen("x"))
+        assertEquals(ProtocolEncoding.NothingToOffer, WebTransportProtocols.encodeAvailable(emptyList()))
+        assertEquals(ProtocolEncoding.Unencodable("café"), WebTransportProtocols.encodeAvailable(listOf("ok", "café")))
+        assertEquals(ProtocolEncoding.Unencodable("a\nb"), WebTransportProtocols.encodeChosen("a\nb"))
     }
 
     @Test
     fun resolve_agreesWhenAbsentIgnorableOrOffered() {
-        val none = WebTransportSubprotocolResolution.Agreed(WebTransportSubprotocol.None)
-        assertEquals(none, WebTransportSubprotocols.resolve(listOf("a"), emptyList()))
-        assertEquals(none, WebTransportSubprotocols.resolve(listOf("a"), listOf(header("wt-protocol", "garbage"))))
+        val none = WebTransportProtocolResolution.Agreed(WebTransportProtocol.None)
+        assertEquals(none, WebTransportProtocols.resolve(listOf("a"), emptyList()))
+        assertEquals(none, WebTransportProtocols.resolve(listOf("a"), listOf(header("wt-protocol", "garbage"))))
         assertEquals(
-            WebTransportSubprotocolResolution.Agreed(WebTransportSubprotocol.Chosen("b")),
-            WebTransportSubprotocols.resolve(listOf("a", "b"), listOf(header("WT-Protocol", "\"b\""))),
+            WebTransportProtocolResolution.Agreed(WebTransportProtocol.Chosen("b")),
+            WebTransportProtocols.resolve(listOf("a", "b"), listOf(header("WT-Protocol", "\"b\""))),
         )
     }
 
     @Test
     fun resolve_mismatchWhenTheAnswerWasNotOffered_orNothingWasOffered() {
         assertEquals(
-            WebTransportSubprotocolResolution.Mismatch("c"),
-            WebTransportSubprotocols.resolve(listOf("a", "b"), listOf(header("wt-protocol", "\"c\""))),
+            WebTransportProtocolResolution.Mismatch("c"),
+            WebTransportProtocols.resolve(listOf("a", "b"), listOf(header("wt-protocol", "\"c\""))),
         )
         assertEquals(
-            WebTransportSubprotocolResolution.Mismatch("a"),
-            WebTransportSubprotocols.resolve(emptyList(), listOf(header("wt-protocol", "\"a\""))),
+            WebTransportProtocolResolution.Mismatch("a"),
+            WebTransportProtocols.resolve(emptyList(), listOf(header("wt-protocol", "\"a\""))),
         )
     }
 
     @Test
     fun offeredIn_joinsRepeatedFieldLines_andAbsentOffersNothing() {
-        assertEquals(offered(), WebTransportSubprotocols.offeredIn(emptyList()))
+        assertEquals(offered(), WebTransportProtocols.offeredIn(emptyList()))
         assertEquals(
             offered("a", "b"),
-            WebTransportSubprotocols.offeredIn(
+            WebTransportProtocols.offeredIn(
                 listOf(header("wt-available-protocols", "\"a\""), header("Wt-Available-Protocols", "\"b\"")),
             ),
         )
         assertEquals(
             AvailableProtocols.Ignored,
-            WebTransportSubprotocols.offeredIn(listOf(header("wt-available-protocols", "nope"))),
+            WebTransportProtocols.offeredIn(listOf(header("wt-available-protocols", "nope"))),
         )
     }
 }

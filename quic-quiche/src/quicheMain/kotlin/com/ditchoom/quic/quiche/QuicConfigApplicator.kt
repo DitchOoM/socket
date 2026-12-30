@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicMultipath
@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.path.IdsAhead
 import com.ditchoom.quic.quiche.core.path.PATHS_AHEAD
@@ -185,13 +186,20 @@ internal fun applyQuicOptions(
     calls.setMaxConnectionWindow(fc.maxConnectionWindow.size.inWholeBytes)
     calls.setMaxStreamWindow(fc.maxStreamWindow.size.inWholeBytes)
 
-    // RFC 9000 §18.2. An exhaustive `when`, not a boolean read: the wire parameter and the reactor are
-    // now one decision, so a new MigrationPolicy case cannot be added without answering here what it
-    // tells the peer.
+    // RFC 9000 §18.2. An exhaustive `when`, not a boolean read: a new case cannot be added without answering here what it tells
+    // the peer. Only a server forbids: a client's disable_active_migration would bind the server's use of a new local address, and a
+    // server never takes one (RFC 9000 §9) but at its preferred_address, which the parameter does not forbid; ClientMigration.Never says nothing.
     calls.setDisableActiveMigration(
-        when (options.migration) {
-            MigrationPolicy.Forbidden -> true
-            MigrationPolicy.Manual, MigrationPolicy.Automatic -> false
+        when (options) {
+            is QuicClientOptions ->
+                when (options.migration) {
+                    ClientMigration.WhenPossible, ClientMigration.Never -> false
+                }
+            is QuicServerOptions ->
+                when (options.migration) {
+                    ServerMigration.Forbidden -> true
+                    ServerMigration.Allowed -> false
+                }
         },
     )
     calls.setActiveConnectionIdLimit(options.activeConnectionIdLimit)

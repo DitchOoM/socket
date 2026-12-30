@@ -687,9 +687,9 @@ public final class com/ditchoom/udp/LoopsOptions$Companion {
 public abstract interface class com/ditchoom/udp/MulticastDatagramChannel : com/ditchoom/udp/AnyPeerDatagramChannel {
 	public abstract fun joinGroup-ogkYw7w (Lcom/ditchoom/udp/MulticastMembership;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun leaveGroup-ogkYw7w (Lcom/ditchoom/udp/MulticastMembership;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun setHopLimit-ogkYw7w (Lcom/ditchoom/udp/HopLimitPreference$Hops;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setLoopback-ogkYw7w (Lcom/ditchoom/udp/MulticastLoopback;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setOutboundInterface-ogkYw7w (Lcom/ditchoom/udp/MulticastInterface;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun setTimeToLive-ogkYw7w (Lcom/ditchoom/udp/HopLimitPreference$Hops;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/udp/MulticastDatagramChannel$DefaultImpls {
@@ -749,9 +749,9 @@ public final class com/ditchoom/udp/MulticastMembership$Companion {
 public final class com/ditchoom/udp/MulticastOperation : java/lang/Enum {
 	public static final field JoinGroup Lcom/ditchoom/udp/MulticastOperation;
 	public static final field LeaveGroup Lcom/ditchoom/udp/MulticastOperation;
+	public static final field SetHopLimit Lcom/ditchoom/udp/MulticastOperation;
 	public static final field SetLoopback Lcom/ditchoom/udp/MulticastOperation;
 	public static final field SetOutboundInterface Lcom/ditchoom/udp/MulticastOperation;
-	public static final field SetTimeToLive Lcom/ditchoom/udp/MulticastOperation;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/MulticastOperation;
 	public static fun values ()[Lcom/ditchoom/udp/MulticastOperation;

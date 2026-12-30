@@ -369,7 +369,7 @@ internal class JvmFileEngine private constructor(
         dir: FilePath,
         durability: Durability,
     ): Outcome<Durability> {
-        if (durability == Durability.None) return Outcome.ok(durability)
+        if (durability == Durability.InSystem) return Outcome.ok(durability)
         return lane.run {
             guard(dir) {
                 val p = path(dir)
@@ -408,15 +408,15 @@ internal fun Create.options(): Array<StandardOpenOption> =
  * refuses `F_FULLFSYNC`, and does not say so (`FileDispatcherImpl.c`): only a volume whose kind is known to take it counts.
  */
 private fun volumeKeeps(path: Path): Durability {
-    if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) return Durability.Flushed
+    if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) return Durability.OnDisk
     val kind =
         try {
             Files.getFileStore(path).type()
         } catch (_: IOException) {
             // Nothing is at the path any more: the file is still open and its volume is not known.
-            return Durability.None
+            return Durability.InSystem
         }
-    return if (kind in FLUSHING_VOLUMES) Durability.Flushed else Durability.None
+    return if (kind in FLUSHING_VOLUMES) Durability.OnDisk else Durability.InSystem
 }
 
 /** The local file systems of a Mac. */
@@ -481,11 +481,11 @@ internal open class JvmHandle(
             val answer =
                 openOr {
                     when (durability) {
-                        Durability.None -> return@openOr Outcome.ok(durability)
+                        Durability.InSystem -> return@openOr Outcome.ok(durability)
                         // force(false) is fdatasync on Linux; on macOS both are F_FULLFSYNC, whatever the argument
                         // (OpenJDK FileDispatcherImpl.force0, read in the JDK 25 binary: fcntl 51).
                         Durability.Ordered -> channel.force(false)
-                        Durability.Flushed -> channel.force(true)
+                        Durability.OnDisk -> channel.force(true)
                     }
                     Outcome.ok(reached)
                 }

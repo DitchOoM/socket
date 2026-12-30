@@ -58,7 +58,7 @@ abstract class ReplaceKeepsModeContract {
         text: String,
         whileWriting: (String) -> Unit = {},
     ): Outcome<Unit> =
-        FileSystem.System.replace(filePath(path), Durability.None) {
+        FileSystem.System.replace(filePath(path), Durability.InSystem) {
             whileWriting("$path.replacing")
             write(FilePosition.Start, text.toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }

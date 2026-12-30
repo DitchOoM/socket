@@ -13,7 +13,7 @@ plugins {
 layer(LayerGroup.Contracts) {
     // the transport contract the QUIC contract specializes; api
     mayUse(":")
-    // MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId; api (owner O5: transport-network is Contracts)
+    // ClientMigration, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId; api (owner O5: transport-network is Contracts)
     mayUse(":transport-network")
     // QuicObserved facts and the trace sink a connection tells: the trace model; api
     mayUse(":trace")
@@ -101,7 +101,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":"))
-            // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
+            // api: ClientMigration, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
             api(project(":transport-network"))
             // QuicObserved facts and the trace sink a connection tells: the trace model.
             api(project(":trace"))

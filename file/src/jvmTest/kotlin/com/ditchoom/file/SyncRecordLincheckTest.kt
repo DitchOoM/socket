@@ -53,7 +53,7 @@ class RealSyncRecordModel : SyncRecordModel() {
     private val record = SyncRecord()
     private val reasons = listOf(FileFailure.Busy, FileFailure.ReadOnlyVolume)
 
-    override fun fail(reason: Int): Any = record.settle(Durability.Flushed, Outcome.failed(reasons[reason])).fold({ SOUND }, { it })
+    override fun fail(reason: Int): Any = record.settle(Durability.OnDisk, Outcome.failed(reasons[reason])).fold({ SOUND }, { it })
 
     override fun soFar(): Any = record.soFar().fold({ SOUND }, { it })
 }

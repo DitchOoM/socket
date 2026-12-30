@@ -90,11 +90,11 @@ FileFailure.NewFileLeftBehind(why=ours)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/N
 FileFailure.NewFileLeftBehind(why=passes)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 FileFailure.NewFileLeftBehind(why=saysNo)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 FileFailure.NoSpace	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-FileFailure.NotDurable(asked=Flushed)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-FileFailure.NotDurable(asked=None)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+FileFailure.NotDurable(asked=InSystem)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+FileFailure.NotDurable(asked=OnDisk)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 FileFailure.NotDurable(asked=Ordered)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-FileFailure.NotDurable(reached=Flushed)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-FileFailure.NotDurable(reached=None)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+FileFailure.NotDurable(reached=InSystem)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+FileFailure.NotDurable(reached=OnDisk)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 FileFailure.NotDurable(reached=Ordered)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 FileFailure.NotEmpty	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 FileFailure.NotFound	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -874,5 +874,5 @@ WebTransportRejected(failure=WebTransportFailure.PeerSessionLimit)	NotAsIs	Never
 WebTransportRejected(failure=WebTransportFailure.PlatformFailed)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.SessionLimitReached)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.SettingsDeadlinePassed)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-WebTransportRejected(failure=WebTransportFailure.SubprotocolMismatch)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-WebTransportRejected(failure=WebTransportFailure.SubprotocolUnencodable)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+WebTransportRejected(failure=WebTransportFailure.ProtocolMismatch)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+WebTransportRejected(failure=WebTransportFailure.ProtocolUnencodable)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

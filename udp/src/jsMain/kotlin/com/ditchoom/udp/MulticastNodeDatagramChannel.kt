@@ -68,8 +68,8 @@ internal class MulticastNodeDatagramChannel(
         )
     }
 
-    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> =
-        option(MulticastOperation.SetTimeToLive) { socket.setMulticastTTL(hops.value) }
+    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> =
+        option(MulticastOperation.SetHopLimit) { socket.setMulticastTTL(hops.value) }
 
     override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =
         option(MulticastOperation.SetLoopback) { socket.setMulticastLoopback(loopback == MulticastLoopback.Delivered) }

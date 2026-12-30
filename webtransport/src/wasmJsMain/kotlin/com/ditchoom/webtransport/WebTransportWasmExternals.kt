@@ -83,7 +83,7 @@ internal external interface WebTransportJs : JsAny {
     /** Resolves when the server asks for a drain; absent in a browser that does not say. */
     val draining: Promise<JsAny?>?
 
-    /** The subprotocol the server chose, empty for none; absent in a browser that does not negotiate one. */
+    /** The protocol the server chose, empty for none; absent in a browser that does not negotiate one. */
     val protocol: String?
 
     val datagrams: WebTransportDatagramDuplexStream

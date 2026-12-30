@@ -11,8 +11,8 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.asLinkAddress
 import com.ditchoom.network.ownerOf
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -67,17 +67,17 @@ internal enum class OnMove {
     Stay,
 }
 
-/** A client moves on its own only under [MigrationPolicy.Automatic]. */
-internal fun onMoveOf(policy: MigrationPolicy): OnMove =
+/** A client moves on its own only under [ClientMigration.WhenPossible]. */
+internal fun onMoveOf(policy: ClientMigration): OnMove =
     when (policy) {
-        is MigrationPolicy.Automatic -> OnMove.Migrate
-        is MigrationPolicy.Forbidden, is MigrationPolicy.Manual -> OnMove.Stay
+        is ClientMigration.WhenPossible -> OnMove.Migrate
+        is ClientMigration.Never -> OnMove.Stay
     }
 
 /** What the loss of its socket is to a client: only one that moves on its own, on a socket of the library's, is given another. */
 internal fun onSocketLossOf(
     socket: SocketOwnership,
-    policy: MigrationPolicy,
+    policy: ClientMigration,
 ): OnSocketLoss =
     when (socket) {
         is SocketOwnership.Lent -> OnSocketLoss.Ends
@@ -93,7 +93,7 @@ internal fun onSocketLossOf(
  * network can change; [NetworkMonitor.AlwaysAvailable] never does.
  */
 internal fun silenceOf(
-    policy: MigrationPolicy,
+    policy: ClientMigration,
     monitor: NetworkMonitor,
 ): Silence =
     when (onMoveOf(policy)) {

@@ -92,9 +92,9 @@ internal class MulticastPosixUdpDatagramChannel(
             }
         }
 
-    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> =
-        control(MulticastOperation.SetTimeToLive) { fd ->
-            optionAnswer(socket_mc_set_ttl(fd, v6, hops.value), MulticastOperation.SetTimeToLive)
+    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> =
+        control(MulticastOperation.SetHopLimit) { fd ->
+            optionAnswer(socket_mc_set_ttl(fd, v6, hops.value), MulticastOperation.SetHopLimit)
         }
 
     override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =

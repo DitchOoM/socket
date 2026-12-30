@@ -106,7 +106,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  *     val request = HttpRequest.of(Method.Get, url)
  *     val track = CallTracking.Default.onDownload { show(it.received.inWholeBytes) }
  *     return http.send(request, track) {
- *         FileSystem.System.replace(file, Durability.Flushed) { copy(from = body, to = writer()) }
+ *         FileSystem.System.replace(file, Durability.OnDisk) { copy(from = body, to = writer()) }
  *     }
  * }
  * ```

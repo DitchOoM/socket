@@ -2130,6 +2130,13 @@ public final class com/ditchoom/http/h3/ResetWhy$PeerStalled : com/ditchoom/http
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/ResetWhy$ProtocolMismatch : com/ditchoom/http/h3/ResetWhy {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/ResetWhy$ProtocolMismatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/ResetWhy$RejectedAfterGoAway : com/ditchoom/http/h3/ResetWhy {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/ResetWhy$RejectedAfterGoAway;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2153,13 +2160,6 @@ public final class com/ditchoom/http/h3/ResetWhy$SessionNotEstablished : com/dit
 
 public final class com/ditchoom/http/h3/ResetWhy$SettingsNotInTime : com/ditchoom/http/h3/ResetWhy {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/ResetWhy$SettingsNotInTime;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/ResetWhy$SubprotocolMismatch : com/ditchoom/http/h3/ResetWhy {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/ResetWhy$SubprotocolMismatch;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -3478,8 +3478,8 @@ public final class com/ditchoom/http/h3/webtransport/SessionOpened : com/ditchoo
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
+	public final fun getProtocol ()Lcom/ditchoom/webtransport/WebTransportProtocol;
 	public final fun getRole ()Lcom/ditchoom/http/h3/H3Role;
-	public final fun getSubprotocol ()Lcom/ditchoom/webtransport/WebTransportSubprotocol;
 	public final fun getVersion ()Lcom/ditchoom/http/h3/webtransport/WebTransportVersion;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V

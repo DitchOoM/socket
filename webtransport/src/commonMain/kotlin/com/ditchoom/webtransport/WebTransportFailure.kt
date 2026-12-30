@@ -113,24 +113,24 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "the peer's settings did not arrive in time"
     }
 
-    /** The offered subprotocol [name] has a character a Structured Field String cannot carry. */
+    /** The offered protocol [name] has a character a Structured Field String cannot carry. */
     @Value
-    class SubprotocolUnencodable(
+    class ProtocolUnencodable(
         val name: String,
     ) : WebTransportFailure {
         override val kind: FailureKind get() = FailureKind.wrongCall
 
-        override fun describe(): String = "the subprotocol cannot be encoded: $name"
+        override fun describe(): String = "the protocol cannot be encoded: $name"
     }
 
-    /** The server chose the subprotocol [answered], which was not offered. */
+    /** The server chose the protocol [answered], which was not offered. */
     @Value
-    class SubprotocolMismatch(
+    class ProtocolMismatch(
         val answered: String,
     ) : WebTransportFailure {
         override val kind: FailureKind get() = FailureKind.peerBroken
 
-        override fun describe(): String = "the server answered a subprotocol not offered: $answered"
+        override fun describe(): String = "the server answered a protocol not offered: $answered"
     }
 
     /** The server reset the CONNECT stream with the HTTP/3 error [code] before answering. */
@@ -191,14 +191,14 @@ sealed interface WebTransportFailure {
             override fun describe(): String = "the offer was answered before"
         }
 
-        /** The answer chose the subprotocol [name], which the client did not offer. Nothing was sent, and the offer is still open. */
+        /** The answer chose the protocol [name], which the client did not offer. Nothing was sent, and the offer is still open. */
         @Value
-        class SubprotocolNotOffered(
+        class ProtocolNotOffered(
             val name: String,
         ) : Offer {
             override val kind: FailureKind get() = FailureKind.wrongCall
 
-            override fun describe(): String = "the client did not offer the subprotocol $name"
+            override fun describe(): String = "the client did not offer the protocol $name"
         }
 
         /** The answer's fields break HTTP's rules, as [violation] says. Nothing was sent, and the offer is still open. */

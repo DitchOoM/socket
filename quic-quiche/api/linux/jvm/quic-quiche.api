@@ -12,6 +12,7 @@ public final class com/ditchoom/quic/quiche/Quiche : com/ditchoom/quic/QuicEngin
 	public final fun awaitMemoryBack (Lcom/ditchoom/quic/trace/RecordingWrites$Gathered;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connect-zkXUZaI (Lcom/ditchoom/address/Dial;Lcom/ditchoom/quic/QuicClientOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connectOver-x2RqbK4 (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/QuicClientOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getMigration ()Lcom/ditchoom/quic/MigrationSupport;
 	public fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
 	public fun serve (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun serveOver (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

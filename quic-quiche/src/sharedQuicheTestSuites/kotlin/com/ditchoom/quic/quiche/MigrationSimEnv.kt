@@ -5,9 +5,9 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trust.QuicCertificateCheck
@@ -41,12 +41,12 @@ internal fun simNullTerminated(
 /**
  * Sim options: TLS verification off (self-signed fixture cert), idle long enough not to race the scenario.
  *
- * [migration] defaults to [MigrationPolicy.Manual].
+ * [migration] defaults to [ClientMigration.Never].
  */
 internal fun migrationSimOptions(
     idleTimeout: IdleTimeout = (IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout,
     keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
-    migration: MigrationPolicy = MigrationPolicy.Manual,
+    migration: ClientMigration = ClientMigration.Never,
     trace: Tracing = Tracing.Off,
 ): QuicClientOptions =
     QuicClientOptions.Default

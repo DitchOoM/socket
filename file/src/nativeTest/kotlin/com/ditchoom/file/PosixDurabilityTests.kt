@@ -285,7 +285,13 @@ class PosixDurabilityTests {
             assertEquals(OsCode(EBADF), assertIs<FileFailure.Os>(written).code)
             val appended = fs.append(file) { Outcome.ok(close(fd)) }.fold({ error("closed") }, { it })
             assertEquals(OsCode(EBADF), assertIs<FileFailure.Os>(appended).code)
-            val replaced = fs.replace(path("${file.text}2"), Durability.None) { Outcome.ok(close(fd)) }.fold({ error("closed") }, { it })
+            val replaced =
+                fs
+                    .replace(
+                        path("${file.text}2"),
+                        Durability.InSystem,
+                    ) { Outcome.ok(close(fd)) }
+                    .fold({ error("closed") }, { it })
             assertEquals(OsCode(EBADF), assertIs<FileFailure.Os>(replaced).code)
             assertIs<FileFailure.NotFound>(fs.metadata(path("${file.text}2")).fold({ error("put in place") }, { it }))
             Unit
@@ -389,7 +395,7 @@ class PosixDurabilityTests {
                         close(ends[0])
                         close(ends[1])
                     }
-                    val why = sync(Durability.Flushed).fold({ error("a pipe was synced") }, { it })
+                    val why = sync(Durability.OnDisk).fold({ error("a pipe was synced") }, { it })
                     dup2(real, fd)
                     close(real)
                     assertIs<FileFailure.SyncFailed>(why)

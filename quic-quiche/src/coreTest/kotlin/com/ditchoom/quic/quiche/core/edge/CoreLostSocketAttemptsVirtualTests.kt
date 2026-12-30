@@ -4,10 +4,11 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkState
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.RouteSource
@@ -327,7 +328,7 @@ class CoreLostSocketAttemptsVirtualTests {
     @Test
     fun aConnectionWhosePeerForbidsMigrationEndsWithItsSocket() {
         val told = ArrayList<TraceEvent>()
-        VirtualPair.with(options.recordedIn(told), serverOptions = { it.withMigration(MigrationPolicy.Forbidden) }) { pair ->
+        VirtualPair.with(options.recordedIn(told), serverOptions = { it.withMigration(ServerMigration.Forbidden) }) { pair ->
             pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)
@@ -347,12 +348,12 @@ class CoreLostSocketAttemptsVirtualTests {
     @Test
     fun onlyAnOwnedSocketOfAConnectionThatMovesOnItsOwnIsReplaced() {
         for (policy in listOf(
-            MigrationPolicy.Automatic,
-            MigrationPolicy.Manual,
-            MigrationPolicy.Forbidden,
+            ClientMigration.WhenPossible,
+            ClientMigration.Never,
+            ClientMigration.Never,
         )) {
             assertEquals(OnSocketLoss.Ends, onSocketLossOf(SocketOwnership.Lent, policy), "lent, $policy")
-            val owned = if (policy == MigrationPolicy.Automatic) OnSocketLoss.Replaced else OnSocketLoss.Ends
+            val owned = if (policy == ClientMigration.WhenPossible) OnSocketLoss.Replaced else OnSocketLoss.Ends
             assertEquals(owned, onSocketLossOf(SocketOwnership.Owned, policy), "owned, $policy")
         }
     }

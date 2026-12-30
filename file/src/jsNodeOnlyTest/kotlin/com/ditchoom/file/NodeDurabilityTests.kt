@@ -340,7 +340,7 @@ class NodeDurabilityTests {
             try {
                 FileSystem.System
                     .write(path("${freshDir()}/f")) {
-                        assertIs<FileFailure.SyncFailed>(sync(Durability.Flushed).fold({ error("synced") }, { it }))
+                        assertIs<FileFailure.SyncFailed>(sync(Durability.OnDisk).fold({ error("synced") }, { it }))
                         for (durability in Durability.entries) {
                             assertIs<FileFailure.SyncFailed>(sync(durability).fold({ error("synced") }, { it }))
                         }

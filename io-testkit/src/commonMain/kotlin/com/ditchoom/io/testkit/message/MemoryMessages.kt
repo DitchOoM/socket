@@ -277,7 +277,7 @@ internal class LossyPipe(
 
 /**
  * One end of an in-memory lossy channel: a bounded queue of [capacity] messages per direction. A send that finds the queue full is
- * dropped ([DatagramSend.Dropped.Full]) and one over [maxPayload] is `TooBig`; [sever] makes the path gone (`PathGone`).
+ * dropped ([DatagramSend.Dropped.Full]) and one over [maxPayload] is `TooBig`; [sever] makes the path gone (`Unreachable`).
  */
 class MemoryLossyChannel internal constructor(
     override val label: String,
@@ -298,7 +298,7 @@ class MemoryLossyChannel internal constructor(
 
     override fun send(payload: ReadBuffer): DatagramSend {
         if (state is Over.Ended) return DatagramSend.Dropped.Closed
-        if (path.severed is Over.Ended) return DatagramSend.Dropped.PathGone
+        if (path.severed is Over.Ended) return DatagramSend.Dropped.Unreachable
         val size = payload.remaining()
         if (size.bytes.inWholeBytes > maxPayload.inWholeBytes) return DatagramSend.Dropped.TooBig
         val copy = BufferFactory.managed().allocate(size.bytes)
@@ -316,7 +316,7 @@ class MemoryLossyChannel internal constructor(
         incoming.close()
     }
 
-    /** The path to the peer is gone: later sends are dropped as `PathGone`. */
+    /** The path to the peer is gone: later sends are dropped as `Unreachable`. */
     fun sever() {
         path.severed = Over.Ended(End.PeerFinished)
     }

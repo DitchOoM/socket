@@ -26,7 +26,7 @@ internal actual suspend fun openBrowserSession(
         jsPushCertHash(certHashes, "sha-256", hash.value.toJsUint8Array(hash.value.remaining()))
     }
     val protocols = jsNewArray()
-    for (name in options.subprotocols) jsPushString(protocols, name)
+    for (name in options.protocols) jsPushString(protocols, name)
     return try {
         // The constructor throws too: for options it does not take, and in a browser that has none.
         val wt = createWebTransport(url, makeWtInit(pooling == BrowserPooling.Shared, certHashes, protocols))
@@ -60,10 +60,10 @@ private class WasmPage(
 
     override val uni = incoming({ wt.incomingUnidirectionalStreams }) { WasmReader(it.unsafeCast<ReadableStreamJs>().getReader()) }
 
-    override val subprotocol: WebTransportSubprotocol
+    override val protocol: WebTransportProtocol
         get() {
             val chosen = wt.protocol
-            return if (chosen.isNullOrEmpty()) WebTransportSubprotocol.None else WebTransportSubprotocol.Chosen(chosen)
+            return if (chosen.isNullOrEmpty()) WebTransportProtocol.None else WebTransportProtocol.Chosen(chosen)
         }
 
     override suspend fun closed(): BrowserClosed {

@@ -30,8 +30,8 @@ import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -216,7 +216,7 @@ class JvmHttp3EarlyDataTest {
         QuicClientOptions.Default
             .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            .withMigration(MigrationPolicy.Manual)
+            .withMigration(ClientMigration.Never)
 
     /** A first request on a full handshake; returns the session ticket the server issued on it. */
     private suspend fun firstConnection(port: Int): QuicSessionTicket {

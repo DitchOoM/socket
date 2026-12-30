@@ -19,7 +19,7 @@ import com.ditchoom.transport.InternalSocketApi
  * again with no `resetForRead()` between; the buffer is borrowed and the channel keeps nothing of it after the call.
  *
  * Only a connected socket learns of an ICMP "port unreachable": the kernel attributes it by the 4-tuple. It surfaces as
- * [com.ditchoom.io.datagram.DatagramDrop.PathGone] on the send after it arrived.
+ * [com.ditchoom.io.datagram.DatagramDrop.Unreachable] on the send after it arrived.
  *
  * [localAddress] is the typed maybe-known [LocalAddress]: getsockname failing does not invalidate a usable connected socket.
  */

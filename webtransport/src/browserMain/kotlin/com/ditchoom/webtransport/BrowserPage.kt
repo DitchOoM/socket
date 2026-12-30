@@ -19,8 +19,8 @@ internal class BrowserClosed(
 
 /** The page's `WebTransport` object, once it is ready. */
 internal interface BrowserPage {
-    /** What the server chose of the offered subprotocols (`protocol`). */
-    val subprotocol: WebTransportSubprotocol
+    /** What the server chose of the offered protocols (`protocol`). */
+    val protocol: WebTransportProtocol
 
     val bidi: BrowserIncoming<BrowserBidi>
     val uni: BrowserIncoming<BrowserReader>

@@ -221,7 +221,7 @@ internal abstract class NioDatagramChannelCore(
                             // An earlier send to the connected peer drew an ICMP answer, which the host reports once, on this read or on
                             // a send, whichever comes first. It says nothing about what comes next: a peer that restarted on the same
                             // port is still heard. That the peer cannot be reached is kept for the next send, which answers it as the
-                            // contract says (PathGone), as it does where the host reports on the send. This read goes on.
+                            // contract says (Unreachable), as it does where the host reports on the send. This read goes on.
                             is ReadSays.Notice -> {
                                 if (says.why is DatagramRefusal.PeerRefusal.Unreachable) absentPeer.heard()
                                 continue

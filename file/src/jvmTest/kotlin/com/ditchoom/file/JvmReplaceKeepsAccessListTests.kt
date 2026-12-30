@@ -33,7 +33,7 @@ class JvmReplaceKeepsAccessListTests {
             assertNotEquals(byDefault, narrowed)
             var whileWritten = emptyList<AclEntry>()
             FileSystem.System
-                .replace(FilePath.of("$old".replace('\\', '/')).fold({ it }, { error("$it") }), Durability.None) {
+                .replace(FilePath.of("$old".replace('\\', '/')).fold({ it }, { error("$it") }), Durability.InSystem) {
                     whileWritten = listOf(Paths.get(path.text))
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })

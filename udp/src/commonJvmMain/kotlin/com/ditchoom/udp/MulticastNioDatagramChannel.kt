@@ -95,8 +95,8 @@ internal class MulticastNioDatagramChannel(
         return Outcome.Ok
     }
 
-    override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> =
-        setOption(StandardSocketOptions.IP_MULTICAST_TTL, hops.value, MulticastOperation.SetTimeToLive)
+    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> =
+        setOption(StandardSocketOptions.IP_MULTICAST_TTL, hops.value, MulticastOperation.SetHopLimit)
 
     override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =
         // NIO normalizes IP_MULTICAST_LOOP so `true` means loopback ENABLED (the raw setsockopt sense is

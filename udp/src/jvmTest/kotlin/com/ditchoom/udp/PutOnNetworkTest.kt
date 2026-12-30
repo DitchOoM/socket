@@ -136,7 +136,7 @@ class PutOnNetworkTest {
             val channel = UdpSocket.bind(binding = on(interfaces.first { it.isLoopback }.index))
             try {
                 val elsewhere = UdpSocket.resolve(Host("192.0.2.1"), Port(9)).getOrElse { error("$it") }
-                assertEquals<DatagramSend>(DatagramSend.Dropped.PathGone, channel.send(elsewhere, hello()))
+                assertEquals<DatagramSend>(DatagramSend.Dropped.Unreachable, channel.send(elsewhere, hello()))
             } finally {
                 channel.close()
             }

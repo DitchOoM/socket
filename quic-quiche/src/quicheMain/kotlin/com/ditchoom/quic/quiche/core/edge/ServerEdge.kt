@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicWireConnectionId
+import com.ditchoom.quic.ownMigration
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.core.conn.Ledgers
@@ -95,7 +96,8 @@ internal class ServerEdge(
     ): Opened {
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
-        val edge = EdgeState(build.alpn, capture, TicketHome.NoneCome, ChainHome.NotKept, watch = EdgeWatch(marks))
+        val edge =
+            EdgeState(build.alpn, capture, TicketHome.NoneCome, ChainHome.NotKept, watch = EdgeWatch(marks), own = options.ownMigration())
         val conn = build.build(edge, capture, QuicSessionId(id))
         val scope = CoroutineScope(SupervisorJob())
         val seat = seats.seat(QuicSessionId(id))

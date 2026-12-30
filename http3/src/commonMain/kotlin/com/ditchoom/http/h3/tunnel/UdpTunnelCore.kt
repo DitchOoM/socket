@@ -257,7 +257,7 @@ internal open class TunnelCore(
             is DatagramSend.Dropped ->
                 when (sent.reason) {
                     DatagramDrop.TooBig -> tally.sendsTooBig
-                    DatagramDrop.Full, DatagramDrop.PathGone, DatagramDrop.Closed -> tally.sendsDropped
+                    DatagramDrop.Full, DatagramDrop.Unreachable, DatagramDrop.Closed -> tally.sendsDropped
                 }
         }.addAndFetch(1L).let { }
         return sent

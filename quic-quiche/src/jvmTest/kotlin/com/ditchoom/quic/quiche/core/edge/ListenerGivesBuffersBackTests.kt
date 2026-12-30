@@ -589,7 +589,7 @@ class ListenerGivesBuffersBackTests {
     private suspend fun AnyPeerDatagramChannel.reaches(to: SocketAddress): Boolean =
         when (val answer = send(to, probe())) {
             DatagramSend.Sent -> true
-            DatagramSend.Dropped.PathGone -> false
+            DatagramSend.Dropped.Unreachable -> false
             else -> fail("a probe to $to was answered $answer")
         }
 

@@ -94,7 +94,7 @@ class NodeOnWindowsTests {
             fs.writeFileSync("$dir/f", "old")
             fs.mkdirSync("$dir/f.replacing")
             FileSystem.System
-                .replace(path("$dir/f"), Durability.None) {
+                .replace(path("$dir/f"), Durability.InSystem) {
                     assertEquals("f.replacing-1", this.path.name)
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })

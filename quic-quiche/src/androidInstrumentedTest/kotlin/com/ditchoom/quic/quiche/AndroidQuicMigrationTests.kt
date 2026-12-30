@@ -10,9 +10,9 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -231,7 +231,7 @@ class AndroidQuicMigrationTests {
             val options =
                 testQuicOptions
                     .withIdleTimeout((IdleTimeout.After.of(3.seconds) as IdleTimeout.After.Made.Ok).timeout)
-                    .withMigration(MigrationPolicy.Forbidden)
+                    .withMigration(ClientMigration.Never)
                     .withKeepAlive((KeepAlivePolicy.Every.of(500.milliseconds) as KeepAlivePolicy.Every.Made.Ok).policy)
             val ended =
                 withServerConnection(options) { connection ->

@@ -233,7 +233,7 @@ private suspend fun Http3Connection.sessionTo(
         WebTransportRequest(
             authority = url.origin.authority,
             path = url.target.text,
-            subprotocols = options.subprotocols,
+            protocols = options.protocols,
             headers = http3.headers,
             answerWait = http3.answerWait,
         ),

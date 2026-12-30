@@ -165,8 +165,8 @@ type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.http.h3.webtrans
 type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.http.h3.webtransport.WebTransportRefusal
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.http.h3.webtransport.WebTransportStreamCode
-type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol
-type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
+type	com.ditchoom.socket.http3.WebTransportProtocol	com.ditchoom.http.h3.webtransport.WebTransportProtocol
+type	com.ditchoom.socket.http3.WebTransportProtocolResolution	com.ditchoom.http.h3.webtransport.WebTransportProtocolResolution
 type	com.ditchoom.socket.http3.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
 type	com.ditchoom.socket.io.CancelledCaller	com.ditchoom.transport.io.CancelledCaller
 type	com.ditchoom.socket.io.ChunkReads	com.ditchoom.transport.io.ChunkReads

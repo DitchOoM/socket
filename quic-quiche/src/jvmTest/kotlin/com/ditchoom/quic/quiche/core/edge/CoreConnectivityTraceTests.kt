@@ -8,7 +8,7 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -53,7 +53,7 @@ class CoreConnectivityTraceTests {
                     val migratedTo = NetworkId.Link(NetworkKind.Wifi, 9L)
                     val options =
                         coreTestOptions
-                            .withMigration(MigrationPolicy.Manual)
+                            .withMigration(ClientMigration.Never)
                             .withTrace(
                                 Tracing.Captured(
                                     QuicTraceCapture

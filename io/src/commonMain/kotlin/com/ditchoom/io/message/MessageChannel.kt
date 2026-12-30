@@ -58,7 +58,7 @@ interface MessageChannel<K, in C : StreamCode> :
  * `asStream`: bytes would show the hole as a shorter stream.
  *
  * Sends never wait and answer a [DatagramSend] at once, as every datagram endpoint does: [DatagramSend.Sent], or
- * [DatagramSend.Dropped] with a typed reason ([com.ditchoom.io.datagram.DatagramDrop.Full], `TooBig`, `PathGone`, `Closed`). A drop is a fact
+ * [DatagramSend.Dropped] with a typed reason ([com.ditchoom.io.datagram.DatagramDrop.Full], `TooBig`, `Unreachable`, `Closed`). A drop is a fact
  * the caller reads, not a failure. Receives are [receive] and [receiveEach], each message lent to the block as a [ReceivedLossy]: it has no peer, because a data
  * channel has no socket address.
  *

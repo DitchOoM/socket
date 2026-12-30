@@ -8,9 +8,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicheApi
@@ -128,7 +128,7 @@ class CoreSecondSocketVirtualTests {
      */
     @Test
     fun aMoveThePeerForbidsStaysOnTheOldSocket() =
-        VirtualPair.with(options.withMigration(MigrationPolicy.Forbidden)) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withMigration(ServerMigration.Forbidden) }) { pair ->
             val serverSide = pair.accept()
             launch { runCatching { while (true) echoOne(serverSide) } }
             val first = pair.clientPort()

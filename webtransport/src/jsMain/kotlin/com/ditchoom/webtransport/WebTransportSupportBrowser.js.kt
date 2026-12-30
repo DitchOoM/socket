@@ -18,7 +18,7 @@ internal actual suspend fun openBrowserSession(
 ): Outcome<BrowserWebTransportSession> {
     val init: dynamic = js("({})")
     init.allowPooling = pooling == BrowserPooling.Shared
-    if (options.subprotocols.isNotEmpty()) init.protocols = options.subprotocols.toTypedArray()
+    if (options.protocols.isNotEmpty()) init.protocols = options.protocols.toTypedArray()
     if (options.serverCertificateHashes.isNotEmpty()) {
         // W3C WebTransport: { serverCertificateHashes: [{ algorithm, value: BufferSource }] }. The
         // browser treats these as the sole trust check (no chain validation). The value is the one
@@ -65,10 +65,10 @@ private class JsPage(
 
     override val uni = incoming({ wt.incomingUnidirectionalStreams }) { JsReader(it.unsafeCast<ReadableStreamJs>().getReader()) }
 
-    override val subprotocol: WebTransportSubprotocol
+    override val protocol: WebTransportProtocol
         get() {
             val chosen = wt.asDynamic().protocol as? String
-            return if (chosen.isNullOrEmpty()) WebTransportSubprotocol.None else WebTransportSubprotocol.Chosen(chosen)
+            return if (chosen.isNullOrEmpty()) WebTransportProtocol.None else WebTransportProtocol.Chosen(chosen)
         }
 
     override suspend fun closed(): BrowserClosed {

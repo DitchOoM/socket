@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.QuicMigration
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.transport.NetworkAccess
@@ -24,13 +25,15 @@ internal sealed interface HandshakeRecord {
 
     /**
      * The handshake completed with [applicationProtocol], used a session ticket as [resumption] says, the peer presented
-     * [leaf], and the peer agreed to carry datagrams or not as [datagrams] says.
+     * [leaf], the peer agreed to carry datagrams or not as [datagrams] says, and the connection can move or not as [migration] says.
      */
     data class Settled(
         val applicationProtocol: ApplicationProtocol,
         val resumption: QuicResumptionOutcome,
         val leaf: LeafCert,
         val datagrams: Negotiation,
+        /** Whether this connection can move, and why not when it cannot. */
+        val migration: QuicMigration,
     ) : HandshakeRecord
 }
 

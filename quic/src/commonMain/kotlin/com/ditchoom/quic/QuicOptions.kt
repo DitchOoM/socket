@@ -242,7 +242,7 @@ sealed interface IdleTimeout {
      * The connection never ends for being idle; the peer's own idle timeout still applies.
      *
      * With [Never] on both ends a connection whose path went silent, or whose socket failed with no network to open another on
-     * ([MigrationPolicy.Automatic]), lives until the application closes it. It does not poll meanwhile: its tries for a new path grow
+     * ([ClientMigration.WhenPossible]), lives until the application closes it. It does not poll meanwhile: its tries for a new path grow
      * further apart up to one every few minutes, and only news of the network makes it try sooner.
      */
     data object Never : IdleTimeout
@@ -454,9 +454,6 @@ sealed interface QuicOptions {
 
     /** The application error codes the library resets a stream with when it must do so itself. */
     val abortCodes: QuicAbortCodes
-
-    /** Whether, and by whom, this endpoint's path may move: a client's [QuicClientOptions.migration], a server's [QuicServerOptions.migration]. */
-    val migration: MigrationPolicy
 
     /** These options offering [applicationProtocols]: set by the connect or bind from its [Alpn], not by a caller. */
     @InternalQuicApi

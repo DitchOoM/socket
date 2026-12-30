@@ -21,7 +21,8 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -149,7 +150,7 @@ internal class QuicLoopback(
             QuicClientOptions.Default
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ClientMigration.Never)
                 .withUdpBatching(udpBatchingOverride)
                 .withFlowControl(
                     FlowControl.Default
@@ -162,7 +163,7 @@ internal class QuicLoopback(
         val SERVER_OPTIONS =
             QuicServerOptions.Default
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ServerMigration.Forbidden)
                 .withUdpBatching(udpBatchingOverride)
                 .withFlowControl(
                     FlowControl.Default

@@ -30,17 +30,17 @@ internal actual fun syncDescriptor(
     durability: Durability,
     path: FilePath,
 ): Outcome<Durability> {
-    if (durability == Durability.None) return Outcome.ok(durability)
+    if (durability == Durability.InSystem) return Outcome.ok(durability)
     if (durability == Durability.Ordered) {
         val barrier = untilUninterrupted { fcntl(fd, F_BARRIERFSYNC) }
         if (barrier == 0) return Outcome.ok(Durability.Ordered)
         if (!isUnknownCommand(barrier)) return Outcome.failed(failureOf(barrier, path))
     }
     val full = untilUninterrupted { fcntl(fd, F_FULLFSYNC) }
-    if (full == 0) return Outcome.ok(Durability.Flushed)
+    if (full == 0) return Outcome.ok(Durability.OnDisk)
     if (!isUnknownCommand(full)) return Outcome.failed(failureOf(full, path))
     val plain = untilUninterrupted { fsync(fd) }
-    return if (plain == 0) Outcome.ok(Durability.None) else Outcome.failed(failureOf(plain, path))
+    return if (plain == 0) Outcome.ok(Durability.InSystem) else Outcome.failed(failureOf(plain, path))
 }
 
 /** Whether [error] says that the volume has no such command, rather than that it failed. */

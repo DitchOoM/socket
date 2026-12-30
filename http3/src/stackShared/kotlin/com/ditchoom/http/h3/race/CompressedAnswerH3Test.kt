@@ -42,6 +42,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
@@ -122,6 +123,7 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
         fun newest(): PushedStream = wires.last { it.written.isNotEmpty() }
 
         override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
+        override val migration: MigrationSupport get() = MigrationSupport.Unavailable
 
         override suspend fun connect(
             to: Dial,

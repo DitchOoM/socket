@@ -2,37 +2,37 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.outcome.Value
-import com.ditchoom.webtransport.WebTransportSubprotocol
+import com.ditchoom.webtransport.WebTransportProtocol
 
 /** How a client reads a server's answer against what it offered. */
-internal sealed interface WebTransportSubprotocolResolution {
-    /** The answer is absent or ignorable ([WebTransportSubprotocol.None]), or names one of the offered protocols. */
+internal sealed interface WebTransportProtocolResolution {
+    /** The answer is absent or ignorable ([WebTransportProtocol.None]), or names one of the offered protocols. */
     @Value
     class Agreed(
-        val subprotocol: WebTransportSubprotocol,
-    ) : WebTransportSubprotocolResolution
+        val protocol: WebTransportProtocol,
+    ) : WebTransportProtocolResolution
 
     /** The server answered [answered], which was not offered; the client closes the session with `WT_ALPN_ERROR`. */
     @Value
     class Mismatch(
         val answered: String,
-    ) : WebTransportSubprotocolResolution
+    ) : WebTransportProtocolResolution
 }
 
 /** The result of writing a protocol list or choice as a Structured Field value. */
-internal sealed interface SubprotocolEncoding {
+internal sealed interface ProtocolEncoding {
     /** The header value to send. */
     data class Encoded(
         val value: String,
-    ) : SubprotocolEncoding
+    ) : ProtocolEncoding
 
     /** There was nothing to offer, so no header is sent. */
-    data object NothingToOffer : SubprotocolEncoding
+    data object NothingToOffer : ProtocolEncoding
 
     /** [name] has a character a Structured Field String cannot carry (outside printable ASCII). */
     data class Unencodable(
         val name: String,
-    ) : SubprotocolEncoding
+    ) : ProtocolEncoding
 }
 
 /** What a `WT-Available-Protocols` header value held. */
@@ -61,19 +61,19 @@ internal sealed interface ProtocolChoice {
  * `WT-Available-Protocols` (a List) and `WT-Protocol` (an Item) of draft-ietf-webtrans-http3-17 §3.3: Structured Fields
  * (RFC 9651) whose only valid member type is a String. Parameters are accepted and ignored.
  */
-internal object WebTransportSubprotocols {
+internal object WebTransportProtocols {
     const val AVAILABLE_PROTOCOLS_FIELD: String = "wt-available-protocols"
     const val PROTOCOL_FIELD: String = "wt-protocol"
 
-    fun encodeAvailable(names: List<String>): SubprotocolEncoding {
-        if (names.isEmpty()) return SubprotocolEncoding.NothingToOffer
+    fun encodeAvailable(names: List<String>): ProtocolEncoding {
+        if (names.isEmpty()) return ProtocolEncoding.NothingToOffer
         val parts = ArrayList<String>(names.size)
-        for (name in names) parts += quote(name) ?: return SubprotocolEncoding.Unencodable(name)
-        return SubprotocolEncoding.Encoded(parts.joinToString(", "))
+        for (name in names) parts += quote(name) ?: return ProtocolEncoding.Unencodable(name)
+        return ProtocolEncoding.Encoded(parts.joinToString(", "))
     }
 
-    fun encodeChosen(name: String): SubprotocolEncoding =
-        quote(name)?.let { SubprotocolEncoding.Encoded(it) } ?: SubprotocolEncoding.Unencodable(name)
+    fun encodeChosen(name: String): ProtocolEncoding =
+        quote(name)?.let { ProtocolEncoding.Encoded(it) } ?: ProtocolEncoding.Unencodable(name)
 
     fun parseAvailable(value: String): AvailableProtocols {
         val cursor = Cursor(value)
@@ -102,16 +102,16 @@ internal object WebTransportSubprotocols {
     fun resolve(
         offered: List<String>,
         responseHeaders: List<QpackHeaderField>,
-    ): WebTransportSubprotocolResolution {
+    ): WebTransportProtocolResolution {
         val lines = responseHeaders.filter { it.name.equals(PROTOCOL_FIELD, ignoreCase = true) }
-        if (lines.isEmpty()) return WebTransportSubprotocolResolution.Agreed(WebTransportSubprotocol.None)
+        if (lines.isEmpty()) return WebTransportProtocolResolution.Agreed(WebTransportProtocol.None)
         return when (val choice = parseChoice(lines.joinToString(", ") { it.value })) {
-            ProtocolChoice.Ignored -> WebTransportSubprotocolResolution.Agreed(WebTransportSubprotocol.None)
+            ProtocolChoice.Ignored -> WebTransportProtocolResolution.Agreed(WebTransportProtocol.None)
             is ProtocolChoice.Answered ->
                 if (choice.name in offered) {
-                    WebTransportSubprotocolResolution.Agreed(WebTransportSubprotocol.Chosen(choice.name))
+                    WebTransportProtocolResolution.Agreed(WebTransportProtocol.Chosen(choice.name))
                 } else {
-                    WebTransportSubprotocolResolution.Mismatch(choice.name)
+                    WebTransportProtocolResolution.Mismatch(choice.name)
                 }
         }
     }

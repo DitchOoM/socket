@@ -30,7 +30,7 @@ abstract class ReplaceOwnershipContract {
     private fun case(): String = env("REPLACE_CASE")
 
     private suspend fun replaceOld(path: String): Outcome<Unit> =
-        FileSystem.System.replace(filePath(path), Durability.None) {
+        FileSystem.System.replace(filePath(path), Durability.InSystem) {
             write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
 

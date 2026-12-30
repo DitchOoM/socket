@@ -94,9 +94,9 @@ private object NodePromises : Contender {
             val start = NodeMachine.nowNs()
             if (shape.what == What.Gathered) wait(handle.writev(records)) else for (record in records) wait(handle.write(record))
             when (shape.durability) {
-                Durability.None -> Unit
+                Durability.InSystem -> Unit
                 Durability.Ordered -> wait(handle.datasync())
-                Durability.Flushed -> wait(handle.sync())
+                Durability.OnDisk -> wait(handle.sync())
             }
             times.add(NodeMachine.nowNs() - start)
         }
@@ -141,9 +141,9 @@ private object NodeSync : Contender {
             val start = NodeMachine.nowNs()
             if (shape.what == What.Gathered) fs.writevSync(fd, records) else for (record in records) fs.writeSync(fd, record)
             when (shape.durability) {
-                Durability.None -> Unit
+                Durability.InSystem -> Unit
                 Durability.Ordered -> fs.fdatasyncSync(fd)
-                Durability.Flushed -> fs.fsyncSync(fd)
+                Durability.OnDisk -> fs.fsyncSync(fd)
             }
             times.add(NodeMachine.nowNs() - start)
         }

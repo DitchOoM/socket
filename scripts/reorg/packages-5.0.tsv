@@ -66,8 +66,8 @@
 5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportStreamSignalTests.kt	com.ditchoom.http.h3.webtransport
 5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportStreams.kt	com.ditchoom.http.h3.webtransport
 5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportStreamsLincheckTest.kt	com.ditchoom.http.h3.webtransport
-5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportSubprotocol.kt	com.ditchoom.http.h3.webtransport
-5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportSubprotocolTests.kt	com.ditchoom.http.h3.webtransport
+5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportProtocol.kt	com.ditchoom.http.h3.webtransport
+5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportProtocolTests.kt	com.ditchoom.http.h3.webtransport
 5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportTransport.kt	com.ditchoom.http.h3.webtransport
 5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportTransportOptionsTests.kt	com.ditchoom.http.h3.webtransport
 5.0	file	socket-http3	com.ditchoom.socket.http3	WebTransportWire.kt	com.ditchoom.http.h3.webtransport

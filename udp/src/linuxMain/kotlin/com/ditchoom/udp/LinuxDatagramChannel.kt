@@ -549,7 +549,7 @@ internal abstract class LinuxDatagramChannelCore(
         // Parity guard: the same condition reports the same drop on every backend.
         if (len.bytes > maxPayload) return DatagramSend.Dropped.TooBig
         // A read took the kernel's report of the absent peer: this send is the one that tells it, once.
-        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.Unreachable
         // First, so that a source refused *here* leaves the socket exactly as it found it: applyControlPlane's setsockopts are
         // socket-wide and outlive this call, and a send that never happens should not have changed the next one's TOS.
         val pin = sourcePinFor(options.source)

@@ -13,8 +13,8 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.Grease
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.quiche.core.path.Silence
@@ -120,7 +120,7 @@ internal fun ClientRide.optionsFor(options: QuicClientOptions): QuicClientOption
 
 /** Whether a connection on [this] ride judges its path's silence: never on a lent channel, which no move can leave. */
 internal fun ClientRide.silenceOn(
-    policy: MigrationPolicy,
+    policy: ClientMigration,
     monitor: NetworkMonitor,
 ): Silence =
     when (this) {

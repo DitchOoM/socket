@@ -39,11 +39,11 @@ import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOptions
 import com.ditchoom.webtransport.WebTransportOrigin
+import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
-import com.ditchoom.webtransport.WebTransportSubprotocol
 import com.ditchoom.webtransport.connectWebTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -251,9 +251,9 @@ class Http3WebTransportFacadeTest {
         }
 
     @Test
-    fun theSubprotocolTheServerChoseIsToldToBothSides() =
+    fun theProtocolTheServerChoseIsToldToBothSides() =
         recordedBlocking {
-            val chosen = CompletableDeferred<WebTransportSubprotocol>()
+            val chosen = CompletableDeferred<WebTransportProtocol>()
             val failures = CompletableDeferred<WebTransportFailure>()
             bindHttp3(
                 Quiche,
@@ -261,12 +261,12 @@ class Http3WebTransportFacadeTest {
                 quicOptions = client.forServer(),
                 options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
-                    assertEquals(listOf("a", "b"), offer.offeredSubprotocols)
+                    assertEquals(listOf("a", "b"), offer.offeredProtocols)
                     assertEquals(WebTransportOrigin.Absent, offer.origin)
-                    val other = offer.accept(WebTransportAnswer.Default.withSubprotocol("c")) { }.fold({ fail("not offered") }, { it })
+                    val other = offer.accept(WebTransportAnswer.Default.withProtocol("c")) { }.fold({ fail("not offered") }, { it })
                     failures.complete(assertIs<WebTransportRejected>(other).failure)
-                    offer.accept(WebTransportAnswer.Default.withSubprotocol("b")) {
-                        chosen.complete(subprotocol)
+                    offer.accept(WebTransportAnswer.Default.withProtocol("b")) {
+                        chosen.complete(protocol)
                         awaitEnd()
                     }
                     val again = offer.refuse().fold({ fail("answered twice") }, { it })
@@ -274,11 +274,11 @@ class Http3WebTransportFacadeTest {
                 },
                 onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
-                val options = WebTransportOptions.Default.withSubprotocols(listOf("a", "b"))
-                val ours = connectWebTransport(engine, Url.Https("https://localhost:$port/wt"), options) { subprotocol }.value()
-                assertEquals<WebTransportSubprotocol>(WebTransportSubprotocol.Chosen("b"), ours)
+                val options = WebTransportOptions.Default.withProtocols(listOf("a", "b"))
+                val ours = connectWebTransport(engine, Url.Https("https://localhost:$port/wt"), options) { protocol }.value()
+                assertEquals<WebTransportProtocol>(WebTransportProtocol.Chosen("b"), ours)
                 assertEquals(ours, chosen.await())
-                assertEquals<WebTransportFailure>(WebTransportFailure.Offer.SubprotocolNotOffered("c"), failures.await())
+                assertEquals<WebTransportFailure>(WebTransportFailure.Offer.ProtocolNotOffered("c"), failures.await())
             }.getOrElse { fail("server not serving: $it") }
         }
 

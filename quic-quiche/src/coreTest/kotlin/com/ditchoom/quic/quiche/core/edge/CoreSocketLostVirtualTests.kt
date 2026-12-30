@@ -5,8 +5,8 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.LinkSocketRefused
@@ -209,7 +209,7 @@ class CoreSocketLostVirtualTests {
     /** A connection told never to move has no other socket to wait for: it ends as its socket did. */
     @Test
     fun aConnectionThatDoesNotMoveOnItsOwnEndsWithItsSocket() =
-        VirtualPair.with(options.withMigration(MigrationPolicy.Manual)) { pair ->
+        VirtualPair.with(options.withMigration(ClientMigration.Never)) { pair ->
             pair.carryingDies(DatagramRefusal.LinkRefusal.Closed)
             pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
             assertIs<ConnEnd.SocketFailed>(assertIs<EdgeEnd.Ended>(pair.client.connection.end()).end)

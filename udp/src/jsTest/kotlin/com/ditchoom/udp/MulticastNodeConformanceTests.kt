@@ -82,7 +82,7 @@ class MulticastNodeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            ch.setHopLimit((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
             ch.setLoopback(MulticastLoopback.Delivered).value()
             ch.setLoopback(MulticastLoopback.Suppressed).value()
         }
@@ -123,7 +123,7 @@ class MulticastNodeConformanceTests {
                     val group = resolved(Host("239.59.59.59"), Port(port))
                     receiver.joinGroup(MulticastMembership.of(group)).value()
                     sender.setLoopback(MulticastLoopback.Delivered).value()
-                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+                    sender.setHopLimit((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
                     sender.send(group, payload("mc-node"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {
@@ -156,7 +156,7 @@ class MulticastNodeConformanceTests {
                     val group = resolved(Host("ff02::114"), Port(port)) // unassigned link-local group
                     receiver.joinGroup(MulticastMembership.of(group)).value()
                     sender.setLoopback(MulticastLoopback.Delivered).value()
-                    sender.setTimeToLive((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
+                    sender.setHopLimit((HopLimitPreference.Hops.of(1) as HopLimitPreference.Hops.Made.Ok).hops).value()
                     sender.send(group, payload("mc-node-v6"))
                     withTimeoutOrNull(2_000) { receiver.receiveCopied() }
                 } catch (_: Throwable) {

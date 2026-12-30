@@ -26,7 +26,7 @@ import com.ditchoom.http.h3.Http3LengthCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
-import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
+import com.ditchoom.http.h3.webtransport.WebTransportProtocols
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicVarInt
@@ -344,7 +344,7 @@ internal sealed interface PublicAddresses {
 internal fun publicAddressesIn(fields: List<QpackHeaderField>): PublicAddresses {
     val line = fields.filter { it.name.equals(PROXY_PUBLIC_ADDRESS, ignoreCase = true) }.joinToString(", ") { it.value }
     val members =
-        when (val read = WebTransportSubprotocols.parseAvailable(line)) {
+        when (val read = WebTransportProtocols.parseAvailable(line)) {
             is AvailableProtocols.Offered -> read.names
             AvailableProtocols.Ignored -> return PublicAddresses.None
         }

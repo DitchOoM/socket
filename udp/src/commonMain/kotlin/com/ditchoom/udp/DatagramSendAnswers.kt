@@ -8,6 +8,6 @@ internal fun DatagramSendError.answer(): DatagramSend =
     when (this) {
         is DatagramSendError.TooLarge -> DatagramSend.Dropped.TooBig
         DatagramSendError.WouldBlock -> DatagramSend.Dropped.Full
-        is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> DatagramSend.Dropped.PathGone
+        is DatagramSendError.Unreachable, DatagramSendError.PortUnreachable -> DatagramSend.Dropped.Unreachable
         is DatagramSendError.Fault -> DatagramSend.Failed(this)
     }

@@ -95,7 +95,7 @@ when (end) {
 
 ## Files (`:file`)
 
-`sync` answers the `Durability` it reached, no longer `Unit`: the one you asked for or a stronger one, or `None` on a volume that keeps
+`sync` answers the `Durability` it reached, no longer `Unit`: the one you asked for or a stronger one, or `InSystem` on a volume that keeps
 neither. A block that ended in `sync(…)` has another type now:
 
 ```kotlin skip="alpha11 API: the code this page replaces"
@@ -103,7 +103,7 @@ neither. A block that ended in `sync(…)` has another type now:
 suspend fun save(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<Unit> =
     fs.append(path) {
         append(record).orReturn { return Outcome.failed(it) }
-        sync(Durability.Flushed)
+        sync(Durability.OnDisk)
     }
 ```
 
@@ -116,13 +116,13 @@ import com.ditchoom.file.path.FilePath // since alpha17; in alpha12 it was com.d
 suspend fun save(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<Durability> =
     fs.append(path) {
         append(record).orReturn { return Outcome.failed(it) }
-        sync(Durability.Flushed)
+        sync(Durability.OnDisk)
     }
 
 // or let the append do it: it fails when the level was not reached
 @OptIn(ExperimentalIoApi::class)
 suspend fun saveInOne(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<FilePosition> =
-    fs.append(path) { append(record, Durability.Flushed) }
+    fs.append(path) { append(record, Durability.OnDisk) }
 ```
 
 `FileFailure` has three more cases:

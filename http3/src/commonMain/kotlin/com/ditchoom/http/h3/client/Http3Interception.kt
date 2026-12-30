@@ -148,14 +148,14 @@ internal class SessionOpen(
     override fun repeat(why: Failure): Repeat =
         when ((why as? WebTransportRejected ?: return Repeat.Never).failure) {
             is WebTransportFailure.SessionLimitReached, WebTransportFailure.SettingsDeadlinePassed -> Repeat.Always
-            is WebTransportFailure.ConnectRejected, is WebTransportFailure.SubprotocolMismatch, is WebTransportFailure.ConnectStreamReset,
+            is WebTransportFailure.ConnectRejected, is WebTransportFailure.ProtocolMismatch, is WebTransportFailure.ConnectStreamReset,
             is WebTransportFailure.PeerSessionLimit, is WebTransportFailure.MalformedConnectResponse,
             WebTransportFailure.ConnectDeadlinePassed,
             -> Repeat.WhenSafe
             // Another try on this connection is told the same: it is over or going away, or the two ends do not agree.
             WebTransportFailure.NotEnabledLocally, WebTransportFailure.DialCheckNotPossible, WebTransportFailure.PinsAfterTheHandshake,
             is WebTransportFailure.PeerDoesNotSupport, WebTransportFailure.ConnectionGoingAway,
-            is WebTransportFailure.SubprotocolUnencodable,
+            is WebTransportFailure.ProtocolUnencodable,
             is WebTransportFailure.ConnectionEnded, is WebTransportFailure.PlatformFailed, is WebTransportFailure.Offer,
             -> Repeat.Never
         }

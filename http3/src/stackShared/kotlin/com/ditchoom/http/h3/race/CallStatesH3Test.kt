@@ -33,6 +33,7 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
@@ -135,6 +136,7 @@ class CallStatesH3Test : StreamStatesSuite() {
         val dials = ArrayDeque<CompletableDeferred<Unit>>()
 
         override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
+        override val migration: MigrationSupport get() = MigrationSupport.Unavailable
 
         override suspend fun connect(
             to: Dial,

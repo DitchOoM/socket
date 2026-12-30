@@ -13,8 +13,8 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
@@ -202,6 +202,6 @@ class CoreDialCheckTests {
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Manual)
+                .withMigration(ClientMigration.Never)
     }
 }

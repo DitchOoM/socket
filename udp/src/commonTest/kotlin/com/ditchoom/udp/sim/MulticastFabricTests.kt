@@ -389,7 +389,7 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
             assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
-            e.setTimeToLive((HopLimitPreference.Hops.of(4) as HopLimitPreference.Hops.Made.Ok).hops).value()
+            e.setHopLimit((HopLimitPreference.Hops.of(4) as HopLimitPreference.Hops.Made.Ok).hops).value()
             e.setOutboundInterface(MulticastInterface.ByName("lo", AroundVpn.Allowed)).value()
             assertIs<HopLimitPreference.Hops.Made.OutOfRange>(HopLimitPreference.Hops.of(999))
             fabric.close()

@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -30,6 +31,9 @@ import kotlin.time.Duration
  */
 object Quiche : QuicEngine {
     override val peerCertificates: PeerCertificateSupport get() = stackPeerCertificates
+
+    /** quiche validates a new path and moves the connection onto it, on every platform that has quiche; where it has none no connection exists. */
+    override val migration: MigrationSupport get() = MigrationSupport.Available
 
     override suspend fun connect(
         to: Dial,

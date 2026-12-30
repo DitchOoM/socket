@@ -1048,16 +1048,16 @@ sealed interface com.ditchoom.io.datagram/DatagramDrop { // com.ditchoom.io.data
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramDrop.Full.toString|toString(){}[0]
     }
 
-    final object PathGone : com.ditchoom.io.datagram/DatagramDrop { // com.ditchoom.io.datagram/DatagramDrop.PathGone|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramDrop.PathGone.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramDrop.PathGone.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramDrop.PathGone.toString|toString(){}[0]
-    }
-
     final object TooBig : com.ditchoom.io.datagram/DatagramDrop { // com.ditchoom.io.datagram/DatagramDrop.TooBig|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramDrop.TooBig.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramDrop.TooBig.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramDrop.TooBig.toString|toString(){}[0]
+    }
+
+    final object Unreachable : com.ditchoom.io.datagram/DatagramDrop { // com.ditchoom.io.datagram/DatagramDrop.Unreachable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramDrop.Unreachable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramDrop.Unreachable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramDrop.Unreachable.toString|toString(){}[0]
     }
 }
 
@@ -1493,10 +1493,10 @@ sealed interface com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.data
                 final fun <get-Closed>(): com.ditchoom.io.datagram/DatagramSend.Dropped // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.Closed.<get-Closed>|<get-Closed>(){}[0]
             final val Full // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.Full|{}Full[0]
                 final fun <get-Full>(): com.ditchoom.io.datagram/DatagramSend.Dropped // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.Full.<get-Full>|<get-Full>(){}[0]
-            final val PathGone // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.PathGone|{}PathGone[0]
-                final fun <get-PathGone>(): com.ditchoom.io.datagram/DatagramSend.Dropped // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.PathGone.<get-PathGone>|<get-PathGone>(){}[0]
             final val TooBig // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.TooBig|{}TooBig[0]
                 final fun <get-TooBig>(): com.ditchoom.io.datagram/DatagramSend.Dropped // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.TooBig.<get-TooBig>|<get-TooBig>(){}[0]
+            final val Unreachable // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.Unreachable|{}Unreachable[0]
+                final fun <get-Unreachable>(): com.ditchoom.io.datagram/DatagramSend.Dropped // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.Unreachable.<get-Unreachable>|<get-Unreachable>(){}[0]
 
             final fun of(com.ditchoom.io.datagram/DatagramDrop): com.ditchoom.io.datagram/DatagramSend.Dropped // com.ditchoom.io.datagram/DatagramSend.Dropped.Companion.of|of(com.ditchoom.io.datagram.DatagramDrop){}[0]
         }

@@ -26,8 +26,8 @@ import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
+import com.ditchoom.http.h3.webtransport.WebTransportProtocols
 import com.ditchoom.http.h3.webtransport.WebTransportServerRefusal
-import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
 import com.ditchoom.http.tell
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
@@ -109,8 +109,8 @@ internal class WebTransportServing(
                 path = fields.firstOrNull { it.name == ":path" }?.value ?: "/",
                 origin =
                     fields.firstOrNull { it.name == "origin" }?.let { WebTransportOrigin.Present(it.value) } ?: WebTransportOrigin.Absent,
-                offeredSubprotocols =
-                    when (val offered = WebTransportSubprotocols.offeredIn(fields)) {
+                offeredProtocols =
+                    when (val offered = WebTransportProtocols.offeredIn(fields)) {
                         is AvailableProtocols.Offered -> offered.names
                         AvailableProtocols.Ignored -> emptyList()
                     },

@@ -61,7 +61,7 @@ import kotlin.time.Duration
  *   sequence) applied to its *incoming* copies, so a [FaultSchedule] deterministically drops / duplicates /
  *   delays / corrupts what that member receives — the same neutral schedule that drives the Tier-C relay.
  *
- * [setTimeToLive] is range-checked (an out-of-range TTL is the same [IllegalArgumentException] the real
+ * [setHopLimit] is range-checked (an out-of-range TTL is the same [IllegalArgumentException] the real
  * channels throw) but does not gate delivery here — hop scope is one subnet; its real `setsockopt` effect
  * is covered by the per-platform control-plane suites.
  *
@@ -227,7 +227,7 @@ class MulticastFabric(
             return if (joined.remove(key)) Outcome.Ok else Outcome.failed(MulticastRefused.Membership.NotJoined(membership))
         }
 
-        override suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit> = Outcome.Ok
+        override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> = Outcome.Ok
 
         override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> {
             this.loopback = loopback

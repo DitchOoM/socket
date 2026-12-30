@@ -68,7 +68,7 @@ class PosixCancelledCallerTests {
             val dir = newTempDir()
             val replacing =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    fs.replace(path("$dir/f"), Durability.None) { write(FilePosition.Start, "x".toReadBuffer()) }.fold({ }, { })
+                    fs.replace(path("$dir/f"), Durability.InSystem) { write(FilePosition.Start, "x".toReadBuffer()) }.fold({ }, { })
                 }
             threads.runOne()
             replacing.cancel()
@@ -83,7 +83,7 @@ class PosixCancelledCallerTests {
             val dir = newTempDir()
             val replacing =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    fs.replace(path("$dir/f"), Durability.None) { Outcome.Ok }.fold({ }, { })
+                    fs.replace(path("$dir/f"), Durability.InSystem) { Outcome.Ok }.fold({ }, { })
                 }
             // The open and the close, each once its caller has asked, then the rename.
             repeat(3) {

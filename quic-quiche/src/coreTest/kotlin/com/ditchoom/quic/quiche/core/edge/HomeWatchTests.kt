@@ -5,7 +5,7 @@ import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.asLinkAddress
-import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -219,9 +219,9 @@ class HomeWatchTests {
 
     @Test
     fun onlyAnAutomaticPolicyMoves() {
-        assertEquals(OnMove.Migrate, onMoveOf(MigrationPolicy.Automatic))
-        assertEquals(OnMove.Stay, onMoveOf(MigrationPolicy.Manual))
-        assertEquals(OnMove.Stay, onMoveOf(MigrationPolicy.Forbidden))
+        assertEquals(OnMove.Migrate, onMoveOf(ClientMigration.WhenPossible))
+        assertEquals(OnMove.Stay, onMoveOf(ClientMigration.Never))
+        assertEquals(OnMove.Stay, onMoveOf(ClientMigration.Never))
     }
 }
 

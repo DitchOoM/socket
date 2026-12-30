@@ -369,7 +369,7 @@ abstract class FileContract {
             rig.fs
                 .append(path) {
                     append(text("d"), Durability.Ordered).fold({ }, { error("$it") })
-                    sync(Durability.Flushed)
+                    sync(Durability.OnDisk)
                 }.fold({ }, { error("$it") })
         }
 
@@ -452,7 +452,7 @@ abstract class FileContract {
             // 255 bytes, of one and of three each.
             for (name in listOf("n".repeat(255), "\u20AC".repeat(85))) {
                 val path = rig.seed(name, "old")
-                rig.fs.replace(path, Durability.None) { write(FilePosition.Start, text("new")) }.ok()
+                rig.fs.replace(path, Durability.InSystem) { write(FilePosition.Start, text("new")) }.ok()
                 assertEquals("new", rig.contentOf(name))
             }
         }
@@ -525,7 +525,7 @@ abstract class FileContract {
             rig.seed("entry.replacing", "half")
             for (next in listOf("first", "second")) {
                 rig.fs
-                    .replace(path, Durability.None) { write(FilePosition.Start, text(next)) }
+                    .replace(path, Durability.InSystem) { write(FilePosition.Start, text(next)) }
                     .ok()
                 assertEquals(next, rig.contentOf("entry"))
             }
@@ -539,9 +539,9 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.seed("entry", "old")
             rig.fs
-                .replace(path, Durability.None) {
+                .replace(path, Durability.InSystem) {
                     write(FilePosition.Start, text("out")).ok()
-                    rig.fs.replace(path, Durability.None) { write(FilePosition.Start, text("inner")) }.ok()
+                    rig.fs.replace(path, Durability.InSystem) { write(FilePosition.Start, text("inner")) }.ok()
                     assertEquals("inner", rig.contentOf("entry"))
                     write(FilePosition.Start + 3.bytes, text("er"))
                 }.ok()
@@ -560,7 +560,7 @@ abstract class FileContract {
             rig.fs
                 .replace(
                     path,
-                    Durability.None,
+                    Durability.InSystem,
                 ) { write(FilePosition.Start, text("v1")).fold({ Outcome.Ok }, { Outcome.failed(it) }) }
                 .fold({ }, { error("$it") })
             assertEquals("v1", rig.contentOf("fresh"))
@@ -855,7 +855,7 @@ abstract class FileContract {
             val file = rig.seed("f", "x")
             for (durability in Durability.entries) {
                 val answer = rig.fs.syncDirectory(rig.dir, durability)
-                if (durability == Durability.None || directorySync == DirectorySyncSupport.Supported) {
+                if (durability == Durability.InSystem || directorySync == DirectorySyncSupport.Supported) {
                     assertTrue(answer.ok() >= durability, "$durability")
                 } else {
                     assertEquals(FileFeature.DirectorySync, answer.failure<FileFailure.Unsupported>().what)
@@ -912,7 +912,7 @@ abstract class FileContract {
                     rig.fs
                         .lock(file) {
                             assertEquals("abc", rig.contentOf("data"))
-                            rig.fs.append(file) { append(text("d"), Durability.Flushed) }.ok()
+                            rig.fs.append(file) { append(text("d"), Durability.OnDisk) }.ok()
                             rig.refused(file)
                             rig.refused(rig.dir)
                             Outcome.Ok

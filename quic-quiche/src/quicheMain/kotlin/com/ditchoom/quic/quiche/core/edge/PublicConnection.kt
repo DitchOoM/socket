@@ -94,7 +94,12 @@ internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection =
  * client's accepted 0-RTT, which settles the protocol and the resumption before the handshake completes.
  */
 internal fun CoreConnection.settled(by: HandshakeRecord.Settled): CoreQuicConnection =
-    CoreQuicConnection(this, QuicHandshakeFacts(by.applicationProtocol, by.resumption, by.leaf.toPublic()), codes, by.datagrams)
+    CoreQuicConnection(
+        this,
+        QuicHandshakeFacts(by.applicationProtocol, by.resumption, by.leaf.toPublic(), by.migration),
+        codes,
+        by.datagrams,
+    )
 
 /** A connection's streams in their public shapes. */
 internal class PublicStreams(

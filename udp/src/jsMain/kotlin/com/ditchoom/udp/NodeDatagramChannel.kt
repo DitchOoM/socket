@@ -200,7 +200,7 @@ internal abstract class NodeDatagramChannelCore(
         // Parity guard: Node reports EMSGSIZE only after the async callback, and only for some sizes; the same condition reports
         // the same drop on every backend.
         if (length.bytes > maxPayload) return DatagramSend.Dropped.TooBig
-        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.PathGone
+        if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) return DatagramSend.Dropped.Unreachable
         if (inFlight >= MAX_IN_FLIGHT) return DatagramSend.Dropped.Full
         applyControlPlane(options)
         // Node keeps the message until its callback fires (inline when the kernel takes the datagram at once, later when the socket

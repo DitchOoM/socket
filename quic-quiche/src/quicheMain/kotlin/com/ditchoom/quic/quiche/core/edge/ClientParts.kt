@@ -9,6 +9,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicMultipath
+import com.ditchoom.quic.ownMigration
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.conn.Carried
@@ -130,6 +131,7 @@ internal class ClientParts(
             ticketWait = ticketWaitOf(chainSource),
             watch = EdgeWatch(w.clocks.marks, beside),
             answers = PeerAnswers.of(w.silence, carried, w.clocks.marks),
+            own = w.options.ownMigration(),
         )
 
     val spread: Spread = w.spread

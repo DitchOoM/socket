@@ -18,10 +18,10 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -32,6 +32,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
@@ -119,7 +120,7 @@ internal class AndroidQuicLoopback : AutoCloseable {
             QuicClientOptions.Default
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ClientMigration.Never)
                 .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * 1024 * 1024).bytes)
@@ -131,7 +132,7 @@ internal class AndroidQuicLoopback : AutoCloseable {
         val SERVER_OPTIONS =
             QuicServerOptions.Default
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ServerMigration.Forbidden)
                 .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * 1024 * 1024).bytes)

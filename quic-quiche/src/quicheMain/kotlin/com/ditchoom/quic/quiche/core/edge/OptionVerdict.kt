@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.StandbyLink
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
@@ -11,7 +12,6 @@ import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseLinger
@@ -147,23 +147,23 @@ private fun firstRefused(vararg verdicts: OptionVerdict): OptionVerdict =
 private fun refused(refusal: QuicRefusal) = OptionVerdict.Refused(refusal)
 
 /**
- * A standby link is held only by a connection that moves on its own ([MigrationPolicy.Automatic]), where the runtime has
+ * A standby link is held only by a connection that moves on its own ([ClientMigration.WhenPossible]), where the runtime has
  * one to hold ([StandbySource.Holdable]) and the platform has not refused it; a change asked later answers the same.
  */
 private fun standbyVerdict(
     link: StandbyLink,
-    migration: MigrationPolicy,
+    migration: ClientMigration,
     standby: StandbySource,
 ): OptionVerdict =
     when (link) {
         is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> OptionVerdict.Honoured
         is StandbyLink.KeepReady ->
             when (migration) {
-                is MigrationPolicy.Forbidden, is MigrationPolicy.Manual ->
+                is ClientMigration.Never ->
                     refused(
                         QuicRefusal.Platform.StandbyLinkNotHeld,
                     )
-                is MigrationPolicy.Automatic ->
+                is ClientMigration.WhenPossible ->
                     if (standby.grants(link) == StandbyGrant.Granted) {
                         OptionVerdict.Honoured
                     } else {

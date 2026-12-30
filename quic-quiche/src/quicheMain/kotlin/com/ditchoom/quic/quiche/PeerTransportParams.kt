@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.PeerMigration
+
 /**
  * The peer's QUIC transport parameters (RFC 9000 §18) as `quiche_conn_peer_transport_params` reports
  * them — the typed view of quiche's `quiche_transport_params` struct.
@@ -113,6 +115,13 @@ internal val PeerTransportParams.migrationPermission: PeerMigrationPermission
                     PeerMigrationPermission.Permitted
                 }
         }
+
+/** What the peer said of moving, for the fact the handshake settles ([com.ditchoom.quic.QuicHandshakeFacts.migration]); not yet said is not forbidden. */
+internal fun PeerMigrationPermission.asPeerMigration(): PeerMigration =
+    when (this) {
+        PeerMigrationPermission.Forbidden -> PeerMigration.Forbids
+        PeerMigrationPermission.Permitted, PeerMigrationPermission.NotYetNegotiated -> PeerMigration.Allows
+    }
 
 /** [migrationPermission] read straight off [conn]. */
 internal fun QuicheApi.connPeerMigrationPermission(conn: QuicheConn): PeerMigrationPermission =

@@ -57,7 +57,7 @@ internal suspend fun ringDelay(
     readers: Int,
 ) {
     val wide = Dispatchers.IO.limitedParallelism(64)
-    val places = Shape(What.Random, 4096, 1, Cache.Cold, com.ditchoom.file.Durability.None, readers)
+    val places = Shape(What.Random, 4096, 1, Cache.Cold, com.ditchoom.file.Durability.InSystem, readers)
     val seat = IoUringManager.onSocketOpened()
     for (load in Load.entries + Load.entries) {
         val fd = withOpen(places, dir)[0]

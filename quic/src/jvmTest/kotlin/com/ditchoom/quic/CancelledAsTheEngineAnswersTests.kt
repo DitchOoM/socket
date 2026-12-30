@@ -43,6 +43,7 @@ class CancelledAsTheEngineAnswersTests {
         private val caller: () -> Job,
     ) : QuicEngine {
         override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
+        override val migration: MigrationSupport get() = MigrationSupport.Unavailable
 
         override suspend fun connect(
             to: Dial,

@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.toQpack
 import com.ditchoom.http.h3.webtransport.Http3WebTransportSession
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
+import com.ditchoom.http.h3.webtransport.ProtocolEncoding
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.SessionAdmit
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
@@ -29,15 +30,14 @@ import com.ditchoom.http.h3.webtransport.SessionNotSent
 import com.ditchoom.http.h3.webtransport.SessionOpened
 import com.ditchoom.http.h3.webtransport.SessionRejected
 import com.ditchoom.http.h3.webtransport.SettingsSender
-import com.ditchoom.http.h3.webtransport.SubprotocolEncoding
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
+import com.ditchoom.http.h3.webtransport.WebTransportProtocolResolution
+import com.ditchoom.http.h3.webtransport.WebTransportProtocols
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportRequirement
 import com.ditchoom.http.h3.webtransport.WebTransportSessionCore
-import com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
-import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
 import com.ditchoom.http.h3.webtransport.WebTransportVersion
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.handOverBoth
@@ -179,7 +179,7 @@ internal sealed interface WebTransportClient {
             val fields =
                 when (val built = requestFields(request, version)) {
                     is RequestFields.Built -> built.fields
-                    is RequestFields.Unencodable -> return refuse(WebTransportFailure.SubprotocolUnencodable(built.name))
+                    is RequestFields.Unencodable -> return refuse(WebTransportFailure.ProtocolUnencodable(built.name))
                 }
             connection.checkRequestSendable(fields)
             val stream =
@@ -261,20 +261,20 @@ internal sealed interface WebTransportClient {
                     WebTransportFailure.ConnectRejected(Status(head.status)),
                 )
             }
-            val subprotocol =
-                when (val resolved = WebTransportSubprotocols.resolve(request.subprotocols, head.headers)) {
-                    is WebTransportSubprotocolResolution.Agreed -> resolved.subprotocol
-                    is WebTransportSubprotocolResolution.Mismatch -> {
+            val protocol =
+                when (val resolved = WebTransportProtocols.resolve(request.protocols, head.headers)) {
+                    is WebTransportProtocolResolution.Agreed -> resolved.protocol
+                    is WebTransportProtocolResolution.Mismatch -> {
                         reader.release()
-                        stream.resetQuietly(WebTransportWire.WT_ALPN_ERROR, ResetWhy.SubprotocolMismatch)
+                        stream.resetQuietly(WebTransportWire.WT_ALPN_ERROR, ResetWhy.ProtocolMismatch)
                         core.notEstablished(stream)
-                        return fail(stream, WebTransportFailure.SubprotocolMismatch(resolved.answered))
+                        return fail(stream, WebTransportFailure.ProtocolMismatch(resolved.answered))
                     }
                 }
             reader.release()
             val raw = stream.handOverBoth()
-            core.tell { SessionOpened(it, H3Role.Client, version, subprotocol) }
-            return Establish.Open(Http3WebTransportSession(core, subprotocol, datagrams), raw)
+            core.tell { SessionOpened(it, H3Role.Client, version, protocol) }
+            return Establish.Open(Http3WebTransportSession(core, protocol, datagrams), raw)
         }
 
         // Sends nothing for [refusal], and tells the observer first.
@@ -347,7 +347,7 @@ private sealed interface Establish {
 private fun connectionEnded(end: QuicConnectionEnd): WebTransportFailure =
     WebTransportFailure.ConnectionEnded(PlatformDetail.Text(end.toString()), end.asHttp3End().kind)
 
-/** A CONNECT's fields, or the offered subprotocol that cannot be encoded. */
+/** A CONNECT's fields, or the offered protocol that cannot be encoded. */
 internal sealed interface RequestFields {
     class Built(
         val fields: List<QpackHeaderField>,
@@ -363,10 +363,10 @@ internal fun requestFields(
     version: WebTransportVersion,
 ): RequestFields {
     val offered =
-        when (val encoded = WebTransportSubprotocols.encodeAvailable(request.subprotocols)) {
-            is SubprotocolEncoding.Encoded -> listOf(QpackHeaderField(WebTransportSubprotocols.AVAILABLE_PROTOCOLS_FIELD, encoded.value))
-            SubprotocolEncoding.NothingToOffer -> emptyList()
-            is SubprotocolEncoding.Unencodable -> return RequestFields.Unencodable(encoded.name)
+        when (val encoded = WebTransportProtocols.encodeAvailable(request.protocols)) {
+            is ProtocolEncoding.Encoded -> listOf(QpackHeaderField(WebTransportProtocols.AVAILABLE_PROTOCOLS_FIELD, encoded.value))
+            ProtocolEncoding.NothingToOffer -> emptyList()
+            is ProtocolEncoding.Unencodable -> return RequestFields.Unencodable(encoded.name)
         }
     return RequestFields.Built(
         buildList {

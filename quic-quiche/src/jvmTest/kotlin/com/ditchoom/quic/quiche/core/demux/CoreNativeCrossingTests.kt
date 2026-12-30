@@ -12,9 +12,9 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.forServer
@@ -103,7 +103,7 @@ class CoreNativeCrossingTests {
                         options =
                             coreTestOptions
                                 .withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout)
-                                .withMigration(MigrationPolicy.Automatic),
+                                .withMigration(ClientMigration.WhenPossible),
                         network = { ChangeableNetwork() },
                     )
                 val stream = client.connection.openStream()
@@ -212,7 +212,7 @@ class CoreNativeCrossingTests {
             }
         }
 
-    /** A monitor whose network can change, so a client under [MigrationPolicy.Automatic] judges its path's silence. */
+    /** A monitor whose network can change, so a client under [ClientMigration.WhenPossible] judges its path's silence. */
     private class ChangeableNetwork : NetworkMonitor {
         override val state = MutableStateFlow<NetworkState>(NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Unobserved))
 

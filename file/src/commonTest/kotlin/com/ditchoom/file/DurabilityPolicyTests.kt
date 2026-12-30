@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 class DurabilityPolicyTests {
     private val log = FilePath.of("/log").fold({ it }, { error("$it") })
 
-    private val notWaiting = DurabilityPolicy { if (it == Power.BatteryNotLow) Durability.None else Durability.Flushed }
+    private val notWaiting = DurabilityPolicy { if (it == Power.BatteryNotLow) Durability.InSystem else Durability.OnDisk }
 
     @Test
     fun byPowerWaitsUnlessABatteryIsNotLow() {
@@ -35,9 +35,9 @@ class DurabilityPolicyTests {
         assertEquals(
             mapOf(
                 Power.BatteryNotLow to onABatteryThatIsNotLow,
-                Power.BatteryLow to Durability.Flushed,
-                Power.NoBattery to Durability.Flushed,
-                Power.Unknown to Durability.Flushed,
+                Power.BatteryLow to Durability.OnDisk,
+                Power.NoBattery to Durability.OnDisk,
+                Power.Unknown to Durability.OnDisk,
             ),
             asked,
         )
@@ -87,22 +87,22 @@ class DurabilityPolicyTests {
                     power
                 }
             val saves = DurabilityFollower(notWaiting, source, 10.seconds, clock) { before, now -> told += "$before -> $now" }
-            assertEquals(DurabilityState(Power.Unknown, Durability.Flushed), saves.state, "safe until the first reading")
+            assertEquals(DurabilityState(Power.Unknown, Durability.OnDisk), saves.state, "safe until the first reading")
             following(saves) {
-                assertEquals(DurabilityState(Power.BatteryNotLow, Durability.None), saves.state)
+                assertEquals(DurabilityState(Power.BatteryNotLow, Durability.InSystem), saves.state)
                 pass(10)
                 pass(10)
                 assertEquals(3, readings)
                 power = Power.BatteryLow
-                assertEquals(Durability.None, saves.state.durability)
+                assertEquals(Durability.InSystem, saves.state.durability)
                 pass(10)
-                assertEquals(DurabilityState(Power.BatteryLow, Durability.Flushed), saves.state)
+                assertEquals(DurabilityState(Power.BatteryLow, Durability.OnDisk), saves.state)
             }.join()
             val names =
                 listOf(
-                    Power.Unknown to Durability.Flushed,
-                    Power.BatteryNotLow to Durability.None,
-                    Power.BatteryLow to Durability.Flushed,
+                    Power.Unknown to Durability.OnDisk,
+                    Power.BatteryNotLow to Durability.InSystem,
+                    Power.BatteryLow to Durability.OnDisk,
                 )
             val states = names.map { (at, level) -> "DurabilityState(power=$at, durability=$level)" }
             assertEquals(listOf("${states[0]} -> ${states[1]}", "${states[1]} -> ${states[2]}"), told)
@@ -120,13 +120,13 @@ class DurabilityPolicyTests {
                     .append(log) {
                         saves.covering(this) {
                             val first = append("a".toReadBuffer(), saves).fold({ it }, { error("$it") })
-                            assertEquals(Saved(FilePosition.Start, Durability.None), first)
+                            assertEquals(Saved(FilePosition.Start, Durability.InSystem), first)
                             assertEquals(0, fake.syncs.size)
                             power = Power.BatteryLow
                             pass(10)
-                            assertEquals(listOf("/log Flushed"), fake.syncs.map { "${it.path} ${it.durability}" })
+                            assertEquals(listOf("/log OnDisk"), fake.syncs.map { "${it.path} ${it.durability}" })
                             val second = append(listOf("b".toReadBuffer()), saves).fold({ it }, { error("$it") })
-                            assertEquals(Durability.Flushed, second.durability)
+                            assertEquals(Durability.OnDisk, second.durability)
                             assertEquals(2, fake.syncs.size)
                             // Falling again asks for no sync.
                             power = Power.BatteryNotLow
@@ -174,7 +174,7 @@ class DurabilityPolicyTests {
                             val saving =
                                 this@runTest.launch(start = CoroutineStart.UNDISPATCHED) {
                                     val saved = late.append("a".toReadBuffer(), saves).fold({ it }, { error("$it") })
-                                    assertEquals(Durability.Flushed, saved.durability)
+                                    assertEquals(Durability.OnDisk, saved.durability)
                                 }
                             asked.await()
                             power = Power.BatteryLow

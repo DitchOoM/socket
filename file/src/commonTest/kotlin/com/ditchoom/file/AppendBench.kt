@@ -27,7 +27,7 @@ internal suspend fun appendBench(
         .append(log) {
             for (round in 0 until 3) {
                 for (durability in Durability.entries) {
-                    val count = if (durability == Durability.None) 20_000 else 600
+                    val count = if (durability == Durability.InSystem) 20_000 else 600
                     report("$platform append 300 B       $durability", round, count) {
                         whole.position(0)
                         append(whole, durability).fold({ }, { error("$it") })
@@ -41,7 +41,7 @@ internal suspend fun appendBench(
             Outcome.Ok
         }.fold({ }, { error("$it") })
     for (round in 0 until 3) {
-        for (durability in listOf(Durability.Ordered, Durability.Flushed)) {
+        for (durability in listOf(Durability.Ordered, Durability.OnDisk)) {
             var made = 0
             report("$platform create+dir sync    $durability", round, 200) {
                 val name = dir.resolve("made-$round-$durability-${made++}").fold({ it }, { error("$it") })

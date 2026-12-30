@@ -1,13 +1,15 @@
 package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuicRole
@@ -247,8 +249,18 @@ internal suspend fun replayCapture(
     val peerOptions = schedule.peerTransport.toOptions(schedule.alpn)
     val pair =
         when (schedule.ours) {
-            QuicRole.Client -> QuichePairByHand.open(env, options = oursOptions, serverOptions = peerOptions.forServer())
-            QuicRole.Server -> QuichePairByHand.open(env, options = peerOptions, serverOptions = oursOptions.forServer())
+            QuicRole.Client ->
+                QuichePairByHand.open(
+                    env,
+                    options = oursOptions,
+                    serverOptions = schedule.peerTransport.toServerOptions(schedule.alpn),
+                )
+            QuicRole.Server ->
+                QuichePairByHand.open(
+                    env,
+                    options = peerOptions,
+                    serverOptions = schedule.ourTransport.toServerOptions(schedule.alpn),
+                )
         }
     try {
         return CaptureReplay(pair, schedule, beyond).run()
@@ -257,13 +269,24 @@ internal suspend fun replayCapture(
     }
 }
 
+/** The server's options for this setup: it forbids a move where the capture's server sent `disable_active_migration`. */
+internal fun TransportSetup.toServerOptions(alpn: String): QuicServerOptions =
+    toOptions(alpn).forServer().withMigration(
+        when (activeMigration) {
+            ActiveMigration.Allowed -> ServerMigration.Allowed
+            ActiveMigration.Disabled -> ServerMigration.Forbidden
+        },
+    )
+
 internal fun TransportSetup.toOptions(alpn: String): QuicClientOptions =
     migrationSimOptions(
         idleTimeout = (IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout,
         migration =
             when (activeMigration) {
-                ActiveMigration.Allowed -> MigrationPolicy.Manual
-                ActiveMigration.Disabled -> MigrationPolicy.Forbidden
+                // A replayed client never moves (a capture holds the packets it sent); what a capture's `disable_active_migration` says is
+                // the server's, built by [toServerOptions]. A client sends none.
+                ActiveMigration.Allowed -> ClientMigration.Never
+                ActiveMigration.Disabled -> ClientMigration.Never
             },
     ).withApplicationProtocols(listOf(ApplicationProtocol(alpn)))
         .withActiveConnectionIdLimit(activeConnectionIdLimit)

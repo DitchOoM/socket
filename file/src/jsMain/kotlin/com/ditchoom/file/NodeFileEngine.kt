@@ -383,7 +383,7 @@ internal class NodeFileEngine(
         dir: FilePath,
         durability: Durability,
     ): Outcome<Durability> {
-        if (durability == Durability.None) return Outcome.ok(durability)
+        if (durability == Durability.InSystem) return Outcome.ok(durability)
         val stats = call(dir) { cb -> fs.stat(dir.text, cb) }.fold({ it }, { return Outcome.failed(it) })
         if (kindOf(stats) != FileKind.Directory) return Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
         if (platformName() == "win32") return Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
@@ -407,7 +407,7 @@ internal class NodeFileEngine(
  * `F_FULLFSYNC` fails, and does not say so (`uv__fs_fsync`): only a volume of the kind the system itself is on counts.
  */
 private fun volumeKeeps(path: FilePath): Durability {
-    if (platformName() != "darwin") return Durability.Flushed
+    if (platformName() != "darwin") return Durability.OnDisk
     val isLikeTheSystems =
         try {
             fs.statfsSync(path.text).type == fs.statfsSync("/").type
@@ -415,7 +415,7 @@ private fun volumeKeeps(path: FilePath): Durability {
             // Nothing is at the path any more: the file is still open and its volume is not known.
             false
         }
-    return if (isLikeTheSystems) Durability.Flushed else Durability.None
+    return if (isLikeTheSystems) Durability.OnDisk else Durability.InSystem
 }
 
 /** An open descriptor, closed once no call is using it (a reused descriptor number would read another file). */
@@ -473,10 +473,10 @@ private open class NodeHandle(
     private suspend fun syncDescriptor(durability: Durability): Outcome<Durability> =
         use {
             when (durability) {
-                Durability.None -> Outcome.ok(durability)
+                Durability.InSystem -> Outcome.ok(durability)
                 // libuv's fdatasync and fsync both flush the drive on Apple (F_FULLFSYNC), which is more than Ordered asks.
                 Durability.Ordered -> call(path) { cb -> fs.fdatasync(fd, cb) }.fold({ Outcome.ok(reached) }, { Outcome.failed(it) })
-                Durability.Flushed -> call(path) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.ok(reached) }, { Outcome.failed(it) })
+                Durability.OnDisk -> call(path) { cb -> fs.fsync(fd, cb) }.fold({ Outcome.ok(reached) }, { Outcome.failed(it) })
             }
         }
 }

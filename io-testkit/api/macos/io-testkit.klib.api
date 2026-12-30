@@ -2049,7 +2049,7 @@ abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.di
     final fun aSentMessageArrivesLent() // com.ditchoom.io.testkit.contract/LossyChannelContract.aSentMessageArrivesLent|aSentMessageArrivesLent(){}[0]
 
     // Targets: [apple]
-    final fun aSeveredPathDropsAsPathGone() // com.ditchoom.io.testkit.contract/LossyChannelContract.aSeveredPathDropsAsPathGone|aSeveredPathDropsAsPathGone(){}[0]
+    final fun aSeveredPathDropsAsUnreachable() // com.ditchoom.io.testkit.contract/LossyChannelContract.aSeveredPathDropsAsUnreachable|aSeveredPathDropsAsUnreachable(){}[0]
 
     // Targets: [apple]
     final fun theCallersPositionIsWhereItWasBeforeTheSend() // com.ditchoom.io.testkit.contract/LossyChannelContract.theCallersPositionIsWhereItWasBeforeTheSend|theCallersPositionIsWhereItWasBeforeTheSend(){}[0]
@@ -2070,7 +2070,7 @@ abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.di
     final fun aSentMessageArrivesLent(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aSentMessageArrivesLent|aSentMessageArrivesLent(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aSeveredPathDropsAsPathGone(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aSeveredPathDropsAsPathGone|aSeveredPathDropsAsPathGone(){}[0]
+    final fun aSeveredPathDropsAsUnreachable(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.aSeveredPathDropsAsUnreachable|aSeveredPathDropsAsUnreachable(){}[0]
 
     // Targets: [js, wasmJs]
     final fun theCallersPositionIsWhereItWasBeforeTheSend(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.theCallersPositionIsWhereItWasBeforeTheSend|theCallersPositionIsWhereItWasBeforeTheSend(){}[0]

@@ -7,11 +7,11 @@ import com.ditchoom.io.ExperimentalIoApi
  * different systems (on Apple it does not flush the drive's cache), so the choice is named by what it promises. What each engine
  * calls for it, which is never less than the promise and sometimes more:
  *
- * | | [Ordered] | [Flushed] |
+ * | | [Ordered] | [OnDisk] |
  * |---|---|---|
  * | Apple native | `F_BARRIERFSYNC` (where a volume has none, `F_FULLFSYNC`) | `F_FULLFSYNC` |
- * | JVM and Node on a Mac | `F_FULLFSYNC`: the same call and the same price as [Flushed] | `F_FULLFSYNC` |
- * | Linux native, JVM and Node on Linux, Android | `fdatasync`: waits for the drive, so as strong as [Flushed] for the bytes | `fsync` |
+ * | JVM and Node on a Mac | `F_FULLFSYNC`: the same call and the same price as [OnDisk] | `F_FULLFSYNC` |
+ * | Linux native, JVM and Node on Linux, Android | `fdatasync`: waits for the drive, so as strong as [OnDisk] for the bytes | `fsync` |
  * | a directory ([FileSystem.syncDirectory]) on Linux and Android | `fsync` | `fsync` |
  *
  * A sync answers the level it reached, which is the one asked for or a stronger one. Where a volume keeps less than was asked for (some network
@@ -23,15 +23,18 @@ import com.ditchoom.io.ExperimentalIoApi
  */
 @ExperimentalIoApi
 enum class Durability {
-    /** The system has the bytes (the page cache). A crash of the process loses nothing; a power loss may lose them. */
-    None,
+    /**
+     * The system has the bytes (its page cache), nothing more is asked of it. They survive a crash of your program. A power cut or a crash of the whole
+     * machine may lose them.
+     */
+    InSystem,
 
     /**
-     * Bytes written before this reach storage before any written after it, though none is yet promised to be there when it
-     * answers: what a log that is replayed after a crash needs.
+     * Bytes written before this reach the drive before any written after it. None is promised to be on the drive when the call answers. What a log
+     * needs that is read again after a crash: it may lose its end, and it never has a hole in the middle.
      */
     Ordered,
 
-    /** The bytes are on stable storage when it answers, a power loss included. The slowest. */
-    Flushed,
+    /** The bytes are on the drive when the call answers, and they survive a power cut. The slowest. */
+    OnDisk,
 }

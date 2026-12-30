@@ -28,9 +28,9 @@ import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOffer
 import com.ditchoom.webtransport.WebTransportOrigin
+import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportServerSession
-import com.ditchoom.webtransport.WebTransportSubprotocol
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -43,7 +43,7 @@ internal class Http3WebTransportOffer(
     override val authority: Authority,
     override val path: String,
     override val origin: WebTransportOrigin,
-    override val offeredSubprotocols: List<String>,
+    override val offeredProtocols: List<String>,
     /** The request's fields other than its pseudo-headers. */
     override val headers: Fields,
     private val connect: ServedConnect,
@@ -60,14 +60,14 @@ internal class Http3WebTransportOffer(
         block: @IoDsl suspend WebTransportServerSession.() -> R,
     ): Outcome<R> {
         val chosen =
-            when (val sub = answer.subprotocol) {
-                WebTransportSubprotocol.None -> emptyList()
-                is WebTransportSubprotocol.Chosen -> {
-                    if (sub.name !in offeredSubprotocols) return notAnswered(WebTransportFailure.Offer.SubprotocolNotOffered(sub.name))
-                    when (val encoded = WebTransportSubprotocols.encodeChosen(sub.name)) {
-                        is SubprotocolEncoding.Encoded -> listOf(QpackHeaderField(WebTransportSubprotocols.PROTOCOL_FIELD, encoded.value))
-                        SubprotocolEncoding.NothingToOffer, is SubprotocolEncoding.Unencodable ->
-                            return notAnswered(WebTransportFailure.Offer.SubprotocolNotOffered(sub.name))
+            when (val sub = answer.protocol) {
+                WebTransportProtocol.None -> emptyList()
+                is WebTransportProtocol.Chosen -> {
+                    if (sub.name !in offeredProtocols) return notAnswered(WebTransportFailure.Offer.ProtocolNotOffered(sub.name))
+                    when (val encoded = WebTransportProtocols.encodeChosen(sub.name)) {
+                        is ProtocolEncoding.Encoded -> listOf(QpackHeaderField(WebTransportProtocols.PROTOCOL_FIELD, encoded.value))
+                        ProtocolEncoding.NothingToOffer, is ProtocolEncoding.Unencodable ->
+                            return notAnswered(WebTransportFailure.Offer.ProtocolNotOffered(sub.name))
                     }
                 }
             }
@@ -87,8 +87,8 @@ internal class Http3WebTransportOffer(
             HeadWrite.Written -> Unit
             is HeadWrite.Refused -> return notAnswered(WebTransportFailure.Offer.ClientGone(written.failure.clientsEnd()))
         }
-        connect.core.tell { SessionOpened(it, H3Role.Server, connect.version, answer.subprotocol) }
-        val session = Http3ServerSession(connect.core, answer.subprotocol, datagrams)
+        connect.core.tell { SessionOpened(it, H3Role.Server, connect.version, answer.protocol) }
+        val session = Http3ServerSession(connect.core, answer.protocol, datagrams)
         val run = WebTransportBlockRun<R>()
         connect.run { run.run { session.block() } }
         return run.after { Outcome.ok(it) }

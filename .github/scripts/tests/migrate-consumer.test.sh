@@ -339,6 +339,77 @@ expect "UdpNotBound names its successor" "$udp_out" "U.kt:5: by hand: com.ditcho
 expect "UdpBindError names its successor" "$udp_out" "U.kt:4: by hand: com.ditchoom.udp.UdpBindError: use com.ditchoom.transport.TransportFailure"
 expect "a second run changes nothing in the UDP code" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/udp" || true)" "0 lines changed"
 
+# alpha20: names that only changed their word (durability levels, WebTransport's protocol, a datagram that found no path, the group's hop limit).
+mkdir -p "$tmp/wd"
+cat > "$tmp/wd/W.kt" <<'K'
+package app
+
+import com.ditchoom.file.Durability
+import com.ditchoom.io.datagram.DatagramDrop
+import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportOptions
+import com.ditchoom.webtransport.WebTransportSubprotocol
+
+suspend fun words(file: FileWriter, group: MulticastDatagramChannel, session: WebTransportSession, offer: WebTransportOffer) {
+    file.sync(Durability.Flushed)
+    file.sync(Durability.None)
+    group.setTimeToLive(hops)
+    val options = WebTransportOptions.Default.withSubprotocols(listOf("chat"))
+    val chosen: WebTransportSubprotocol = session.subprotocol
+    val asked = offer.offeredSubprotocols
+    val answer = WebTransportAnswer.Default.withSubprotocol("chat")
+    if (send(x) == DatagramSend.Dropped.PathGone) println("setTimeToLive subprotocol")
+    when (drop) { DatagramDrop.PathGone -> Unit; else -> Unit }
+    val mismatch = failure is WebTransportFailure.SubprotocolMismatch
+}
+K
+mkdir -p "$tmp/wd2"
+cat > "$tmp/wd2/Socket.kt" <<'K'
+package app
+
+import okhttp3.WebSocket
+
+fun other(socket: WebSocket) = socket.subprotocol
+K
+cp "$tmp/wd2/Socket.kt" "$tmp/Socket.before"
+wd_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd") || true
+python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd2" >/dev/null || true
+w=$(cat "$tmp/wd/W.kt")
+expect "Durability.Flushed is OnDisk" "$w" '    file.sync(Durability.OnDisk)'
+expect "Durability.None is InSystem" "$w" '    file.sync(Durability.InSystem)'
+expect "setTimeToLive is setHopLimit" "$w" '    group.setHopLimit(hops)'
+expect "withSubprotocols is withProtocols" "$w" 'WebTransportOptions.Default.withProtocols(listOf("chat"))'
+expect "the import and the type follow" "$w" 'import com.ditchoom.webtransport.WebTransportProtocol'
+expect "the property of a session is protocol" "$w" 'val chosen: WebTransportProtocol = session.protocol'
+expect "offeredSubprotocols is offeredProtocols" "$w" 'offer.offeredProtocols'
+expect "withSubprotocol is withProtocol" "$w" 'WebTransportAnswer.Default.withProtocol("chat")'
+expect "a dropped datagram is Unreachable, a string's text stays" "$w" 'DatagramSend.Dropped.Unreachable) println("setTimeToLive subprotocol")'
+expect "a drop reason is DatagramDrop.Unreachable" "$w" 'DatagramDrop.Unreachable -> Unit'
+expect "a failure case follows" "$w" 'WebTransportFailure.ProtocolMismatch'
+cmp -s "$tmp/Socket.before" "$tmp/wd2/Socket.kt" && echo "ok: WebSocket's subprotocol is left alone" || { echo "FAIL: WebSocket's subprotocol was changed"; fails=$((fails + 1)); }
+expect "a second run changes nothing in the words" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd" || true)" "0 lines changed"
+
+# alpha20: MigrationPolicy is two types, one for each side. Automatic is rewritten; Manual and Forbidden mean one thing on a client and another on a server, so they are said.
+mkdir -p "$tmp/mg"
+cat > "$tmp/mg/M.kt" <<'K'
+package app
+
+import com.ditchoom.quic.MigrationPolicy
+
+fun options() {
+    val follows = QuicClientOptions.Default.withMigration(MigrationPolicy.Automatic)
+    val stays = QuicClientOptions.Default.withMigration(MigrationPolicy.Manual)
+    val keeps = QuicServerOptions.Default.withMigration(MigrationPolicy.Forbidden)
+}
+K
+mg_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/mg") || true
+mg=$(cat "$tmp/mg/M.kt")
+expect "Automatic is WhenPossible" "$mg" 'withMigration(ClientMigration.WhenPossible)'
+expect "the type is said to be gone" "$mg_out" "M.kt:3: by hand: com.ditchoom.quic.MigrationPolicy: deleted in alpha20: ClientMigration"
+expect "Manual is said, for a client and a server differ" "$mg_out" "M.kt:7: by hand: MigrationPolicy.Manual: a client's: ClientMigration.Never; a server's: ServerMigration.Allowed"
+expect "Forbidden is said too" "$mg_out" "M.kt:8: by hand: MigrationPolicy.Forbidden: a client's: ClientMigration.Never"
+
 # No-delay is no setting any more (TCP always sends at once): every old way to ask for it migrates to code without it, and only
 # turning it off, which no longer exists, is said in the report.
 mkdir -p "$tmp/nd"

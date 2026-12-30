@@ -43,6 +43,7 @@ import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicMigration
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -593,6 +594,7 @@ internal class FakeQuicConnection(
             Http3Alpn,
             QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
             QuicPeerLeaf.NotPresented,
+            QuicMigration.EngineCannot,
         )
 
     /** The application error code of the endpoint's CONNECTION_CLOSE (RFC 9114 §8), or `0` for a close without one. */

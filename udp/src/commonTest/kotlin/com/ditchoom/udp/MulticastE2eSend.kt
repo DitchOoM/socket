@@ -36,7 +36,7 @@ internal suspend fun MulticastDatagramChannel.sendForMulticastE2e(
         DatagramSend.Sent -> null
         is DatagramSend.Dropped ->
             when (answer.reason) {
-                DatagramDrop.PathGone -> "the OS has no path for the send"
+                DatagramDrop.Unreachable -> "the OS has no path for the send"
                 DatagramDrop.TooBig, DatagramDrop.Full, DatagramDrop.Closed -> fail("the send was dropped: ${answer.reason}")
             }
         is DatagramSend.Failed ->

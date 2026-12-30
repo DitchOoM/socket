@@ -336,7 +336,7 @@ internal class PosixFileEngine(
         dir: FilePath,
         durability: Durability,
     ): Outcome<Durability> {
-        if (durability == Durability.None) return Outcome.ok(durability)
+        if (durability == Durability.InSystem) return Outcome.ok(durability)
         return lane.run {
             val fd = uninterrupted { open(dir.text, O_RDONLY or O_DIRECTORY or O_CLOEXEC) }
             if (fd < 0) return@run Outcome.failed(failureOf(errno, dir))
@@ -458,7 +458,13 @@ internal open class PosixHandle(
     protected fun syncNow(durability: Durability): Outcome<Durability> =
         use { fd ->
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-            if (durability == Durability.None) Outcome.ok(durability) else syncs.settle(durability, syncDescriptor(fd, durability, path))
+            if (durability ==
+                Durability.InSystem
+            ) {
+                Outcome.ok(durability)
+            } else {
+                syncs.settle(durability, syncDescriptor(fd, durability, path))
+            }
         }
 }
 

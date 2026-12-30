@@ -356,6 +356,8 @@ class QuicHandshakeFacts
         val resumption: QuicResumptionOutcome,
         /** The certificate the peer presented, by the SHA-256 of its leaf. */
         val peerLeaf: QuicPeerLeaf,
+        /** Whether the connection can move to another network, and why not when it cannot. */
+        val migration: QuicMigration,
     )
 
 /**

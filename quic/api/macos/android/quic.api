@@ -169,6 +169,23 @@ public final class com/ditchoom/quic/BytesKt {
 	public static synthetic fun trySend$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/quic/ClientMigration {
+}
+
+public final class com/ditchoom/quic/ClientMigration$Never : com/ditchoom/quic/ClientMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/ClientMigration$Never;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/ClientMigration$WhenPossible : com/ditchoom/quic/ClientMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/ClientMigration$WhenPossible;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/CloseAckState : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -809,25 +826,18 @@ public final class com/ditchoom/quic/ManagedMemoryStaged : com/ditchoom/sansio/F
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
-public abstract interface class com/ditchoom/quic/MigrationPolicy {
+public abstract interface class com/ditchoom/quic/MigrationSupport {
 }
 
-public final class com/ditchoom/quic/MigrationPolicy$Automatic : com/ditchoom/quic/MigrationPolicy {
-	public static final field INSTANCE Lcom/ditchoom/quic/MigrationPolicy$Automatic;
+public final class com/ditchoom/quic/MigrationSupport$Available : com/ditchoom/quic/MigrationSupport {
+	public static final field INSTANCE Lcom/ditchoom/quic/MigrationSupport$Available;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/MigrationPolicy$Forbidden : com/ditchoom/quic/ServerMigration {
-	public static final field INSTANCE Lcom/ditchoom/quic/MigrationPolicy$Forbidden;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/MigrationPolicy$Manual : com/ditchoom/quic/ServerMigration {
-	public static final field INSTANCE Lcom/ditchoom/quic/MigrationPolicy$Manual;
+public final class com/ditchoom/quic/MigrationSupport$Unavailable : com/ditchoom/quic/MigrationSupport {
+	public static final field INSTANCE Lcom/ditchoom/quic/MigrationSupport$Unavailable;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -943,6 +953,23 @@ public final class com/ditchoom/quic/OwedMoment : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/OwedMoment;
 	public static fun values ()[Lcom/ditchoom/quic/OwedMoment;
+}
+
+public abstract interface class com/ditchoom/quic/OwnMigration {
+}
+
+public final class com/ditchoom/quic/OwnMigration$SwitchedOff : com/ditchoom/quic/OwnMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/OwnMigration$SwitchedOff;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/OwnMigration$Willing : com/ditchoom/quic/OwnMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/OwnMigration$Willing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/quic/P256KeyPair : java/lang/AutoCloseable {
@@ -1142,6 +1169,23 @@ public final class com/ditchoom/quic/PeerCloseKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/PeerCloseKind;
 	public static fun values ()[Lcom/ditchoom/quic/PeerCloseKind;
+}
+
+public abstract interface class com/ditchoom/quic/PeerMigration {
+}
+
+public final class com/ditchoom/quic/PeerMigration$Allows : com/ditchoom/quic/PeerMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/PeerMigration$Allows;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/PeerMigration$Forbids : com/ditchoom/quic/PeerMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/PeerMigration$Forbids;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/PeerNotAnswering : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
@@ -1435,7 +1479,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public fun getInitialCongestionWindow ()Lcom/ditchoom/quic/tuning/InitialCongestionWindow;
 	public fun getKeepAlive ()Lcom/ditchoom/quic/KeepAlivePolicy;
 	public fun getMaxUdpPayloadSize-6dmygjs ()J
-	public fun getMigration ()Lcom/ditchoom/quic/MigrationPolicy;
+	public final fun getMigration ()Lcom/ditchoom/quic/ClientMigration;
 	public fun getMultipath ()Lcom/ditchoom/quic/QuicMultipath;
 	public fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing;
 	public fun getPmtuDiscovery ()Lcom/ditchoom/quic/PmtuDiscovery;
@@ -1478,7 +1522,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public synthetic fun withKeepAlive (Lcom/ditchoom/quic/KeepAlivePolicy;)Lcom/ditchoom/quic/QuicOptions;
 	public fun withMaxUdpPayloadSize-LRkh7Os (J)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withMaxUdpPayloadSize-LRkh7Os (J)Lcom/ditchoom/quic/QuicOptions;
-	public final fun withMigration (Lcom/ditchoom/quic/MigrationPolicy;)Lcom/ditchoom/quic/QuicClientOptions;
+	public final fun withMigration (Lcom/ditchoom/quic/ClientMigration;)Lcom/ditchoom/quic/QuicClientOptions;
 	public fun withMultipath (Lcom/ditchoom/quic/QuicMultipath;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withMultipath (Lcom/ditchoom/quic/QuicMultipath;)Lcom/ditchoom/quic/QuicOptions;
 	public fun withPacing (Lcom/ditchoom/quic/tuning/Pacing;)Lcom/ditchoom/quic/QuicClientOptions;
@@ -2107,6 +2151,7 @@ public final class com/ditchoom/quic/QuicEndsKt {
 
 public abstract interface class com/ditchoom/quic/QuicEngine {
 	public abstract fun connect-zkXUZaI (Lcom/ditchoom/address/Dial;Lcom/ditchoom/quic/QuicClientOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getMigration ()Lcom/ditchoom/quic/MigrationSupport;
 	public abstract fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
 	public abstract fun serve (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -2458,8 +2503,9 @@ public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketUnusable : co
 }
 
 public final class com/ditchoom/quic/QuicHandshakeFacts {
-	public fun <init> (Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/QuicPeerLeaf;)V
+	public fun <init> (Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/QuicPeerLeaf;Lcom/ditchoom/quic/QuicMigration;)V
 	public final fun getApplicationProtocol ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
+	public final fun getMigration ()Lcom/ditchoom/quic/QuicMigration;
 	public final fun getPeerLeaf ()Lcom/ditchoom/quic/QuicPeerLeaf;
 	public final fun getResumption ()Lcom/ditchoom/quic/QuicResumptionOutcome;
 }
@@ -2537,6 +2583,42 @@ public final class com/ditchoom/quic/QuicLoss {
 	public final fun getSocketFailed-0OPBoro ()I
 }
 
+public abstract interface class com/ditchoom/quic/QuicMigration {
+}
+
+public final class com/ditchoom/quic/QuicMigration$EngineCannot : com/ditchoom/quic/QuicMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$EngineCannot;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicMigration$PeerForbids : com/ditchoom/quic/QuicMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$PeerForbids;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicMigration$Possible : com/ditchoom/quic/QuicMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$Possible;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicMigration$SwitchedOff : com/ditchoom/quic/QuicMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$SwitchedOff;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicMigrationKt {
+	public static final fun ownMigration (Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/quic/OwnMigration;
+	public static final fun quicMigrationOf (Lcom/ditchoom/quic/OwnMigration;Lcom/ditchoom/quic/MigrationSupport;Lcom/ditchoom/quic/PeerMigration;)Lcom/ditchoom/quic/QuicMigration;
+}
+
 public abstract interface class com/ditchoom/quic/QuicMultipath {
 }
 
@@ -2603,7 +2685,6 @@ public abstract interface class com/ditchoom/quic/QuicOptions {
 	public abstract fun getInitialCongestionWindow ()Lcom/ditchoom/quic/tuning/InitialCongestionWindow;
 	public abstract fun getKeepAlive ()Lcom/ditchoom/quic/KeepAlivePolicy;
 	public abstract fun getMaxUdpPayloadSize-6dmygjs ()J
-	public abstract fun getMigration ()Lcom/ditchoom/quic/MigrationPolicy;
 	public abstract fun getMultipath ()Lcom/ditchoom/quic/QuicMultipath;
 	public abstract fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing;
 	public abstract fun getPmtuDiscovery ()Lcom/ditchoom/quic/PmtuDiscovery;
@@ -3311,8 +3392,7 @@ public final class com/ditchoom/quic/QuicServerOptions : com/ditchoom/quic/QuicO
 	public fun getInitialCongestionWindow ()Lcom/ditchoom/quic/tuning/InitialCongestionWindow;
 	public fun getKeepAlive ()Lcom/ditchoom/quic/KeepAlivePolicy;
 	public fun getMaxUdpPayloadSize-6dmygjs ()J
-	public synthetic fun getMigration ()Lcom/ditchoom/quic/MigrationPolicy;
-	public fun getMigration ()Lcom/ditchoom/quic/ServerMigration;
+	public final fun getMigration ()Lcom/ditchoom/quic/ServerMigration;
 	public fun getMultipath ()Lcom/ditchoom/quic/QuicMultipath;
 	public fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing;
 	public fun getPmtuDiscovery ()Lcom/ditchoom/quic/PmtuDiscovery;
@@ -4110,7 +4190,21 @@ public final class com/ditchoom/quic/ServerEarlyData : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/ServerEarlyData;
 }
 
-public abstract interface class com/ditchoom/quic/ServerMigration : com/ditchoom/quic/MigrationPolicy {
+public abstract interface class com/ditchoom/quic/ServerMigration {
+}
+
+public final class com/ditchoom/quic/ServerMigration$Allowed : com/ditchoom/quic/ServerMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/ServerMigration$Allowed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/ServerMigration$Forbidden : com/ditchoom/quic/ServerMigration {
+	public static final field INSTANCE Lcom/ditchoom/quic/ServerMigration$Forbidden;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/ServerReceivePaused : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {

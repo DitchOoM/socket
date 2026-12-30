@@ -18,11 +18,11 @@ import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.StandbyLink
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicAppErrorCode
@@ -164,7 +164,7 @@ class CoreEntryTests {
     fun anOptionTheCoreCannotHonourIsRefusedAsAValueBeforeAnythingOpens() =
         recordedBlocking {
             // Refused on every runtime: a standby link is held only by a connection that moves on its own.
-            val held = clientOptions.withStandbyLink(StandbyLink.KeepReady).withMigration(MigrationPolicy.Forbidden)
+            val held = clientOptions.withStandbyLink(StandbyLink.KeepReady).withMigration(ClientMigration.Never)
             var ran = 0
             val connect =
                 connectQuicOnCore(

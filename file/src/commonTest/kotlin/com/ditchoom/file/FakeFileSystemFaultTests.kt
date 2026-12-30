@@ -153,7 +153,7 @@ class FakeFileSystemFaultTests {
             repeat(2) { assertIs<FileFailure.AccessDenied>(fs.read(path("/a")) { Outcome.Ok }.fold({ error("opened") }, { it })) }
             fs.read(path("/a")) { Outcome.Ok }.fold({ }, { error("the third call is not scripted: $it") })
             fake.failNext(FileCall.Sync, FileFailure.Os(OsCode(5)))
-            val why = fs.write(path("/a")) { sync(Durability.Flushed) }.fold({ error("synced") }, { it })
+            val why = fs.write(path("/a")) { sync(Durability.OnDisk) }.fold({ error("synced") }, { it })
             assertEquals(OsCode(5), assertIs<FileFailure.Os>(assertIs<FileFailure.SyncFailed>(why).why).code)
         }
 
@@ -168,7 +168,7 @@ class FakeFileSystemFaultTests {
                     val first = append("a".toReadBuffer(), Durability.Ordered).fold({ error("synced") }, { it })
                     assertIs<FileFailure.SyncFailed>(first.ofAppend(at = 0L, stored = 1))
                     assertIs<FileFailure.SyncFailed>(append(listOf("b".toReadBuffer())).fold({ error("appended") }, { it }))
-                    assertIs<FileFailure.SyncFailed>(sync(Durability.Flushed).fold({ error("synced") }, { it }))
+                    assertIs<FileFailure.SyncFailed>(sync(Durability.OnDisk).fold({ error("synced") }, { it }))
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             assertEquals("a", fake.text(path("/log")))
@@ -211,9 +211,9 @@ class FakeFileSystemFaultTests {
                 .append(path("/log")) {
                     append("a".toReadBuffer(), Durability.Ordered).fold({ }, { error("$it") })
                     append("b".toReadBuffer()).fold({ }, { error("$it") })
-                    sync(Durability.Flushed)
+                    sync(Durability.OnDisk)
                 }.fold({ }, { error("$it") })
-            assertEquals(listOf(Durability.Ordered, Durability.Flushed), fake.syncs.map { it.durability })
+            assertEquals(listOf(Durability.Ordered, Durability.OnDisk), fake.syncs.map { it.durability })
         }
 
     @Test
@@ -318,12 +318,12 @@ class FakeFileSystemFaultTests {
                 at: String,
                 durability: Durability,
             ) = fake.system.replace(path(at), durability) { write(FilePosition.Start, "new".toReadBuffer()) }
-            replace("/dir/f", Durability.None).fold({ }, { error("$it") })
+            replace("/dir/f", Durability.InSystem).fold({ }, { error("$it") })
             assertEquals(emptyList(), fake.syncs)
             replace("/dir/f", Durability.Ordered).fold({ }, { error("$it") })
             assertEquals(listOf("/dir/f.replacing Ordered", "/dir Ordered"), fake.syncs.map { "${it.path} ${it.durability}" })
-            replace("f", Durability.Flushed).fold({ }, { error("$it") })
-            assertEquals(". Flushed", fake.syncs.last().let { "${it.path} ${it.durability}" })
+            replace("f", Durability.OnDisk).fold({ }, { error("$it") })
+            assertEquals(". OnDisk", fake.syncs.last().let { "${it.path} ${it.durability}" })
             fake.put(path("/dir/f"), "old")
             fake.failNext(FileCall.SyncDirectory, FileFailure.Unsupported(FileFeature.DirectorySync))
             val why = assertIs<FileFailure.NameNotDurable>(replace("/dir/f", Durability.Ordered).fold({ error("durable") }, { it }))
@@ -344,7 +344,7 @@ class FakeFileSystemFaultTests {
             fake.failNext(FileCall.Close, io)
             assertSame(io, fs.append(path("/f")) { Outcome.Ok }.fold({ error("closed") }, { it }))
             fake.failNext(FileCall.Close, io)
-            assertSame(io, fs.replace(path("/f"), Durability.None) { Outcome.Ok }.fold({ error("closed") }, { it }))
+            assertSame(io, fs.replace(path("/f"), Durability.InSystem) { Outcome.Ok }.fold({ error("closed") }, { it }))
             assertEquals("old", fake.text(path("/f")))
             assertEquals(listOf(path("/f")), fake.files())
             fake.failNext(FileCall.Close, io)
@@ -380,22 +380,22 @@ class FakeFileSystemFaultTests {
         runTest {
             val fake = FakeFileSystem()
             val fs = fake.system
-            fake.keeps = Durability.None
+            fake.keeps = Durability.InSystem
             fake.put(path("/f"), "old")
 
             fun Outcome<*>.refused() =
-                assertEquals(Durability.None, assertIs<FileFailure.NotDurable>(fold({ error("claimed: $it") }, { it })).reached)
+                assertEquals(Durability.InSystem, assertIs<FileFailure.NotDurable>(fold({ error("claimed: $it") }, { it })).reached)
             fs
                 .append(path("/f")) {
-                    sync(Durability.Flushed).refused()
-                    sync(Durability.None).fold({ }, { error("$it") })
+                    sync(Durability.OnDisk).refused()
+                    sync(Durability.InSystem).fold({ }, { error("$it") })
                     append("a".toReadBuffer(), Durability.Ordered)
                         .fold<Outcome<Unit>>({ error("claimed: $it") }, { Outcome.failed(it.ofAppend(at = 3L, stored = 1)) })
                         .refused()
                     assertEquals(4L, append("b".toReadBuffer()).fold({ it.fromStart }, { error("the file goes on: $it") }))
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
-            fs.replace(path("/f"), Durability.Flushed) { write(FilePosition.Start, "new".toReadBuffer()) }.refused()
+            fs.replace(path("/f"), Durability.OnDisk) { write(FilePosition.Start, "new".toReadBuffer()) }.refused()
             fs.write(path("/f")) { sync(Durability.Ordered) }.refused()
             fs.syncDirectory(path("/"), Durability.Ordered).refused()
             assertEquals("oldab", fake.text(path("/f")))

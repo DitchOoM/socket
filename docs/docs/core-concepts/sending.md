@@ -97,7 +97,7 @@ suspend fun keep(files: FileSystem, log: FilePath): Outcome<Durability> =
         val out = appender()
         out.write(Ping(1), PingCodec).orReturn { return@append Outcome.failed(it) }
         out.write(Ping(2), PingCodec).orReturn { return@append Outcome.failed(it) }
-        sync(Durability.Flushed) // now both survive a power loss
+        sync(Durability.OnDisk) // now both survive a power loss
     }
 ```
 

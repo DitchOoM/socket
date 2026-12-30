@@ -61,7 +61,7 @@ internal suspend fun ringDelayOfLargeReads(dir: String) {
                 write(FilePosition.endOf((i.toLong() * 4 * MIB).bytes), piece).fold({ }, { error("$it") })
             }
             // What the drive does not have yet cannot be put out of the cache.
-            sync(Durability.Flushed)
+            sync(Durability.OnDisk)
         }.fold({ }, { error("$it") })
     piece.freeIfNeeded()
     val hint = open(path.text, O_RDONLY)

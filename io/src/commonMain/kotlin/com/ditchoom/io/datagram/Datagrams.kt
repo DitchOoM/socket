@@ -140,7 +140,7 @@ sealed interface DatagramSend {
 
     /**
      * The endpoint did not take the datagram, for [reason]. Nothing was sent and the caller's buffer is untouched. The four
-     * values are shared singletons ([Full], [TooBig], [PathGone], [Closed]), so a drop costs nothing to answer.
+     * values are shared singletons ([Full], [TooBig], [Unreachable], [Closed]), so a drop costs nothing to answer.
      */
     @Value
     class Dropped private constructor(
@@ -154,8 +154,11 @@ sealed interface DatagramSend {
             /** The payload is larger than [Datagrams.maxPayload]. Sending it again never succeeds. */
             val TooBig: Dropped = Dropped(DatagramDrop.TooBig)
 
-            /** No route to the peer, or the peer's host answered that nothing listens: the path is gone, not just busy. */
-            val PathGone: Dropped = Dropped(DatagramDrop.PathGone)
+            /**
+             * The network said the peer cannot be reached now: no route, or the peer's host answered "unreachable" (RFC 8085, section 5.2). That
+             * can be over in a moment: the socket is still open, and the next send may be taken.
+             */
+            val Unreachable: Dropped = Dropped(DatagramDrop.Unreachable)
 
             /** The endpoint is closed. */
             val Closed: Dropped = Dropped(DatagramDrop.Closed)
@@ -165,7 +168,7 @@ sealed interface DatagramSend {
                 when (reason) {
                     is DatagramDrop.Full -> Full
                     is DatagramDrop.TooBig -> TooBig
-                    is DatagramDrop.PathGone -> PathGone
+                    is DatagramDrop.Unreachable -> Unreachable
                     is DatagramDrop.Closed -> Closed
                 }
         }
@@ -191,8 +194,11 @@ sealed interface DatagramDrop {
     /** The payload exceeds [Datagrams.maxPayload]: never retry as is. */
     data object TooBig : DatagramDrop
 
-    /** The path to the peer is gone: a route that was usable is not, or the peer's host refused. */
-    data object PathGone : DatagramDrop
+    /**
+     * The network said the peer cannot be reached now: a route that was usable is not, or the peer's host answered "unreachable" (RFC 8085,
+     * section 5.2). That can be over in a moment: the socket is still open, and the next send may be taken.
+     */
+    data object Unreachable : DatagramDrop
 
     /** The endpoint is closed. */
     data object Closed : DatagramDrop

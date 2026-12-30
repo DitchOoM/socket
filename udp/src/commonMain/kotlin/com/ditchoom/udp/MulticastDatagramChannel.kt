@@ -23,7 +23,7 @@ import com.ditchoom.transport.InternalSocketApi
  * socket-lifetime control plane that unicast UDP lacks:
  *
  * - [joinGroup] / [leaveGroup] — start / stop receiving a group's datagrams on an interface.
- * - [setTimeToLive] — bound how many hops *outbound* multicast may travel (`IP_MULTICAST_TTL` /
+ * - [setHopLimit] — bound how many hops *outbound* multicast may travel (`IP_MULTICAST_TTL` /
  *   `IPV6_MULTICAST_HOPS`).
  * - [setLoopback] — whether datagrams this socket sends to a group it has joined are also delivered
  *   back to this host (`IP_MULTICAST_LOOP`; on by default, which is what same-host tests rely on).
@@ -59,7 +59,7 @@ interface MulticastDatagramChannel : AnyPeerDatagramChannel {
      * when the [HopLimitPreference.Hops] is built, so an out-of-range value never reaches here).
      * `1` (the kernel default) confines traffic to the local subnet; `0` prevents egress past this host.
      */
-    suspend fun setTimeToLive(hops: HopLimitPreference.Hops): Outcome<Unit>
+    suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit>
 
     /**
      * Choose whether this socket's own outbound multicast loops back to the host (`IP_MULTICAST_LOOP`).

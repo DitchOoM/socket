@@ -94,7 +94,7 @@ index cf15e844b..17ef71398 100644
 +        "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt",
          "Http3Request.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
          "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt", "WebTransportFailure.kt",
-         "WebTransportPeerSupport.kt", "WebTransportStreamCode.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
+         "WebTransportPeerSupport.kt", "WebTransportStreamCode.kt", "WebTransportProtocol.kt", "WebTransportWire.kt");
  
      static final Pattern TOP_LEVEL_TYPE = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");
      static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");

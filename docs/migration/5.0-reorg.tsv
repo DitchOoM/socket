@@ -331,8 +331,8 @@ type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	(deleted in alpha17: 
 type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
 type	com.ditchoom.socket.http3.codec.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
-type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportSubprotocol
-type	com.ditchoom.socket.http3.codec.WebTransportSubprotocolResolution	(deleted in alpha17: WebTransportSession.subprotocol, or WebTransportFailure.SubprotocolMismatch from the connect)
+type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol
+type	com.ditchoom.socket.http3.codec.WebTransportSubprotocolResolution	(deleted in alpha17: WebTransportSession.protocol, or WebTransportFailure.ProtocolMismatch from the connect)
 type	com.ditchoom.socket.http3.codec.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
 type	com.ditchoom.buffer.flow.AddressFamily	com.ditchoom.address.IpFamily
 type	com.ditchoom.buffer.flow.AddressedDatagramChannel	com.ditchoom.udp.AddressedDatagramChannel
@@ -730,8 +730,8 @@ type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.webtransport.Web
 type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.webtransport.WebTransportFailure (alpha17: the failure of WebTransportRejected)
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
-type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportSubprotocol
-type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	(deleted in alpha17: WebTransportSession.subprotocol, or WebTransportFailure.SubprotocolMismatch from the connect)
+type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol
+type	com.ditchoom.socket.http3.WebTransportSubprotocolResolution	(deleted in alpha17: WebTransportSession.protocol, or WebTransportFailure.ProtocolMismatch from the connect)
 type	com.ditchoom.socket.http3.WebTransportVersion	com.ditchoom.http.h3.webtransport.WebTransportVersion
 type	com.ditchoom.socket.io.CancelledCaller	com.ditchoom.io.chunk.CancelledCaller
 type	com.ditchoom.socket.io.ChunkReads	com.ditchoom.io.chunk.ChunkReads
@@ -830,7 +830,7 @@ type	com.ditchoom.socket.quic.InvalidSessionTicketKeyException	com.ditchoom.quic
 type	com.ditchoom.socket.quic.KeepAlivePolicy	com.ditchoom.quic.KeepAlivePolicy
 type	com.ditchoom.socket.quic.KeyMaterialPart	com.ditchoom.quic.KeyMaterialPart
 type	com.ditchoom.socket.quic.LinkClass	com.ditchoom.quic.LinkClass
-type	com.ditchoom.socket.quic.MigrationPolicy	com.ditchoom.quic.MigrationPolicy
+type	com.ditchoom.socket.quic.MigrationPolicy	(deleted in alpha20: ClientMigration in a client's options, ServerMigration in a server's)
 type	com.ditchoom.socket.quic.NetworkAtClose	com.ditchoom.quic.NetworkAtClose
 type	com.ditchoom.socket.quic.NetworkMonitorSource	com.ditchoom.transport.TransportConfig.withNetworkMonitor (alpha17: the monitor is the transport config's)
 type	com.ditchoom.socket.quic.NeverThis	com.ditchoom.quic.NeverThis
@@ -2397,7 +2397,7 @@ type	com.ditchoom.http.h3.webtransport.WebTransportStream	com.ditchoom.webtransp
 type	com.ditchoom.http.h3.webtransport.WebTransportOffer	com.ditchoom.webtransport.WebTransportOffer (alpha17)
 type	com.ditchoom.http.h3.webtransport.WebTransportAnswer	com.ditchoom.webtransport.WebTransportAnswer (alpha17)
 type	com.ditchoom.http.h3.webtransport.WebTransportOrigin	com.ditchoom.webtransport.WebTransportOrigin (alpha17)
-type	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportSubprotocol (alpha17)
+type	com.ditchoom.http.h3.webtransport.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol (alpha17)
 type	com.ditchoom.http.h3.webtransport.WebTransportSessionEnd	(deleted in alpha17: com.ditchoom.outcome.End from awaitEnd() and close(code, reason))
 type	com.ditchoom.http.h3.webtransport.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason))
 type	com.ditchoom.http.h3.webtransport.WebTransportClose	(deleted in alpha17: close(code, reason))
@@ -2535,3 +2535,24 @@ type	com.ditchoom.udp.UdpNotConnected	com.ditchoom.transport.NotOpened (alpha20:
 type	com.ditchoom.udp.UdpNotBound	com.ditchoom.transport.NotBound (alpha20: `error` is `why`, a TransportFailure, as bindTcp has it)
 type	com.ditchoom.udp.NwRequiredInterface	TransportConfig.withNetworks(AllowedNetworks.only(InterfaceKind.Cellular)) on the config of openUdp (alpha20: for engines only, as UdpSocket.connect is)
 call	ByteOut.write(value, codec)	queue(value, codec) if this is a Codec and the caller flushes later or needs no answer (alpha20: write answers once the system has it, for a Codec too); leave it for an Encoder, or where the answer matters
+type	com.ditchoom.webtransport.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol
+type	com.ditchoom.webtransport.WebTransportFailure.SubprotocolMismatch	com.ditchoom.webtransport.WebTransportFailure.ProtocolMismatch
+type	com.ditchoom.webtransport.WebTransportFailure.SubprotocolUnencodable	com.ditchoom.webtransport.WebTransportFailure.ProtocolUnencodable
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.SubprotocolNotOffered	com.ditchoom.webtransport.WebTransportFailure.Offer.ProtocolNotOffered
+type	com.ditchoom.http.h3.ResetWhy.SubprotocolMismatch	com.ditchoom.http.h3.ResetWhy.ProtocolMismatch
+word	withSubprotocols	withProtocols (alpha20: WebTransportOptions, W3C's word)
+word	withSubprotocol	withProtocol (alpha20: WebTransportAnswer)
+word	offeredSubprotocols	offeredProtocols (alpha20: WebTransportOffer)
+word	subprotocols	protocols (alpha20: WebTransportOptions, only in a file that names WebTransport)
+word	subprotocol	protocol (alpha20: WebTransportSession, WebTransportAnswer, only in a file that names WebTransport)
+word	PathGone	Unreachable (alpha20: DatagramDrop; the network said the peer cannot be reached now, which can pass)
+word	setTimeToLive	setHopLimit (alpha20: MulticastDatagramChannel)
+expr	Durability.None	Durability.InSystem
+expr	Durability.Flushed	Durability.OnDisk
+word	SubprotocolMismatch	ProtocolMismatch (alpha20: WebTransportFailure and ResetWhy)
+word	SubprotocolUnencodable	ProtocolUnencodable (alpha20: WebTransportFailure)
+word	SubprotocolNotOffered	ProtocolNotOffered (alpha20: WebTransportFailure.Offer)
+type	com.ditchoom.quic.MigrationPolicy	(deleted in alpha20: ClientMigration { WhenPossible, Never } in a client's options, ServerMigration { Allowed, Forbidden } in a server's; neither has a case the other side could be given)
+expr	MigrationPolicy.Automatic	ClientMigration.WhenPossible
+report	MigrationPolicy.Manual	(a client's: ClientMigration.Never; a server's: ServerMigration.Allowed. Import ClientMigration or ServerMigration)
+report	MigrationPolicy.Forbidden	(a client's: ClientMigration.Never, which sends no disable_active_migration now; a server's: ServerMigration.Forbidden, which does. Import ClientMigration or ServerMigration)

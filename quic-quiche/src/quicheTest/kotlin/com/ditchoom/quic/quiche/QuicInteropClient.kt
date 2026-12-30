@@ -12,10 +12,10 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -203,7 +203,7 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
 /** What every client connection runs with: the server's options, a bounded handshake and no migration. */
 internal fun interopClientOptions(): QuicClientOptions =
     interopBaseOptions()
-        .withMigration(MigrationPolicy.Forbidden)
+        .withMigration(ClientMigration.Never)
         .withHandshakePolicy(HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND))
 
 /** The bidirectional stream limit this endpoint advertises; the server's comes from `SERVER_PARAMS`. */
@@ -282,7 +282,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
                     ClientMode.ActiveMigration ->
                         host.downloadAllMigrating(
                             peer,
-                            options.withMigration(MigrationPolicy.Manual),
+                            options,
                             urls,
                             downloads,
                         )

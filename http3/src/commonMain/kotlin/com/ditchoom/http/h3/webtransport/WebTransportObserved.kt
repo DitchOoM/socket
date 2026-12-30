@@ -24,7 +24,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
 import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportSubprotocol
+import com.ditchoom.webtransport.WebTransportProtocol
 import kotlin.time.Duration
 
 /**
@@ -40,14 +40,14 @@ public sealed interface WebTransportObserved : Observed
 @ExperimentalHttpApi
 public object WebTransport : Layer<WebTransportObserved>("WebTransport", { it is WebTransportObserved })
 
-/** The session [at] is established: [role] opened it (the client sent the CONNECT, the server answered it 2xx) as [version], with [subprotocol] agreed. */
+/** The session [at] is established: [role] opened it (the client sent the CONNECT, the server answered it 2xx) as [version], with [protocol] agreed. */
 @ExperimentalHttpApi
 @Value
 public class SessionOpened internal constructor(
     override val at: Where.Stream,
     public val role: H3Role,
     public val version: WebTransportVersion,
-    public val subprotocol: WebTransportSubprotocol,
+    public val protocol: WebTransportProtocol,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Info
@@ -55,9 +55,9 @@ public class SessionOpened internal constructor(
     override fun write(out: FactWriter) {
         out.put("role", Shown(role.name))
         out.put("version", Shown(version.name))
-        when (subprotocol) {
-            WebTransportSubprotocol.None -> Unit
-            is WebTransportSubprotocol.Chosen -> out.put("subprotocol", Foreign(subprotocol.name))
+        when (protocol) {
+            WebTransportProtocol.None -> Unit
+            is WebTransportProtocol.Chosen -> out.put("protocol", Foreign(protocol.name))
         }
     }
 }
@@ -250,11 +250,11 @@ private fun FactWriter.put(
         is WebTransportFailure.SessionLimitReached -> group(name, Shown("SessionLimitReached")) { put("open", failure.open.toLong()) }
         WebTransportFailure.ConnectionGoingAway -> put(name, Shown("ConnectionGoingAway"))
         WebTransportFailure.SettingsDeadlinePassed -> put(name, Shown("SettingsDeadlinePassed"))
-        is WebTransportFailure.SubprotocolUnencodable -> group(name, Shown("SubprotocolUnencodable")) { put("name", Foreign(failure.name)) }
-        is WebTransportFailure.SubprotocolMismatch ->
+        is WebTransportFailure.ProtocolUnencodable -> group(name, Shown("ProtocolUnencodable")) { put("name", Foreign(failure.name)) }
+        is WebTransportFailure.ProtocolMismatch ->
             group(
                 name,
-                Shown("SubprotocolMismatch"),
+                Shown("ProtocolMismatch"),
             ) { put("answered", Foreign(failure.answered)) }
         is WebTransportFailure.ConnectStreamReset -> group(name, Shown("ConnectStreamReset")) { putCode("code", failure.code) }
         is WebTransportFailure.MalformedConnectResponse ->

@@ -11,9 +11,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
@@ -97,7 +97,7 @@ class CoreEarlyEdgeTests {
             .withApplicationProtocols(listOf(PROTOCOL))
             .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            .withMigration(MigrationPolicy.Manual)
+            .withMigration(ClientMigration.Never)
             .withDatagrams(DatagramSupport.Enabled())
 
     private val serverOptions = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted)

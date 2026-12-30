@@ -359,7 +359,7 @@ internal class UdpProxyServing(
                 is DatagramSend.Failed -> PayloadTaken.TargetGone
                 is DatagramSend.Dropped ->
                     when (sent.reason) {
-                        DatagramDrop.PathGone, DatagramDrop.Closed -> PayloadTaken.TargetGone
+                        DatagramDrop.Unreachable, DatagramDrop.Closed -> PayloadTaken.TargetGone
                         // RFC 9298 section 3.1: overly large datagrams are silently dropped.
                         DatagramDrop.Full, DatagramDrop.TooBig -> PayloadTaken.Dropped
                     }

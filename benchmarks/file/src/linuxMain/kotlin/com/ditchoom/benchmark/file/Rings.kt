@@ -158,7 +158,7 @@ private object BareRing : Contender {
                 parts[i].iov_base = memory + (i * shape.chunk).toLong()
                 parts[i].iov_len = shape.chunk.convert()
             }
-            val syncs = shape.durability != Durability.None
+            val syncs = shape.durability != Durability.InSystem
             val cqe = alloc<CPointerVar<io_uring_cqe>>()
 
             fun entry(
@@ -274,7 +274,7 @@ private class LoopRing(
                     }
                 check(wrote == size) { "$shape: $wrote" }
             }
-            if (shape.durability != Durability.None) {
+            if (shape.durability != Durability.InSystem) {
                 check(IoUringManager.submitAndWait { sqe, _ -> syncOn(sqe, fd, shape.durability) } == 0)
             }
             times.add(machine.nowNs() - start)

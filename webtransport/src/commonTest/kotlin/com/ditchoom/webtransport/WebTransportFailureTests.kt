@@ -28,8 +28,8 @@ class WebTransportFailureTests {
             is WebTransportFailure.SessionLimitReached -> "session-limit-reached"
             WebTransportFailure.ConnectionGoingAway -> "connection-going-away"
             WebTransportFailure.SettingsDeadlinePassed -> "settings-deadline-passed"
-            is WebTransportFailure.SubprotocolUnencodable -> "subprotocol-unencodable"
-            is WebTransportFailure.SubprotocolMismatch -> "subprotocol-mismatch"
+            is WebTransportFailure.ProtocolUnencodable -> "protocol-unencodable"
+            is WebTransportFailure.ProtocolMismatch -> "protocol-mismatch"
             is WebTransportFailure.ConnectStreamReset -> "connect-stream-reset"
             is WebTransportFailure.MalformedConnectResponse -> "malformed-connect-response"
             WebTransportFailure.ConnectDeadlinePassed -> "connect-deadline-passed"
@@ -41,7 +41,7 @@ class WebTransportFailureTests {
     private fun WebTransportFailure.Offer.tag(): String =
         when (this) {
             WebTransportFailure.Offer.AlreadyAnswered -> "offer-already-answered"
-            is WebTransportFailure.Offer.SubprotocolNotOffered -> "offer-subprotocol-not-offered"
+            is WebTransportFailure.Offer.ProtocolNotOffered -> "offer-protocol-not-offered"
             is WebTransportFailure.Offer.AnswerNotSendable -> "offer-answer-not-sendable"
             is WebTransportFailure.Offer.NotAnErrorStatus -> "offer-not-an-error-status"
             is WebTransportFailure.Offer.ClientGone -> "offer-client-gone"
@@ -58,15 +58,15 @@ class WebTransportFailureTests {
             WebTransportFailure.SessionLimitReached(2u),
             WebTransportFailure.ConnectionGoingAway,
             WebTransportFailure.SettingsDeadlinePassed,
-            WebTransportFailure.SubprotocolUnencodable("a"),
-            WebTransportFailure.SubprotocolMismatch("b"),
+            WebTransportFailure.ProtocolUnencodable("a"),
+            WebTransportFailure.ProtocolMismatch("b"),
             WebTransportFailure.ConnectStreamReset(7L),
             WebTransportFailure.MalformedConnectResponse(PlatformDetail.None),
             WebTransportFailure.ConnectDeadlinePassed,
             WebTransportFailure.ConnectionEnded(PlatformDetail.None, FailureKind.offline),
             WebTransportFailure.PlatformFailed(PlatformDetail.Text("dropped")),
             WebTransportFailure.Offer.AlreadyAnswered,
-            WebTransportFailure.Offer.SubprotocolNotOffered("c"),
+            WebTransportFailure.Offer.ProtocolNotOffered("c"),
             WebTransportFailure.Offer.AnswerNotSendable(PlatformDetail.None),
             WebTransportFailure.Offer.NotAnErrorStatus(Status(200)),
             WebTransportFailure.Offer.ClientGone(End.Lost(LossKind.Other)),

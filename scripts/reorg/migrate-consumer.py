@@ -32,7 +32,7 @@ class Always(str):
 
 
 def load():
-    names, artifacts, builders, exprs, reports, calls = {}, {}, defaultdict(dict), {}, {}, {}
+    names, artifacts, builders, exprs, reports, calls, words = {}, {}, defaultdict(dict), {}, {}, {}, {}
     for line in open(MAP, encoding="utf-8"):
         if line.startswith(("#", "kind\t")) or not line.strip():
             continue
@@ -53,12 +53,15 @@ def load():
         elif kind == "report":
             # ServerSocket.allocate(	ServerSocket.bind(…): text the map cannot rewrite, reported where it is found.
             reports[old] = new
+        elif kind == "word":
+            # setTimeToLive	setHopLimit: a name that only changed its word, spelled anywhere in code (after a dot too), outside string literals.
+            words[old] = new.split(" (", 1)[0]
         elif kind == "call":
             # A call whose text did not change and whose meaning did: rewritten by code of its own, which says [new] where it cannot tell.
             calls[old] = new
         elif "<" not in old:
             names[old] = new
-    return names, artifacts, builders, exprs, reports, calls
+    return names, artifacts, builders, exprs, reports, calls, words
 
 
 # The TCP names (scripts/reorg/tcp-names.py): ClientSocket became TcpConnection, ServerSocket TcpListener, and every name
@@ -66,7 +69,11 @@ def load():
 TCP_PARTS = (("ClientToServerSocket", "TcpClientConnection"), ("ClientSocket", "TcpConnection"), ("ServerSocket", "TcpListener"))
 TCP_EXPLICIT = {"NWClientSocketWrapper": "NWTcpConnection", "NWServerWrapper": "NWTcpListener", "QuicOptions": "QuicClientOptions"}
 # Names that only changed their word: a rename of text, short uses included.
-WORDS = {"Unreachable": "NotOpened", "connectUdp": "openUdp"}
+WORDS = {"Unreachable": "NotOpened", "connectUdp": "openUdp", "WebTransportSubprotocol": "WebTransportProtocol",
+         "SubprotocolMismatch": "ProtocolMismatch", "SubprotocolUnencodable": "ProtocolUnencodable", "SubprotocolNotOffered": "ProtocolNotOffered"}
+# A `word` row whose old name is a common word applies only to a file that holds the text on the right: `subprotocol` is
+# WebSocket's word too, and `PathGone` is no other library's, but a short name is not rewritten where it means something else.
+WORD_ONLY_IN = {"subprotocol": "WebTransport", "subprotocols": "WebTransport", "PathGone": r"Dropped|DatagramDrop"}
 
 
 def tcp_name(simple):
@@ -99,7 +106,9 @@ def alternatives(names):
 
 
 def main(root, dry):
-    names, artifacts, builders, exprs, reports, calls = load()
+    names, artifacts, builders, exprs, reports, calls, words = load()
+    word = re.compile(rf"(?<![\w$])({alternatives(words)})(?![\w$])") if words else None
+    literal_text = re.compile(r'("(?:[^"\\\n]|\\.)*")')
     expr = re.compile(rf"(?<![\w.])({alternatives(exprs)})(?![\w$])") if exprs else None
     name = re.compile(rf"(?<![\w.])({alternatives(names)})(?![\w$])")
     coordinate = re.compile(rf"({alternatives(a for a in artifacts if ' ' not in a)})(?![\w-])")
@@ -130,6 +139,12 @@ def main(root, dry):
                 text = kotlin_queue.rewrite_queue(text, path, manual, calls["ByteOut.write(value, codec)"])
                 if expr:
                     text = expr.sub(lambda m: exprs[m.group(1)], text)
+                if word:
+                    def say_word(m, text=text):
+                        old = m.group(1)
+                        return words[old] if re.search(WORD_ONLY_IN.get(old, ""), text) else old
+                    text = "\n".join("".join(part if i % 2 else word.sub(say_word, part) for i, part in enumerate(literal_text.split(line)))
+                                     for line in text.split("\n"))
             out = []
             renamed = {}
             for number, line in enumerate(text.split("\n"), 1):

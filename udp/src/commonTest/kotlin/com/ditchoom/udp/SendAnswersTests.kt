@@ -13,8 +13,8 @@ class SendAnswersTests {
     fun whatIsAboutTheMomentOrThePathIsADrop() {
         assertEquals<DatagramSend>(DatagramSend.Dropped.TooBig, DatagramSendError.TooLarge(1_500.bytes, 1_200.bytes).answer())
         assertEquals<DatagramSend>(DatagramSend.Dropped.Full, DatagramSendError.WouldBlock.answer())
-        assertEquals<DatagramSend>(DatagramSend.Dropped.PathGone, DatagramSendError.Unreachable(65).answer())
-        assertEquals<DatagramSend>(DatagramSend.Dropped.PathGone, DatagramSendError.PortUnreachable.answer())
+        assertEquals<DatagramSend>(DatagramSend.Dropped.Unreachable, DatagramSendError.Unreachable(65).answer())
+        assertEquals<DatagramSend>(DatagramSend.Dropped.Unreachable, DatagramSendError.PortUnreachable.answer())
     }
 
     @Test

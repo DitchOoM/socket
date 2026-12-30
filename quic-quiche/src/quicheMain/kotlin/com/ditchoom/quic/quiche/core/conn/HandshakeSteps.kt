@@ -267,7 +267,13 @@ private fun ConnParts.early() =
                 EarlyStep.JustAccepted -> {
                     slots.datagrams.readRoom()
                     sink.earlyData(
-                        EarlyReport(handshake.alpn(), r.session.outcome(), handshake.earlyLeaf(), handshake.peerDatagrams(slots.datagrams)),
+                        EarlyReport(
+                            handshake.alpn(),
+                            r.session.outcome(),
+                            handshake.earlyLeaf(),
+                            handshake.peerDatagrams(slots.datagrams),
+                            handshake.peerMoves(),
+                        ),
                     )
                     wakeStreams(Arrival.Early)
                 }

@@ -22,7 +22,7 @@ import kotlinx.coroutines.CancellationException
 /**
  * This configuration with [network] as the monitor its connections hear the network from.
  *
- * A QUIC connection watches it for as long as it lives: to move to another network (`MigrationPolicy.Automatic`), and to say what the
+ * A QUIC connection watches it for as long as it lives: to move to another network (`ClientMigration.WhenPossible`), and to say what the
  * network was doing when it ended. Without this call it watches the process-shared monitor; to watch none, pass
  * [NetworkMonitor.AlwaysAvailable].
  *

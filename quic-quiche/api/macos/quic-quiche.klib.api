@@ -17,6 +17,8 @@ final object com.ditchoom.quic.quiche.link/QuicClaim : com.ditchoom.udp/Datagram
 }
 
 final object com.ditchoom.quic.quiche/Quiche : com.ditchoom.quic/QuicEngine { // com.ditchoom.quic.quiche/Quiche|null[0]
+    final val migration // com.ditchoom.quic.quiche/Quiche.migration|{}migration[0]
+        final fun <get-migration>(): com.ditchoom.quic/MigrationSupport // com.ditchoom.quic.quiche/Quiche.migration.<get-migration>|<get-migration>(){}[0]
     final val peerCertificates // com.ditchoom.quic.quiche/Quiche.peerCertificates|{}peerCertificates[0]
         final fun <get-peerCertificates>(): com.ditchoom.quic.trust/PeerCertificateSupport // com.ditchoom.quic.quiche/Quiche.peerCertificates.<get-peerCertificates>|<get-peerCertificates>(){}[0]
 

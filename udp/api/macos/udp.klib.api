@@ -109,9 +109,9 @@ final enum class com.ditchoom.udp/MulticastLoopback : kotlin/Enum<com.ditchoom.u
 final enum class com.ditchoom.udp/MulticastOperation : kotlin/Enum<com.ditchoom.udp/MulticastOperation> { // com.ditchoom.udp/MulticastOperation|null[0]
     enum entry JoinGroup // com.ditchoom.udp/MulticastOperation.JoinGroup|null[0]
     enum entry LeaveGroup // com.ditchoom.udp/MulticastOperation.LeaveGroup|null[0]
+    enum entry SetHopLimit // com.ditchoom.udp/MulticastOperation.SetHopLimit|null[0]
     enum entry SetLoopback // com.ditchoom.udp/MulticastOperation.SetLoopback|null[0]
     enum entry SetOutboundInterface // com.ditchoom.udp/MulticastOperation.SetOutboundInterface|null[0]
-    enum entry SetTimeToLive // com.ditchoom.udp/MulticastOperation.SetTimeToLive|null[0]
 
     final val entries // com.ditchoom.udp/MulticastOperation.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.udp/MulticastOperation> // com.ditchoom.udp/MulticastOperation.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -266,9 +266,9 @@ abstract interface com.ditchoom.udp/LinkPaths { // com.ditchoom.udp/LinkPaths|nu
 abstract interface com.ditchoom.udp/MulticastDatagramChannel : com.ditchoom.udp/AnyPeerDatagramChannel { // com.ditchoom.udp/MulticastDatagramChannel|null[0]
     abstract suspend fun joinGroup(com.ditchoom.udp/MulticastMembership): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.udp/MulticastDatagramChannel.joinGroup|joinGroup(com.ditchoom.udp.MulticastMembership){}[0]
     abstract suspend fun leaveGroup(com.ditchoom.udp/MulticastMembership): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.udp/MulticastDatagramChannel.leaveGroup|leaveGroup(com.ditchoom.udp.MulticastMembership){}[0]
+    abstract suspend fun setHopLimit(com.ditchoom.udp/HopLimitPreference.Hops): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.udp/MulticastDatagramChannel.setHopLimit|setHopLimit(com.ditchoom.udp.HopLimitPreference.Hops){}[0]
     abstract suspend fun setLoopback(com.ditchoom.udp/MulticastLoopback): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.udp/MulticastDatagramChannel.setLoopback|setLoopback(com.ditchoom.udp.MulticastLoopback){}[0]
     abstract suspend fun setOutboundInterface(com.ditchoom.udp/MulticastInterface): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.udp/MulticastDatagramChannel.setOutboundInterface|setOutboundInterface(com.ditchoom.udp.MulticastInterface){}[0]
-    abstract suspend fun setTimeToLive(com.ditchoom.udp/HopLimitPreference.Hops): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.udp/MulticastDatagramChannel.setTimeToLive|setTimeToLive(com.ditchoom.udp.HopLimitPreference.Hops){}[0]
 }
 
 abstract interface com.ditchoom.udp/OnePeerDatagramChannel : com.ditchoom.io.datagram/Datagrams.OnePeer { // com.ditchoom.udp/OnePeerDatagramChannel|null[0]

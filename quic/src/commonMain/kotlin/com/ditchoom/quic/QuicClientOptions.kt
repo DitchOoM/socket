@@ -50,18 +50,18 @@ class QuicClientOptions
          */
         val sessionStore: QuicSessionStore,
         /**
-         * Under [MigrationPolicy.Automatic], whether a second link is kept attached, or asked for
+         * Under [ClientMigration.WhenPossible], whether a second link is kept attached, or asked for
          * once the path's answers are late, for the connection to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
          * the connection runs. A connect asking for [StandbyLink.KeepReady] is refused with
          * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
-         * can be pinned) and under every [MigrationPolicy] but [MigrationPolicy.Automatic].
+         * can be pinned) and under [ClientMigration.Never].
          */
         val standbyLink: StandbyLink,
         /**
-         * Whether, and by whom, this connection's path may move (RFC 9000 §9). Defaults to
-         * [MigrationPolicy.Automatic], because surviving a network change is the reason to run QUIC over TCP.
+         * Whether this client moves its connection to another network when its own goes (RFC 9000 §9). Defaults to
+         * [ClientMigration.WhenPossible], because surviving a network change is the reason to run QUIC over TCP.
          */
-        override val migration: MigrationPolicy,
+        val migration: ClientMigration,
     ) : QuicOptions {
         @InternalQuicApi override val applicationProtocols: List<ApplicationProtocol> get() = shared.applicationProtocols
         override val flowControl: FlowControl get() = shared.flowControl
@@ -92,7 +92,7 @@ class QuicClientOptions
             resumption: QuicResumption = this.resumption,
             sessionStore: QuicSessionStore = this.sessionStore,
             standbyLink: StandbyLink = this.standbyLink,
-            migration: MigrationPolicy = this.migration,
+            migration: ClientMigration = this.migration,
         ): QuicClientOptions = QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
 
         @InternalQuicApi
@@ -177,7 +177,7 @@ class QuicClientOptions
         fun withStandbyLink(standbyLink: StandbyLink): QuicClientOptions = with(standbyLink = standbyLink)
 
         /** This value with [migration]. */
-        fun withMigration(migration: MigrationPolicy): QuicClientOptions = with(migration = migration)
+        fun withMigration(migration: ClientMigration): QuicClientOptions = with(migration = migration)
 
         override fun toString(): String =
             "QuicClientOptions($shared, certificateCheck=$certificateCheck, clientIdentity=$clientIdentity, resumption=$resumption, sessionStore=$sessionStore, standbyLink=$standbyLink, migration=$migration)"
@@ -192,7 +192,7 @@ class QuicClientOptions
                     resumption = QuicResumption.None,
                     sessionStore = QuicSessionStore.Default,
                     standbyLink = StandbyLink.OnDemand,
-                    migration = MigrationPolicy.Automatic,
+                    migration = ClientMigration.WhenPossible,
                 )
         }
     }

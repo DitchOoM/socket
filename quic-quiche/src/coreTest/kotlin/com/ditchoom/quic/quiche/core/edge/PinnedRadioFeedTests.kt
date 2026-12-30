@@ -119,7 +119,7 @@ class PinnedRadioFeedTests {
             )
         }
 
-    /** `MigrationPolicy.Forbidden`: the connection waits on the socket it has. */
+    /** `ClientMigration.Never`: the connection waits on the socket it has. */
     @Test
     fun aConnectionThatMayNotMoveAsksForNothing() =
         onRadio(network(1), OnMove.Stay) { run ->

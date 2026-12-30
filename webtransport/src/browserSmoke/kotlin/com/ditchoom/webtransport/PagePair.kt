@@ -147,7 +147,7 @@ internal class MemoryPage : BrowserPage {
     override val bidi = Incoming<BrowserBidi>()
     override val uni = Incoming<BrowserReader>()
 
-    override val subprotocol: WebTransportSubprotocol get() = WebTransportSubprotocol.None
+    override val protocol: WebTransportProtocol get() = WebTransportProtocol.None
 
     /** What the other side asks for a drain with. */
     val drains = CompletableDeferred<Unit>()

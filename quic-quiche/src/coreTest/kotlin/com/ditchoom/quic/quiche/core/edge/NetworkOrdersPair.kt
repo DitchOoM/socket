@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
@@ -52,7 +52,7 @@ internal class NetworkOrdersPair(
                 },
             serverOptions = { options ->
                 when (kind) {
-                    PairConnect.PeerForbidsMoves -> options.withMigration(MigrationPolicy.Forbidden)
+                    PairConnect.PeerForbidsMoves -> options.withMigration(ServerMigration.Forbidden)
                     PairConnect.EarlyData -> options.withEarlyData(ServerEarlyData.Accepted)
                     PairConnect.Plain, PairConnect.StandbyHeld -> options
                 }

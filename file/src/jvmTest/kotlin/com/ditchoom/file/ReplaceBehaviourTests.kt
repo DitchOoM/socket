@@ -121,7 +121,7 @@ class ReplaceBehaviourTests {
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     answer =
                         fs
-                            .replace(fp("$f"), Durability.None) {
+                            .replace(fp("$f"), Durability.InSystem) {
                                 // Two other callers of the same file system take the lane's two places while this block runs.
                                 repeat(2) {
                                     others +=
@@ -211,7 +211,7 @@ class ReplaceBehaviourTests {
             Files.write(d.resolve("f.replacing-3"), "another".toByteArray())
             var used = ""
             FileSystem.System
-                .replace(fp("$f"), Durability.None) {
+                .replace(fp("$f"), Durability.InSystem) {
                     used = this.path.name
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })
@@ -233,7 +233,7 @@ class ReplaceBehaviourTests {
             Files.write(f, "old".toByteArray())
             Files.createDirectory(d.resolve("f.replacing"))
             FileSystem.System
-                .replace(fp("$f"), Durability.None) {
+                .replace(fp("$f"), Durability.InSystem) {
                     assertEquals("f.replacing-1", this.path.name)
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })
@@ -251,7 +251,7 @@ class ReplaceBehaviourTests {
             for ((name, leadsTo) in listOf("link" to target, "dangling" to d.resolve("nowhere"))) {
                 val link = Files.createSymbolicLink(d.resolve(name), leadsTo)
                 FileSystem.System
-                    .replace(fp("$link"), Durability.None) {
+                    .replace(fp("$link"), Durability.InSystem) {
                         write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                     }.fold({ }, { error("$it") })
                 assertEquals(false, Files.isSymbolicLink(link), name)
@@ -277,7 +277,7 @@ class ReplaceBehaviourTests {
                 listOf("AAAA", "BBBB").mapIndexed { i, content ->
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         fs
-                            .replace(fp("$f"), Durability.None) {
+                            .replace(fp("$f"), Durability.InSystem) {
                                 used[i] = this.path.name
                                 gates[i].await()
                                 write(FilePosition.Start, content.toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
@@ -376,7 +376,7 @@ class ReplaceBehaviourTests {
             val fs = FileSystem.System
             var kept: WriteScope? = null
             fs
-                .replace(fp("$f"), Durability.None) {
+                .replace(fp("$f"), Durability.InSystem) {
                     kept = this
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })
@@ -422,7 +422,7 @@ class ReplaceBehaviourTests {
             val was = "${mode(f)} gid=${gid(f)}"
             var whileWritten = ""
             FileSystem.System
-                .replace(fp("$f"), Durability.None) {
+                .replace(fp("$f"), Durability.InSystem) {
                     whileWritten = "${mode(Paths.get(this.path.text))} gid=${gid(Paths.get(this.path.text))}"
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })
@@ -474,7 +474,7 @@ class ReplaceBehaviourTests {
             ) { "the old file has a list that this JVM cannot see: a JDK before 21 or no foreign calls" }
             var whileWritten = -2
             FileSystem.System
-                .replace(fp("$f"), Durability.None) {
+                .replace(fp("$f"), Durability.InSystem) {
                     whileWritten = AccessLists.of(this.path.text)
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })
@@ -492,7 +492,7 @@ class ReplaceBehaviourTests {
             var newFile = ""
             var atPathWhileWritten = false
             FileSystem.System
-                .replace(fp("$f"), Durability.None) {
+                .replace(fp("$f"), Durability.InSystem) {
                     newFile = this.path.name
                     atPathWhileWritten = Files.exists(f)
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })

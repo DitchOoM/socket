@@ -48,7 +48,7 @@ object FileCompare {
     }
 
     private fun rows(): List<Shape> {
-        val none = Durability.None
+        val none = Durability.InSystem
         val hot = Cache.Hot
         val cold = Cache.Cold
         return listOf(
@@ -65,10 +65,10 @@ object FileCompare {
             Shape(What.Gathered, 300, 1, hot, none, 512),
             Shape(What.Each, 300, 1, hot, Durability.Ordered, 32),
             Shape(What.Gathered, 300, 1, hot, Durability.Ordered, 32),
-            Shape(What.Gathered, 300, 1, hot, Durability.Flushed, 16),
+            Shape(What.Gathered, 300, 1, hot, Durability.OnDisk, 16),
             Shape(What.Lone, 300, 1, hot, none, 4096),
             Shape(What.Lone, 300, 1, hot, Durability.Ordered, 32),
-            Shape(What.Lone, 300, 1, hot, Durability.Flushed, 16),
+            Shape(What.Lone, 300, 1, hot, Durability.OnDisk, 16),
             Shape(What.ToSocket, 4 shl 10, 1, hot, none, 2048),
             Shape(What.ToSocket, 64 shl 10, 1, hot, none, 1024),
             Shape(What.ToSocket, 1 shl 20, 1, hot, none, 256),

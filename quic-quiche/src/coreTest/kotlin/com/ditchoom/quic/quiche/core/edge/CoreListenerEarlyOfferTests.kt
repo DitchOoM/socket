@@ -9,8 +9,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicReceiveStream
@@ -71,7 +71,7 @@ class CoreListenerEarlyOfferTests {
             .withApplicationProtocols(listOf(PROTOCOL))
             .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            .withMigration(MigrationPolicy.Manual)
+            .withMigration(ClientMigration.Never)
 
     @Test
     fun serveHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes() =

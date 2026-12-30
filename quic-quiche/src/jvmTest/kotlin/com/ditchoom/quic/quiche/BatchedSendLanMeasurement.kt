@@ -8,9 +8,9 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -361,7 +361,7 @@ class BatchedSendLanMeasurement {
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withMigration(MigrationPolicy.Forbidden)
+                .withMigration(ClientMigration.Never)
                 .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)

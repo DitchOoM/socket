@@ -183,7 +183,7 @@ internal class RelaySocket(
             is DatagramSend.Dropped ->
                 when (sent.reason) {
                     DatagramDrop.Closed -> RelaySent.Closed
-                    DatagramDrop.PathGone, DatagramDrop.Full, DatagramDrop.TooBig -> RelaySent.Dropped
+                    DatagramDrop.Unreachable, DatagramDrop.Full, DatagramDrop.TooBig -> RelaySent.Dropped
                 }
         }
     }

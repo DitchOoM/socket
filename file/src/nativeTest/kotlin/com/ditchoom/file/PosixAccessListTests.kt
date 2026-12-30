@@ -59,7 +59,7 @@ abstract class PosixAccessListTests {
             val readableBefore = access(old, R_OK) == 0
             var whileWritten = -1
             FileSystem.System
-                .replace(fp(old), Durability.None) {
+                .replace(fp(old), Durability.InSystem) {
                     whileWritten = ditchoom_file_access_list(path.text, -1)
                     write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
                 }.fold({ }, { error("$it") })

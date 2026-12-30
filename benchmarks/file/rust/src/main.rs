@@ -78,7 +78,7 @@ async fn log(shape: &Shape, path: String) -> Vec<u64> {
         }
         match shape.durability.as_str() {
             "Ordered" => file.sync_data().await.unwrap(),
-            "Flushed" => file.sync_all().await.unwrap(),
+            "OnDisk" => file.sync_all().await.unwrap(),
             _ => {}
         }
         times.push(start.elapsed().as_nanos() as u64);

@@ -7,9 +7,12 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.HandshakeMilestone
 import com.ditchoom.quic.HandshakeStepTaken
 import com.ditchoom.quic.HandshakeWait
+import com.ditchoom.quic.PeerMigration
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.PtoCeiling
+import com.ditchoom.quic.quiche.asPeerMigration
+import com.ditchoom.quic.quiche.connPeerMigrationPermission
 import com.ditchoom.quic.quiche.core.life.HandshakeProgress
 import com.ditchoom.quic.quiche.core.life.HandshakeReached
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -217,7 +220,8 @@ internal class Handshake(
         val took = now.value - startedNanos
         val peerChain = peerChainOf(chain, q, alpn)
         val went = HandshakeWent(sample, rule.priorNanos().nanoseconds, rule.link, probes)
-        val facts = HandshakeFacts(alpnText(), resumption, peerLeafOf(peerChain, q, alpn, factory), peerDatagrams(datagrams), went)
+        val facts =
+            HandshakeFacts(alpnText(), resumption, peerLeafOf(peerChain, q, alpn, factory), peerDatagrams(datagrams), peerMoves(), went)
         return ConnectReport(
             handshakeNanos = took,
             facts = facts,
@@ -232,6 +236,9 @@ internal class Handshake(
 
     /** Whether the connection's datagrams are negotiated: [datagrams] is this end's side, the peer's `max_datagram_frame_size` is read from quiche. */
     fun peerDatagrams(datagrams: Datagrams): Negotiation = datagrams.negotiation(q.api.connPeerTransportParams(q.handle))
+
+    /** What the peer's transport parameters say of moving: whether it sent `disable_active_migration`. */
+    fun peerMoves(): PeerMigration = q.api.connPeerMigrationPermission(q.handle).asPeerMigration()
 
     /** At a server's accepted 0-RTT: a copy of the client's leaf, which the resumed session carries, read as [report] reads it. */
     fun earlyLeaf(): LeafCert = peerLeafOf(PeerChain.NotCopied, q, alpn, factory)

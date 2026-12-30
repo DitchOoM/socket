@@ -5,11 +5,15 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.LinkClass
+import com.ditchoom.quic.MigrationSupport
+import com.ditchoom.quic.OwnMigration
+import com.ditchoom.quic.PeerMigration
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
+import com.ditchoom.quic.QuicMigration
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.HandshakeRecord
@@ -36,6 +40,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
 
 /**
  * The order in which a connection's end reaches its callers. A waiter resumed by the end runs on an unconfined
@@ -80,7 +85,8 @@ class EdgeEndOrderTests {
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
-        val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented, Negotiation.None, WENT)
+        val facts =
+            HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented, Negotiation.None, PeerMigration.Allows, WENT)
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.Completed(facts))
         assertEquals<HandlerStart>(HandlerStart.Now, edge.start.value, "a server offers a connection whose handshake completed")
@@ -123,6 +129,46 @@ class EdgeEndOrderTests {
             LiveTraces.qlogEnded()
         }
     }
+
+    /** What an end whose handshake completed says of moving is decided at once and kept: what it chose, its engine, what the peer said. */
+    @Test
+    fun theMigrationAHandshakeSettlesIsKeptAsDecided() {
+        for (
+        (own, engine, peer, expected) in
+        listOf(
+            Quad(OwnMigration.Willing, MigrationSupport.Available, PeerMigration.Allows, QuicMigration.Possible),
+            Quad(OwnMigration.Willing, MigrationSupport.Available, PeerMigration.Forbids, QuicMigration.PeerForbids),
+            Quad(OwnMigration.Willing, MigrationSupport.Unavailable, PeerMigration.Allows, QuicMigration.EngineCannot),
+            Quad(OwnMigration.SwitchedOff, MigrationSupport.Available, PeerMigration.Allows, QuicMigration.SwitchedOff),
+        )
+        ) {
+            val edge =
+                EdgeState(
+                    BufferFactory.deterministic().allocate(ALPN.bytes),
+                    TraceCapture.Off,
+                    TicketHome.NoneCome,
+                    ChainHome.NotKept,
+                    watch = EdgeWatch(TestTimeSource()),
+                    own = own,
+                    engine = engine,
+                )
+            val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented, Negotiation.None, peer, WENT)
+            edge.ended(
+                ConnEnd.ByPeerApplication(QuicAppErrorCode(7L)),
+                HeldReads(emptyMap(), emptyMap()),
+                CloseOutcome.NotAsked,
+                HandshakeFate.Completed(facts),
+            )
+            assertEquals(expected, assertIs<HandshakeRecord.Settled>(edge.handshake.value).migration, "$own, $engine, $peer")
+        }
+    }
+
+    private data class Quad(
+        val own: OwnMigration,
+        val engine: MigrationSupport,
+        val peer: PeerMigration,
+        val expected: QuicMigration,
+    )
 
     private sealed interface Seen {
         data object Returned : Seen
