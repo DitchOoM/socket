@@ -13,10 +13,8 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.OwnMigration
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
-import com.ditchoom.quic.PeerMigration
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicMigration
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTransportError
 import com.ditchoom.quic.QuicUnreadAtClose
@@ -104,26 +102,13 @@ internal class EdgeState(
     val watch: EdgeWatch,
     /** What the application reads of whether the peer answers. */
     val answers: PeerAnswers = PeerAnswers.OfAServer,
-    /** What this end chose about moving: the part of [QuicMigration] that is known before the handshake. */
-    own: OwnMigration = OwnMigration.Willing,
+    /** What this end chose about moving: the part of [QuicMigration][com.ditchoom.quic.QuicMigration] that is known before the handshake. */
+    private val own: OwnMigration = OwnMigration.Willing,
     /** What the engine declares it can do about moving. */
-    engine: MigrationSupport = Quiche.migration,
+    private val engine: MigrationSupport = Quiche.migration,
 ) : ConnSink {
     /** Where the connection stands: open, open with its caller gone ([giveUp]), or over. One cell, so the end and the give-up meet in it. */
     private val standing = AtomicReference<Standing>(Standing.Open)
-
-    /** Whether the connection can move if the peer does not forbid it: one word a connection, for what this end chose and what its engine can. */
-    private val unlessForbidden: QuicMigration = quicMigrationOf(own, engine, PeerMigration.Allows)
-
-    private fun migrationAs(peer: PeerMigration): QuicMigration =
-        when (peer) {
-            PeerMigration.Allows -> unlessForbidden
-            PeerMigration.Forbids ->
-                when (unlessForbidden) {
-                    QuicMigration.Possible -> QuicMigration.PeerForbids
-                    QuicMigration.PeerForbids, QuicMigration.EngineCannot, QuicMigration.SwitchedOff -> unlessForbidden
-                }
-        }
 
     private sealed interface Standing {
         data object Open : Standing
@@ -229,7 +214,7 @@ internal class EdgeState(
         val alpn = alpnOf(report.alpnLength)
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
         handshake.value =
-            HandshakeRecord.Settled(alpn, report.resumption, report.leaf, report.datagrams, migrationAs(report.moves))
+            HandshakeRecord.Settled(alpn, report.resumption, report.leaf, report.datagrams, quicMigrationOf(own, engine, report.moves))
         start.value = HandlerStart.Now
     }
 
@@ -414,7 +399,7 @@ internal class EdgeState(
     /** What the handshake settled is kept: the same facts, from the report or from the end. */
     private fun settled(facts: HandshakeFacts) {
         handshake.value =
-            HandshakeRecord.Settled(facts.alpn, facts.resumption, facts.leaf, facts.datagrams, migrationAs(facts.moves))
+            HandshakeRecord.Settled(facts.alpn, facts.resumption, facts.leaf, facts.datagrams, quicMigrationOf(own, engine, facts.moves))
     }
 
     /** A handler starts for a connection whose handshake completed, whatever ended it after. */

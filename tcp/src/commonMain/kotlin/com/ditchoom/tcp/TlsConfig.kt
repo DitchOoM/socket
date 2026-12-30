@@ -36,8 +36,7 @@ class TlsConfig private constructor(
     val applicationProtocols: List<ApplicationProtocol>,
     /**
      * The certificate this client presents to a server that asks for one (mutual TLS, a server's [ClientAuth]); none unless
-     * [withClientIdentity] set one. Presented only on the platforms that implement it (the JVM and Android); on any other the connect
-     * answers [ConnectionFailureReason.TlsIdentityUnusable] with [TlsIdentityFault.ClientIdentityUnsupported].
+     * [withClientIdentity] set one.
      */
     internal val clientIdentity: ClientIdentityUse = ClientIdentityUse.None,
 ) : ClientTls {

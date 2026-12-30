@@ -1,4 +1,4 @@
-# owed: 133
+# owed: 132
 #
 # Every class that holds state several threads see, and what shows that no order of threads breaks it (scripts/SharedStateCheck.java).
 # <module>/<File.kt>:<Class> modelled <Test.kt> [via <File.kt>] | reason <words> | owed
@@ -205,7 +205,6 @@ network-monitor/FfmRoutingSocketNetworkMonitor.kt:RoutingDescriptors owed
 network-monitor/JvmNetworkMonitorSelector.kt:JvmNetworkMonitorSelector.kt owed
 network-monitor/KnownLinks.kt:KnownLinks modelled KnownLinksLincheckTest.kt
 network-monitor/LinuxNetworkMonitor.kt:NetlinkDescriptors owed
-network-monitor/NetworkMonitor.kt:NetworkMonitor owed
 outcome/Evidence.kt:EvidenceBudget modelled EvidenceBudgetLincheckTest.kt
 outcome/Evidence.kt:Lent modelled EvidenceBudgetLincheckTest.kt via Evidence.kt
 quic-quiche/AcceptLine.kt:AcceptLine modelled AcceptLineLincheckTest.kt
