@@ -1,0 +1,48 @@
+name: Nightly alpha
+
+# Starts the nightly run of the newest alpha branch. GitHub fires a schedule only from the default branch, and 5.0 is developed on
+# integrate/5.0-alphaNN, so this file does one thing: find the branch with the highest NN and dispatch the workflow of the SAME file
+# name on it. What a night tests, when it steps aside for a release and how it reports are in that branch's copy of this file, so
+# nothing here changes when the next alpha branch is cut.
+#
+# The file name is the link: `gh workflow run` accepts only a workflow file that the default branch has too, and runs the content the
+# given ref holds. A manual run of this copy (no --ref) does what the schedule does. When 5.0 is merged into main the two copies meet:
+# keep the alpha's jobs and add this schedule to them.
+
+on:
+  schedule:
+    # 04:23 UTC: off the top of the hour, when GitHub delays scheduled runs. A night takes about six hours.
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly-alpha-start
+  cancel-in-progress: false
+
+jobs:
+  start:
+    name: Start the newest alpha's nightly run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # the dispatch below, and nothing else
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/newest-alpha.sh
+          sparse-checkout-cone-mode: false
+      # A branch without the file (one cut before it existed) fails the dispatch, and so this run: a night without tests is red.
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GH_REPO}/git/matching-refs/heads/integrate/5.0-alpha" --jq '.[].ref' > "$RUNNER_TEMP/refs"
+          branch=$(.github/scripts/newest-alpha.sh < "$RUNNER_TEMP/refs")
+          gh workflow run nightly-alpha.yaml --ref "$branch"
+          echo "Started the nightly run of \`$branch\`: [its runs](https://github.com/${GH_REPO}/actions/workflows/nightly-alpha.yaml)" >> "$GITHUB_STEP_SUMMARY"

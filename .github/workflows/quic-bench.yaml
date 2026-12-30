@@ -1,7 +1,6 @@
 name: QUIC benchmark
 
-# Nightly QUIC performance numbers, so a regression is seen the night it lands instead of in a user's
-# app. QuicBenchmark (socket-quic-quiche jvmTest) runs an in-process loopback server and client through
+# QUIC performance numbers, on demand. QuicBenchmark (socket-quic-quiche jvmTest) runs an in-process loopback server and client through
 # four workloads: bulk throughput, 64-stream throughput, request/response latency (p50/p99) and
 # handshake rate. It runs twice: on clean loopback, and under `tc netem` (delay + loss) so loss
 # recovery and congestion control are in the measurement too.
@@ -37,9 +36,7 @@ on:
       - 'gradle.properties'
       - '.github/workflows/quic-bench.yaml'
       - '.github/scripts/bench-delta.py'
-  schedule:
-    # 08:07 UTC, clear of flake-sweep (06:41), quic-interop (07:23) and native-deps-freshness (09:17).
-    - cron: "7 8 * * *"
+  # No schedule: `main` does not change while 5.0 is developed, so a nightly compared a commit with itself.
   workflow_dispatch:
     inputs:
       scale:

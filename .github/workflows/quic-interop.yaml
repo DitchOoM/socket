@@ -1,7 +1,7 @@
 name: QUIC interop (quic-interop-runner)
 
 # Runs this library's QUIC client and server against every implementation the quic-interop-runner offers,
-# nightly on main and on demand, through the gate in quic-interop-gate.yaml (review.yaml runs the same gate
+# on demand, through the gate in quic-interop-gate.yaml (review.yaml runs the same gate
 # on every pull request).
 #
 # Every other QUIC lane here is quiche talking to quiche (the HTTP/3 lane's aioquic server and the browser
@@ -16,9 +16,7 @@ name: QUIC interop (quic-interop-runner)
 # improves. `record` (on demand) writes today's results as a new expectations file, an artifact.
 
 on:
-  schedule:
-    # 07:23 UTC, clear of flake-sweep (06:41) and native-deps-freshness (09:17).
-    - cron: "23 7 * * *"
+  # No schedule: nights test the newest alpha (nightly-alpha.yaml), not this branch. By hand here, or on an alpha with --ref.
   workflow_dispatch:
     inputs:
       mode:
