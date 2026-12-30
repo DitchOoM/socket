@@ -107,7 +107,7 @@ jobs:
 
   natives-linux:
     needs: natives
-    if: ${{ needs.natives.outputs.linux == '' }}
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives.outputs.linux == '' }}
     uses: ./.github/workflows/build-linux.yaml
     with:
       version: "0.0.0-nightly"
@@ -115,7 +115,7 @@ jobs:
 
   natives-apple:
     needs: natives
-    if: ${{ needs.natives.outputs.apple == '' }}
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives.outputs.apple == '' }}
     uses: ./.github/workflows/build-apple.yaml
     with:
       version: "0.0.0-nightly"
