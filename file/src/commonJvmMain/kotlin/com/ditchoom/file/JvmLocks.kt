@@ -161,5 +161,5 @@ internal class JvmLocks(
 }
 
 /** What [file] is, whatever name it was reached by: device and inode, or the resolved path on Windows, which gives no such key. */
-private fun identityOf(file: Path): Any =
+internal fun identityOf(file: Path): Any =
     Files.readAttributes(file, BasicFileAttributes::class.java).fileKey() ?: file.toRealPath().toString()
