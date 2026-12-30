@@ -3009,6 +3009,39 @@ allprojects {
     }
 }
 
+// ─── Who may switch the check of a server's certificate off ────────────────────────────────────
+//
+// `@InsecureTlsApi` marks it, and here is the one place where whole compilations opt in: the tests of every module that sees the marker, and
+// the modules that are nothing but tests, benchmarks or probes. Production code opts in at the one function that has to handle the case
+// (scripts/InsecureTlsCheck.java holds the list of them, and that no other build file says it).
+val insecureTlsInTests =
+    setOf(
+        "socket",
+        "tcp",
+        "tcp-testkit",
+        "transport-network",
+        "quic",
+        "quic-quiche",
+        "http",
+        "http3",
+        "http-tunnel",
+        "http-json",
+        "http-testkit",
+        "webtransport",
+        "webtransport-testkit",
+    )
+val insecureTlsEverywhere =
+    setOf("testsuite", "http-okhttp", "ios-probe", "quic-quiche-diag", "quic-quiche-testfixture") +
+        setOf("benchmark-jvm", "benchmark-native", "benchmark-soak", "benchmark-android", "benchmark-android-app")
+allprojects {
+    if (name !in insecureTlsInTests && name !in insecureTlsEverywhere) return@allprojects
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+        if (this@allprojects.name in insecureTlsEverywhere || name.contains("test", ignoreCase = true)) {
+            compilerOptions.optIn.add("com.ditchoom.transport.InsecureTlsApi")
+        }
+    }
+}
+
 // ─── A dropped answer does not compile in what we publish ──────────────────────────────────────
 //
 // Kotlin's return-value checker warns where a call's answer is dropped: a write, a close, an end, an Outcome, the old value of an atomic

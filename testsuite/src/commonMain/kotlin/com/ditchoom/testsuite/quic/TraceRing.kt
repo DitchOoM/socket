@@ -2,7 +2,7 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
@@ -136,10 +136,10 @@ internal class QuicProtocolTimeline(
  * server's capture factory is invoked once per accepted connection, so each accepted connection gets
  * its own ring.
  */
-internal fun QuicOptions.withTraceRing(
+internal fun QuicClientOptions.withTraceRing(
     role: String,
     enabled: Boolean = traceRingRequested(),
-): QuicOptions {
+): QuicClientOptions {
     // OFF unless the lane asks (QUIC_TEST_TRACE_RING=1): turning `trace` on wraps the connection's UDP
     // channels in the recording decorator, i.e. it changes the code under test, and this project has
     // been bitten by instrumentation that hid the race it was built to catch. Lanes that do not set

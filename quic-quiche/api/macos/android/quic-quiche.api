@@ -1,28 +1,21 @@
 public final class com/ditchoom/quic/quiche/QuicOverChannelKt {
-	public static final fun bindQuic (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bindQuic$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun connectQuic-u4uj9nY (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connectQuic-u4uj9nY$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun connectQuic-zIkEtRU (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/OnePeerDatagramChannel;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connectQuic-zIkEtRU$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/OnePeerDatagramChannel;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun bindQuic (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bindQuic$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connectQuic-u4uj9nY (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicClientOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectQuic-u4uj9nY$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicClientOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connectQuic-zIkEtRU (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/OnePeerDatagramChannel;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicClientOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectQuic-zIkEtRU$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/OnePeerDatagramChannel;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicClientOptions;JLcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/quiche/Quiche : com/ditchoom/quic/QuicEngine {
 	public static final field INSTANCE Lcom/ditchoom/quic/quiche/Quiche;
 	public final fun awaitMemoryBack (Lcom/ditchoom/quic/trace/RecordingWrites$Gathered;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun connect-zkXUZaI (Lcom/ditchoom/address/Dial;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun connectOver-x2RqbK4 (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun connect-zkXUZaI (Lcom/ditchoom/address/Dial;Lcom/ditchoom/quic/QuicClientOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun connectOver-x2RqbK4 (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/QuicClientOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
-	public fun serve (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun serveOver (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun serve (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun serveOver (Lcom/ditchoom/udp/AnyPeerDatagramChannel;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/quiche/QuicheApiKt {
-	public static final field NO_STREAM_COUNT J
-	public static final field STREAM_COUNT_ACKED I
-	public static final field STREAM_COUNT_SENT I
-	public static final field STREAM_COUNT_WRITTEN I
 }
 
 public final class com/ditchoom/quic/quiche/QuicheBinding : java/lang/Enum {

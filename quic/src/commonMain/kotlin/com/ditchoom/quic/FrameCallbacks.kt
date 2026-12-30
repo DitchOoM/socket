@@ -27,7 +27,7 @@ import com.ditchoom.outcome.End
  * the loop: its frames are decoded and handed to this callback on the connection's handler lane, where [value] is the
  * same borrowed value.
  */
-fun interface QuicFrameCallback<T> {
+fun interface NonSuspendingQuicFrameHandler<T> {
     fun onFrame(
         value: T,
         reply: QuicSendStream,
@@ -49,7 +49,7 @@ fun interface QuicFrameCallback<T> {
 fun <T, C> QuicStream.receiveFrames(
     codec: C,
     maxFrameBytes: ByteCount = this.maxFrameBytes,
-    callback: QuicFrameCallback<T>,
+    callback: NonSuspendingQuicFrameHandler<T>,
 ): StreamReceive where C : Decoder<T>, C : FrameDetector = receive.receive(FrameReceiver(codec, codec, maxFrameBytes, send, callback))
 
 /** The receiver [receiveFrames] registers. */
@@ -59,7 +59,7 @@ internal class FrameReceiver<T>(
     private val framing: FrameDetector,
     private val maxFrameBytes: ByteCount,
     private val reply: QuicSendStream,
-    private val callback: QuicFrameCallback<T>,
+    private val callback: NonSuspendingQuicFrameHandler<T>,
     private val policy: DecodePolicy = DecodePolicy.Measured,
 ) : QuicStreamReceiver {
     private val bound = maxFrameBytes.toIntClamped()

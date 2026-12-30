@@ -23,10 +23,8 @@ import com.ditchoom.network.MonitorMechanism
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.network.NetworkMonitorScript
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -37,6 +35,8 @@ import com.ditchoom.tcp.SocketNetwork
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.forAccepted
+import com.ditchoom.testkit.NetworkMonitorScript
+import com.ditchoom.testkit.ScriptedNetworkMonitor
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.FailureReplays
 import com.ditchoom.testkit.virtualClocks

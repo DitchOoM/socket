@@ -78,6 +78,28 @@ class FirstPtoFromHandshakeTests {
             assertPto(ROUND_TRIP * 3 + MAX_ACK_DELAY, pair)
         }
 
+    /** The acknowledgement of the server's flight waited three seconds in a queue: a sample, but no round trip. The first prompt one after it sets the PTO. */
+    @Test
+    fun anAcknowledgementOfTheHandshakeThatCameLateDoesNotSetThePto() {
+        for (congestion in listOf(CongestionControl.Bbr2, CongestionControl.Cubic())) {
+            recordedTest {
+                val pair = QuichePairByHand.open(env, migrationSimOptions().withCongestionControl(congestion))
+                try {
+                    pair.handshakeUpToTheClientsFinished()
+                    val finished = pair.sends(pair.client)
+                    pair.elapse(3.seconds, firing = emptyList())
+                    pair.deliver(finished, pair.server)
+                    assertTrue(pair.established(pair.server), "the Finished completes the server's handshake")
+                    pair.acknowledge(pair.sends(pair.server))
+                    pair.write()
+                    assertPto(ROUND_TRIP * 3 + MAX_ACK_DELAY, pair)
+                } finally {
+                    pair.close()
+                }
+            }
+        }
+    }
+
     /** What the server sends of stream data it writes now. */
     private fun QuichePairByHand.write(): List<Datagram> {
         assertEquals(4, streamSend(server, QuicStreamId(3), "data", fin = false))

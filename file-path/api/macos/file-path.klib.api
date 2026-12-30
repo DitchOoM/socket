@@ -19,6 +19,31 @@ final enum class com.ditchoom.file.path/PathProblem : kotlin/Enum<com.ditchoom.f
     final fun values(): kotlin/Array<com.ditchoom.file.path/PathProblem> // com.ditchoom.file.path/PathProblem.values|values#static(){}[0]
 }
 
+sealed interface com.ditchoom.file.path/FilePathParent { // com.ditchoom.file.path/FilePathParent|null[0]
+    final class Directory : com.ditchoom.file.path/FilePathParent { // com.ditchoom.file.path/FilePathParent.Directory|null[0]
+        constructor <init>(com.ditchoom.file.path/FilePath) // com.ditchoom.file.path/FilePathParent.Directory.<init>|<init>(com.ditchoom.file.path.FilePath){}[0]
+
+        final val path // com.ditchoom.file.path/FilePathParent.Directory.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.file.path/FilePath // com.ditchoom.file.path/FilePathParent.Directory.path.<get-path>|<get-path>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file.path/FilePathParent.Directory.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file.path/FilePathParent.Directory.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file.path/FilePathParent.Directory.toString|toString(){}[0]
+    }
+
+    final object NoneAboveRoot : com.ditchoom.file.path/FilePathParent { // com.ditchoom.file.path/FilePathParent.NoneAboveRoot|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file.path/FilePathParent.NoneAboveRoot.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file.path/FilePathParent.NoneAboveRoot.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file.path/FilePathParent.NoneAboveRoot.toString|toString(){}[0]
+    }
+
+    final object Unnamed : com.ditchoom.file.path/FilePathParent { // com.ditchoom.file.path/FilePathParent.Unnamed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file.path/FilePathParent.Unnamed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file.path/FilePathParent.Unnamed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file.path/FilePathParent.Unnamed.toString|toString(){}[0]
+    }
+}
+
 final class com.ditchoom.file.path/InvalidPath : com.ditchoom.outcome/Failure { // com.ditchoom.file.path/InvalidPath|null[0]
     constructor <init>(com.ditchoom.file.path/PathProblem) // com.ditchoom.file.path/InvalidPath.<init>|<init>(com.ditchoom.file.path.PathProblem){}[0]
 
@@ -38,7 +63,7 @@ final value class com.ditchoom.file.path/FilePath { // com.ditchoom.file.path/Fi
     final val name // com.ditchoom.file.path/FilePath.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.file.path/FilePath.name.<get-name>|<get-name>(){}[0]
     final val parent // com.ditchoom.file.path/FilePath.parent|{}parent[0]
-        final fun <get-parent>(): com.ditchoom.file.path/FilePath? // com.ditchoom.file.path/FilePath.parent.<get-parent>|<get-parent>(){}[0]
+        final fun <get-parent>(): com.ditchoom.file.path/FilePathParent // com.ditchoom.file.path/FilePath.parent.<get-parent>|<get-parent>(){}[0]
     final val segments // com.ditchoom.file.path/FilePath.segments|{}segments[0]
         final fun <get-segments>(): kotlin.collections/List<kotlin/String> // com.ditchoom.file.path/FilePath.segments.<get-segments>|<get-segments>(){}[0]
     final val text // com.ditchoom.file.path/FilePath.text|{}text[0]

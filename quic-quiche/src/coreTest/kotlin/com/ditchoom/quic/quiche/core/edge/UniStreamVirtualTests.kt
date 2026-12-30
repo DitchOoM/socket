@@ -11,9 +11,9 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
@@ -29,8 +29,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -51,9 +51,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class UniStreamVirtualTests {
     private fun options(uni: Long = 100) =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
@@ -200,14 +200,22 @@ class UniStreamVirtualTests {
     @Test
     fun aClientThatOpenedAUniStreamPastTheReachedServersLimitOfZeroEndsWithTheChangeAndSendsNothing() {
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
-        val early = options().withEarlyData(ServerEarlyData.Accepted).withSessionStore(QuicSessionStore.NotKept)
+        val early = options().withSessionStore(QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(early, tls = tls) { pair ->
+        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
         val ticket = checkNotNull(issued)
-        VirtualPair.with(early.withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(0u))), tls = tls) { pair ->
+        VirtualPair.with(
+            early.withIncomingStreams(
+                IncomingStreams.Accept(unidirectional = QuicStreamLimit(0u)),
+            ),
+            tls = tls,
+            serverOptions = {
+                it.withEarlyData(ServerEarlyData.Accepted)
+            },
+        ) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     openUni().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)
@@ -226,14 +234,14 @@ class UniStreamVirtualTests {
     @Test
     fun theSameEarlyUniStreamToAServerThatAllowsOneIsAnswered() {
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
-        val early = options().withEarlyData(ServerEarlyData.Accepted).withSessionStore(QuicSessionStore.NotKept)
+        val early = options().withSessionStore(QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(early, tls = tls) { pair ->
+        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
         val ticket = checkNotNull(issued)
-        VirtualPair.with(early, tls = tls) { pair ->
+        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     openUni().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)

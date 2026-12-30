@@ -116,7 +116,7 @@ internal class UdpTunnelClient(
                 PeerDatagramRoom.NotNegotiated -> return Asked.Refused(UdpTunnelNotOpened.NotAsked.NoQuicDatagrams)
                 is PeerDatagramRoom.ConnectionEnded -> return Asked.Refused(UdpTunnelNotOpened.ConnectionEnded(room.end))
             }
-        if (!settings.h3DatagramEnabled || !settings.enableConnectProtocol) {
+        if (settings.h3Datagram != PeerSwitch.On || settings.enableConnectProtocol != PeerSwitch.On) {
             return Asked.Refused(UdpTunnelNotOpened.NotAsked.ProxyLacksSupport)
         }
         val fields = requestFields(wish)

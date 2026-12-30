@@ -17,18 +17,19 @@ import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -37,12 +38,12 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.Unclaimed
@@ -73,7 +74,7 @@ class CoreSharedPortTests {
         recordedBlocking {
             sharedPorts { server, client ->
                 val listener = serving(server)
-                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+                val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 // STUN crosses both ports in both directions while the QUIC connection on them is open.
                 assertStunCrosses(client, server)
@@ -91,7 +92,7 @@ class CoreSharedPortTests {
         recordedBlocking {
             sharedPorts { server, client ->
                 val listener = serving(server)
-                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+                val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 assertSharedPortEchoes(connection, 0)
                 connection.close(Shutdown.Immediate)
@@ -104,7 +105,7 @@ class CoreSharedPortTests {
                 // A second connection on the same branches once the first ones let go of them: one QUIC role per channel.
                 assertTrue(eventually(LENT_WAIT) { claimable(server.socket.quic) && claimable(client.socket.quic) }, "both let go")
                 val second = serving(server)
-                val again = launch { second.serve { handleStreams(::sharedPortEcho) } }
+                val again = launch { second.serve { acceptEachStream(::sharedPortEcho) } }
                 val reconnected = dial(client, server)
                 assertSharedPortEchoes(reconnected, 2)
                 assertTrue(client.socket.quic.isOpen, "the client's QUIC branch is the caller's, and stays open")
@@ -154,7 +155,7 @@ class CoreSharedPortTests {
             val client = sharedPort()
             try {
                 val listener = serving(server)
-                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+                val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 val at = shared.localAddress
                 // One datagram of each family, from the prober, while the QUIC connection is up.
@@ -219,7 +220,7 @@ class CoreSharedPortTests {
 
     private suspend fun serving(server: SharedPorts): QuicListener =
         assertIs<QuicServe.Serving<QuicListener>>(
-            serveQuicOnCore(server.socket.quic, platformTlsConfig(), options, memory = leakedMemory()),
+            serveQuicOnCore(server.socket.quic, platformTlsConfig(), options.forServer(), memory = leakedMemory()),
         ).value
 
     private suspend fun dial(
@@ -246,9 +247,9 @@ class CoreSharedPortTests {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
         /** A STUN Binding request (RFC 8489): type 0x0001, no attributes, the magic cookie, a 12-byte transaction id. */

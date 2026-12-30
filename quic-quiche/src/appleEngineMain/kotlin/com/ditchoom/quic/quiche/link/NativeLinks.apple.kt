@@ -28,5 +28,6 @@ internal actual fun nativeLinks(stack: NetStack.Native): NativeLinks {
                 }
             }
         },
+        clients = ClientSockets.ConnectedAlongThePath,
     )
 }

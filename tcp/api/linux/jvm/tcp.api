@@ -404,10 +404,6 @@ public final class com/ditchoom/tcp/LinkStats$NotCounted : com/ditchoom/tcp/Link
 }
 
 public final class com/ditchoom/tcp/LoopHandoff : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/tcp/HandoffKind;
-	public final fun component3-eDyw9hg ()J
-	public final fun component4-Nlr9PEE ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -509,9 +505,10 @@ public final class com/ditchoom/tcp/NoLimitReason$UnsupportedHost : com/ditchoom
 }
 
 public final class com/ditchoom/tcp/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
-	public fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;)V
-	public synthetic fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun atOnce (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
 	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
@@ -718,6 +715,7 @@ public abstract interface class com/ditchoom/tcp/TcpClientConnection : com/ditch
 public final class com/ditchoom/tcp/TcpClientConnection$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/tcp/TcpClientConnection;)J
 	public static fun getMemory (Lcom/ditchoom/tcp/TcpClientConnection;)Lcom/ditchoom/buffer/BufferFactory;
+	public static fun life (Lcom/ditchoom/tcp/TcpClientConnection;)Lcom/ditchoom/tcp/TcpConnectionLife;
 	public static fun stats (Lcom/ditchoom/tcp/TcpClientConnection;)Lcom/ditchoom/tcp/LinkStats;
 }
 
@@ -771,6 +769,7 @@ public abstract interface class com/ditchoom/tcp/TcpConnection : com/ditchoom/io
 	public synthetic fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public abstract fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public abstract fun isOpen ()Z
+	public fun life ()Lcom/ditchoom/tcp/TcpConnectionLife;
 	public abstract fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stats ()Lcom/ditchoom/tcp/LinkStats;
@@ -782,7 +781,26 @@ public final class com/ditchoom/tcp/TcpConnection$Companion {
 public final class com/ditchoom/tcp/TcpConnection$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/tcp/TcpConnection;)J
 	public static fun getMemory (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/buffer/BufferFactory;
+	public static fun life (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/tcp/TcpConnectionLife;
 	public static fun stats (Lcom/ditchoom/tcp/TcpConnection;)Lcom/ditchoom/tcp/LinkStats;
+}
+
+public abstract interface class com/ditchoom/tcp/TcpConnectionLife {
+}
+
+public final class com/ditchoom/tcp/TcpConnectionLife$Ended : com/ditchoom/tcp/TcpConnectionLife {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/TcpConnectionLife$Open : com/ditchoom/tcp/TcpConnectionLife {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TcpConnectionLife$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/tcp/TcpDelivery {
@@ -1053,10 +1071,6 @@ public final class com/ditchoom/tcp/TcpStep$OurDirectionEnded : com/ditchoom/tcp
 }
 
 public final class com/ditchoom/tcp/TcpUnfinished : com/ditchoom/sansio/Unfinished {
-	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/sansio/UnfinishedWhy;
-	public final fun component3-6dmygjs ()J
-	public final fun component4 ()Lcom/ditchoom/transport/Counted;
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -1086,7 +1100,6 @@ public final class com/ditchoom/tcp/TlsConfig : com/ditchoom/tcp/ClientTls {
 	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getCertificateCheck ()Lcom/ditchoom/transport/tls/CertificateCheck;
 	public fun hashCode ()I
-	public final fun isInsecure ()Z
 	public fun toString ()Ljava/lang/String;
 	public final fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/tcp/TlsConfig;
 	public final fun withApplicationProtocols ([Lcom/ditchoom/transport/tls/ApplicationProtocol;)Lcom/ditchoom/tcp/TlsConfig;
@@ -1149,15 +1162,5 @@ public final class com/ditchoom/tcp/UnsentWait : com/ditchoom/sansio/Fact, com/d
 	public final fun getUnsent-6dmygjs ()J
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
-public final class com/ditchoom/tcp/nio/SelectorTcpListener : com/ditchoom/tcp/PlatformTcpListener, com/ditchoom/tcp/TlsTerminatingServer {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/tcp/TcpConfig;)V
-	public synthetic fun <init> (Lcom/ditchoom/tcp/TcpConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun bind (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun isListening ()Z
-	public fun port-w_eRqFc ()I
 }
 

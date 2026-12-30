@@ -88,6 +88,17 @@ nw_connection_t _Nullable nw_udp_create_requiring(const char * _Nonnull host, co
     return nw_connection_create(endpoint, params);
 }
 
+nw_connection_t _Nullable nw_udp_create_from(const char * _Nonnull local_host, const char * _Nonnull host, const char * _Nonnull port, bool dont_fragment, int32_t interface_type)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port);
+    nw_endpoint_t local = nw_endpoint_create_host(local_host, "0");
+    if (endpoint == NULL || local == NULL) return NULL;
+    nw_parameters_t params = dont_fragment ? nw_udp_parameters_dont_fragment() : nw_udp_parameters();
+    if (interface_type != 0) nw_parameters_set_required_interface_type(params, (nw_interface_type_t)interface_type);
+    nw_parameters_set_local_endpoint(params, local);
+    return nw_connection_create(endpoint, params);
+}
+
 // The connections that take over a port share one privacy context: Network.framework answers a peer it already has a connection to with the
 // local port of its own choice, whatever the parameters ask, unless the context differs. One for the process, since it keeps each it is given.
 static nw_privacy_context_t _Nonnull nw_udp_takeover_context(void) API_AVAILABLE(macos(11.0), ios(14.0), watchos(7.0), tvos(14.0))

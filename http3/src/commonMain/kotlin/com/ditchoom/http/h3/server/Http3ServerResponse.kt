@@ -25,6 +25,8 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
 
@@ -39,6 +41,10 @@ internal class Http3ServerResponse(
     // Encodes a field section through the server's QPACK (dynamic when capacity > 0, else static).
     private val encodeSection: suspend (head: List<QpackHeaderField>, fields: Fields) -> SectionToSend,
 ) {
+    /** What the bounds of its writes are counted on: the clock of the connection's config. */
+    @OptIn(ExperimentalSansIoApi::class)
+    val clock: Clock get() = stream.clock
+
     private val body = Http3BodyWriter(stream)
 
     private var headersSent = false

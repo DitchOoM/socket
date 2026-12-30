@@ -88,7 +88,7 @@ By default the system judges a QUIC server's certificate chain (`SecTrust`, the 
 iOS, tvOS and watchOS and as it does for [TCP TLS](#tcp-and-tls): a company certificate installed by MDM or by hand is trusted, and one marked
 "Never Trust" is refused. See [QUIC on Apple](../core-concepts/tls-support-matrix.md#quic-on-apple).
 
-Anchors passed with `QuicOptions.withTrust(ClientTrust.Anchors(pem))` are loaded into quiche's BoringSSL, which then checks the chain in
+Anchors passed with `QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem))` are loaded into quiche's BoringSSL, which then checks the chain in
 the handshake; they must carry `CA:TRUE`, and a missing flag surfaces as an opaque handshake failure.
 
 ## Building

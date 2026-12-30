@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.AroundVpn
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
@@ -12,10 +13,11 @@ import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.LinkClass
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -1091,7 +1093,7 @@ internal class VirtualPair private constructor(
          * client's handshake completed, and stops both.
          */
         fun with(
-            options: QuicOptions,
+            options: QuicClientOptions,
             standby: StandbySource = StandbySource.None,
             oneWay: Duration = 30.milliseconds,
             tls: QuicTlsConfig = platformTlsConfig(),
@@ -1106,7 +1108,7 @@ internal class VirtualPair private constructor(
             clientApi: (QuicheApi) -> QuicheApi = { it },
             serverApi: (QuicheApi) -> QuicheApi = { it },
             /** The server's own options, made from [options]: a test may give the ends different idle timeouts. */
-            serverOptions: (QuicOptions) -> QuicOptions = { it },
+            serverOptions: (QuicServerOptions) -> QuicServerOptions = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
             serverFactory: BufferFactory = leakedMemory(),
             clientFactory: BufferFactory = leakedMemory(),
@@ -1126,6 +1128,8 @@ internal class VirtualPair private constructor(
             into: IntoVpn = IntoVpn.WhenBetter,
             /** Which networks the client may be on, and what is beside them. */
             routes: SocketRoutes = SocketRoutes.OfTheSystem,
+            /** How the client's first socket was pinned: to a radio's network beside the default one, or to none. */
+            pin: SocketPin = SocketPin.Default,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val taped = platformQuicheApi()
@@ -1139,10 +1143,9 @@ internal class VirtualPair private constructor(
                 api.setThreadVirtualTimeNanos(ORIGIN)
                 try {
                     pair.server =
-                        // A server keeps no standby link: the client's ask of one is not the server's to refuse.
                         replayServer(
                             serverApi(DrivenClockApi(api)),
-                            serverOptions(options).withStandbyLink(StandbyLink.OnDemand),
+                            serverOptions(options.forServer()),
                             serverFactory,
                             seat.io(pair.Socket(End.Server)),
                             pair.clock,
@@ -1175,6 +1178,7 @@ internal class VirtualPair private constructor(
                             around = around,
                             into = into,
                             routes = routes,
+                            pin = pin,
                         )
                     pair.clientKey = pair.client.local
                     pair.client.parts.start()
@@ -1231,7 +1235,7 @@ internal class VirtualPair private constructor(
      * flight goes out in the next pass; [ReplayClient.offer] says whether it waits for 0-RTT.
      */
     suspend fun reconnect(
-        options: QuicOptions,
+        options: QuicClientOptions,
         openedOn: OpenedOn = OpenedOn.Unknown,
         into: IntoVpn = IntoVpn.WhenBetter,
         wrapApi: (QuicheApi) -> QuicheApi = { it },
@@ -1292,7 +1296,7 @@ internal class VirtualPair private constructor(
     }
 
     /** The server stops and a new one, with [options], takes its place on the link; the client must reconnect. */
-    suspend fun restartServer(options: QuicOptions) {
+    suspend fun restartServer(options: QuicServerOptions) {
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
@@ -1313,7 +1317,7 @@ internal class VirtualPair private constructor(
     private val sessions = QuicSessionMemory(Clocks.System)
 
     /** [options] with the process's default session store made this pair's own; a test's own store stays. */
-    fun isolated(options: QuicOptions): QuicOptions =
+    fun isolated(options: QuicClientOptions): QuicClientOptions =
         if (options.sessionStore === QuicSessionStore.Default) options.withSessionStore(QuicSessionStore.InMemory(sessions)) else options
 
     /** Waits for what the core did off the pair's thread by design, as an application's session store it calls: see [SimTurns.outside]. */

@@ -8,7 +8,9 @@ import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -125,7 +127,7 @@ internal suspend fun traceCaptureWithin(
  * [memory] the server took for its capture when it was set up, so nothing is allocated for it here.
  */
 internal fun acceptedTraceCapture(
-    options: QuicOptions,
+    options: QuicServerOptions,
     marks: TimeSource,
     memory: TraceMemory,
     factories: CallTurns = factoryCalls,
@@ -167,7 +169,7 @@ internal fun acceptedTraceCapture(
 
 /** A server's part in its capture's memory, let go of with its own [memory]. A capture whose factory cannot make it fails the serve. */
 internal fun serverTraceMemory(
-    options: QuicOptions,
+    options: QuicServerOptions,
     clocks: Clocks,
     memory: EdgeMemory,
 ): TraceMemory =
@@ -295,7 +297,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
     /** Runs [use] with the client config of [options] and [handshake] on [api], built on the first use of its plan. */
     fun <T> withClientConfig(
         api: QuicheApi,
-        options: QuicOptions,
+        options: QuicClientOptions,
         handshake: HandshakeRule,
         ceiling: ReceiveCeiling,
         factory: BufferFactory,

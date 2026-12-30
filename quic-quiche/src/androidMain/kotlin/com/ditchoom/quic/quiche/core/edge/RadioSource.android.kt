@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -27,8 +26,8 @@ import kotlin.time.Duration
  * Android requests either radio's network (`ConnectivityManager.requestNetwork` for `TRANSPORT_WIFI` or
  * `TRANSPORT_CELLULAR` + `INTERNET`) as the request is opened, and pins the socket to the network it produces with
  * `android_setsocknetwork` on its handle (Android's stack is `qnet`). One not answered within
- * the bound, or refused, is the radio's typed unavailability; a network lost or replaced after it attached is
- * [RadioNow.Lost]. Letting the request go unregisters its callback on the setup lane, never on the caller's thread.
+ * the bound, or refused, is the radio's typed unavailability; a network lost after it attached is
+ * [RadioNow.Lost], and the one the radio gets in its place is told with its own pin. Letting the request go unregisters its callback on the setup lane, never on the caller's thread.
  */
 internal actual val radioSourceOfThisRuntime: RadioSource =
     RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { radio ->
@@ -77,13 +76,7 @@ private suspend fun answerOf(
         is Answer.Of ->
             when (val now = answer.state) {
                 is RadioNetworkState.Attached ->
-                    RadioAnswer.Attached(
-                        SocketPin.Network(
-                            NetworkId.Link(radio, now.network.networkHandle),
-                            NetworkPin.Handle(now.network.networkHandle),
-                        ),
-                        statesOf(state, now.network),
-                    )
+                    RadioAnswer.Attached(pinOn(radio, now.network), statesOf(state, radio))
                 is RadioNetworkState.Refused -> RadioAnswer.Unavailable(refusalOf(now.reason))
                 is RadioNetworkState.Closed -> RadioAnswer.Unavailable(NetworkRefusal.NoneIsHere)
             }
@@ -97,15 +90,21 @@ internal fun refusalOf(reason: RadioRequestRefusal): NetworkRefusal =
         is RadioRequestRefusal.NoApplicationContext -> NetworkRefusal.CannotChoose
     }
 
-/** Whether [state] still has [attached]: any other state, another network included, has lost it. */
+/** The pin that puts a socket on [network], which is [radio]'s. */
+private fun pinOn(
+    radio: NetworkKind.Radio,
+    network: Network,
+): SocketPin.Network = SocketPin.Network(NetworkId.Link(radio, network.networkHandle), NetworkPin.Handle(network.networkHandle))
+
+/** Which network [state] has for [radio]. */
 private fun statesOf(
     state: StateFlow<RadioNetworkState>,
-    attached: Network,
+    radio: NetworkKind.Radio,
 ): Flow<RadioNow> =
     state
         .map { now ->
             when (now) {
-                is RadioNetworkState.Attached -> if (now.network == attached) RadioNow.Attached else RadioNow.Lost
+                is RadioNetworkState.Attached -> RadioNow.Attached(pinOn(radio, now.network))
                 is RadioNetworkState.Requesting, is RadioNetworkState.Refused, is RadioNetworkState.Closed -> RadioNow.Lost
             }
-        }.distinctUntilChanged()
+        }

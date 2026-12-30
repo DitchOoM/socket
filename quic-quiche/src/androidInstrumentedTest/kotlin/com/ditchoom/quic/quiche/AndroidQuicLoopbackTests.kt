@@ -5,12 +5,13 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.forServer
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeout
@@ -32,9 +33,9 @@ import kotlin.time.Duration.Companion.seconds
 @RunWith(AndroidJUnit4::class)
 class AndroidQuicLoopbackTests {
     private val testQuicOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** Verify 127.0.0.2 is bindable (Linux/Android: yes by default for 127.0.0.0/8). */
@@ -67,7 +68,7 @@ class AndroidQuicLoopbackTests {
                             .toPeerKey()
                             .withPort(0)
                     val echo =
-                        withEchoListener("0.0.0.0", AndroidTestCerts.tlsConfig, testQuicOptions) { port ->
+                        withEchoListener("0.0.0.0", AndroidTestCerts.tlsConfig, testQuicOptions.forServer()) { port ->
                             echoAcrossAMove("127.0.0.1", port, testQuicOptions) { alias }
                         }
                     assertEquals("before", echo.before)

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -36,7 +37,7 @@ class QuicKeepsNothingTests {
     fun anEchoKeepsNothing() =
         recordedBlocking {
             val loops = LoopSet(1, clock = realClock, stack = testNetStack)
-            withCoreEchoServer(realClock, options = neverIdle) { server ->
+            withCoreEchoServer(realClock, options = neverIdle.forServer()) { server ->
                 val client = connectCore(realClock, server.port, loops = loops, options = neverIdle)
                 val stream = client.connection.openStream()
                 val out = BufferPool.io.allocate(PAYLOAD.bytes)

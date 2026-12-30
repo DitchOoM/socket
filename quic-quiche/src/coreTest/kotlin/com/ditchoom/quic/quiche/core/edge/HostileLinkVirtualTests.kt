@@ -5,18 +5,18 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -34,9 +34,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class HostileLinkVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -125,7 +125,7 @@ class HostileLinkVirtualTests {
         VirtualPair.with(options, oneWay = 20.milliseconds) { pair ->
             val server = acceptWhileTimeRuns(pair).public()
             val client = pair.client.connection.public()
-            val handling = launch { server.handleStreams { echo(this as QuicStream) } }
+            val handling = launch { server.acceptEachStream { echo(this as QuicStream) } }
             try {
                 var echoed = 0
                 var done = false
@@ -161,7 +161,7 @@ class HostileLinkVirtualTests {
     ): ByteArray {
         val server = acceptWhileTimeRuns(pair).public()
         val client = pair.client.connection.public()
-        val handling = launch { server.handleStreams { echo(this as QuicStream) } }
+        val handling = launch { server.acceptEachStream { echo(this as QuicStream) } }
         try {
             val back = ByteSink()
             var done = false

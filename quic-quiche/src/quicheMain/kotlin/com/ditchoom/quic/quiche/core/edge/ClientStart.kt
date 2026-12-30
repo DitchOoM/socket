@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.HandshakeBudget
 import com.ditchoom.quic.quiche.core.conn.Offer
 
@@ -40,7 +40,7 @@ internal class StartedClient(
      */
     suspend fun established(
         serverName: String,
-        options: QuicOptions,
+        options: QuicClientOptions,
         budget: HandshakeBudget,
     ): CoreClient {
         check.connected(options.resumption, offer, serverName, options, budget)

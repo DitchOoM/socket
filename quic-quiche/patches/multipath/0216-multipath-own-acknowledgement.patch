@@ -49,7 +49,7 @@ diff --git a/quiche/src/socket_multipath_carry.rs b/quiche/src/socket_multipath_
 diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
 --- a/quiche/src/socket_multipath_carry_tests.rs
 +++ b/quiche/src/socket_multipath_carry_tests.rs
-@@ -758,3 +758,38 @@ fn s5_6_the_rule_of_answers_gives_way_and_is_bounded() {
+@@ -714,3 +714,38 @@ fn s5_6_the_rule_of_answers_gives_way_and_is_bounded() {
      assert_eq!(agreed.carrying.wish_count(), 64);
      net.is_well();
  }

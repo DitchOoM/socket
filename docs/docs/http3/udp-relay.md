@@ -31,7 +31,7 @@ connection.openUdpRelay(UdpRelayRequest(proxy)) { // this: UdpRelayChannel, a bo
 }.fold({ }, { println("no address: $it") })
 ```
 
-The connection needs QUIC datagrams: `QuicOptions.withDatagrams(DatagramSupport.Enabled())`.
+The connection needs QUIC datagrams: `QuicClientOptions.withDatagrams(DatagramSupport.Enabled())`.
 
 ## The server
 

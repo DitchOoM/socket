@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PtoCeiling
@@ -112,6 +113,8 @@ class HandshakeDeadlineConnTests {
         probes: Long,
         received: Long,
     ) = QuicPathStats(
+        local = PeerKey.Unknown,
+        remote = PeerKey.Unknown,
         validationState = 0,
         active = true,
         recv = received,

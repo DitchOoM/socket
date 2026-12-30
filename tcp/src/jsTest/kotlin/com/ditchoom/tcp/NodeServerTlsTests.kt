@@ -88,7 +88,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(me, tls(trustingCa(true)), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port ->
                 connectTcp(
@@ -176,7 +176,7 @@ class NodeServerTlsTests {
             val events = ServerEvents()
             val seen = ArrayList<PeerCertificates>()
             withTlsServer(me, tls(trustingCa(false)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer), handler = {
-                seen += (tls as Tls.Negotiated).peerCertificates
+                seen += (tls as Tls.Negotiated).takePeerCertificates()
                 echoUntilEnd()
             }) { port ->
                 connectTcp(Dial("127.0.0.1", port), client(null)) { echoOnce("anon") }.orReturn { error("$it") }
@@ -198,7 +198,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(me, tls(), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port ->
                 connectTcp(Dial("127.0.0.1", port), client(clientIdentity())) { echoOnce("n") }.orReturn { error("$it") }

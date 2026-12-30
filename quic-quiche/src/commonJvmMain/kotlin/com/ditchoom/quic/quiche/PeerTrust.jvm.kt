@@ -1,21 +1,26 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.X509PinFields
+import com.ditchoom.quic.trust.ServerRoots
 
 /**
  * With anchors of the caller's own, or no check asked for, BoringSSL has the chain in the handshake. Otherwise the system's trust
  * decides, where [systemTrust] says.
  */
-internal actual fun platformChainTrust(options: QuicOptions): PlatformChainTrust =
-    if (resolveVerifyPeer(options) && options.trustedCaCertificatesPem.isEmpty()) {
-        when (val trust = systemTrust) {
-            is SystemTrust.Roots -> PlatformChainTrust.InHandshake
-            is SystemTrust.Judge -> trust.check
-        }
-    } else {
-        PlatformChainTrust.InHandshake
+internal actual fun platformChainTrust(options: QuicClientOptions): PlatformChainTrust =
+    when (val asked = rootsAsked(options)) {
+        RootsAsked.NoChain -> PlatformChainTrust.InHandshake
+        is RootsAsked.Checked ->
+            when (asked.roots) {
+                is ServerRoots.Anchors -> PlatformChainTrust.InHandshake
+                ServerRoots.System ->
+                    when (val trust = systemTrust) {
+                        is SystemTrust.Roots -> PlatformChainTrust.InHandshake
+                        is SystemTrust.Judge -> trust.check
+                    }
+            }
     }
 
 /** What a system's trust is: a list of roots, or a judge of a chain and a name. */
@@ -35,5 +40,3 @@ internal sealed interface SystemTrust {
 internal expect val systemTrust: SystemTrust
 
 internal actual fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields? = parsePinnedLeafFieldsJvm(der)
-
-internal actual val rootsHere: RootsHere get() = RootsHere.SystemOnly

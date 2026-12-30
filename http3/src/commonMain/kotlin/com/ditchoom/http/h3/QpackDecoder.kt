@@ -61,7 +61,7 @@ internal class QpackDecoder(
             is QpackEncoderInstruction.InsertWithLiteralName -> insertOrThrow(instruction.name, instruction.value)
             is QpackEncoderInstruction.Duplicate -> {
                 val entry = relativeEntry(instruction.index)
-                insertOrThrow(entry.name, entry.value)
+                table.duplicate(entry).let { }
             }
         }
     }
@@ -285,11 +285,12 @@ internal class QpackDecoder(
         value: String,
     ) {
         if (table.insert(name, value) == null) {
-            throw Http3StreamException(
-                Http3Violation.Qpack.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
-            )
+            throw exceedsCapacity(qpackEntrySize(name, value))
         }
     }
+
+    private fun exceedsCapacity(size: Long) =
+        Http3StreamException(Http3Violation.Qpack.QpackInsertExceedsCapacity(size.bytes, table.capacity.bytes))
 }
 
 /** What [QpackDecoder.read] made of a field section. */

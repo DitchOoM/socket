@@ -14,14 +14,15 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkStands
@@ -29,7 +30,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,9 +55,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreNetworkAtCloseTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
     private val wifi = NetworkId.Link(NetworkKind.Wifi, 1L)
@@ -176,8 +176,9 @@ class CoreNetworkAtCloseTests {
      */
     @Test
     fun aLostPinnedRadioKeepsTheConnectionUntilItsIdleTimeoutEndsItAsNetworkLost() {
-        val states = MutableStateFlow(RadioNow.Attached)
-        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, NetworkPin.Handle(1L)), states)
+        val on = SocketPin.Network(wifi, NetworkPin.Handle(1L))
+        val states = MutableStateFlow<RadioNow>(RadioNow.Attached(on))
+        val pin = FirstPin.Radio(NetworkKind.Wifi, on, states)
         lateinit var sight: NetworkSight
         VirtualPair.with(options, sight = { clock -> sightOf(pin, NetworkMonitor.AlwaysAvailable, clock).also { sight = it } }) { pair ->
             val watching = Job(coroutineContext[Job])
@@ -208,7 +209,8 @@ class CoreNetworkAtCloseTests {
      */
     @Test
     fun aVpnTakesNoPinnedRadioFromItsConnection() {
-        val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, NetworkPin.Handle(1L)), MutableStateFlow(RadioNow.Attached))
+        val on = SocketPin.Network(wifi, NetworkPin.Handle(1L))
+        val pin = FirstPin.Radio(NetworkKind.Wifi, on, MutableStateFlow(RadioNow.Attached(on)))
         for ((around, told) in listOf(
             AroundVpn.Never to
                 listOf(

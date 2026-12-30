@@ -48,7 +48,7 @@ class Http3LoopbackDiagnostics {
     }
 
     /**
-     * Connections whose [Http3Connection.connectionError] should be read at [report] time.
+     * Connections whose [Http3Connection.connectionErrorOrNull] should be read at [report] time.
      *
      * WHY this exists: the peer that *raises* a protocol violation keeps it fully typed, but the peer
      * that *observes* the close only ever sees the opaque wire code. #291 failed with
@@ -219,7 +219,7 @@ class Http3LoopbackDiagnostics {
             // is only "some QPACK decoder-stream error"; the violation names which of the four and its
             // operands, which is the difference between a hypothesis and a fix (#291).
             connections.load().forEach { (side, connection) ->
-                connection.connectionError?.let { e ->
+                connection.connectionErrorOrNull?.let { e ->
                     appendLine("$side connection-level H3 violation: ${e.violation}")
                     appendLine("  -> ${e.violation.describe()} (error code 0x${e.errorCode.toString(16)})")
                 }

@@ -48,7 +48,7 @@ internal class HeldDatagrams(
         while (true) {
             val at = next.load()
             if (at >= waiting.size) return HeldDatagram.NoneLeft
-            if (next.compareAndSet(at, at + 1)) return HeldDatagram.Taken(waiting[at].let { it.lend(it.remaining, factory) })
+            if (next.compareAndSet(at, at + 1)) return HeldDatagram.Taken(waiting[at].copied(factory))
         }
     }
 

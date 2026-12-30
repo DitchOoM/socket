@@ -111,6 +111,13 @@ internal class ClientParts(
 
     /** Whether the connect checks the server's chain after the handshake, and so copies it. */
     private val chainSource = chainSourceOf(w.options, w.memory.factory())
+
+    /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
+    val news = PathNewsCell()
+
+    /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
+    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
+
     private val beside = VpnBeside()
     private val edge =
         EdgeState(
@@ -121,10 +128,8 @@ internal class ClientParts(
             w.sight,
             ticketWait = ticketWaitOf(chainSource),
             watch = EdgeWatch(w.clocks.marks, beside),
+            answers = PeerAnswers.of(w.silence, carried, w.clocks.marks),
         )
-
-    /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
-    val news = PathNewsCell()
 
     val spread: Spread = w.spread
 
@@ -153,9 +158,6 @@ internal class ClientParts(
             is SocketRoutes.Of -> stands(may.allowed.named(on), may.allowed.standsOver(on, leads))
         }
     }
-
-    /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
-    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
 
     /**
      * The standby link the caller last asked the connection to keep, which its network feed takes up; shut where none
@@ -196,7 +198,7 @@ internal class ClientParts(
                     ask,
                     w.access,
                     chainSource,
-                    SilenceRule(w.silence, probeCapOf(w.options), news, w.spread),
+                    SilenceRule(w.silence, probeCapOf(w.options), news, w.spread, w.pin),
                     earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
                 ),
             address =

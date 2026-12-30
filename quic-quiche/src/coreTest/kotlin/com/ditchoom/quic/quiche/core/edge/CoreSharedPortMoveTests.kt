@@ -12,7 +12,8 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.moveWantedWork
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.path.MoveWanted
@@ -53,11 +54,11 @@ class CoreSharedPortMoveTests {
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                     platformTlsConfig(),
-                    coreTestOptions,
+                    coreTestOptions.forServer(),
                     memory = leakedMemory(),
                 )
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
-            val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+            val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
             val shared =
                 UdpSocket
                     .bind(

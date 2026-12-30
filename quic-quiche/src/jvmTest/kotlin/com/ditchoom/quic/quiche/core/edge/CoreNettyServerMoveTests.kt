@@ -8,8 +8,8 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.NettyQuicEchoServer
 import com.ditchoom.quic.quiche.PathDelayRelay
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -24,10 +24,10 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -458,9 +458,9 @@ class CoreNettyServerMoveTests {
         val POLL = 10.milliseconds
 
         val CLIENT_OPTIONS =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ALPN))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withActiveConnectionIdLimit(CLIENT_ID_LIMIT)
     }

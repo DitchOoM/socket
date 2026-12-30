@@ -5,7 +5,7 @@
 #include <Foundation/Foundation.h>
 
 // ============================================================
-// TLS identity (a PKCS#12 store imported to process memory only; PEM is not supported on Apple)
+// TLS identity (a PKCS#12 store or a PEM chain and key, in process memory only)
 // ============================================================
 
 // Why an identity could not be made: the store's own faults (the Kotlin TlsIdentityFault of the same name), or the system's.
@@ -14,6 +14,10 @@ static const int32_t IdentityFaultIncomplete = 2;
 static const int32_t IdentityFaultWrongPassword = 3;
 // Not known to be the store's fault: the system failed, or gave no identity and no reason. The status says what it answered.
 static const int32_t IdentityFaultSystem = 4;
+// Of a PEM identity: the key is no RSA or EC key this system takes, it is not the leaf's, or this system has no SecIdentityCreate.
+static const int32_t IdentityFaultUnsupportedKey = 5;
+static const int32_t IdentityFaultKeyDoesNotMatch = 6;
+static const int32_t IdentityFaultNoPem = 7;
 
 // An identity is an opaque object (a sec_identity_t, which Kotlin never touches), reference counted by Kotlin and released
 // with it. Nothing is written to any keychain: the key lives in this process only.
@@ -29,6 +33,10 @@ id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * 
 // trust service gives no chain it leaves the identity out and still answers errSecSuccess, exactly as for a store with no key. So the
 // store is asked: Incomplete only when it shows no private key, or no certificate.
 int32_t nw_helper_identity_fault(NSData * _Nonnull store, int32_t status);
+
+// An identity from the PEM certificates of [chain], leaf first, and the one unencrypted PKCS#8 key of [key], or nil with the IdentityFault in
+// [fault]. The key is made by SecKeyCreateWithData and joined to the leaf by SecIdentityCreate, which both write to no keychain.
+id _Nullable nw_helper_identity_from_pem(NSData * _Nonnull chain, NSData * _Nonnull key, int32_t * _Nonnull fault);
 
 // ============================================================
 // TCP receive/send helpers (dispatch_data_t <-> NSData bridge)

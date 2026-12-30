@@ -14,6 +14,7 @@ import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.tcp.TcpConnectionLife
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlin.test.Test
@@ -70,6 +71,7 @@ abstract class TcpBidiStreamContract(
             val asked = pair.accepted.readToEnd()
             assertEquals("ping", asked.text)
             assertSame(End.PeerFinished, asked.end)
+            assertSame(TcpConnectionLife.Open, pair.accepted.life(), "the peer ended its own direction only")
             pair.accepted.write { writeText("pong:${asked.text}") }.mustSucceed()
             pair.accepted.closeWrite().mustSucceed()
             val answered = pair.client.readToEnd()
@@ -103,6 +105,12 @@ abstract class TcpBidiStreamContract(
                 pair.accepted.abort()
                 assertIs<End.PeerReset>(writing.await().failureOrFail(), "$shape")
                 assertIs<End>(pair.client.write { writeText("more") }.failureOrFail(), "$shape: a write after it")
+                assertIs<End.PeerReset>(assertIs<TcpConnectionLife.Ended>(pair.client.life(), "$shape").end, "$shape")
+                pair.client.abort()
+                assertIs<End.PeerReset>(
+                    assertIs<TcpConnectionLife.Ended>(pair.client.life(), "$shape").end,
+                    "$shape: the first cause stays",
+                )
             }
         }
 
@@ -116,7 +124,9 @@ abstract class TcpBidiStreamContract(
         runTcpContract(pairs) {
             val pair = pairs.create()
             val hearing = async { pair.accepted.readToEnd() }
+            assertSame(TcpConnectionLife.Open, pair.client.life())
             pair.end()
+            assertIs<End.WeClosed>(assertIs<TcpConnectionLife.Ended>(pair.client.life()).end)
             for (shape in MessageShape.entries) {
                 assertIs<End.WeClosed>(pair.client.writeMessage('a', SHORT_MESSAGE, shape).failureOrFail(), "$shape")
             }

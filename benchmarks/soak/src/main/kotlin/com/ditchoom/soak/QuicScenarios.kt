@@ -297,7 +297,7 @@ class QuicSide(
                 expectEcho = true,
                 readUntilEnd = true,
             )
-            val ended = withTimeoutOrNull(10_000) { awaitConnectionEnd() }
+            val ended = withTimeoutOrNull(10_000) { awaitQuicEnd() }
             if (ended ==
                 null
             ) {
@@ -336,7 +336,7 @@ class QuicSide(
     suspend fun idleUntilTimeout() {
         connected {
             val t0 = System.nanoTime()
-            val ended = withTimeoutOrNull(25_000) { awaitConnectionEnd() }
+            val ended = withTimeoutOrNull(25_000) { awaitQuicEnd() }
             val took = (System.nanoTime() - t0) / 1_000_000
             if (ended == null) Stats.add("cli.$kind.idleNeverEnded") else Stats.add("cli.$kind.idleEnded")
             Stats.add("cli.$kind.idleMs", took)

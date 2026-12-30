@@ -30,6 +30,7 @@ import com.ditchoom.network.NetworkUse
 import com.ditchoom.network.asLinkAddress
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.networkId
+import com.ditchoom.network.switchesOfThisHost
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.ConnectionNetwork
@@ -85,11 +86,16 @@ class AllowedRoutes(
     private val dialed: Dialed,
     private val device: NetworkMonitor,
     private val platform: BindingPlatform,
+    private val switches: suspend (List<NetworkInterfaceInfo>) -> Set<String> = ::switchesOfThisHost,
     private val interfaces: suspend () -> List<NetworkInterfaceInfo> = ::listNetworkInterfaces,
 ) {
     /** The interfaces of a host that puts a socket on one of them, as [readCards] found them. */
     @Volatile
     private var read: List<NetworkInterfaceInfo> = emptyList()
+
+    /** The names of those of [read] that lead to this host alone: a choice by kind finds no network in one beside the default. */
+    @Volatile
+    private var hostsOwn: Set<String> = emptySet()
 
     constructor(
         allowed: AllowedNetworks,
@@ -109,7 +115,11 @@ class AllowedRoutes(
 
     /** Reads the interfaces of a host that has several, off the caller's thread; [system] finds one among them that the choice names. */
     suspend fun readCards() {
-        if (allowed != AllowedNetworks.All && platform == BindingPlatform.Posix) read = interfaces()
+        if (allowed != AllowedNetworks.All && platform == BindingPlatform.Posix) {
+            val found = interfaces()
+            hostsOwn = switches(found)
+            read = found
+        }
     }
 
     /** Whether the network [id] is still there, by the last [readCards] or the monitor's last word; what neither tells of is. */
@@ -173,7 +183,7 @@ class AllowedRoutes(
         var refusal = why
         for (id in others(state.networkId)) {
             val traits = traits(id)
-            when (val verdict = allowed.verdictOn(traits)) {
+            when (val verdict = allowed.verdictOn(if (isHostsOwn(id)) traits.ofNoToldKind() else traits)) {
                 NetworkVerdict.Allowed -> {
                     val bindable = id.pinOn(platform)
                     if (bindable is Bindable.To) {
@@ -201,6 +211,11 @@ class AllowedRoutes(
                     is LinkAddresses.Reported -> links.byLink.keys.filter { it != default }
                 }
         }
+
+    private fun isHostsOwn(id: NetworkId): Boolean = hostsOwn.isNotEmpty() && read.any { it.name in hostsOwn && it.id().isOnThe(id) }
+
+    /** These traits without the kind: what is left to choose the network by is its name and its addresses. */
+    private fun NetworkTraits.ofNoToldKind() = NetworkTraits(CarriedBy.Untold, named, addresses)
 
     /** What is known of the network [id]: what the monitor says, and on a host with several cards what the interface itself says. */
     internal fun traits(id: NetworkId): NetworkTraits {

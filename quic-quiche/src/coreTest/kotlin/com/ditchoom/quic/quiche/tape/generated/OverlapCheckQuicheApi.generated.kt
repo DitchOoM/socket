@@ -1187,16 +1187,6 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
-    override fun connRaiseMaxPathId(conn: QuicheConn, largest: MultipathId): Int {
-        val key = conn.handle
-        val owned = guard.enter(key, "connRaiseMaxPathId")
-        try {
-            return inner.connRaiseMaxPathId(conn, largest)
-        } finally {
-            guard.leave(key, owned)
-        }
-    }
-
     override fun connScidsLeftOnPath(conn: QuicheConn, path: MultipathId): Long {
         val key = conn.handle
         val owned = guard.enter(key, "connScidsLeftOnPath")
@@ -1237,16 +1227,6 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
-    override fun connMovePath(conn: QuicheConn, path: MultipathId, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): QuicheNumber {
-        val key = conn.handle
-        val owned = guard.enter(key, "connMovePath")
-        try {
-            return inner.connMovePath(conn, path, localAddr, localLen, peerAddr, peerLen)
-        } finally {
-            guard.leave(key, owned)
-        }
-    }
-
     override fun connAbandonPath(conn: QuicheConn, path: MultipathId, errorCode: Long): Int {
         val key = conn.handle
         val owned = guard.enter(key, "connAbandonPath")
@@ -1262,26 +1242,6 @@ internal class OverlapCheckQuicheApi(
         val owned = guard.enter(key, "connSetPathWish")
         try {
             return inner.connSetPathWish(conn, path, wish)
-        } finally {
-            guard.leave(key, owned)
-        }
-    }
-
-    override fun connSetStreamPlace(conn: QuicheConn, streamId: QuicStreamId, place: StreamPlace): Int {
-        val key = conn.handle
-        val owned = guard.enter(key, "connSetStreamPlace")
-        try {
-            return inner.connSetStreamPlace(conn, streamId, place)
-        } finally {
-            guard.leave(key, owned)
-        }
-    }
-
-    override fun connHoldPath(conn: QuicheConn, path: MultipathId, writes: PathWrites): Int {
-        val key = conn.handle
-        val owned = guard.enter(key, "connHoldPath")
-        try {
-            return inner.connHoldPath(conn, path, writes)
         } finally {
             guard.leave(key, owned)
         }

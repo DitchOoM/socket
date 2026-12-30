@@ -303,7 +303,8 @@ class MemoryLink(
     }
 
     private inner class Writes : WriteRoute {
-        private val inOrder = OrderedWrites(::take, ::takeAll)
+        override val clock: Clock get() = this@MemoryLink.clock
+        private val inOrder = OrderedWrites(this@MemoryLink.clock, ::take, ::takeAll)
 
         override fun now(bytes: ReadBuffer): Any {
             if (sends.load() !is Sends.Free) return NotNow
@@ -339,13 +340,14 @@ class MemoryLink(
         ) {
             val held = sends.load()
             if (held is Sends.Stalled) {
-                recordFirst(bytes, held.allowance.exchange(0))
+                val first = minOf(held.allowance.exchange(0), bytes.remaining())
+                recordFirst(bytes, first)
                 if (!clock.within(deadline, { false }) {
                         held.resumed.await()
                         true
                     }
                 ) {
-                    throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
+                    throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, first.toLong()))
                 }
             }
             peerGone.load()?.let { throw it }

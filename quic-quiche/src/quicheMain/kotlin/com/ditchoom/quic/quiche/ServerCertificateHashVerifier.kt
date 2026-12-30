@@ -8,7 +8,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toHexString
-import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.transport.CertificateHashPinningFailure
@@ -38,7 +37,7 @@ private const val MAX_PEER_CERT_CAPACITY = MAX_CERT_CAPACITY
  * It takes the **buffer**, not its address: quiche writes into that memory on the driver loop, so what
  * keeps it mapped has to travel with the address (see [QuicheMemory]).
  *
- * Under the default [CertificateHashVerification.HashOnly] the quiche handshake ran with `verify_peer`
+ * With [com.ditchoom.quic.trust.QuicCertificateCheck.PinnedOnly] the quiche handshake ran with `verify_peer`
  * off (see [applyQuicOptions]); this leaf-hash match is the sole trust check, matching the browser.
  *
  * Once the hash matches, the W3C `serverCertificateHashes` certificate constraints (validity ≤ 14 days,

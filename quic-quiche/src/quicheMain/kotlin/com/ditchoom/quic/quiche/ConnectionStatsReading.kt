@@ -2,9 +2,13 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.quic.QuicActivePathStats
+import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
+import com.ditchoom.quic.QuicPath
+import com.ditchoom.quic.QuicPathEnds
+import com.ditchoom.quic.QuicPathUse
+import com.ditchoom.quic.QuicRoundTrip
 import com.ditchoom.quic.QuicStatsRead
 import kotlin.time.Duration
 
@@ -15,12 +19,14 @@ import kotlin.time.Duration
  * the same way on replay.
  *
  * Field subset (documented omissions from the C struct):
- *  - `local_addr`/`peer_addr` sockaddrs — path identity is already carried as [PeerKey] at the
- *    datagram seam; duplicating raw sockaddr bytes here would re-open the ByteArray door.
  *  - `dgram_recv`/`dgram_sent` — connection-level datagram counters are on [QuicConnStats].
  *  - `max_bandwidth`/`startup_exit_cwnd` — CC-tuning diagnostics, not needed by the trace tier.
  */
 internal data class QuicPathStats(
+    /** The path's address on this side, as quiche has it. */
+    val local: PeerKey,
+    /** The peer's address on it. */
+    val remote: PeerKey,
     /** Raw `validation_state` (ssize_t) — quiche's path validation progress. */
     val validationState: Long,
     /** Whether this path is active. */
@@ -101,10 +107,23 @@ internal data class QuicConnStats(
     val pathsCount: Long,
 )
 
-/** The public statistics of a connection whose counters read [conn] and whose active path read [active]. */
-internal fun publicStatsOf(
+/** What a connection knows of its paths that quiche does not say. */
+internal fun interface KnownPaths {
+    /** What the connection does with [path], and the network it runs over. */
+    fun placeOf(path: QuicPathStats): PathPlace
+}
+
+internal class PathPlace(
+    val use: QuicPathUse,
+    val network: NetworkId,
+)
+
+/**
+ * The public statistics of a connection whose counters read [conn], over [paths], with [drops] as its datagram drops.
+ */
+private fun publicStatsOf(
     conn: QuicConnStats,
-    active: ActivePath,
+    paths: List<QuicPath>,
     drops: QuicDatagramDrops,
 ): QuicConnectionStats =
     QuicConnectionStats(
@@ -120,21 +139,24 @@ internal fun publicStatsOf(
         streamBytesRetransmitted = conn.streamRetransBytes,
         datagramsSent = conn.dgramSent,
         datagramsReceived = conn.dgramRecv,
-        paths = conn.pathsCount.toInt(),
-        activePath =
-            when (active) {
-                is ActivePath.Read -> publicPathOf(active.stats)
-                ActivePath.Unreadable -> QuicActivePathStats.BetweenPaths
-            },
+        paths = paths,
         datagramDrops = drops,
     )
 
-private fun publicPathOf(path: QuicPathStats): QuicActivePathStats =
-    QuicActivePathStats.Measured(
-        smoothedRtt = path.rtt,
-        minRtt = path.minRtt,
-        maxRtt = path.maxRtt,
-        rttVariance = path.rttvar,
+private fun publicPathOf(
+    path: QuicPathStats,
+    place: PathPlace,
+): QuicPath =
+    QuicPath(
+        ends = QuicPathEnds(path.local.toSocketAddress(), path.remote.toSocketAddress(), place.network),
+        use = place.use,
+        // quiche's largest sample is zero until there is one.
+        roundTrip =
+            if (path.maxRtt == Duration.ZERO) {
+                QuicRoundTrip.Assumed(path.rtt)
+            } else {
+                QuicRoundTrip.Measured(path.rtt, path.minRtt, path.maxRtt, path.rttvar)
+            },
         congestionWindowBytes = path.cwnd.bytes,
         pathMtuBytes = path.pmtu.bytes,
         deliveryRateBytesPerSecond = path.deliveryRate,
@@ -144,21 +166,33 @@ private fun publicPathOf(path: QuicPathStats): QuicActivePathStats =
         packetsLost = path.lost,
     )
 
+/** [conn]'s paths as the public type, the one that carries first. One whose validation failed is none. */
+private fun QuicheApi.readPaths(
+    conn: QuicheConn,
+    known: KnownPaths,
+): List<QuicPath> {
+    val paths = ArrayList<QuicPath>(2)
+    var index = 0L
+    while (true) {
+        val path = connPathStats(conn, index++) ?: return paths
+        if (path.validationState < 0 && !path.active) continue
+        val shown = publicPathOf(path, known.placeOf(path))
+        if (path.active) paths.add(0, shown) else paths.add(shown)
+    }
+}
+
 /** A connection whose datagram drops nothing counted. */
 internal val NO_DATAGRAM_DROPS = QuicDatagramDrops(0, 0, 0, 0, 0, 0, 0)
 
 /** The counters of a binding without the stats call. */
 private val UNBOUND_STATS = QuicConnStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
-/**
- * Reads [conn]'s statistics as the public type, with [drops] as its datagram drops. A binding without the stats call, a
- * test double, reads as all zero.
- */
+/** [conn]'s counters. A binding without the stats call, a test double, reads as all zero. */
+internal fun QuicheApi.readCounters(conn: QuicheConn): QuicConnStats = connStats(conn) ?: UNBOUND_STATS
+
+/** Reads [conn]'s statistics as the public type, its paths as [known] places them, with [drops] as its datagram drops. */
 internal fun QuicheApi.readStats(
     conn: QuicheConn,
+    known: KnownPaths,
     drops: QuicDatagramDrops = NO_DATAGRAM_DROPS,
-): QuicStatsRead =
-    when (val stats = connStats(conn)) {
-        null -> QuicStatsRead.Read(publicStatsOf(UNBOUND_STATS, readActivePath(conn), drops))
-        else -> QuicStatsRead.Read(publicStatsOf(stats, readActivePath(conn), drops))
-    }
+): QuicStatsRead = QuicStatsRead.Read(publicStatsOf(readCounters(conn), readPaths(conn, known), drops))

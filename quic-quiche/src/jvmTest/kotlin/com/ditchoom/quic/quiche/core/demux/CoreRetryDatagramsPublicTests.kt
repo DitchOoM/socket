@@ -12,11 +12,12 @@ import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
@@ -36,7 +37,7 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** Retry and NEW_TOKEN address validation through the public API, with datagrams on or off at either end. */
 class CoreRetryDatagramsPublicTests {
-    private fun options(on: Boolean): QuicOptions =
+    private fun options(on: Boolean): QuicClientOptions =
         coreTestOptions
             .withDatagrams(if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
             .withHandshakePolicy(HandshakePolicy.Bounded(5.seconds))
@@ -73,8 +74,8 @@ class CoreRetryDatagramsPublicTests {
         withCoreServer(
             realClock,
             config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = future, clocks = realClock.clocks),
-            options = options(serverDatagrams),
-            onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
+            options = options(serverDatagrams).forServer(),
+            onConnection = { core -> core.public().acceptEachStream { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->
             repeat(2) {
                 connectionScope {

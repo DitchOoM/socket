@@ -149,13 +149,6 @@ class PackingWriter(
     /** Callers waiting for the owner to settle their abandoned write: read by the owner to know whether to sweep. */
     private val abandoned = AtomicInt(0)
 
-    /** Gave-up writes (expired deadlines) that may have left bytes on the wire: the caller ends the link. Counted, never reset. */
-    private val leftBytes = AtomicInt(0)
-
-    /** How many deadline give-ups so far may have left part of their write on the wire: read before and after a bounded write. */
-    @InternalIoApi
-    val giveUpsWithBytesOut: Int get() = leftBytes.load()
-
     /** Whether a caller waits for the owner to settle its abandoned write. */
     @InternalIoApi
     val abandonedPending: Boolean get() = abandoned.load() > 0
@@ -169,14 +162,19 @@ class PackingWriter(
 
     /**
      * Writes all of [buffer]'s remaining bytes, packed with whatever else is owed. Answers how many. Whether [buffer]'s
-     * position moved is the sink's: a channel that moves it (NIO) has; otherwise the caller moves it on success.
+     * position moved is the sink's: a channel that moves it (NIO) has; otherwise the caller moves it on success. A caller that is given up at a
+     * bound asks [asks] what went.
      */
-    suspend fun write(buffer: ReadBuffer): Int {
+    suspend fun write(
+        buffer: ReadBuffer,
+        asks: AsksWhatWent = AsksWhatWent.NoOne,
+    ): Int {
         val total = buffer.remaining()
         if (total == 0) return 0
         // The immediate path stays in this function: a second suspend function would cost a continuation per write.
-        if (sink.mayDefer != GatherStart.Now) return writeDeferrable(buffer, total)
+        if (sink.mayDefer != GatherStart.Now) return writeDeferrable(buffer, total, asks)
         val write = SuspendedWrite(buffer, resume)
+        asks.about(write)
         try {
             suspendCancellableCoroutine<Unit> { cont ->
                 write.cont = cont
@@ -196,7 +194,10 @@ class PackingWriter(
      * bytes. A list longer than [MAX_BATCH] non-empty buffers (the vector limit) goes as several gathers, one behind the other, and
      * counts a [WriteTally.split]. Position moves as in [write]: the sink's to say.
      */
-    suspend fun writeGroup(buffers: List<ReadBuffer>): Int {
+    suspend fun writeGroup(
+        buffers: List<ReadBuffer>,
+        asks: AsksWhatWent = AsksWhatWent.NoOne,
+    ): Int {
         var total = 0
         var runs = 0
         for (buffer in buffers) {
@@ -207,12 +208,13 @@ class PackingWriter(
             }
         }
         if (runs == 0) return 0
-        if (runs == 1) return write(buffers.first { it.remaining() > 0 })
+        if (runs == 1) return write(buffers.first { it.remaining() > 0 }, asks)
         if (runs > MAX_BATCH) tally.split()
         val group = GroupWait(resume)
         val members = arrayOfNulls<GroupMember>(runs)
         var made = 0
         for (buffer in buffers) if (buffer.remaining() > 0) members[made++] = BufferMember(buffer, group)
+        asks.about(members[runs - 1]!!)
         writeMembers(group, members)
         return total
     }
@@ -225,6 +227,7 @@ class PackingWriter(
     suspend fun writeStaged(
         buffers: List<ReadBuffer>,
         pieces: StagedPieces,
+        asks: AsksWhatWent = AsksWhatWent.NoOne,
     ): Int {
         var total = 0
         var count = 0
@@ -247,6 +250,7 @@ class PackingWriter(
                 members[made++] = StagedMember(buffer, at, minOf(pieces.bytes, buffer.limit() - at), pieces, group)
             }
         }
+        asks.about(members[count - 1]!!)
         writeMembers(group, members)
         return total
     }
@@ -336,7 +340,6 @@ class PackingWriter(
             settledByOwner(members[members.size - 1]!!, expired)
             return
         }
-        if (expired) leftBytes.incrementAndFetch().let { }
         for (member in members) member!!.goOnFromCopy(sink.copies)
         for (member in members) readNoMore(member!!)
     }
@@ -518,7 +521,10 @@ class PackingWriter(
                     lead.continuesGroup = made > 0
                     lead
                 }
-            previous?.nextInBatch = member
+            if (previous != null) {
+                previous.nextInBatch = member
+                member.below = previous
+            }
             previous = member
             made++
         }
@@ -548,8 +554,10 @@ class PackingWriter(
     private suspend fun writeDeferrable(
         buffer: ReadBuffer,
         total: Int,
+        asks: AsksWhatWent,
     ): Int {
         val write = DeferrableWrite(buffer, resume)
+        asks.about(write)
         // Resumed with Unit, not the count, and given up in a catch on the caller's thread, not in a cancellation
         // handler: a boxed count, or the record kotlinx keeps of a handler, would be an allocation on the completing
         // thread per write. A gather skips a write whose caller is already cancelled, as the handler did.
@@ -747,7 +755,7 @@ class PackingWriter(
     /**
      * Owner only, with no call in progress on the batch: a taken message whose caller gave up is settled, all its buffers as one, those in no
      * gather yet included; its last buffer has the caller's word. Nothing of it on the wire: it leaves the queue as if it was never taken. An
-     * expired deadline with bytes out ends the link (the caller counts it, [giveUpsWithBytesOut]); a cancel is finished from a copy of the
+     * expired deadline with bytes out ends the link; a cancel is finished from a copy of the
      * unsent rest, so the caller may free its memory and the peer never sees half a message.
      */
     private fun sweepBatch() {
@@ -782,7 +790,7 @@ class PackingWriter(
                     withdraw(first, last)
                 }
                 gaveUp == GaveUp.EXPIRED -> {
-                    // The link ends, which fails this gather; the caller counts it and leaves with the failure.
+                    // The link ends, which fails this gather; the caller leaves with the failure, and is told what went.
                     sink.takenCancelled()
                     settled(last)
                     before = lastHere
@@ -1000,30 +1008,23 @@ class PackingWriter(
      * bytes untouched. One in a gather is settled by the gather's owner (see [sweepBatch]): withdrawn when no byte of it is out,
      * else a cancel lets it finish from a copy of what is unsent (the link goes on, and no half message reaches the wire), and
      * an expired deadline with bytes out ends the link. Where the gather reads the caller's memory in place the caller leaves
-     * only once that is settled, uncancellably: it is already cancelled, and its next step may free what the kernel reads.
-     *
-     * True when the write may have left bytes on the wire after an expired deadline: the caller then ends the link, as a
-     * bounded write that blew its deadline with a part out always did. False otherwise: the link goes on.
+     * only once that is settled, uncancellably: it is already cancelled, and its next step may free what the kernel reads. What of the write had
+     * left is then its own to say ([PendingWrite.went]): after an expired deadline with a part out the caller ends the link.
      */
     @InternalIoApi
     suspend fun giveUp(
         write: PendingWrite,
         expired: Boolean = true,
-    ): Boolean = cancelledAndOver(write, expired)
+    ) = cancelledAndOver(write, expired)
 
     private suspend fun cancelledAndOver(
         write: PendingWrite,
         expired: Boolean,
-    ): Boolean {
-        if (write.cancel()) return false
-        if (!write.isTaken) return false
-        if (sink.cancelledCaller == CancelledCaller.Leaves) {
-            // The gather goes on from its copy: a write already taken goes out whole.
-            readNoMore(write)
-            if (expired) leftBytes.incrementAndFetch().let { }
-            return expired
-        }
-        return settledByOwner(write, expired)
+    ) {
+        if (write.cancel() || !write.isTaken) return
+        // The gather goes on from its copy: a write already taken goes out whole.
+        if (sink.cancelledCaller == CancelledCaller.Leaves) return readNoMore(write)
+        settledByOwner(write, expired)
     }
 
     /**
@@ -1042,18 +1043,11 @@ class PackingWriter(
         withContext(NonCancellable) { over.await() }
     }
 
-    /** Has the gather's owner settle the message [write] speaks for, and waits for it. As [giveUp] answers. */
+    /** Has the gather's owner settle the message [write] speaks for, and waits for it. */
     private suspend fun settledByOwner(
         write: PendingWrite,
         expired: Boolean,
-    ): Boolean {
-        settledByOwner(write, if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
-        if (expired && !write.isWithdrawn) {
-            leftBytes.incrementAndFetch().let { }
-            return true
-        }
-        return false
-    }
+    ) = settledByOwner(write, if (expired) GaveUp.EXPIRED else GaveUp.CANCELLED)
 
     private suspend fun settledByOwner(
         write: PendingWrite,
@@ -1086,19 +1080,8 @@ class PackingWriter(
         sink.abandoned(expired)
     }
 
-    /** The cancelled caller of [write], settled: it no longer counts as waiting; a deadline that left bytes out is counted. */
-    internal fun settledForCaller(
-        write: PendingWrite,
-        expired: Boolean,
-    ) {
-        settled(write)
-        if (expired && !write.isWithdrawn) leftBytes.incrementAndFetch().let { }
-    }
-
-    /** A deadline passed on a write the gather holds as copies, whole: it may have left bytes out. */
-    internal fun countLeftWithBytes() {
-        leftBytes.incrementAndFetch().let { }
-    }
+    /** The cancelled caller of [write], settled: it no longer counts as waiting. */
+    internal fun settledForCaller(write: PendingWrite) = settled(write)
 
     internal companion object {
         /** IOV_MAX on Linux and Darwin: the most buffers one gather names. */
@@ -1128,7 +1111,9 @@ internal object GaveUp {
  */
 @OptIn(ExperimentalAtomicApi::class)
 @InternalIoApi
-abstract class PendingWrite : QueueTop() {
+abstract class PendingWrite :
+    QueueTop(),
+    KnowsWhatWent {
     abstract val buffer: ReadBuffer
 
     /** Bytes this write carries: [buffer]'s remaining when armed. */
@@ -1189,6 +1174,33 @@ abstract class PendingWrite : QueueTop() {
 
     /** The owner: the caller's memory is no longer read by this write (it left the gather, or goes on from a copy). */
     internal open fun released() = wakeWatcher()
+
+    /**
+     * Once the caller that gave up may leave: what of its message, of which this is the last buffer, had left. A buffer is over before its count is
+     * read, so the count is the last one.
+     */
+    override fun went(): Went {
+        var left = 0L
+        var all = 0L
+        var isUnderWay = false
+        var wasInAGather = false
+        var at = this
+        while (true) {
+            val now = at.word.load()
+            isUnderWay = isUnderWay || now and STATE_MASK == TAKEN || now and STATE_MASK == QUEUED
+            wasInAGather = wasInAGather || now and WAS_TAKEN != 0
+            left += at.sent
+            all += at.total
+            if (!at.continuesGroup) break
+            at = at.below as PendingWrite
+        }
+        return when {
+            at.isWithdrawn || !wasInAGather -> Went.Nothing
+            isUnderWay || left == 0L -> Went.Part(all)
+            left == all -> Went.Whole
+            else -> Went.Part(left)
+        }
+    }
 
     /** Whether the owner took this write back out of its gather: nothing of it was written. */
     internal val isWithdrawn: Boolean get() = state == CANCELLED
@@ -1302,7 +1314,7 @@ abstract class PendingWrite : QueueTop() {
         word.store(QUEUED)
     }
 
-    internal open fun take(): Boolean = move(QUEUED, TAKEN)
+    internal open fun take(): Boolean = move(QUEUED, TAKEN or WAS_TAKEN)
 
     internal val isQueued: Boolean get() = state == QUEUED
 
@@ -1356,6 +1368,9 @@ abstract class PendingWrite : QueueTop() {
         const val GAVE_UP_SHIFT = 2
         const val GAVE_UP_MASK = 7
         const val COPIED = 32
+
+        /** It was in a gather, whatever became of it since. */
+        const val WAS_TAKEN = 64
     }
 }
 

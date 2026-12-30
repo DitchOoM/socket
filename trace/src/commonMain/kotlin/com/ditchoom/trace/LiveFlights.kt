@@ -7,6 +7,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A connection still running, whose recording a stalled test reads from a thread of its own. */
+@InternalTraceApi
 interface LiveFlight {
     val side: FlightSide
 
@@ -15,12 +16,14 @@ interface LiveFlight {
 }
 
 /** A live connection's answer to [LiveFlight.ask], read as it stands. */
+@InternalTraceApi
 fun interface LiveAnswer {
     /** Any thread: the answer so far. */
     fun read(): LiveRead
 }
 
 /** What a live connection's recording came to when it was read. */
+@InternalTraceApi
 sealed interface LiveRead {
     /** [state] names the connection's life; [events] is its recording. */
     val state: String
@@ -42,6 +45,7 @@ sealed interface LiveRead {
 }
 
 /** A connection's place in [LiveFlights], given up when the connection is freed. */
+@InternalTraceApi
 sealed interface LiveTicket {
     /** Any thread, once the connection is freed: it is no longer listed. */
     fun freed()
@@ -82,6 +86,7 @@ private sealed interface Tickets {
 }
 
 /** Whether [LiveFlights] lists the connections that start: a connection reads it before it makes its [LiveFlight]. */
+@InternalTraceApi
 sealed interface LiveWatch {
     data object Off : LiveWatch
 
@@ -92,6 +97,7 @@ sealed interface LiveWatch {
  * One watch's list of the connections that started during it, from [LiveFlights.start] to its own [end]. Each watch has its
  * own, so one that ends late ends only itself, never the listing of the test that runs by then.
  */
+@InternalTraceApi
 class LiveListing internal constructor() {
     private val tickets = AtomicReference<Tickets>(Tickets.None)
 
@@ -142,6 +148,7 @@ private sealed interface Watching {
  * connection's recording written while it still runs. Off unless [start] was called: a connection's start then costs
  * one read of [state]. Lock-free; listing a connection and reading the list take no lock.
  */
+@InternalTraceApi
 object LiveFlights {
     private val state = AtomicReference<Watching>(Watching.Off)
 

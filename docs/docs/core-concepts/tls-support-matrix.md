@@ -18,8 +18,8 @@ This document details the TLS/SSL support levels across different platforms in t
 | Certificate Validation | ✅ Default | ✅ Configurable | ✅ Configurable | ✅ Configurable | N/A |
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
 | Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
-| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ✅ PKCS#12 only | ❌ typed failure | N/A |
-| TLS on a TCP server (`bindTcp(..., tls = TlsServerConfig)`) | ✅ | ❌ typed failure | ✅ PKCS#12 identity; `ClientAuth.None` / `Required` (not `Optional`) | ❌ typed failure | N/A |
+| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ✅ | ❌ typed failure | N/A |
+| TLS on a TCP server (`bindTcp(..., tls = TlsServerConfig)`) | ✅ | ❌ typed failure | ✅ `ClientAuth.None` / `Required` (not `Optional`) | ❌ typed failure | N/A |
 
 ## TLS Configuration
 
@@ -48,13 +48,15 @@ val negotiated = connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 |--------|---------|-------------|
 | `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
-| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM, Android and Apple; elsewhere the connect answers `TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientIdentityUnsupported)`. **Apple takes PKCS#12 only** (owner decision 2026-12-12: a PEM identity would need the private `SecIdentityCreate`, an App Store rejection risk): `TlsIdentity.pem(...)` fails the connect with `TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform)`, never silently. The PKCS#12 identity is built in process memory (`SecPKCS12Import` with `kSecImportToMemoryOnly`): no keychain is read or written |
+| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM, Android and Apple; elsewhere the connect answers `TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientIdentityUnsupported)`. On Apple both forms are built in process memory (PKCS#12 with `SecPKCS12Import` and `kSecImportToMemoryOnly`; PEM, an RSA or EC key, with `SecKeyCreateWithData` and `SecIdentityCreate`): no keychain is read or written |
 
 ```kotlin
 // Chain checked, name not
-TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+@OptIn(InsecureTlsApi::class)
+val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
 // Nothing checked (a self-signed or expired certificate is accepted)
-TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped)
+@OptIn(InsecureTlsApi::class)
+val anything = TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped)
 ```
 
 A name check without a certificate check is not expressible: an unverified certificate names whatever its sender chooses.
@@ -68,6 +70,7 @@ For convenience, presets are available on `TlsConfig`:
 val strictOptions = TlsConfig.Default
 
 // Development/Testing: TLS with validation disabled
+@OptIn(InsecureTlsApi::class)
 val devOptions = TlsConfig.Insecure
 
 // TLS on top of other settings: each is its own argument of connectTcp
@@ -75,6 +78,24 @@ val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { }
 ```
 
 **Warning:** Only use `TlsConfig.Insecure` for development and testing. Never use in production.
+
+### `@InsecureTlsApi`
+
+What switches a check off, wholly or for the name, needs an opt-in, or the code does not compile: `TlsConfig.Insecure`, `CertificateCheck.Skipped`,
+`HostnameCheck.Skipped` and QUIC's `QuicCertificateCheck.Skipped`. Tests against a server of your own opt in once, in the build file:
+
+```kotlin skip="Gradle build script"
+kotlin {
+    sourceSets.matching { it.name.endsWith("Test") }.configureEach {
+        languageSettings.optIn("com.ditchoom.transport.InsecureTlsApi")
+    }
+}
+```
+
+In a project for one platform it is `kotlin { compilerOptions { … } }` of the test compilation, or `@OptIn(InsecureTlsApi::class)` on the function.
+
+The marker is the Kotlin compiler's. Java code sees nothing of it, and a library between can opt in itself and hand an insecure value to an app that
+never did. `QuicCertificateCheck.VerifiersOnly` has no marker: your verifiers decide there, and one that accepts everything is as open as `Skipped`.
 
 ## Platform Implementation Details
 
@@ -121,7 +142,7 @@ certificate chain, as it does for TCP:
   (`TransportConfig.withConnectTimeout`); past it the connect fails as one that timed out, and a later answer is dropped.
 - **Programs without a login session** (started over ssh, by `launchd`): the system is asked the same way. A root *user's* daemon sees the system
   keychain and the administrator's trust settings, not what a user added for themselves.
-- **Your own roots or pins.** `QuicOptions.withTrust(ClientTrust.Anchors(pem))`, `withServerCertificateHashes` and `AppleTrustSource.BundledMozillaRoots` do not ask the
+- **Your own roots or pins.** `QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem))` and `PinnedOnly` do not ask the
   system: BoringSSL checks the chain in the handshake.
 
 On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
@@ -191,7 +212,7 @@ check(expired.fold({ false }, { it is Untrusted }))
 
 ### Apple server TLS and mutual TLS: limits
 
-- **PKCS#12 only.** A PEM `TlsIdentity` fails the bind (server) or the connect (client) with `TlsIdentityFault.PemUnsupportedOnPlatform`; pass `TlsIdentity.pkcs12(...)`.
+- **PEM identities take an RSA or EC key.** Another algorithm (Ed25519) fails the bind or the connect with `TlsIdentityFault.UnsupportedKeyAlgorithm`. `TlsFault.IdentityNotMade` says that the certificate and key show no fault and the system made no identity of them: try again.
 - **`ClientAuth.Optional` is unsupported.** Network.framework has no switch that asks for a certificate without requiring one; the bind fails with `TlsIdentityFault.ClientAuthOptionalUnsupported`. Use `None` or `Required`.
 - **Simulator mTLS trust.** The iOS Simulator answers every trust evaluation of a `simctl spawn` process with `errSecInternal` (-26276), so a server there cannot vouch for any client certificate and refuses them all; mutual TLS that must accept a client is verified on macOS and devices.
 - **Handshake-failure classification.** Security reports a client that sent no certificate as `errSSLHandshakeFail` (-9858) or `errSSLCertificateRequired` (-9863). With `ClientAuth.Required`, both are classified as `ClientCertificateRejected(NoPeerCertificate)`; a client that failed the handshake for another reason and surfaced -9858 is classified the same way, because the code does not distinguish them.

@@ -10,6 +10,8 @@ import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathChanged
 import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.PeerAnswersAgain
+import com.ditchoom.quic.PeerNotAnswering
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicUnfinishedTold
@@ -115,6 +117,16 @@ internal class EdgeWatch(
     fun pathFailed(why: PathFailure) {
         val now = state.load()
         if (now is Watched.On) now.watch.offer(PathFailed(why, now.at))
+    }
+
+    fun peerSilent(silentFor: Duration) {
+        val now = state.load()
+        if (now is Watched.On) now.watch.offer(PeerNotAnswering(silentFor, now.at))
+    }
+
+    fun peerAnswers(after: Duration) {
+        val now = state.load()
+        if (now is Watched.On) now.watch.offer(PeerAnswersAgain(after, now.at))
     }
 
     /** Inside: quiche closed the connection itself over the peer, with transport error [code]: told once, as a violation. */

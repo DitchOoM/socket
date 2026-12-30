@@ -7,7 +7,6 @@ import com.ditchoom.quic.OwedMoment
 import com.ditchoom.quic.PacketCounts
 import com.ditchoom.quic.PacketNumbers
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.Life
@@ -40,16 +39,11 @@ internal fun ConnParts.issuedClose(error: QuicError) {
     val ackInClose = ackOf(error)
     val owed = UndeliveredStreams.now(streams)
     for (one in owed) flight.actions.owed(OwedMoment.CloseIssued, one.stream.id, one.written, one.sent, one.acked)
-    when (val read = slots.paths.stats()) {
-        is QuicStatsRead.Ended -> Unit
-        is QuicStatsRead.Read -> {
-            val stats = read.stats
-            val counts = PacketCounts(stats.packetsSent, stats.packetsReceived, stats.packetsLost, stats.bytesAcked.bytes)
-            flight.actions.acksAtClose(ackInClose, counts)
-            flight.facts.info {
-                CloseAckState(it, ackInClose, PacketNumbers.NotVisible, counts, owed.map(StreamAccount::unfinished))
-            }
-        }
+    val read = slots.paths.counters()
+    val counts = PacketCounts(read.sent, read.recv, read.lost, read.ackedBytes.bytes)
+    flight.actions.acksAtClose(ackInClose, counts)
+    flight.facts.info {
+        CloseAckState(it, ackInClose, PacketNumbers.NotVisible, counts, owed.map(StreamAccount::unfinished))
     }
 }
 

@@ -42,7 +42,7 @@ sealed interface BesideDefault {
  * How a network stands for a connection that runs on it, while the default network is what [default] says, by its number [number]: beside one it may not go around it carries
  * the connection on, and no other. The same answer as a dial gets ([beside]), for what runs already.
  */
-@EngineApi
+@InternalSocketApi
 fun AroundVpn.standsBeside(
     default: DefaultIs,
     number: Long,

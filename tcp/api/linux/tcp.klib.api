@@ -151,6 +151,7 @@ abstract interface com.ditchoom.tcp/TcpConnection : com.ditchoom.io/BidiStream {
     abstract suspend fun close() // com.ditchoom.tcp/TcpConnection.close|close(){}[0]
     abstract suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/TcpConnection.localPort|localPort(){}[0]
     abstract suspend fun remotePort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/TcpConnection.remotePort|remotePort(){}[0]
+    open fun life(): com.ditchoom.tcp/TcpConnectionLife // com.ditchoom.tcp/TcpConnection.life|life(){}[0]
     open fun stats(): com.ditchoom.tcp/LinkStats // com.ditchoom.tcp/TcpConnection.stats|stats(){}[0]
 
     final object Companion // com.ditchoom.tcp/TcpConnection.Companion|null[0]
@@ -534,6 +535,25 @@ sealed interface com.ditchoom.tcp/ServerTls { // com.ditchoom.tcp/ServerTls|null
     }
 }
 
+sealed interface com.ditchoom.tcp/TcpConnectionLife { // com.ditchoom.tcp/TcpConnectionLife|null[0]
+    final class Ended : com.ditchoom.tcp/TcpConnectionLife { // com.ditchoom.tcp/TcpConnectionLife.Ended|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.tcp/TcpConnectionLife.Ended.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.tcp/TcpConnectionLife.Ended.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.tcp/TcpConnectionLife.Ended.end.<get-end>|<get-end>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpConnectionLife.Ended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpConnectionLife.Ended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpConnectionLife.Ended.toString|toString(){}[0]
+    }
+
+    final object Open : com.ditchoom.tcp/TcpConnectionLife { // com.ditchoom.tcp/TcpConnectionLife.Open|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpConnectionLife.Open.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpConnectionLife.Open.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpConnectionLife.Open.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.tcp/TcpDelivery { // com.ditchoom.tcp/TcpDelivery|null[0]
     sealed interface Delivered : com.ditchoom.tcp/TcpDelivery // com.ditchoom.tcp/TcpDelivery.Delivered|null[0]
 
@@ -763,10 +783,6 @@ final class com.ditchoom.tcp/LoopHandoff : com.ditchoom.sansio/Fact, com.ditchoo
     final val thread // com.ditchoom.tcp/LoopHandoff.thread|{}thread[0]
         final fun <get-thread>(): com.ditchoom.sansio/Shown // com.ditchoom.tcp/LoopHandoff.thread.<get-thread>|<get-thread>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/LoopHandoff.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.tcp/HandoffKind // com.ditchoom.tcp/LoopHandoff.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.sansio/PassNumber // com.ditchoom.tcp/LoopHandoff.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.sansio/Shown // com.ditchoom.tcp/LoopHandoff.component4|component4(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/LoopHandoff.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/LoopHandoff.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/LoopHandoff.write|write(com.ditchoom.sansio.FactWriter){}[0]
@@ -801,7 +817,10 @@ final class com.ditchoom.tcp/MemoryLink { // com.ditchoom.tcp/MemoryLink|null[0]
 }
 
 final class com.ditchoom.tcp/OrderedWrites : com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.tcp/OrderedWrites|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, kotlin/Unit>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, kotlin/Unit>, kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ..., com.ditchoom.tcp/PortionSealing = ...) // com.ditchoom.tcp/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,kotlin.Unit>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,kotlin.Unit>;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?;com.ditchoom.tcp.PortionSealing){}[0]
+    constructor <init>(com.ditchoom.sansio/Clock, kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, kotlin/Unit>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, kotlin/Unit>, kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ..., com.ditchoom.tcp/PortionSealing = ...) // com.ditchoom.tcp/OrderedWrites.<init>|<init>(com.ditchoom.sansio.Clock;kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,kotlin.Unit>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,kotlin.Unit>;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?;com.ditchoom.tcp.PortionSealing){}[0]
+
+    final val clock // com.ditchoom.tcp/OrderedWrites.clock|{}clock[0]
+        final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.tcp/OrderedWrites.clock.<get-clock>|<get-clock>(){}[0]
 
     final fun nowRuns(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.tcp/OrderedWrites.nowRuns|nowRuns(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.tcp/OrderedWrites.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
@@ -969,10 +988,6 @@ final class com.ditchoom.tcp/TcpUnfinished : com.ditchoom.sansio/Unfinished { //
     final val why // com.ditchoom.tcp/TcpUnfinished.why|{}why[0]
         final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.tcp/TcpUnfinished.why.<get-why>|<get-why>(){}[0]
 
-    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/TcpUnfinished.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.tcp/TcpUnfinished.component2|component2(){}[0]
-    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/TcpUnfinished.component3|component3(){}[0]
-    final fun component4(): com.ditchoom.transport/Counted // com.ditchoom.tcp/TcpUnfinished.component4|component4(){}[0]
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/TcpUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpUnfinished.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpUnfinished.hashCode|hashCode(){}[0]
@@ -987,7 +1002,6 @@ final class com.ditchoom.tcp/TlsConfig : com.ditchoom.tcp/ClientTls { // com.dit
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsConfig.hashCode|hashCode(){}[0]
-    final fun isInsecure(): kotlin/Boolean // com.ditchoom.tcp/TlsConfig.isInsecure|isInsecure(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.tcp/TlsConfig.toString|toString(){}[0]
     final fun withApplicationProtocols(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>): com.ditchoom.tcp/TlsConfig // com.ditchoom.tcp/TlsConfig.withApplicationProtocols|withApplicationProtocols(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
     final fun withApplicationProtocols(kotlin/Array<out com.ditchoom.transport.tls/ApplicationProtocol>...): com.ditchoom.tcp/TlsConfig // com.ditchoom.tcp/TlsConfig.withApplicationProtocols|withApplicationProtocols(kotlin.Array<out|com.ditchoom.transport.tls.ApplicationProtocol>...){}[0]
@@ -1149,41 +1163,3 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.tcp/bindTcp(com.ditchoom.addres
 final suspend fun <#A: kotlin/Any?> com.ditchoom.tcp/bindTcp(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig, com.ditchoom.address/Backlog, com.ditchoom.transport/OnThrow, com.ditchoom.tcp/ServerTls, com.ditchoom.tcp/TcpOptions, com.ditchoom.tcp/Reach, kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.tcp/bindTcp|bindTcp(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.tcp.Reach;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpListener,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.tcp/connectTcp(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.tcp/connectTcp|connectTcp(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.tcp/connectTcp(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.transport/OnThrow, com.ditchoom.tcp/ClientTls, com.ditchoom.tcp/TcpOptions, com.ditchoom.tcp/Reach, kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.tcp/connectTcp|connectTcp(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.tcp.Reach;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,0:0>){0§<kotlin.Any?>}[0]
-
-// Targets: [linux]
-final class com.ditchoom.tcp/LinuxTcpConnection : com.ditchoom.tcp/KernelAcks, com.ditchoom.tcp/TcpClientConnection { // com.ditchoom.tcp/LinuxTcpConnection|null[0]
-    constructor <init>(com.ditchoom.tcp/TcpConfig = ...) // com.ditchoom.tcp/LinuxTcpConnection.<init>|<init>(com.ditchoom.tcp.TcpConfig){}[0]
-
-    final val isOpen // com.ditchoom.tcp/LinuxTcpConnection.isOpen|{}isOpen[0]
-        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.tcp/LinuxTcpConnection.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
-    final val maxFrameBytes // com.ditchoom.tcp/LinuxTcpConnection.maxFrameBytes|{}maxFrameBytes[0]
-        final fun <get-maxFrameBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/LinuxTcpConnection.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
-    final val readPolicy // com.ditchoom.tcp/LinuxTcpConnection.readPolicy|{}readPolicy[0]
-        final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.tcp/LinuxTcpConnection.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
-    final val scopedReads // com.ditchoom.tcp/LinuxTcpConnection.scopedReads|{}scopedReads[0]
-        final fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.tcp/LinuxTcpConnection.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
-    final val scopedSends // com.ditchoom.tcp/LinuxTcpConnection.scopedSends|{}scopedSends[0]
-        final fun <get-scopedSends>(): com.ditchoom.io/ChunkedSends // com.ditchoom.tcp/LinuxTcpConnection.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
-    final val tls // com.ditchoom.tcp/LinuxTcpConnection.tls|{}tls[0]
-        final fun <get-tls>(): com.ditchoom.transport.tls/Tls // com.ditchoom.tcp/LinuxTcpConnection.tls.<get-tls>|<get-tls>(){}[0]
-    final val writePolicy // com.ditchoom.tcp/LinuxTcpConnection.writePolicy|{}writePolicy[0]
-        final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.tcp/LinuxTcpConnection.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
-
-    final fun abort() // com.ditchoom.tcp/LinuxTcpConnection.abort|abort(){}[0]
-    final fun unackedBytes(): kotlin/Long // com.ditchoom.tcp/LinuxTcpConnection.unackedBytes|unackedBytes(){}[0]
-    final suspend fun close() // com.ditchoom.tcp/LinuxTcpConnection.close|close(){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.tcp/LinuxTcpConnection.closeWrite|closeWrite(){}[0]
-    final suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/LinuxTcpConnection.localPort|localPort(){}[0]
-    final suspend fun open(com.ditchoom.address/Dial) // com.ditchoom.tcp/LinuxTcpConnection.open|open(com.ditchoom.address.Dial){}[0]
-    final suspend fun remotePort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.tcp/LinuxTcpConnection.remotePort|remotePort(){}[0]
-}
-
-// Targets: [linux]
-final class com.ditchoom.tcp/LinuxTcpListener : com.ditchoom.tcp/PlatformTcpListener, com.ditchoom.tcp/TlsTerminatingServer { // com.ditchoom.tcp/LinuxTcpListener|null[0]
-    constructor <init>(com.ditchoom.tcp/TcpConfig = ...) // com.ditchoom.tcp/LinuxTcpListener.<init>|<init>(com.ditchoom.tcp.TcpConfig){}[0]
-
-    final fun isListening(): kotlin/Boolean // com.ditchoom.tcp/LinuxTcpListener.isListening|isListening(){}[0]
-    final fun port(): com.ditchoom.address/Port // com.ditchoom.tcp/LinuxTcpListener.port|port(){}[0]
-    final suspend fun bind(com.ditchoom.address/BindTo, com.ditchoom.address/Backlog): kotlinx.coroutines.flow/Flow<com.ditchoom.tcp/TcpConnection> // com.ditchoom.tcp/LinuxTcpListener.bind|bind(com.ditchoom.address.BindTo;com.ditchoom.address.Backlog){}[0]
-    final suspend fun close() // com.ditchoom.tcp/LinuxTcpListener.close|close(){}[0]
-}

@@ -193,6 +193,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.network.InternalNetworkApi") }
         commonMain.dependencies {
             // StateFlow is on the public NetworkMonitor surface → api.
             api(libs.kotlinx.coroutines.core)

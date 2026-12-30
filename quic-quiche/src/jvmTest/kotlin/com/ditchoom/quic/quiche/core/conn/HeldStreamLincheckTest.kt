@@ -20,7 +20,7 @@ import kotlin.test.Test
 
 /**
  * What an ended connection holds for one stream ([HeldStream]) under two readers and the caller that lets go, in every interleaving. A reader is lent the
- * next bytes, uses some and says what it left, or takes a piece for good; others look at what is owed and how much is left meanwhile.
+ * next bytes, uses some and says what it left, or takes all that is left behind bytes of its own; others look at what is owed and how much is left meanwhile.
  *
  * The audit after each: no byte seen by two reads, none out of its order for one, none lost while nobody let go, and every buffer a read was handed is
  * freed once, by it.
@@ -28,7 +28,17 @@ import kotlin.test.Test
 @Param(name = "use", gen = IntGen::class, conf = "0:3")
 class HeldStreamLincheckTest {
     private val handed = ConcurrentLinkedQueue<Counted>()
-    private val held = HeldStream(listOf(piece(0, FIRST), piece(FIRST, ALL - FIRST)), HeldEnd.Finished, Handing())
+    private val held =
+        HeldStream(
+            RestedRun().also {
+                it.add(piece(0, FIRST))
+                it.add(piece(FIRST, ALL - FIRST))
+            },
+            HeldEnd.Finished,
+            Handing(),
+        )
+    private val firstsOwn = RestedRun()
+    private val secondsOwn = RestedRun()
     private val seen = Array(ALL) { AtomicInteger() }
     private val outOfOrder = AtomicInteger()
     private val letGo = AtomicInteger()
@@ -39,7 +49,7 @@ class HeldStreamLincheckTest {
     ) = reads(use)
 
     @Operation(nonParallelGroup = "first")
-    fun firstTakes() = takes()
+    fun firstTakes() = takes(firstsOwn)
 
     @Operation(nonParallelGroup = "second")
     fun secondReads(
@@ -47,7 +57,7 @@ class HeldStreamLincheckTest {
     ) = reads(use)
 
     @Operation(nonParallelGroup = "second")
-    fun secondTakes() = takes()
+    fun secondTakes() = takes(secondsOwn)
 
     @Operation(nonParallelGroup = "closer")
     fun free() {
@@ -79,11 +89,14 @@ class HeldStreamLincheckTest {
         held.back(left)
     }
 
-    private fun takes() {
-        val taken = held.take()
-        if (taken !is HeldTake.Bytes) return
-        sees(taken.buffer, taken.buffer.remaining())
-        taken.buffer.freeNativeMemory()
+    /** All that is left comes behind what the reader keeps, which is nothing here, and it reads it from there. */
+    private fun takes(own: RestedRun) {
+        held.behind(own)
+        if (own.remaining == 0) return
+        val taken = own.lend(own.remaining, Handing())
+        sees(taken, taken.remaining())
+        taken.freeNativeMemory()
+        own.back(0)
     }
 
     private fun sees(

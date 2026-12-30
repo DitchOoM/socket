@@ -14,6 +14,7 @@ import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.Unclaimed
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -162,6 +163,8 @@ internal abstract class NodeDatagramChannelCore(
         val peer: SocketAddress,
         val counts: Int,
     )
+
+    val inARow = InlineRun()
 
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         if (closed) return closedResult

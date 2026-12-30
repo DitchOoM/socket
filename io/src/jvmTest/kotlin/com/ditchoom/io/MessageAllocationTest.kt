@@ -25,6 +25,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -84,6 +85,7 @@ class MessageAllocationTest {
     }
 
     private class Sink : MessageSends<Unit> {
+        override val clock: Clock = VirtualClock()
         override val memory: BufferFactory get() = BufferFactory.Default
         override val over = SendsOver()
 

@@ -18,7 +18,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamRecvStep
@@ -467,7 +467,7 @@ class StreamTransportAllocationTests {
     /** A stream whose first read is the single byte [DOWNLOAD] gets [CHUNKS] chunks back; any other is echoed until its FIN. */
     private suspend fun serve(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
-        connection.handleStreams { stream ->
+        connection.acceptEachStream { stream ->
             while (true) {
                 val next = stream.read(10.seconds).bufferOrNull() as? ReadBuffer ?: break
                 if (next.remaining() == 1 && next.get(next.position()) == DOWNLOAD) {

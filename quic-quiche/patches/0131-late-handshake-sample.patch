@@ -1,0 +1,168 @@
+Patch:  late-handshake-sample
+For:    A round-trip sample of the handshake that was a late acknowledgement and no round trip does not make every timeout after the handshake
+        too long.
+Proof:  FirstPtoFromHandshakeTests.anAcknowledgementOfTheHandshakeThatCameLateDoesNotSetThePto;
+        CoreServerStalledHandshakeVirtualTests
+Kind:   fix of upstream quiche
+Order:  Applied after 0049-handshake-pto-ceiling.patch and 0070-first-pto-from-handshake.patch, whose text it edits.
+
+Details:
+
+  A handshake packet that waited in a queue, at either end, is acknowledged late. As the first RTT sample it becomes smoothed_rtt, and half of it
+  rttvar (RFC 9002 section 5.3): 3 s of waiting make a PTO of 9 s, and each sample after it takes an eighth off. The ceiling of
+  0049-handshake-pto-ceiling.patch holds only until the first sample after confirmation, so from there on the inflated estimate counted in full.
+
+  Before the handshake is confirmed nothing bounds how late a peer acknowledges: max_ack_delay is ignored until then (RFC 9002 section 5.3). After it
+  something does. So the application-space samples after confirmation judge the estimate, up to the first of a packet that was sent after it (one sent
+  before may be acknowledged as late as the handshake was): where smoothed_rtt is still longer than the PTO that
+  such a sample alone sets (three times it, RFC 9002 sections 5.3 and 6.2.1) and max_ack_delay, what it holds was a late acknowledgement, and the
+  PTO is computed from this sample and those after it, by the RFC's own formula, as 0070 does where the first sample of all came late. It is the
+  smaller of the two estimates, so it never makes a PTO longer. An estimate that is near the truth is left alone.
+
+  Where the first such sample was taken is kept in the ceiling of 0049, which that sample releases: a path is no larger for it.
+
+  Everything that is timed by the PTO reads it: the loss probes, and also what lasts three PTOs (draining, a retired path). smoothed_rtt
+  itself, which congestion control and the time threshold of loss detection read, is the RFC's, untouched.
+
+---
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -539,7 +539,7 @@ impl LegacyRecovery {
+         &self, handshake_status: HandshakeStatus, now: Instant,
+     ) -> (Option<Instant>, Epoch) {
+         // socket-first-pto-from-handshake
+-        let mut duration = self.socket_first_pto.pto(self.pto()) *
++        let mut duration = self.pto() *
+             2_u32.saturating_pow(self.pto_count);
+ 
+         // socket-handshake-pto-ceiling-v3: never wait longer than a held ceiling.
+@@ -921,7 +921,11 @@ impl RecoveryOps for LegacyRecovery {
+                 .sampled(latest_rtt, self.rtt_stats.max_ack_delay);
+             // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
+             if epoch == crate::packet::Epoch::Application && handshake_status.completed {
+-                self.socket_pto_ceiling = crate::recovery::SocketPtoCeiling::Released;
++                // socket-late-handshake-sample
++                if self.socket_pto_ceiling.sampled(now, latest_rtt) {
++                    self.socket_first_pto =
++                        self.socket_first_pto.confirmed(latest_rtt, &self.rtt_stats);
++                }
+             }
+         }
+ 
+@@ -1188,7 +1192,10 @@ impl RecoveryOps for LegacyRecovery {
+     }
+ 
+     fn pto(&self) -> Duration {
+-        self.rtt() + cmp::max(self.rtt_stats.rttvar * 4, GRANULARITY)
++        // socket-late-handshake-sample: what is timed by the PTO does not wait for a late sample either.
++        self.socket_first_pto.pto(
++            self.rtt() + cmp::max(self.rtt_stats.rttvar * 4, GRANULARITY),
++        )
+     }
+ 
+     /// The most recent data delivery rate estimate.
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -674,7 +674,7 @@ impl GRecovery {
+         &self, handshake_status: HandshakeStatus, now: Instant,
+     ) -> (Option<Instant>, packet::Epoch) {
+         // socket-first-pto-from-handshake
+-        let mut duration = self.socket_first_pto.pto(self.pto()) *
++        let mut duration = self.pto() *
+             2_u32.saturating_pow(self.pto_count);
+ 
+         // socket-handshake-pto-ceiling-v3: never wait longer than a held ceiling.
+@@ -1028,7 +1028,11 @@ impl RecoveryOps for GRecovery {
+                 .sampled(latest_rtt, self.rtt_stats.max_ack_delay);
+             // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
+             if epoch == crate::packet::Epoch::Application && handshake_status.completed {
+-                self.socket_pto_ceiling = crate::recovery::SocketPtoCeiling::Released;
++                // socket-late-handshake-sample
++                if self.socket_pto_ceiling.sampled(now, latest_rtt) {
++                    self.socket_first_pto =
++                        self.socket_first_pto.confirmed(latest_rtt, &self.rtt_stats);
++                }
+             }
+         }
+ 
+@@ -1311,7 +1315,9 @@ impl RecoveryOps for GRecovery {
+ 
+     fn pto(&self) -> Duration {
+         let r = &self.rtt_stats;
+-        r.rtt() + (r.rttvar() * 4).max(GRANULARITY)
++        // socket-late-handshake-sample: what is timed by the PTO does not wait for a late sample either.
++        self.socket_first_pto
++            .pto(r.rtt() + (r.rttvar() * 4).max(GRANULARITY))
+     }
+ 
+     /// The most recent data delivery rate estimate.
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -225,6 +225,9 @@ impl SocketPtoRule {
+ pub(crate) enum SocketPtoCeiling {
+     Unset,
+     Held { rule: SocketPtoRule, ceiling: Duration },
++    // socket-late-handshake-sample: released by the sample taken then. What was sent before may be acknowledged as late as the handshake was
++    // (RFC 9002 section 5.3), so every sample judges the RTT estimate up to the first one of a packet sent afterwards.
++    ReleasedAt(Instant),
+     Released,
+ }
+ 
+@@ -232,7 +235,7 @@ impl SocketPtoCeiling {
+     // A released ceiling stays released; otherwise the caller's rule from its first ceiling, or none.
+     pub(crate) fn set(self, rule: Option<SocketPtoRule>) -> Self {
+         match (self, rule) {
+-            (SocketPtoCeiling::Released, _) => SocketPtoCeiling::Released,
++            (SocketPtoCeiling::ReleasedAt(_) | SocketPtoCeiling::Released, _) => self,
+             (_, Some(rule)) => SocketPtoCeiling::Held { rule, ceiling: rule.first },
+             (_, None) => SocketPtoCeiling::Unset,
+         }
+@@ -262,9 +265,21 @@ impl SocketPtoCeiling {
+     pub(crate) fn clamp(self, duration: Duration) -> Duration {
+         match self {
+             SocketPtoCeiling::Held { ceiling, .. } => std::cmp::min(duration, ceiling),
+-            SocketPtoCeiling::Unset | SocketPtoCeiling::Released => duration,
++            SocketPtoCeiling::Unset | SocketPtoCeiling::ReleasedAt(_) | SocketPtoCeiling::Released => duration,
+         }
+     }
++
++    // socket-late-handshake-sample
++    /// The sample `rtt`, taken at `now` in the application space of a confirmed connection, releases the ceiling. Whether it judges the estimate.
++    pub(crate) fn sampled(&mut self, now: Instant, rtt: Duration) -> bool {
++        *self = match *self {
++            SocketPtoCeiling::Unset | SocketPtoCeiling::Held { .. } => SocketPtoCeiling::ReleasedAt(now),
++            SocketPtoCeiling::ReleasedAt(first) if now - rtt >= first => SocketPtoCeiling::Released,
++            SocketPtoCeiling::ReleasedAt(_) => return true,
++            SocketPtoCeiling::Released => return false,
++        };
++        true
++    }
+ }
+ 
+ // socket-first-pto-from-handshake: what a path's PTO is computed from until it has an RTT sample worth using.
+@@ -313,6 +328,22 @@ impl SocketFirstPto {
+         }
+     }
+ 
++    // socket-late-handshake-sample
++    /// A sample that judges ([`SocketPtoCeiling::sampled`]), `estimate` with it already. Nothing bounds how late a peer acknowledges before the
++    /// handshake is confirmed (RFC 9002 §5.3), so an estimate that is still longer than the PTO this sample sets holds a late acknowledgement and no round trip:
++    /// the PTO is this sample's and those after it.
++    pub(crate) fn confirmed(self, sample: Duration, estimate: &rtt::RttStats) -> Self {
++        match self {
++            SocketFirstPto::Estimate
++                if estimate.rtt() > Self::pto_of(sample.max(Self::FLOOR)) + estimate.max_ack_delay =>
++                SocketFirstPto::Since {
++                    smoothed: sample,
++                    var: sample / 2,
++                },
++            _ => self,
++        }
++    }
++
+     /// The PTO without max_ack_delay (RFC 9002 §6.2.1), given what the estimate says.
+     pub(crate) fn pto(self, estimate: Duration) -> Duration {
+         match self {

@@ -30,6 +30,63 @@ internal fun protocolLossName(id: Int): String =
         else -> "a loss this version has no name for (0x${id.toUInt().toString(16)})"
     }
 
+/** What a [Limit] of a protocol of ours prints, as [protocolLossName]; one of another library, [prefixed]. */
+internal fun protocolLimitName(id: Int): String =
+    when (id) {
+        0 -> "NoLimit"
+        0x4854_0001 -> "HttpLimit.HeadBytes"
+        0x4854_0002 -> "HttpLimit.FieldCount"
+        0x4854_0003 -> "HttpLimit.ChunkLineBytes"
+        0x4854_0004 -> "HttpLimit.InFlightRequests"
+        0x4854_0005 -> "HttpLimit.RequestLineBytes"
+        0x4854_8006 -> "HttpLimit.SentHeadBytes"
+        0x4832_0001 -> "H2Limit.ConcurrentStreams"
+        0x4832_0002 -> "H2Limit.StreamWindow"
+        0x4832_0003 -> "H2Limit.ConnectionWindow"
+        0x4832_0004 -> "H2Limit.FrameSize"
+        0x4832_0005 -> "H2Limit.HeaderTable"
+        0x4832_0006 -> "H2Limit.RateBurst"
+        0x4832_0007 -> "H2Limit.RateRefill"
+        0x4832_0008 -> "H2Limit.Continuations"
+        0x4832_0009 -> "H2Limit.OwedControl"
+        0x4832_000A -> "H2Limit.MinDataFrame"
+        else -> prefixed("Limit", id)
+    }
+
+/** What a [BusyKind] of a protocol of ours prints, as [protocolLossName]. */
+internal fun protocolBusyName(id: Int): String =
+    when (id) {
+        0x4854_0001 -> "HttpBusy.Connections"
+        0x4854_0002 -> "HttpBusy.Streams"
+        else -> prefixed("BusyKind", id)
+    }
+
+/** What a [Feature] of a protocol of ours prints, as [protocolLossName]. */
+internal fun protocolFeatureName(id: Int): String =
+    when (id) {
+        0x4854_0001 -> "HttpFeatures.ServerPush"
+        0x5155_0001 -> "QuicFeatures.Datagrams"
+        else -> prefixed("Feature", id)
+    }
+
+/**
+ * An [id] with no name here, of a [type]: `Limit(2)` in this module's range, and for a protocol's own `Limit(MQ:2)`, the two letters that its prefix
+ * spells (`0x4D51` is `MQ`) and the number below them. A prefix that is no two letters or digits prints as `Limit(0x1234:2)`.
+ */
+internal fun prefixed(
+    type: String,
+    id: Int,
+): String {
+    val prefix = id ushr 16
+    if (prefix == 0) return "$type($id)"
+    val high = prefix ushr 8
+    val low = prefix and 0xFF
+    val letters = high.isLetterOrDigitCode() && low.isLetterOrDigitCode()
+    return "$type(${if (letters) "${high.toChar()}${low.toChar()}" else "0x${prefix.toString(16)}"}:${id and 0xFFFF})"
+}
+
+private fun Int.isLetterOrDigitCode(): Boolean = this in '0'.code..'9'.code || this in 'A'.code..'Z'.code || this in 'a'.code..'z'.code
+
 /**
  * What a link lost for [why] is to the caller, with no failure behind it to say more: [FailureKind.NoConnection] unless the way it was lost says
  * more. A TLS alert on an open link is that too: everything was agreed already, and one about our certificate is told by who proved to have sent

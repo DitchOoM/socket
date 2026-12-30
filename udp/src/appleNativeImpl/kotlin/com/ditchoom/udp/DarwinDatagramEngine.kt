@@ -37,7 +37,7 @@ class DarwinDatagramEngine internal constructor(
     constructor(factory: BufferFactory = BufferFactory.deterministic()) : this(factory, UdpSocket::wildcardPortOwnedForIpv4)
 
     private val posix = PosixDatagramEngine(factory)
-    private val network = NwDatagramEngine()
+    private val network = NwDatagramEngine(posix)
 
     override fun networkChanged() = posix.networkChanged()
 

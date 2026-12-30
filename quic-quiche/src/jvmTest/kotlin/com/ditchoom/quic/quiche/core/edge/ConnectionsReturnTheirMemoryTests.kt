@@ -5,8 +5,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.conn.CopySlots
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -127,7 +127,7 @@ class ConnectionsReturnTheirMemoryTests {
             withCoreServer(
                 realClock,
                 config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
-                onConnection = { core -> core.public().handleStreams { echoBack(this as QuicStream) } },
+                onConnection = { core -> core.public().acceptEachStream { echoBack(this as QuicStream) } },
             ) { server ->
                 withTimeout(120.seconds) {
                     repeat(connections) {

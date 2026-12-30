@@ -7,7 +7,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -24,9 +25,9 @@ import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.InternalDatagramLoopApi
 import java.net.InetSocketAddress
 import kotlin.test.Test
@@ -150,7 +151,7 @@ class CoreServeFailureTests {
                     mismatch = MismatchResponse.Fail,
                     bind = InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                     tls = coreTlsConfig(),
-                    options = options(),
+                    options = options().forServer(),
                     factory = factory,
                     api = countingApi,
                     readPolicy = Deadline.Within(10.seconds),
@@ -180,9 +181,9 @@ class CoreServeFailureTests {
         }
 
         private fun options() =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 

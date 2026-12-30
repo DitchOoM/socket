@@ -176,8 +176,7 @@ internal abstract class NioDatagramChannelCore(
     private val lender = DatagramLender()
     private val failedReads = FailedReads()
 
-    /** The datagrams taken in a row that were queued already. */
-    private val inline = InlineRun()
+    val inARow = InlineRun()
 
     /** What a receive heard of a peer that cannot be reached, for the next send to tell. */
     private val absentPeer = AbsentPeer()
@@ -197,8 +196,8 @@ internal abstract class NioDatagramChannelCore(
             // The read below may not suspend at all, so it is not the cancellation point the wait always was: check here, as
             // entering the wait did.
             currentCoroutineContext().ensureActive()
-            // Before the scratch and the read: a cancellation met here holds neither.
-            if (inline.owesTurn()) inline.giveTurn()
+            // Datagrams passed over below count as well. Before the scratch and the read: a cancellation met here holds neither.
+            if (inARow.owesTurn()) inARow.giveTurn()
             when (scratch.acquire()) {
                 ScratchCell.Acquired.Held -> Unit
                 ScratchCell.Acquired.Retired -> return closedResult()
@@ -243,13 +242,16 @@ internal abstract class NioDatagramChannelCore(
                     seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
-                inline.answered()
                 // Port 0 is no address a caller could answer: passed over, as on the other platforms.
-                if (sender.port == 0) continue
+                if (sender.port == 0) {
+                    inARow.answered()
+                    continue
+                }
                 failedReads.took()
                 absentPeer.landed()
                 // Full: a datagram there was no room for. Its rest is gone, so it is no datagram of the peer's.
                 if (!byteBuffer.hasRemaining()) {
+                    inARow.answered()
                     cut.drop()
                     continue
                 }

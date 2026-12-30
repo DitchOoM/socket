@@ -33,6 +33,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
+import com.ditchoom.tcp.afterSending
 import com.ditchoom.tcp.connectionPortOf
 import com.ditchoom.tcp.endingOurDirection
 import com.ditchoom.tcp.internal.nio.util.aClose
@@ -175,6 +176,8 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                 total += taken
                 if (taken < piece) break
             }
+        } catch (passed: TransportException) {
+            throw passed.afterSending(total.toLong())
         } finally {
             pieces.free()
         }
@@ -311,7 +314,7 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                                 ),
                             )
                         CloseNotifyEnd.AlertCut ->
-                            throw TransportException(TransportFailure.Timeout.Write(limit, LocalStall.Unsupported))
+                            throw TransportException(TransportFailure.Timeout.Write(limit, LocalStall.Unsupported, bytesTaken = 0))
                     }
                     begins()
                     socket.shutdownOutputNow()

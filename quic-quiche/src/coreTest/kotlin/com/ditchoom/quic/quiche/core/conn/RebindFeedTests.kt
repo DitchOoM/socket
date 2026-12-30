@@ -224,6 +224,8 @@ class RebindFeedTests {
 
         fun stats(probes: Long) =
             QuicPathStats(
+                local = PeerKey.Unknown,
+                remote = PeerKey.Unknown,
                 validationState = 0,
                 active = true,
                 recv = 0,

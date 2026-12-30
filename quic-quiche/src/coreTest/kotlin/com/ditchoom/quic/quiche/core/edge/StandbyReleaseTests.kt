@@ -146,6 +146,34 @@ class StandbyReleaseTests {
             feed.cancel()
         }
 
+    /**
+     * A path is opened ahead only where the caller keeps the radio ready. One claimed for a silent path is there for the move alone: a
+     * path opened ahead on it would cost the user's mobile data for nothing.
+     */
+    @Test
+    fun onlyARadioKeptReadyHasAPathOpenedAhead() {
+        for ((link, opened) in listOf(StandbyLink.OnDemand to 0, StandbyLink.OnDemandNotRoaming to 0, StandbyLink.KeepReady to 1)) {
+            recordedTest {
+                val standby = ScriptedStandby().apply { attach() }
+                val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, link), standby.source))
+                val monitor = ScriptedMonitor(STANDBY_WIFI)
+                val feed =
+                    feedNetwork(monitor, target, {
+                        RouteSource.PlatformAssigned
+                    }, OnMove.Migrate, monitor.heardSoFar(), coroutineContext.minusKey(Job), FeedTimer.OnClock(StillClock)) { KEY }
+                target.cell.tell(PathNews.Silent, Leave.Possible)
+                runCurrent()
+                target.cell.tell(PathNews.Unheard, Leave.Impossible)
+                target.cell.wake.poke()
+                runCurrent()
+                assertEquals(1, standby.holds, "precondition: the radio is held under $link")
+                assertEquals(0, standby.releases, "precondition: and stays attached")
+                assertEquals(opened, target.aheads, "paths opened ahead under $link")
+                feed.cancel()
+            }
+        }
+    }
+
     private enum class Lands { NotYet, Armed, AtTheNextNews, Landed }
 
     private enum class Read { News, Socket }
@@ -170,6 +198,15 @@ class StandbyReleaseTests {
                 return socket
             }
         var unpins = 0
+        var aheads = 0
+
+        override fun ahead(
+            bind: PeerKey,
+            prior: RttPrior,
+            pin: SocketPin.Network,
+        ) {
+            aheads++
+        }
 
         override fun unpinned() {
             unpins++

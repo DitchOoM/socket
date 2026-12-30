@@ -2,6 +2,7 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.file.path.FilePathParent
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.resume
@@ -114,8 +115,12 @@ private class OwnerSockets(
     suspend fun lock(): Outcome<FileLock> {
         // `fs.statfs` is Node 18.15; without it nothing says which volume this is.
         if (fs.statfs == undefined) return Outcome.failed(FileFailure.Unsupported(FileFeature.Locks))
-        val beside = home.parent
-        val volume = if (beside == null) "." else beside.text
+        val volume =
+            when (val beside = home.parent) {
+                is FilePathParent.Directory -> beside.path.text
+                FilePathParent.Unnamed -> "."
+                FilePathParent.NoneAboveRoot -> home.text
+            }
         val type = call(path) { cb -> fs.statfs(volume, cb) }.fold({ (it.type as Number).toDouble() }, { return Outcome.failed(it) })
         // On a volume that another machine can mount too, a refused connection says nothing about an owner over there.
         if (type !in LOCAL_VOLUMES) return Outcome.failed(FileFailure.Unsupported(FileFeature.VolumeLocks))

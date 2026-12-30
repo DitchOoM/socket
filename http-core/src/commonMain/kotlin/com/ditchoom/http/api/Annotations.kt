@@ -72,7 +72,10 @@ public annotation class Options(
 /** How a [Path] value is written into the path. Spec-closed. */
 @ExperimentalHttpApi
 public enum class Encoding {
-    /** Percent-encoded as one segment: `/` and every reserved octet are escaped. */
+    /**
+     * Percent-encoded as one segment: `/` and every reserved octet are escaped. A value of `.` or `..`, which no escape keeps from naming another
+     * path, is refused: the call throws `InvalidSyntax`.
+     */
     Segment,
 
     /** Written as given: `/` stays a separator. Every octet must still be one a request target may hold. */

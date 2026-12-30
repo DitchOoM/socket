@@ -28,25 +28,26 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -211,7 +212,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             this
                         }
                     assertNull(
-                        connection.connectionError,
+                        connection.connectionErrorOrNull,
                         "the client closed its own connection with the server's critical streams still open; " +
                             "their reads ending with that close is not the server closing a critical stream",
                     )
@@ -365,7 +366,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     )
                                 }
                             assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, first.errorCode)
-                            val recorded = connectionError ?: fail("the violation must have aborted the connection: $first")
+                            val recorded = connectionErrorOrNull ?: fail("the violation must have aborted the connection: $first")
                             diagnostics.mark("connection aborted with ${recorded.violation}; issuing a second request")
                             val second =
                                 assertFailsWith<Http3StreamException>(
@@ -504,7 +505,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         )
                                     }
                                 // A stream-scoped reset must NOT have aborted the whole connection.
-                                assertNull(connectionError, "malformed message must reset the stream, not close the connection")
+                                assertNull(connectionErrorOrNull, "malformed message must reset the stream, not close the connection")
                                 val response =
                                     request(
                                         Http3Request(
@@ -599,7 +600,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     response.close()
                                 }
                             }
-                            assertNull(connectionError, "dynamic QPACK exchange must not raise a connection error")
+                            assertNull(connectionErrorOrNull, "dynamic QPACK exchange must not raise a connection error")
                         }
                     } finally {
                         serverJob.cancel()
@@ -814,7 +815,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                         // #291: when this connection aborts itself on a protocol violation, the test only
                         // ever sees the opaque `ApplicationError(514)` its next openStream throws. The
-                        // typed violation is sitting right here in connectionError — register so the
+                        // typed violation is sitting right here in connectionErrorOrNull — register so the
                         // failure report prints which of the four QPACK decoder-stream violations it was.
                         diagnostics.registerConnection("C", this)
                         diagnostics.mark("connected; awaiting peer SETTINGS")
@@ -853,8 +854,8 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 response.close()
                             }
                         }
-                        diagnostics.mark("all requests done; checking connectionError")
-                        assertNull(connectionError, "production server dynamic-QPACK exchange must not raise a connection error")
+                        diagnostics.mark("all requests done; checking connectionErrorOrNull")
+                        assertNull(connectionErrorOrNull, "production server dynamic-QPACK exchange must not raise a connection error")
                     }
                 }
             }
@@ -1002,8 +1003,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 val serverOptions =
-                    QuicOptions.Default
-                        .withCertificateCheck(CertificateCheck.Skipped)
+                    QuicServerOptions.Default
                         .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         .forHttp3Server()
 
@@ -1027,7 +1027,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             }
                                         }
                                     else ->
-                                        handleStreams {
+                                        acceptEachStream {
                                             val (send, receive) = this as QuicStream
                                             val text = StringBuilder()
                                             receive.seam.readEach { text.append(it.readText(it.remaining())) }
@@ -1072,9 +1072,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
 
                         // Raw QUIC client → the raw-echo route on the SAME port.
                         val rawOptions =
-                            QuicOptions.Default
+                            QuicClientOptions.Default
                                 .withCertificateCheck(
-                                    CertificateCheck.Skipped,
+                                    QuicCertificateCheck.Skipped,
                                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         val rawResult =
                             connectQuic(

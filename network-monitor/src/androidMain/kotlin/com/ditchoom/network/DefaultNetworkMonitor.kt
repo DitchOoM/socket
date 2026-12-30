@@ -6,7 +6,7 @@ package com.ditchoom.network
  * The reactive [AndroidNetworkMonitor] needs an [android.content.Context] for `ConnectivityManager`,
  * which a zero-arg factory cannot conjure. `:network-monitor` supplies one anyway:
  * [NetworkMonitorInitializer] captures the application context via androidx.startup before any app code
- * runs, so [androidOrNull] can build a `ConnectivityManager`-backed monitor here
+ * runs, so [openAndroid] can build a `ConnectivityManager`-backed monitor here
  * ([MonitorMechanism.PlatformSignalled]) with nothing asked of the app.
  *
  * The fallback is reached when no context was ever recorded — the app stripped the initializer
@@ -27,7 +27,10 @@ package com.ditchoom.network
  */
 internal actual fun platformNetworkMonitor(): NetworkMonitor =
     try {
-        NetworkMonitor.androidOrNull() ?: PollingNetworkMonitor()
+        when (val opened = NetworkMonitor.openAndroid()) {
+            is AndroidMonitorOpen.Opened -> opened.monitor
+            AndroidMonitorOpen.NoApplicationContext -> PollingNetworkMonitor()
+        }
     } catch (_: NetworkCallbackLimitReached) {
         PollingNetworkMonitor()
     }

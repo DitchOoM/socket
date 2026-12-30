@@ -185,16 +185,37 @@ internal class BrowserWebTransportSession(
     override suspend fun close(
         code: WebTransportAppErrorCode,
         reason: String,
-    ): End {
-        if (!ended.isCompleted) {
-            try {
-                page.close(code.value, closeReasonOf(reason))
-            } catch (_: Throwable) {
-                // The page's object is over already: only what it held is ended here.
-            }
-            finish(End.WeClosed(code.end))
+    ): End =
+        when (val before = closeNow(code, reason)) {
+            Closing.Begun -> ended.await()
+            is Closing.OverBefore -> before.end
         }
-        return ended.await()
+
+    /** What [closeNow] found. */
+    internal sealed interface Closing {
+        /** The session was running, and this call closed it. */
+        data object Begun : Closing
+
+        /** It had ended with [end]. */
+        class OverBefore(
+            val end: End,
+        ) : Closing
+    }
+
+    /** [close], which never waits. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal fun closeNow(
+        code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,
+        reason: String = "",
+    ): Closing {
+        if (ended.isCompleted) return Closing.OverBefore(ended.getCompleted())
+        try {
+            page.close(code.value, closeReasonOf(reason))
+        } catch (_: Throwable) {
+            // The page's object is over already: only what it held is ended here.
+        }
+        finish(End.WeClosed(code.end))
+        return Closing.Begun
     }
 
     /** The session ended as [end] says; the first end stays. */

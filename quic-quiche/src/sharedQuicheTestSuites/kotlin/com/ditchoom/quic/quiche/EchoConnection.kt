@@ -13,7 +13,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.write
@@ -44,7 +44,7 @@ suspend fun echoConnection(connection: QuicConnection) {
         // (an HTTP/3 client's control and QPACK streams arrive this way). At a client's stream limit of zero it waits
         // until the connection ends.
         val push = launch { connection.openStream { sendGreeting(connection, send) } }
-        connection.handleStreams {
+        connection.acceptEachStream {
             when (this) {
                 is QuicStream -> echoStream(this)
                 is QuicReceiveStream -> seam.readEach { }

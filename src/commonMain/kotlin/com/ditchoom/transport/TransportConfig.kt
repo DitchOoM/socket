@@ -439,7 +439,7 @@ class TransportConfig private constructor(
      * This configuration with a server's bind doing [policy] about the process's open-file limit. By default
      * ([DescriptorLimitPolicy.RaiseToHard]) the first server bind of a Kotlin/Native process raises the soft limit to the
      * hard one; an embedder that manages limits itself opts out with [DescriptorLimitPolicy.LeaveAsIs]. Either way a bind
-     * that finds the limit below [LOW_DESCRIPTOR_LIMIT] tells the observer a [DescriptorLimitLow].
+     * that finds the limit below 4096 tells the observer a [DescriptorLimitLow].
      *
      * ```
      * bindTcp(BindTo.anyAddress(Port(7000)), TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs))

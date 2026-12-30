@@ -9,7 +9,7 @@ import com.ditchoom.http.client.httpClient
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.open
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
@@ -36,7 +36,7 @@ fun probe(
     scope.launch { connectTcp(Dial(host, port)) { toString() } }
     scope.launch { bindUdp { toString() } }
     scope.launch {
-        connectQuic(Quiche, Dial(host, port), Alpn(ApplicationProtocol("h3")), QuicOptions.Default) {
+        connectQuic(Quiche, Dial(host, port), Alpn(ApplicationProtocol("h3")), QuicClientOptions.Default) {
             openStream { toString() }
         }
     }

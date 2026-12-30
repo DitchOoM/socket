@@ -13,6 +13,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -99,6 +100,8 @@ internal open class FakeDatagrams(
         if (encoded.remaining() > maxPayload.inWholeBytes) return DatagramSend.Dropped.TooBig
         return send(encoded)
     }
+
+    override val inARow = InlineRun()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         if (!receiving.compareAndSet(0, 1)) return ReceiveStep.Overlapped

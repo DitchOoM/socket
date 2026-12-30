@@ -15,7 +15,8 @@ import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -105,10 +106,13 @@ private const val IPV4_MASK = 0xFFFFFFFFL
  * peer allowed to grease it sends short-header packets whose first byte lands in the DTLS and STUN ranges, which no
  * demultiplexer can classify (RFC 9443 section 3).
  */
-internal fun QuicOptions.onLentChannel(): QuicOptions = if (grease == Grease.Sent) withGrease(Grease.Omitted) else this
+internal fun QuicClientOptions.onLentChannel(): QuicClientOptions = withGrease(Grease.Omitted)
+
+/** As a client's. */
+internal fun QuicServerOptions.onLentChannel(): QuicServerOptions = withGrease(Grease.Omitted)
 
 /** The options a connection on [this] ride runs with: on a lent channel, as [onLentChannel] says. */
-internal fun ClientRide.optionsFor(options: QuicOptions): QuicOptions =
+internal fun ClientRide.optionsFor(options: QuicClientOptions): QuicClientOptions =
     when (this) {
         is ClientRide.OwnSocket, is ClientRide.PathFollowing -> options
         is ClientRide.Lent -> options.onLentChannel()

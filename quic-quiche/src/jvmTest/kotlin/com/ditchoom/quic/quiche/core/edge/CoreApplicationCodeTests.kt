@@ -13,18 +13,19 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -38,13 +39,13 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -80,9 +81,9 @@ class CoreApplicationCodeTests {
     }
 
     private fun tracing(probe: Probe) =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("app-code")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withTrace(
                 Tracing.Captured(
@@ -105,7 +106,7 @@ class CoreApplicationCodeTests {
                     serveQuicOnCore(
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                         platformTlsConfig(),
-                        options,
+                        options.forServer(),
                         memory = leakedMemory(),
                     ) { listener ->
                         val serving =
@@ -113,7 +114,7 @@ class CoreApplicationCodeTests {
                                 listener.serve {
                                     val connection = this
                                     probe.note("server connection handler")
-                                    connection.handleStreams {
+                                    connection.acceptEachStream {
                                         probe.note("server stream handler")
                                         echo(probe, this)
                                         probe.note("server after the echo")

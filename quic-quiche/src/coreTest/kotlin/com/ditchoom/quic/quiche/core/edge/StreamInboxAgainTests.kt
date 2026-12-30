@@ -13,11 +13,16 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.conn.HeldEnd
+import com.ditchoom.quic.quiche.core.conn.HeldStream
+import com.ditchoom.quic.quiche.core.conn.Rested
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
+import com.ditchoom.quic.quiche.core.stream.HeldFor
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamIo
@@ -31,6 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * A stream's receiver and its send queue share their connection's work inbox, whose items are their own links. The
@@ -120,6 +126,95 @@ class StreamInboxAgainTests {
         assertEquals(1, ending.left, "its seat is given back once")
         ending.idle.close()
         assertEquals(0, counted.unfreed(), "the bytes it left went back")
+    }
+
+    /** The host's connection ends holding [sizes] of the stream in quiche, which ended there as [end] says. */
+    private fun endsHolding(
+        ending: LoopInboxHost,
+        end: HeldEnd,
+        vararg sizes: Int,
+    ) {
+        val run = RestedRun()
+        for (size in sizes) {
+            val from = BufferFactory.deterministic().allocate(size.bytes)
+            run.add(Rested.of(from, 0, size))
+            from.freeNativeMemory()
+        }
+        ending.held = HeldStream(run, end, ending.bufferFactory, HeldFor.Receiver)
+        ending.loop.shut(ConnEnd.Released) { it.gone(ConnEnd.Released) }
+        table.endAll(ConnEnd.Released)
+    }
+
+    /** The receiver is slow: the connection ends in its call, and quiche holds more of the stream, and its FIN. */
+    @Test
+    fun aReceiverHearsAllThatHadArrivedAndTheStreamsOwnEndThoughTheConnectionEndedInItsCall() {
+        val counted = RefusingFactory(IllegalStateException())
+        val ending = LoopInboxHost(counted)
+        val inbox = StreamInbox(ending, other, lane, receiver, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
+        table.entryOf(other).wakeReader(table)
+        endsHolding(ending, HeldEnd.Finished, LentBytes.ROOM, 10)
+        lane.runRest()
+        assertEquals(100 + LentBytes.ROOM + 10, receiver.taken)
+        assertEquals(listOf<End>(End.PeerFinished), receiver.ended)
+        assertEquals(1, ending.left, "its seat is given back once")
+        ending.idle.close()
+        assertEquals(0, counted.unfreed())
+    }
+
+    /** It waits for more in one piece than it is shown, so it is shown more until it saw all there is; then nothing it waits for can come. */
+    @Test
+    fun aReceiverThatTakesNothingIsShownAllTheEndHeldInOnePieceAndThenTheEnd() {
+        val counted = RefusingFactory(IllegalStateException())
+        val ending = LoopInboxHost(counted)
+        val waits = TakesNothing()
+        val inbox = StreamInbox(ending, other, lane, waits, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
+        table.entryOf(other).wakeReader(table)
+        lane.runRest()
+        endsHolding(ending, HeldEnd.Open, LentBytes.ROOM, 10)
+        lane.runRest()
+        assertEquals(100 + LentBytes.ROOM + 10, waits.most)
+        assertEquals(1, waits.ended.size)
+        assertEquals(1, ending.left, "its seat is given back once")
+        ending.idle.close()
+        assertEquals(0, counted.unfreed())
+    }
+
+    /** The app stops the stream from the receiver's call after the end: it is called no more. */
+    @Test
+    fun aReceiverStoppedAfterTheConnectionsEndIsCalledNoMore() {
+        val counted = RefusingFactory(IllegalStateException())
+        val ending = LoopInboxHost(counted)
+        val inbox = StreamInbox(ending, other, lane, receiver, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        endsHolding(ending, HeldEnd.Finished, 3 * LentBytes.ROOM)
+        lane.runNext()
+        inbox.stopped()
+        val taken = receiver.taken
+        // The call handed before the stop was made is out; nothing follows it.
+        lane.runRest()
+        assertEquals(emptyList(), receiver.ended)
+        assertTrue(receiver.taken < 3 * LentBytes.ROOM, "$taken before the stop, ${receiver.taken} in all")
+        assertEquals(1, ending.left, "its seat is given back once")
+        ending.idle.close()
+        assertEquals(0, counted.unfreed())
+    }
+
+    /** As above, with the stream's last bytes in the call that was on its way: the receiver gets them and no end. */
+    @Test
+    fun aReceiverStoppedWithItsLastCallOnTheWayHearsNoEnd() {
+        val ending = LoopInboxHost()
+        val inbox = StreamInbox(ending, other, lane, receiver, QuicAppErrorCode(1L), NoRoomSource)
+        table.entry(other).park(inbox, Awaits.Reply)
+        endsHolding(ending, HeldEnd.Finished, 10)
+        inbox.stopped()
+        lane.runRest()
+        assertEquals(emptyList(), receiver.ended)
+        assertEquals(1, ending.left, "its seat is given back once")
+        ending.idle.close()
     }
 
     /** The stream's buffer refuses to show the bytes that came: the stream is given up on the loop, and the receiver hears that. */
@@ -288,7 +383,10 @@ class StreamInboxAgainTests {
     }
 
     private class TakesAll : QuicStreamReceiver {
+        var taken = 0
+
         override fun onBytes(bytes: ReadBuffer) {
+            taken += bytes.remaining()
             bytes.position(bytes.limit())
         }
 
@@ -302,9 +400,11 @@ class StreamInboxAgainTests {
     private class TakesNothing : QuicStreamReceiver {
         val ended = ArrayList<End>()
         var offered = 0
+        var most = 0
 
         override fun onBytes(bytes: ReadBuffer) {
             offered++
+            most = maxOf(most, bytes.remaining())
         }
 
         override fun onEnd(end: End) {

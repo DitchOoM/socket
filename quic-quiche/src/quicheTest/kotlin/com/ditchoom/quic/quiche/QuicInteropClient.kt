@@ -16,9 +16,9 @@ import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ScopedRead
@@ -39,12 +39,12 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -118,11 +118,11 @@ internal interface InteropHost {
 }
 
 /**
- * One connection's deterministic-replay trace (`QuicOptions.trace`), which also turns on the connection's
+ * One connection's deterministic-replay trace (`QuicClientOptions.trace`), which also turns on the connection's
  * flight recorder: [keep] when the connection failed, [discard] when it did what it was asked.
  */
 internal interface InteropConnectionCapture {
-    fun options(base: QuicOptions): QuicOptions
+    fun options(base: QuicClientOptions): QuicClientOptions
 
     fun keep()
 
@@ -130,7 +130,7 @@ internal interface InteropConnectionCapture {
 
     /** No trace: the platform has nowhere to keep one. */
     object None : InteropConnectionCapture {
-        override fun options(base: QuicOptions): QuicOptions = base.withQlogWrittenThrough()
+        override fun options(base: QuicClientOptions): QuicClientOptions = base.withTrace(qlogWrittenThrough(base.trace))
 
         override fun keep() = Unit
 
@@ -142,10 +142,10 @@ internal interface InteropConnectionCapture {
  * These options for an endpoint whose process is killed when its test is over: a qlog the environment asks for is in its file before the
  * connection goes on. The capture that says so hears of every event and keeps none.
  */
-internal fun QuicOptions.withQlogWrittenThrough(): QuicOptions =
+internal fun qlogWrittenThrough(asked: Tracing): Tracing =
     when (environmentSetting("quic.qlog.dir", "QUIC_QLOG_DIR")) {
-        EnvironmentSetting.Unset -> this
-        is EnvironmentSetting.Value -> withTrace(Tracing.Captured(QuicTraceCapture.sharing { }.withWrites(RecordingWrites.Through)))
+        EnvironmentSetting.Unset -> asked
+        is EnvironmentSetting.Value -> Tracing.Captured(QuicTraceCapture.sharing { }.withWrites(RecordingWrites.Through))
     }
 
 /** A response body being written to disk. */
@@ -178,9 +178,9 @@ internal class InteropUrl(
 }
 
 internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit.Standard) =
-    QuicOptions.Default
+    QuicClientOptions.Default
         .withApplicationProtocols(listOf(HQ))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout ends one on the
         // server, as the runner's own endpoints do; the client bounds its own ([interopClientOptions]).
@@ -201,7 +201,7 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         .withSessionStore(QuicSessionStore.NotKept)
 
 /** What every client connection runs with: the server's options, a bounded handshake and no migration. */
-internal fun interopClientOptions(): QuicOptions =
+internal fun interopClientOptions(): QuicClientOptions =
     interopBaseOptions()
         .withMigration(MigrationPolicy.Forbidden)
         .withHandshakePolicy(HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND))
@@ -334,7 +334,7 @@ private suspend fun singleCandidate(url: InteropUrl): Dial.Endpoints {
  */
 private suspend fun <T> InteropHost.connection(
     peer: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     block: suspend (QuicConnection) -> T,
 ): T {
     val capture = connectionCapture()
@@ -386,7 +386,7 @@ private class FirstTicket : QuicSessionCache {
 /** The first connection of `resumption` and `zerortt`: it fetches [url] and answers the ticket the server issued. */
 private suspend fun InteropHost.firstTicket(
     peer: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     url: InteropUrl,
     downloads: Downloads,
 ): QuicSessionTicket {
@@ -400,7 +400,7 @@ private suspend fun InteropHost.firstTicket(
 /** Every request is written in the first flight as 0-RTT; the responses are read once connected. */
 private suspend fun InteropHost.zeroRtt(
     peer: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     ticket: QuicSessionTicket,
     urls: List<InteropUrl>,
     downloads: Downloads,

@@ -24,7 +24,7 @@ import kotlin.time.Duration
 /**
  * Server socket implementation using io_uring for async accept operations: [LinuxAccepting] over accepts that wait on the ring.
  */
-class LinuxTcpListener internal constructor(
+internal class LinuxTcpListener(
     config: TcpConfig,
     /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
     releaseContext: CoroutineContext,

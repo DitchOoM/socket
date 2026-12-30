@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.anyOfItsFamily
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.quic.quiche.core.udp.SocketPin
 
 /** Whether the socket a client's path leaves from is open, as its loop last said. */
 internal sealed interface CarryingSocket {
@@ -47,6 +48,7 @@ internal enum class Moving { Settled, Open, Landing }
 @Confined
 internal class PathState(
     first: Move,
+    private var home: SocketPin,
 ) {
     var move: Move = first
         private set
@@ -103,8 +105,22 @@ internal class PathState(
             is Move.Settled, is Move.Unfinished -> now.moving(held)
         }
 
-    /** Wherever the default route leaves from, in the family of the socket the connection carries on. */
-    fun anywhere(): MoveWanted = MoveWanted(move.carrying().key.anyOfItsFamily(), RttPrior.CONFIGURED)
+    /**
+     * Wherever the network this connection was opened on leaves from, in the family of the socket it carries on: the default route, or the
+     * radio it was put on beside that one, which is all it may use.
+     */
+    fun anywhere(): MoveWanted {
+        val bind = move.carrying().key.anyOfItsFamily()
+        return when (val on = home) {
+            is SocketPin.Default -> MoveWanted(bind, RttPrior.CONFIGURED)
+            is SocketPin.Network -> MoveWanted(bind, RttPrior.CONFIGURED, on.id, pin = on)
+        }
+    }
+
+    /** The radio this connection was put on is on the network [pin] names now. One on the default route stays there, wherever it is asked for. */
+    fun radioIsOn(pin: SocketPin) {
+        if (home is SocketPin.Network && pin is SocketPin.Network) home = pin
+    }
 
     /** After each event: a move that ended belongs to nobody, and the next one is the monitor's until a silence asks. */
     fun rest() {

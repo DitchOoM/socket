@@ -260,12 +260,12 @@ expect "the QUIC imports" "$n" 'import com.ditchoom.quic.connectQuic'
 expect "the HTTP/3 imports" "$n" 'import com.ditchoom.http.h3.client.connectHttp3'
 expect "the Origin import" "$n" 'import com.ditchoom.http.Origin'
 q=$(cat "$tmp/app/src/Q.kt")
-expect "QuicOptions' settings are with… calls" "$q" 'val o = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())'
+expect "QuicOptions' settings are with… calls" "$q" 'val o = QuicClientOptions.Default.withDatagrams(DatagramSupport.Enabled())'
 expect "the ALPN is reported as moved to the connect" "$out" "Q.kt:6: by hand: QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3)): moved, the connect or bind's Alpn"
 expect "a copy of QuicOptions is with… calls" "$q" 'val d = o.withIdleTimeout(5.seconds)'
 expect "another type's copy stays" "$q" 'val p = point.copy(x = 1)'
 expect "handleConnections is serve, its parameter the receiver" "$q" 'listener.serve { val connection = this; connection.close() }'
-expect "a QuicOptions Boolean is reported with its type" "$out" "Q.kt:11: by hand: .withVerifyPeer(: use .withPeerVerification(PeerVerification.Skipped) for false"
+expect "a QuicOptions Boolean is reported with its type" "$out" "Q.kt:11: by hand: .withVerifyPeer(: use .withCertificateCheck(QuicCertificateCheck.Skipped) for false"
 expect "the owned read is reported" "$out" "R.kt:4: by hand: .read(): use read { bytes -> }"
 expect "the owned read with a deadline is reported" "$out" "R.kt:5: by hand: .read(deadline: use read(ReadPolicy.Bounded(deadline)) { bytes -> }"
 expect "readBuffer is reported" "$out" "R.kt:6: by hand: .readBuffer(: use read { it.copy() }"

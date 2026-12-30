@@ -5,6 +5,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Url
+import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.connectHttp3
@@ -16,11 +17,15 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.quic.trust.ServerRoots
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
@@ -28,6 +33,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -40,6 +46,7 @@ import com.ditchoom.webtransport.WebTransportEngine
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOptions
 import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.holds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -50,7 +57,7 @@ import kotlin.time.Duration
 @Value
 public class Http3WebTransportOptions private constructor(
     /** The QUIC and TLS surface: peer verification, pinned trust anchors, transport parameters. The hashes of [WebTransportOptions.serverCertificateHashes] are added. */
-    public val quic: QuicOptions,
+    public val quic: QuicClientOptions,
     /** Extra fields of the session's request, an `Authorization` say. A Host among them is not sent: the URL's host is. */
     public val headers: Fields,
     /**
@@ -62,7 +69,7 @@ public class Http3WebTransportOptions private constructor(
     public val limits: WebTransportLimits,
 ) {
     /** These options with [quic] as the connection's. */
-    public fun withQuic(quic: QuicOptions): Http3WebTransportOptions = Http3WebTransportOptions(quic, headers, answerWait, limits)
+    public fun withQuic(quic: QuicClientOptions): Http3WebTransportOptions = Http3WebTransportOptions(quic, headers, answerWait, limits)
 
     /** These options sending [headers] with the session's request. */
     public fun withHeaders(headers: Fields): Http3WebTransportOptions = Http3WebTransportOptions(quic, headers, answerWait, limits)
@@ -77,7 +84,7 @@ public class Http3WebTransportOptions private constructor(
     public companion object {
         /** QUIC's defaults, no extra fields, fifteen seconds, the default limits. */
         public val Default: Http3WebTransportOptions =
-            Http3WebTransportOptions(QuicOptions.Default, Fields.Empty, Deadline.Within(PROTOCOL_WAIT), WebTransportLimits.Default)
+            Http3WebTransportOptions(QuicClientOptions.Default, Fields.Empty, Deadline.Within(PROTOCOL_WAIT), WebTransportLimits.Default)
     }
 }
 
@@ -185,30 +192,33 @@ private class OwnedHttp3Session(
     override val onThrow: OnThrow,
 ) : Owned {
     /**
-     * Asks for the session to be wound down and waits for its end; the owner cancels the wait at its limit.
-     *
-     * It answers [OwnedEnd.Clean] whichever way the session ended, on purpose. The ask's answer is a failure only when the session had ended
-     * already, and the end ([awaitEnd]) is the session's own word, which the app that holds the session reads there; neither is anything the
-     * owner left undelivered. What a session owed at its end is not the session's to list: the streams it found open are reset with
-     * WT_SESSION_GONE by design, their bytes owed are counted by QUIC's own `QuicUnfinished` for the connection, and a session that a
-     * connection's end cut short is listed by that connection's `WebTransportUnfinished`. Listing the session again here would count it twice.
+     * Asks for the session to be wound down and waits for its end; the owner cancels the wait at its limit. A session that either side closed
+     * is clean. One that the peer reset, or that was lost with its connection, was not wound down, and is told ([WebTransportSessionCut]): the
+     * connection is somebody else's, and so is the report of its end. A connection that its own side closed is told by that close.
      */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
         session.core.askDrain().let { }
-        val _ = session.awaitEnd()
-        return OwnedEnd.Clean
+        return leftBy(session.awaitEnd())
     }
 
+    /** Closes the session. One that was still running then was cut, by the limit of the graceful end or because the owner asked for it. */
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
-        session.close().let { }
-        return OwnedEnd.Clean
-    }
+    ): OwnedEnd =
+        when (val settled = session.core.closeNow()) {
+            Settled.Won -> unfinished(why)
+            is Settled.Lost -> leftBy(settled.over.end)
+        }
+
+    private fun leftBy(end: End): OwnedEnd =
+        if (end is End.Lost || end is End.PeerReset || end is Http3Violation) unfinished(UnfinishedWhy.PeerGone(end)) else OwnedEnd.Clean
+
+    // The bytes of its streams are the connection's to count: it goes on, and lists at its own end what was cut and never acknowledged.
+    private fun unfinished(why: UnfinishedWhy): OwnedEnd = OwnedEnd.of(WebTransportSessionCut(at, why))
 }
 
 /** One session on [this] connection to [url], or why there is none. */
@@ -227,10 +237,30 @@ private suspend fun Http3Connection.sessionTo(
         ),
     )
 
-/** [quicOptions] with the pinned leaf hashes of these options added to its own: a leaf that matches any of them is accepted. */
-internal fun WebTransportOptions.on(quicOptions: QuicOptions): QuicOptions =
-    if (serverCertificateHashes.isEmpty()) {
-        quicOptions
-    } else {
-        quicOptions.withServerCertificateHashes((quicOptions.serverCertificateHashes + serverCertificateHashes).distinct())
+/**
+ * [quicOptions] checking the hashes these options name, as W3C's `serverCertificateHashes` are: with the system's roots, or no check but the
+ * app's own verifiers, the hashes alone decide. A QUIC check with pins of its own accepts these beside them, and one with roots the app chose
+ * checks its chain as well.
+ */
+internal fun WebTransportOptions.on(quicOptions: QuicClientOptions): QuicClientOptions =
+    when (val made = LeafPins.AnyOf.of(serverCertificateHashes)) {
+        LeafPins.AnyOf.Made.Empty -> quicOptions
+        is LeafPins.AnyOf.Made.Ok -> quicOptions.withCertificateCheck(quicOptions.certificateCheck.pinning(made.pins))
+    }
+
+@OptIn(InsecureTlsApi::class)
+private fun QuicCertificateCheck.pinning(session: LeafPins.AnyOf): QuicCertificateCheck =
+    when (this) {
+        QuicCertificateCheck.Skipped -> QuicCertificateCheck.PinnedOnly.of(session)
+        is QuicCertificateCheck.VerifiersOnly -> QuicCertificateCheck.PinnedOnly.of(session).withVerifiers(verifiers)
+        is QuicCertificateCheck.PinnedOnly -> QuicCertificateCheck.PinnedOnly.of(pins.plus(session.hashes)).withVerifiers(verifiers)
+        is QuicCertificateCheck.Required ->
+            when (val own = pins) {
+                is LeafPins.AnyOf -> withPins(own.plus(session.hashes))
+                LeafPins.None ->
+                    when (roots) {
+                        ServerRoots.System -> QuicCertificateCheck.PinnedOnly.of(session).withVerifiers(verifiers)
+                        is ServerRoots.Anchors -> withPins(session)
+                    }
+            }
     }

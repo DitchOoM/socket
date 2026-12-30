@@ -10,7 +10,7 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -39,7 +39,7 @@ internal class RouteMover {
     private var source: RouteSource = RouteSource.Resolved(LOOPBACK)
     private var moves = 0
 
-    fun options(base: QuicOptions): QuicOptions =
+    fun options(base: QuicClientOptions): QuicClientOptions =
         base
             .withMigration(MigrationPolicy.Automatic)
             .withSessionStore(QuicSessionStore.NotKept)
@@ -78,7 +78,7 @@ internal suspend fun connectMoving(
     clock: RealClock,
     mover: RouteMover,
     port: Int,
-    options: QuicOptions = coreTestOptions,
+    options: QuicClientOptions = coreTestOptions,
     host: String = RouteMover.LOOPBACK,
     api: QuicheApi = platformQuicheApi(),
     factory: BufferFactory = leakedMemory(),

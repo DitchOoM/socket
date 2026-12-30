@@ -21,10 +21,10 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -54,9 +54,9 @@ abstract class QuicDatagramTestSuite {
 
     /** Datagrams disabled — the default. */
     private val noDgramOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** Datagrams enabled on both ends. */

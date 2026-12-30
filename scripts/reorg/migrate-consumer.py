@@ -60,7 +60,7 @@ def load():
 # The TCP names (scripts/reorg/tcp-names.py): ClientSocket became TcpConnection, ServerSocket TcpListener, and every name
 # that carries them followed, so a row that ends at the old name with these parts replaced is a rename of text too.
 TCP_PARTS = (("ClientToServerSocket", "TcpClientConnection"), ("ClientSocket", "TcpConnection"), ("ServerSocket", "TcpListener"))
-TCP_EXPLICIT = {"NWClientSocketWrapper": "NWTcpConnection", "NWServerWrapper": "NWTcpListener"}
+TCP_EXPLICIT = {"NWClientSocketWrapper": "NWTcpConnection", "NWServerWrapper": "NWTcpListener", "QuicOptions": "QuicClientOptions"}
 
 
 def tcp_name(simple):

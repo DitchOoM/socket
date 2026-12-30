@@ -3,9 +3,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -13,11 +13,11 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.knownByCheck
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TlsAlert
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -66,15 +66,22 @@ class CoreClientCertificateRefusedTests {
     fun aServerIsKnownOnlyByACheckTheOptionsAskFor() {
         assertEquals(PeerKnown.NotChecked, knownByCheck(coreTestOptions))
         assertEquals(PeerKnown.ServerChecked, knownByCheck(checking))
-        assertEquals(PeerKnown.ServerChecked, knownByCheck(coreTestOptions.withCertificateCheck(CertificateCheck.Required())))
+        assertEquals(PeerKnown.ServerChecked, knownByCheck(coreTestOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)))
     }
 
-    private val checking = coreTestOptions.withServerCertVerifiers(listOf(ServerCertVerifier { ServerCertVerdict.Trusted }))
+    private val checking =
+        coreTestOptions.withCertificateCheck(
+            QuicCertificateCheck.VerifiersOnly.of(
+                ServerCertVerifier {
+                    ServerCertVerdict.Trusted
+                },
+            ),
+        )
 
     /** How a client's open connection ends when its server closes it with [alert] once the connect returned. */
     private fun endAfter(
         alert: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ): QuicConnectionEnd {
         lateinit var end: QuicConnectionEnd
         recordedBlocking {

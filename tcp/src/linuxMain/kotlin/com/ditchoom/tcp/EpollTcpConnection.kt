@@ -296,6 +296,8 @@ internal abstract class EpollTcpConnection(
     // ---- writes ----
 
     private inner class SeatWrites : WriteRoute {
+        override val clock: Clock get() = linkClock
+
         private fun mayGoNow(): Boolean = isOpen && layer === Layer.Plain
 
         override fun now(bytes: ReadBuffer): Any =
@@ -363,24 +365,24 @@ internal abstract class EpollTcpConnection(
     }
 
     private fun wholeOrThrown(
-        written: Int,
+        written: Written,
         deadline: Duration,
-    ): Int {
-        if (written >= 0) return written
-        // Part of the message may be out: nothing can follow a part, so the link ends. Nothing of it left: the link goes on.
-        if (written == WRITE_EXPIRED) abort()
-        throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
-    }
+    ): Int =
+        written.orPassed { left ->
+            // Part of the message may be out: nothing can follow a part, so the link ends. Nothing of it left: the link goes on.
+            if (left > 0) abort()
+            throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow(), left.toLong()))
+        }
 
     /** One message of which the socket cannot take some memory where it lies: that is copied, a pooled piece at a time. */
     private suspend fun writeStaged(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Int {
+    ): Written {
         val pieces = Pieces(ownBuffers.value.acquire(minOf(buffers.maxOf { it.remaining() }, STAGED_AT_ONCE).bytes))
         try {
             return seat.writer.writeStagedWithin(buffers.map { it.unwrapFully() }, pieces, deadline, linkClock).also {
-                if (it >= 0) buffers.movedPastWritten()
+                if (it.isWhole) buffers.movedPastWritten()
             }
         } finally {
             ownBuffers.value.giveBack(pieces.room)
@@ -554,7 +556,7 @@ internal abstract class EpollTcpConnection(
         override suspend fun send(
             sealed: PlatformBuffer,
             within: Duration,
-        ): Boolean = seat.writer.writeWithin(sealed, within, linkClock) >= 0
+        ): Written = seat.writer.writeWithin(sealed, within, linkClock)
 
         override fun stall(): LocalStall = seat.loop.stallNow()
 

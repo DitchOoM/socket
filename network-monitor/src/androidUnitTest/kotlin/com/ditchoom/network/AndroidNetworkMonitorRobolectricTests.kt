@@ -44,22 +44,27 @@ class AndroidNetworkMonitorRobolectricTests {
         // Installs are one-way in production by design (install once at startup). These are the
         // documented test-only escapes — the same ones downstream consumers use, so this suite
         // exercises the seam it ships rather than reaching past it.
-        NetworkMonitor.resetAndroidContextForTesting()
-        NetworkMonitor.resetProcessDefaultForTesting()
+        NetworkMonitor.forgetAndroidApplicationContext()
+        NetworkMonitor.forgetProcessDefault()
     }
 
     // --- App Startup capture path ------------------------------------------------------------
 
     @Test
     fun initializerCapturesTheApplicationContextSoDefaultBecomesReactive() {
-        assertNull(
-            NetworkMonitor.androidOrNull(),
+        assertEquals(
+            AndroidMonitorOpen.NoApplicationContext,
+            NetworkMonitor.openAndroid(),
             "precondition: with no captured Context there is no monitor to build",
         )
 
         NetworkMonitorInitializer().create(context)
 
-        val monitor = assertNotNull(NetworkMonitor.androidOrNull(), "the initializer must make a monitor buildable")
+        val monitor =
+            assertIs<AndroidMonitorOpen.Opened>(
+                NetworkMonitor.openAndroid(),
+                "the initializer must make a monitor buildable",
+            ).monitor
         try {
             assertIs<AndroidNetworkMonitor>(monitor)
             assertEquals(
@@ -130,7 +135,7 @@ class AndroidNetworkMonitorRobolectricTests {
             assertIs<AndroidNetworkMonitor>(eager)
             // The regression this guards: installAndroidContext could install a monitor without
             // recording the Context, leaving a subsequent default() degraded to the fallback.
-            assertNotNull(NetworkMonitor.androidOrNull()).close()
+            assertIs<AndroidMonitorOpen.Opened>(NetworkMonitor.openAndroid()).monitor.close()
         } finally {
             eager.close()
             NetworkMonitor.installProcessDefault(NetworkMonitor.AlwaysAvailable)
@@ -440,7 +445,7 @@ class AndroidNetworkMonitorRobolectricTests {
     @Test
     fun withNoCapturedContextThereIsNoAndroidMonitor() {
         // The precondition for socket's Android default() falling back to PollingNetworkMonitor.
-        assertNull(NetworkMonitor.androidOrNull())
+        assertEquals(AndroidMonitorOpen.NoApplicationContext, NetworkMonitor.openAndroid())
     }
 
     // --- side-effect-free configuration-time query --------------------------------------------
@@ -452,7 +457,7 @@ class AndroidNetworkMonitorRobolectricTests {
         NetworkMonitorInitializer().create(context)
         assertTrue(NetworkMonitor.hasAndroidApplicationContext(), "the initializer captured a Context")
 
-        NetworkMonitor.resetAndroidContextForTesting()
+        NetworkMonitor.forgetAndroidApplicationContext()
         assertFalse(NetworkMonitor.hasAndroidApplicationContext(), "the reset seam must actually clear it")
     }
 
@@ -460,7 +465,7 @@ class AndroidNetworkMonitorRobolectricTests {
     fun hasAndroidApplicationContextRegistersNoCallback() {
         // The entire reason this accessor exists. A consumer deciding at configuration time whether it
         // can honour a reactive policy (../webrtc's IceRestartPolicy.OnNetworkChange) must be able to
-        // ask without building a monitor: androidOrNull()/default() would register a
+        // ask without building a monitor: openAndroid()/default() would register a
         // ConnectivityManager callback just to be read, and shared() would additionally cache a
         // PollingNetworkMonitor — and its 5s coroutine — for the life of the process in the negative
         // case. Answering must cost nothing either way.
@@ -468,7 +473,7 @@ class AndroidNetworkMonitorRobolectricTests {
         val before = registeredCallbacks().size
 
         assertTrue(NetworkMonitor.hasAndroidApplicationContext())
-        NetworkMonitor.resetAndroidContextForTesting()
+        NetworkMonitor.forgetAndroidApplicationContext()
         assertFalse(NetworkMonitor.hasAndroidApplicationContext())
 
         assertEquals(
@@ -479,26 +484,22 @@ class AndroidNetworkMonitorRobolectricTests {
     }
 
     @Test
-    fun hasAndroidApplicationContextAgreesWithAndroidOrNull() {
+    fun hasAndroidApplicationContextAgreesWithOpenAndroid() {
         // The two must never disagree: a consumer that branches on the cheap query and then builds via
-        // androidOrNull() would otherwise hit a null it was told could not happen.
-        assertEquals(NetworkMonitor.hasAndroidApplicationContext(), NetworkMonitor.androidOrNull() != null)
+        // openAndroid() would otherwise be told that there is none.
+        assertEquals(NetworkMonitor.hasAndroidApplicationContext(), NetworkMonitor.openAndroid() is AndroidMonitorOpen.Opened)
 
         NetworkMonitorInitializer().create(context)
-        val monitor = NetworkMonitor.androidOrNull()
-        try {
-            assertEquals(NetworkMonitor.hasAndroidApplicationContext(), monitor != null)
-        } finally {
-            monitor?.close()
-        }
+        assertTrue(NetworkMonitor.hasAndroidApplicationContext())
+        assertIs<AndroidMonitorOpen.Opened>(NetworkMonitor.openAndroid()).monitor.close()
     }
 
     @Test
-    fun resetProcessDefaultForTestingClearsTheInstalledOverride() {
+    fun forgetProcessDefaultClearsTheInstalledOverride() {
         NetworkMonitor.installProcessDefault(NetworkMonitor.AlwaysAvailable)
         assertNotNull(NetworkMonitor.installedProcessDefaultOrNull(), "precondition: an override is installed")
 
-        NetworkMonitor.resetProcessDefaultForTesting()
+        NetworkMonitor.forgetProcessDefault()
 
         assertNull(
             NetworkMonitor.installedProcessDefaultOrNull(),

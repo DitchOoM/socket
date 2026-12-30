@@ -146,7 +146,7 @@ owned com/ditchoom/network/JsNetworkMonitor close
 owned com/ditchoom/network/LinuxNetworkMonitor close
 owned com/ditchoom/network/PollingNetworkMonitor close
 owned com/ditchoom/network/RadioNetworkRequest close
-owned com/ditchoom/network/ScriptedNetworkMonitor close
+owned com/ditchoom/testkit/ScriptedNetworkMonitor close
 owned com/ditchoom/outcome/Evidence release
 owned com/ditchoom/outcome/EvidenceBudget close
 owned com/ditchoom/quic/P256KeyPair close

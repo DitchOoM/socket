@@ -4,14 +4,15 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicFullHandshakeReason
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -24,9 +25,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class VirtualPairIsolationTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
@@ -35,7 +36,7 @@ class VirtualPairIsolationTests {
         VirtualPair.with(options) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             val ticket = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
-            pair.restartServer(options)
+            pair.restartServer(options.forServer())
             // Another test's ticket for the port the new server took.
             QuicSessionMemory.Process.keep(QuicSessionKey.of(Host("localhost"), Port(pair.server.port), options), ticket)
             val client = pair.reconnect(options).connection

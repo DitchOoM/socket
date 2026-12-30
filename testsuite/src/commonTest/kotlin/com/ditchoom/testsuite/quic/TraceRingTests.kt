@@ -3,7 +3,7 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class TraceRingTests {
     private fun state(n: Int) = TraceEvent.State(n.milliseconds, "S$n", null)
 
-    private fun options() = QuicOptions.Default
+    private fun options() = QuicClientOptions.Default
 
     @Test
     fun aRingKeepsTheNewestEventsInOrder() {

@@ -384,6 +384,8 @@ class PathSilenceTests {
             active: Boolean,
             probes: Long,
         ) = QuicPathStats(
+            local = PeerKey.Unknown,
+            remote = PeerKey.Unknown,
             validationState = 0,
             active = active,
             recv = 0,

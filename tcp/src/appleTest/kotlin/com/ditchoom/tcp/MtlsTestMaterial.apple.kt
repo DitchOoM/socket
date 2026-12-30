@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 /**
  * Mutual-TLS test material, made once with OpenSSL (P-256 and RSA 2048 clients under one P-256 CA, valid for 100 years), and
- * a client certificate no CA vouches for. Apple takes PKCS#12 only: the PEM forms below exist to prove they are refused. The PKCS#12 holds [CLIENT_KEY] with
+ * a client certificate no CA vouches for. Each is here as PEM and as PKCS#12, which holds [CLIENT_KEY] with
  * [CLIENT_CERT] and [CA_CERT] under [P12_PASSWORD].
  */
 internal object MtlsTestMaterial {

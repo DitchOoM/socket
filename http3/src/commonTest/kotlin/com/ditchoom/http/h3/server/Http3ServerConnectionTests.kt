@@ -61,7 +61,7 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.Urgency
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -1524,7 +1524,7 @@ class Http3ServerConnectionTests {
 
     /**
      * Client streams delivered on a connection that stays **live** for [liveFor] afterwards.
-     * [FakeQuicConnection.handleStreams] returns when its streams run out, so a plain list is a connection that ends
+     * [FakeQuicConnection.acceptEachStream] returns when its streams run out, so a plain list is a connection that ends
      * as soon as its streams are handed out; this keeps it open while the streams are read.
      */
     private fun liveStreams(

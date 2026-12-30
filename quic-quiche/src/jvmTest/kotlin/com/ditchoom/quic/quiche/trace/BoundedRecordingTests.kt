@@ -9,8 +9,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.conn.Qlog
@@ -147,9 +149,9 @@ class BoundedRecordingTests {
                 holding.hold()
                 TraceSink { }
             }
-        val options = QuicOptions.Default.withTrace(Tracing.Captured(capture))
+        val options = QuicClientOptions.Default.withTrace(Tracing.Captured(capture))
         val memory = part()
-        val accepted = List(4 * MOST_FACTORIES) { acceptedTraceCapture(options, Clocks.System.marks, memory) }
+        val accepted = List(4 * MOST_FACTORIES) { acceptedTraceCapture(options.forServer(), Clocks.System.marks, memory) }
         try {
             holding.entered.await()
         } finally {
@@ -225,9 +227,14 @@ class BoundedRecordingTests {
         recordedBlocking {
             val writes = memoryOfItsOwn()
             val memory = (TraceMemory.of(writes, HandClock().clocks()) as TraceMemory.Made.Ok<TraceMemory>).value
-            val options = QuicOptions.Default.withTrace(Tracing.Captured(QuicTraceCapture.sharing { error("never asked") }))
+            val options = QuicClientOptions.Default.withTrace(Tracing.Captured(QuicTraceCapture.sharing { error("never asked") }))
             val capture =
-                acceptedTraceCapture(options, Clocks.System.marks, memory, CallTurns(1, Begins.WhileActive, "factories", NoThread))
+                acceptedTraceCapture(
+                    options.forServer(),
+                    Clocks.System.marks,
+                    memory,
+                    CallTurns(1, Begins.WhileActive, "factories", NoThread),
+                )
             capture.record { it.record(event(0)) }
             capture.letGo()
             memory.letGo()
@@ -429,7 +436,7 @@ class BoundedRecordingTests {
             val asked = AtomicInteger()
             val last = CountDownLatch(1)
             val options = { then: () -> Unit ->
-                QuicOptions.Default.withTrace(Tracing.Captured(QuicTraceCapture.perConnection { TraceSink { }.also { then() } }))
+                QuicClientOptions.Default.withTrace(Tracing.Captured(QuicTraceCapture.perConnection { TraceSink { }.also { then() } }))
             }
             val memory = (TraceMemory.of(writes, HandClock().clocks()) as TraceMemory.Made.Ok<TraceMemory>).value
             val stuck =
@@ -439,11 +446,11 @@ class BoundedRecordingTests {
                 }
             val accepted = ArrayList<TraceCapture>()
             try {
-                repeat(MOST_FACTORIES) { accepted += acceptedTraceCapture(stuck, Clocks.System.marks, memory) }
+                repeat(MOST_FACTORIES) { accepted += acceptedTraceCapture(stuck.forServer(), Clocks.System.marks, memory) }
                 holding.entered.await()
-                repeat(3 * MOST_FACTORIES) { acceptedTraceCapture(stuck, Clocks.System.marks, memory).letGo() }
+                repeat(3 * MOST_FACTORIES) { acceptedTraceCapture(stuck.forServer(), Clocks.System.marks, memory).letGo() }
                 // Asked in their order: once this one is, no other is still to come.
-                accepted += acceptedTraceCapture(options { last.countDown() }, Clocks.System.marks, memory)
+                accepted += acceptedTraceCapture(options { last.countDown() }.forServer(), Clocks.System.marks, memory)
             } finally {
                 holding.release.countDown()
             }
@@ -485,7 +492,12 @@ class BoundedRecordingTests {
         val accepted =
             List(3) { n ->
                 val sinks = QuicTraceCapture.perConnection { TraceSink { }.also { asked += n } }
-                acceptedTraceCapture(QuicOptions.Default.withTrace(Tracing.Captured(sinks)), Clocks.System.marks, memory, factories)
+                acceptedTraceCapture(
+                    QuicServerOptions.Default.withTrace(Tracing.Captured(sinks)).forServer(),
+                    Clocks.System.marks,
+                    memory,
+                    factories,
+                )
             }
         accepted.take(2).forEach { it.letGo() }
         while (calls.run()) Unit
@@ -696,8 +708,8 @@ class BoundedRecordingTests {
                     val mine = heard[n++]
                     TraceSink { mine += it }
                 }
-            val options = QuicOptions.Default.withTrace(Tracing.Captured(sinks))
-            val accepted = List(3) { acceptedTraceCapture(options, clock.clocks().marks, memory, factories, untraced) }
+            val options = QuicClientOptions.Default.withTrace(Tracing.Captured(sinks))
+            val accepted = List(3) { acceptedTraceCapture(options.forServer(), clock.clocks().marks, memory, factories, untraced) }
             accepted[1].letGo()
             while (calls.run()) Unit
             accepted[0].letGo()

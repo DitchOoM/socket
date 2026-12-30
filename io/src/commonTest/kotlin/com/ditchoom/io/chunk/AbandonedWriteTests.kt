@@ -16,7 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -130,12 +130,13 @@ class AbandonedWriteTests {
     @Test
     fun aDeadlineThatPassesBeforeAnyByteLeftDoesNotEndTheLink() =
         runTest {
-            val before = writer.giveUpsWithBytesOut
-            val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { withTimeout(10) { writer.write(text("abcdef")) } } }
+            val asks = WhatWent()
+            val write =
+                async(start = CoroutineStart.UNDISPATCHED) { runCatching { withTimeout(10) { writer.write(text("abcdef"), asks) } } }
             advanceTimeBy(11)
             runCurrent()
             assertTrue(write.await().isFailure)
-            assertEquals(before, writer.giveUpsWithBytesOut, "the caller would end a link nothing of the write left")
+            assertEquals(Went.Nothing, asks.went(), "the caller would end a link nothing of the write left")
             assertEquals(0, sink.linkEnds)
             val next = async(start = CoroutineStart.UNDISPATCHED) { writer.write(text("xy")) }
             sink.take(100)
@@ -147,13 +148,14 @@ class AbandonedWriteTests {
     @Test
     fun aDeadlineThatPassesWithPartOfTheMessageOutEndsTheLink() =
         runTest {
-            val before = writer.giveUpsWithBytesOut
-            val write = async(start = CoroutineStart.UNDISPATCHED) { runCatching { withTimeout(10) { writer.write(text("abcdef")) } } }
+            val asks = WhatWent()
+            val write =
+                async(start = CoroutineStart.UNDISPATCHED) { runCatching { withTimeout(10) { writer.write(text("abcdef"), asks) } } }
             sink.take(2)
             advanceTimeBy(11)
             runCurrent()
             assertTrue(write.await().isFailure)
-            assertNotEquals(before, writer.giveUpsWithBytesOut, "part of the message is out: the caller must end the link")
+            assertEquals(2, assertIs<Went.Part>(asks.went(), "part of the message is out: the caller must end the link").bytes)
             assertEquals(1, sink.linkEnds)
         }
 
@@ -161,12 +163,12 @@ class AbandonedWriteTests {
     fun aWriteBehindOneInFlightThatExpiresWasNeverTouched() =
         runTest {
             async(start = CoroutineStart.UNDISPATCHED) { writer.write(text("abcd")) }
-            val before = writer.giveUpsWithBytesOut
-            val behind = async(start = CoroutineStart.UNDISPATCHED) { runCatching { withTimeout(10) { writer.write(text("efgh")) } } }
+            val asks = WhatWent()
+            val behind = async(start = CoroutineStart.UNDISPATCHED) { runCatching { withTimeout(10) { writer.write(text("efgh"), asks) } } }
             advanceTimeBy(11)
             runCurrent()
             assertTrue(behind.await().isFailure)
-            assertEquals(before, writer.giveUpsWithBytesOut)
+            assertEquals(Went.Nothing, asks.went())
             sink.take(100)
             assertEquals("abcd", sink.wire.toString(), "an expired write behind another reached the wire")
         }

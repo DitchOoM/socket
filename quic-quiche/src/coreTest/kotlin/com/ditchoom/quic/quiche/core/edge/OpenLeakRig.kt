@@ -5,11 +5,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -57,7 +58,7 @@ internal class OpenEnding(
     val concurrency: Int = CONCURRENCY,
     /** Streams a stream's peer may have open at once on either end. */
     val limit: UInt = 1_000u,
-    val options: (QuicOptions) -> QuicOptions = { it },
+    val options: (QuicClientOptions) -> QuicClientOptions = { it },
     /** What an end holds beyond an idle connection's once every stream ended. */
     val allowance: OpenLevel = OpenLevel.Settled,
 )
@@ -353,14 +354,14 @@ internal suspend fun openPair(
         com.ditchoom.quic.quiche.core.loop
             .LoopSet(1, clock = realClock, stack = com.ditchoom.quic.quiche.core.testing.testNetStack)
     try {
-        withCoreServer(realClock, options = options, factory = serverBuffers, onConnection = { core ->
+        withCoreServer(realClock, options = options.forServer(), factory = serverBuffers, onConnection = { core ->
             serverCore.complete(core)
             val run = runs.await()
             when (val acceptor = ending.acceptor) {
                 is OpenServing.Public -> {
                     val public = core.public()
                     run.serving(public)
-                    public.handleStreams { acceptor.handle(run, this) }
+                    public.acceptEachStream { acceptor.handle(run, this) }
                 }
                 is OpenServing.Legacy ->
                     core.eachStream { stream ->
@@ -381,7 +382,7 @@ internal suspend fun openPair(
                 ending.clientAcceptor?.let { handle ->
                     launch {
                         try {
-                            run.client.handleStreams { handle(run, this) }
+                            run.client.acceptEachStream { handle(run, this) }
                         } catch (closed: com.ditchoom.quic.QuicCloseException) {
                             Unit
                         }

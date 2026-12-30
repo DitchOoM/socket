@@ -15,6 +15,7 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.SocketMemoryFailed
 import com.ditchoom.quic.quiche.answered
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -221,7 +222,7 @@ class FailedServeClosesItsSocketTests {
                         mismatch = MismatchResponse.Fail,
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
-                        options = coreTestOptions,
+                        options = coreTestOptions.forServer(),
                         factory = factory,
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),

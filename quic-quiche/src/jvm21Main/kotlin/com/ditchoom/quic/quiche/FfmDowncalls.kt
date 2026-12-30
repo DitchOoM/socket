@@ -848,10 +848,6 @@ internal object MultipathCalls {
         FfmLibrary.downcall("quiche_conn_max_path_id", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
 
     @JvmField
-    val hConnRaiseMaxPathId: MethodHandle =
-        FfmLibrary.downcall("quiche_conn_raise_max_path_id", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT))
-
-    @JvmField
     val hConnScidsLeftOnPath: MethodHandle =
         FfmLibrary.downcall("quiche_conn_scids_left_on_path", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_INT))
 
@@ -874,27 +870,12 @@ internal object MultipathCalls {
         FfmLibrary.downcall("quiche_conn_carry_on_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG))
 
     @JvmField
-    val hConnMovePath: MethodHandle =
-        FfmLibrary.downcall(
-            "quiche_conn_move_path",
-            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT),
-        )
-
-    @JvmField
     val hConnAbandonPath: MethodHandle =
         FfmLibrary.downcall("quiche_conn_abandon_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG))
 
     @JvmField
     val hConnSetPathWish: MethodHandle =
         FfmLibrary.downcall("quiche_conn_set_path_backup", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_BOOLEAN))
-
-    @JvmField
-    val hConnSetStreamPlace: MethodHandle =
-        FfmLibrary.downcall("quiche_conn_set_stream_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT))
-
-    @JvmField
-    val hConnHoldPath: MethodHandle =
-        FfmLibrary.downcall("quiche_conn_hold_path", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_BOOLEAN))
 
     @JvmField
     val hConnAnswerWhereAsked: MethodHandle =

@@ -21,11 +21,11 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -44,11 +44,11 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -73,9 +73,9 @@ internal val CORE_TEST_IDLE = 10.seconds
 
 /** The options every core test connects with. */
 internal val coreTestOptions =
-    QuicOptions.Default
+    QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(CORE_TEST_IDLE) as IdleTimeout.After.Made.Ok).timeout)
 
 /** [coreTestOptions] for a client whose server opens streams to it: a client refuses them by default. */
@@ -110,7 +110,7 @@ internal suspend fun connectCore(
     loops: Loops,
     factory: BufferFactory = leakedMemory(),
     api: com.ditchoom.quic.quiche.QuicheApi = platformQuicheApi(),
-    options: QuicOptions = coreTestOptions,
+    options: QuicClientOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,
     timeout: Duration = 10.seconds,
     clocks: Clocks = clock.clocks,

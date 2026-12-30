@@ -41,9 +41,10 @@ import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -178,7 +179,10 @@ internal class OursH3Client(
                         connectHttp3(
                             Quiche,
                             Origin.Https(CompareTarget.NAME, target.port),
-                            QuicOptions.Default.withTrust(ClientTrust.Anchors(anchorPem.toReadBuffer())).withSessionStore(store),
+                            QuicClientOptions.Default
+                                .withCertificateCheck(
+                                    QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(anchorPem.toReadBuffer())),
+                                ).withSessionStore(store),
                             TransportConfig.Default.withNameResolution(target.resolution()).withConnectTimeout(24.hours),
                         ) {
                             ready.complete(this)

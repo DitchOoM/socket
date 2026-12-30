@@ -100,9 +100,7 @@ def slots(name, typ):
         "QuicStreamId": [f"{name}.id"],
         "MultipathId": [f"{name}.value.toLong()"],
         "CarryOrder": [f"{name}.raw"],
-        "StreamPlace": [f"{name}.raw"],
         "PathWish": [f"{name}.ordinal.toLong()"],
-        "PathWrites": [f"{name}.ordinal.toLong()"],
         "String": [f"{name}.length.toLong()"],
     }
     if typ in e:

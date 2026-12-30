@@ -402,8 +402,8 @@ internal abstract class LinuxDatagramChannelCore(
         val basePtr = payload.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         try {
             while (true) {
-                // Outside of the admission: a close does not wait for the others' work.
-                if (inline.owesTurn()) inline.giveTurn()
+                // Datagrams passed over below count as well. Outside of the admission: a close does not wait for the others' work.
+                if (inARow.owesTurn()) inARow.giveTurn()
                 // Admission, not a flag read: the CAS that observes "open" also counts this receiver in,
                 // so nothing can release the descriptor between here and the poller thread preparing the
                 // submission that names it. Taken per iteration: a receive that comes round again leaves in
@@ -491,6 +491,7 @@ internal abstract class LinuxDatagramChannelCore(
                     }
                 if (outcome != null) return outcome
                 // outcome == null → retry with the same payload buffer.
+                inARow.answered()
                 failedReads.restBefore(next)
             }
         } finally {
@@ -505,11 +506,10 @@ internal abstract class LinuxDatagramChannelCore(
      */
     private fun receiveNow(msg: CPointer<msghdr>): Int {
         if (handoff.closed) return 0
-        return socket_recvmsg_now(fd, msg).also { if (it != -EAGAIN) inline.answered() }
+        return socket_recvmsg_now(fd, msg)
     }
 
-    /** One receiver at a time by this channel's contract: it lets the others of its thread run between receives that find datagrams queued. */
-    private val inline = InlineRun()
+    val inARow = InlineRun()
 
     /**
      * Shared `sendmsg` path. [target] carries the any-peer wrapper's REQUIRED per-send destination; the one-peer wrapper passes

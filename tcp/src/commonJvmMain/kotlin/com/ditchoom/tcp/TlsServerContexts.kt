@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -53,6 +54,7 @@ internal object TlsServerContexts {
             is ClientAuth.Required -> trust(auth.trust)
         }
 
+    @OptIn(InsecureTlsApi::class)
     private fun trust(trust: ClientTrust): Array<TrustManager> {
         val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         when (trust) {

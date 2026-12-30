@@ -77,24 +77,31 @@ internal class WebTransportSessionCore(
     suspend fun close(
         code: UInt,
         reason: String,
-    ): End = endedBy(SessionOver.weClosed(code, reason))
+    ): End {
+        endedBy(SessionOver.weClosed(code, reason)).let { }
+        return awaitEnd()
+    }
+
+    /** [close] with nothing to say, and whether it is what ended the session. */
+    suspend fun closeNow(): Settled = endedBy(SessionOver.WeClosedClean)
 
     /** Ends the session because the app's block threw [thrown]: a reset and no close. */
     suspend fun cut(thrown: Throwable) {
-        endedBy(SessionOver.threw(thrown))
+        endedBy(SessionOver.threw(thrown)).let { }
     }
 
-    private suspend fun endedBy(over: SessionOver): End {
+    private suspend fun endedBy(over: SessionOver): Settled {
         try {
-            when (settle(over)) {
-                Settled.Won -> closeSent.await()
-                is Settled.Lost -> Unit
+            return settle(over).also {
+                when (it) {
+                    Settled.Won -> closeSent.await()
+                    is Settled.Lost -> Unit
+                }
             }
         } finally {
             // Also when the caller is cancelled while it waits: the session has ended by then, so nothing more is read.
             streams.sweep()
         }
-        return awaitEnd()
     }
 
     /**

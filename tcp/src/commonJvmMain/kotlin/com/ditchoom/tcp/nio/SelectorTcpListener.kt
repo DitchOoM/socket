@@ -75,7 +75,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * `ServerSocketChannel.bind(…)` needs API 24.
  */
 @OptIn(InternalSocketApi::class)
-class SelectorTcpListener(
+internal class SelectorTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
@@ -108,4 +110,14 @@ internal interface ConnSink {
 
     /** A client's: a path it probed failed, for [why]. */
     fun pathFailed(why: PathFailure) = Unit
+
+    /** A client's: its peer has not answered for [silentFor] on the path from [local] to [remote]. Once, until [peerAnswers]. */
+    fun peerSilent(
+        local: PeerKey,
+        remote: PeerKey,
+        silentFor: Span,
+    ) = Unit
+
+    /** A client's: its peer answers again. */
+    fun peerAnswers() = Unit
 }

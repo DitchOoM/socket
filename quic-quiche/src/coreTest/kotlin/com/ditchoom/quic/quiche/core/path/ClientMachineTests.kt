@@ -316,6 +316,8 @@ class ClientMachineTests {
                     is PathCommand.MarkReport -> "mark report"
                     is PathCommand.TellFailed -> "tell failed"
                     is PathCommand.TellMoved -> "tell moved"
+                    is PathCommand.TellSilent -> "tell silent"
+                    is PathCommand.TellAnswering -> "tell answering"
                 }
         }
 

@@ -26,6 +26,7 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.http.h3.client.PeerSwitch
 import com.ditchoom.http.h3.fieldsOfSection
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.tunnel.ContentField
@@ -189,11 +190,11 @@ internal class UdpProxyServing(
                 }
             }
             // Counted once admitted, or whom the app turns away would take the places of those it lets in.
-            when (val entry = use.ledger.enter(TunnelClient.of(carried.endpoint.peer.ip), link.clock.now().raw)) {
+            when (val entry = use.ledger.enter(TunnelClient.of(carried.endpoint.peer.ip), rate, wish.ways, link.clock.now().raw)) {
                 is TunnelLedger.Entry.Full -> answering.full(entry.whose)
                 is TunnelLedger.Entry.Entered ->
                     try {
-                        val rates = TunnelRates(rate, entry.place.rate, use.ledger.rate, link.clock)
+                        val rates = TunnelRates(rate, entry.place.ofClient, entry.place.ofProxy, link.clock)
                         connectionScope(dialConfig, whenCancelled = Shutdown.Immediate) {
                             when (wish) {
                                 is Wish.Relay -> wish.on.serving.serve(this, stream, reader, answering, carried, place, rates)
@@ -237,13 +238,20 @@ internal class UdpProxyServing(
 
     /** What a request asks for. */
     private sealed interface Wish {
+        /** Each is sure of a part of the rates. */
+        val ways: Int
+
         class Tunnel(
             val target: Dial.HostPort,
-        ) : Wish
+        ) : Wish {
+            override val ways: Int get() = TunnelRates.WAYS_OF_A_TUNNEL
+        }
 
         class Relay(
             val on: Relaying.On,
-        ) : Wish
+        ) : Wish {
+            override val ways: Int get() = TunnelRates.WAYS_OF_A_RELAY
+        }
     }
 
     /** Whether this proxy gives addresses of its own. */
@@ -258,7 +266,7 @@ internal class UdpProxyServing(
 
     /** The connection's datagrams, when the client takes HTTP datagrams in them (RFC 9297 section 2.1.1). */
     private fun datagramsFor(client: Http3Settings): LinkDatagrams {
-        if (!client.h3DatagramEnabled) return LinkDatagrams.NotNegotiated
+        if (client.h3Datagram != PeerSwitch.On) return LinkDatagrams.NotNegotiated
         return when (val room = link.peerDatagramRoom()) {
             is PeerDatagramRoom.Negotiated -> room.datagrams
             PeerDatagramRoom.NotNegotiated, is PeerDatagramRoom.ConnectionEnded -> LinkDatagrams.NotNegotiated

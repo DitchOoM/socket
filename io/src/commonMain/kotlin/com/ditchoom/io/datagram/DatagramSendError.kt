@@ -1,6 +1,7 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Value
 
 /**
@@ -78,7 +79,7 @@ sealed interface DatagramSendError {
      * exists and the peer host answered on it.
      *
      * [errno] is the platform's code where the runtime surfaces one (the POSIX backends, and Apple's
-     * Network.framework POSIX domain) and [ERRNO_NOT_SURFACED] where it does not: JVM/Android NIO
+     * Network.framework POSIX domain) and 0, which is no code on any platform, where it does not: JVM/Android NIO
      * reduces the errno to an exception type or its `strerror` text before this library sees it, and
      * Node reports a name. The member is the contract; the number is a diagnostic for the backends
      * that have one.
@@ -106,7 +107,7 @@ sealed interface DatagramSendError {
     /**
      * Refused by policy — a broadcast destination without `SO_BROADCAST` (`EACCES`), or a packet filter
      * that dropped the datagram on its way out (`EPERM`). [errno] is
-     * [ERRNO_NOT_SURFACED] on the backends that do not expose one; see [Unreachable].
+     * 0 on the backends that do not expose one; see [Unreachable].
      */
     @Value
     class NotPermitted(
@@ -290,12 +291,12 @@ sealed interface SourceAddressRejection {
  * type or a `strerror` message before this library sees it, and Node, which reports a name.
  *
  * Zero is not an errno on any platform this library runs on — POSIX numbers them from 1 — so it cannot
- * be mistaken for a real code. It is public because it is observable: a consumer reading `errno` off a
- * member needs to be able to tell "the platform said `EHOSTUNREACH`" from "the platform did not say".
+ * be mistaken for a real code. A consumer that reads `errno` off a member tells "the platform said `EHOSTUNREACH`" from "the platform did not say" by it.
  *
  * The member is the contract, and it is the same on every backend. The number is a diagnostic for the
  * three backends that have one, and is never the thing to branch on.
  */
+@InternalIoApi
 const val ERRNO_NOT_SURFACED = 0
 
 private fun errnoSuffix(errno: Int): String = if (errno == ERRNO_NOT_SURFACED) "" else " (errno=$errno)"

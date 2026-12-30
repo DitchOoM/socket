@@ -22,7 +22,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.StandbyLink
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.OptionVerdict
 import com.ditchoom.quic.quiche.core.edge.SocketRoutes
@@ -98,7 +98,7 @@ class AndroidStandbyLinkTests {
     fun theStandbyLinkIsHeldOnEitherStack(): Unit =
         recordedBlocking {
             val options =
-                QuicOptions.Default
+                QuicClientOptions.Default
                     .withApplicationProtocols(
                         listOf(ApplicationProtocol("test")),
                     ).withStandbyLink(StandbyLink.KeepReady)

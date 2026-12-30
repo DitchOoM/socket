@@ -6,7 +6,8 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -54,7 +55,7 @@ internal suspend fun withCoreEchoServer(
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
     factory: BufferFactory = leakedMemory(),
-    options: QuicOptions = coreTestOptions,
+    options: QuicServerOptions = coreTestOptions.forServer(),
     sends: SendRule = sendRuleOfThisRuntime,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) = withCoreStreamServer(
@@ -87,7 +88,7 @@ internal suspend fun withCoreStreamServer(
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
     factory: BufferFactory = leakedMemory(),
-    options: QuicOptions = coreTestOptions,
+    options: QuicServerOptions = coreTestOptions.forServer(),
     sends: SendRule = sendRuleOfThisRuntime,
     opBound: Duration = ECHO_OP_BOUND,
     onStream: suspend (QuicByteStream) -> Unit,

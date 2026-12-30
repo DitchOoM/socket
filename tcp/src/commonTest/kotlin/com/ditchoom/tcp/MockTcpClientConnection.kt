@@ -14,6 +14,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
@@ -77,7 +78,7 @@ class MockTcpClientConnection(
     private val reads = TcpReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
     override val scopedSends: ChunkedSends =
-        ScopedSends(OrderedWrites(::take, { buffers, deadline -> buffers.forEach { take(it, deadline) } }), reads)
+        ScopedSends(OrderedWrites(VirtualClock(), ::take, { buffers, deadline -> buffers.forEach { take(it, deadline) } }), reads)
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {

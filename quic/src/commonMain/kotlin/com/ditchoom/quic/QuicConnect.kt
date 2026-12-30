@@ -75,7 +75,7 @@ suspend fun ConnectionScope.connectQuic(
     engine: QuicEngine,
     to: Dial,
     alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
 ): Outcome<QuicConnection> {
@@ -96,7 +96,7 @@ suspend fun <R> ConnectionScope.connectQuic(
     engine: QuicEngine,
     to: Dial,
     alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend QuicConnection.() -> R,
@@ -115,7 +115,7 @@ suspend fun <R> connectQuic(
     engine: QuicEngine,
     to: Dial,
     alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend QuicConnection.() -> R,
@@ -160,7 +160,7 @@ private suspend fun dial(
     engine: QuicEngine,
     to: Dial,
     alpn: Alpn,
-    options: QuicOptions,
+    options: QuicClientOptions,
     config: TransportConfig,
 ): Outcome<QuicConnection> {
     val chain = config.interceptorChain
@@ -184,7 +184,7 @@ private suspend fun connectOnce(
     engine: QuicEngine,
     to: Dial,
     alpn: Alpn,
-    options: QuicOptions,
+    options: QuicClientOptions,
     config: TransportConfig,
 ): Outcome<QuicConnection> =
     when (val watch = config.watch) {
@@ -295,7 +295,7 @@ suspend fun ConnectionScope.bindQuic(
     at: BindTo,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = this.config,
 ): Outcome<QuicListener> {
     refusal()?.let { return Outcome.failed(it) }
@@ -323,7 +323,7 @@ suspend fun <R> ConnectionScope.bindQuic(
     at: BindTo,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = this.config,
     block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> =
@@ -344,7 +344,7 @@ suspend fun <R> bindQuic(
     at: BindTo,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> = connectionScope(config) { bindQuic(engine, at, alpn, tls, options, config, block) }
@@ -449,7 +449,10 @@ private class ObservedListener(
 val DEFAULT_CONNECT_TIMEOUT: Duration = 15.seconds
 
 @InternalQuicApi
-fun QuicOptions.offering(alpn: Alpn): QuicOptions = withApplicationProtocols(alpn.protocols)
+fun QuicClientOptions.offering(alpn: Alpn): QuicClientOptions = withApplicationProtocols(alpn.protocols)
+
+@InternalQuicApi
+fun QuicServerOptions.offering(alpn: Alpn): QuicServerOptions = withApplicationProtocols(alpn.protocols)
 
 @InternalQuicApi
 @OptIn(InternalSocketApi::class)

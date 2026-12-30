@@ -6,12 +6,12 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
-import com.ditchoom.http.Origin
-import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.network.MonitorCapability
@@ -25,11 +25,12 @@ import com.ditchoom.network.open
 import com.ditchoom.network.shared
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -41,13 +42,22 @@ import kotlin.time.Duration.Companion.seconds
  * link-time undefined-symbol failure it really is, rather than letting it slip past resolution.
  */
 object Smoke {
-    fun apiSurface(): QuicOptions =
-        QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+    /** Not checked on purpose: nothing is dialled. An app writes this opt-in too, or its code does not compile. */
+    @OptIn(InsecureTlsApi::class)
+    fun apiSurface(): QuicClientOptions =
+        QuicClientOptions.Default
+            .withCertificateCheck(
+                QuicCertificateCheck.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // A consumer opts in explicitly: the http family is @ExperimentalHttpApi until its 1.0 bar (http-core/build.gradle.kts).
+
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */
     @OptIn(ExperimentalHttpApi::class)
-    suspend fun connectAndGet(host: String, port: Int): Int =
+    suspend fun connectAndGet(
+        host: String,
+        port: Int,
+    ): Int =
         connectHttp3(
             Quiche,
             Origin.Https(host, port),

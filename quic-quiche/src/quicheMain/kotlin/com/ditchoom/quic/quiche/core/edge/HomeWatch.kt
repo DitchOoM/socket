@@ -101,15 +101,15 @@ internal fun silenceOf(
         OnMove.Migrate -> if (monitor === NetworkMonitor.AlwaysAvailable) Silence.Off else Silence.On
     }
 
-/** How far a client's awaiting-peer probe backs off: to its idle timeout, or [PROBE_CAP_UNBOUNDED_IDLE] with none. */
+/** How far a client's awaiting-peer probe backs off: to its idle timeout, and never past [LONGEST_PROBE_WAIT]. */
 internal fun probeCapOf(options: QuicOptions): Span =
     when (val idle = options.idleTimeout) {
-        is IdleTimeout.After -> Span(idle.duration.inWholeNanoseconds)
-        is IdleTimeout.Never -> Span(PROBE_CAP_UNBOUNDED_IDLE)
+        is IdleTimeout.After -> Span(minOf(idle.duration.inWholeNanoseconds, LONGEST_PROBE_WAIT))
+        is IdleTimeout.Never -> Span(LONGEST_PROBE_WAIT)
     }
 
-/** The awaiting-peer probe's longest wait on a connection with no idle timeout: 60 s. */
-internal const val PROBE_CAP_UNBOUNDED_IDLE = 60_000_000_000L
+/** The awaiting-peer probe's longest wait: 60 s, so that a long idle timeout, or none, does not make a connection ask less often. */
+internal const val LONGEST_PROBE_WAIT = 60_000_000_000L
 
 /** What a reading says of where the route to the peer leads. */
 internal sealed interface Found {

@@ -18,8 +18,8 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -76,7 +76,7 @@ class CoreReadInboxTests {
     fun aReadWhoseDeadlinePassesLosesNothingOfWhatComesAfter() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().acceptEachStream { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
@@ -96,7 +96,7 @@ class CoreReadInboxTests {
     fun aCancelledReadLosesNoBytes() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().acceptEachStream { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 repeat(ROUNDS) { round ->
@@ -119,7 +119,7 @@ class CoreReadInboxTests {
     fun aSecondReadWhileOneIsOutIsRefusedAndTheFirstGetsTheBytes() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().acceptEachStream { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message(0))))
@@ -138,7 +138,7 @@ class CoreReadInboxTests {
     fun aStreamReadThenHandedToAReceiverLosesNoBytes() =
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
                     stream.send.closeWrite()
@@ -164,7 +164,7 @@ class CoreReadInboxTests {
     fun aReceiverAfterReadsHearsNothingOnceItsAppStopped() =
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
                 }
@@ -190,7 +190,7 @@ class CoreReadInboxTests {
     fun readsAfterTheEndAnswerTheEndAgain() =
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
                     stream.send.closeWrite()

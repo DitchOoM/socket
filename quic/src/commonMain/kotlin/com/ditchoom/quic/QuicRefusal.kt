@@ -6,6 +6,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.ClientAuth
 import kotlin.time.Duration
 
 /**
@@ -45,35 +46,13 @@ sealed interface QuicRefusal {
             ) : MaxUdpPayload
         }
 
-        /** [QuicOptions.certificateCheck], [QuicOptions.trust] or [QuicOptions.appleTrustSource] that cannot be honoured. */
+        /** Roots that cannot be trusted. */
         sealed interface Trust : Option {
-            /**
-             * [com.ditchoom.transport.tls.HostnameCheck.Skipped]: QUIC checks the certificate's name whenever it checks the chain. For a
-             * server whose certificate has another name, pin its [QuicOptions.serverCertificateHashes].
-             */
-            data object NameAlwaysChecked : Trust
-
             /**
              * [com.ditchoom.transport.tls.ClientTrust.Anchors] whose PEM has no `BEGIN CERTIFICATE` block, or one that is no certificate:
              * nothing could be trusted.
              */
             data object NoCertificate : Trust
-
-            /**
-             * [com.ditchoom.transport.tls.ClientTrust.Anchors] beside [QuicOptions.serverCertificateHashes] with
-             * [com.ditchoom.quic.CertificateHashVerification.HashOnly]: the hash alone would be checked and the anchors never read. Ask for both
-             * ([com.ditchoom.quic.CertificateHashVerification.RequireBoth]), or name one.
-             */
-            data object AnchorsNotUsed : Trust
-
-            /**
-             * [com.ditchoom.quic.trust.AppleTrustSource.BundledMozillaRoots] on a platform that has no bundled roots, or beside anchors
-             * that are all that is trusted, or a pinned hash that is all that is checked.
-             */
-            data object BundledRootsNotUsed : Trust
-
-            /** Anchors in a server's options: the authorities of a server's clients are [QuicTlsConfig.clientAuth]. */
-            data object SetOnAServer : Trust
         }
 
         /** A [QuicTlsConfig.clientAuth] a QUIC server cannot do. */
@@ -176,7 +155,7 @@ sealed interface QuicRefusal {
         /**
          * A client checks its server against the system's roots ([com.ditchoom.transport.tls.ClientTrust.System]) and this host has none: no
          * place of [searched] exists, can be read and holds a certificate. Install the host's CA certificates, or name the roots
-         * ([QuicOptions.withTrust]).
+         * ([com.ditchoom.quic.trust.QuicCertificateCheck.Required.withRoots]).
          */
         @Value
         class NoSystemRoots(

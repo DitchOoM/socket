@@ -10,6 +10,7 @@ import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -43,7 +44,7 @@ class DatagramValueSendTests {
     fun aValueIsSentAsOneDatagramAndDecodedWhereItArrives() =
         recordedBlocking {
             val got = Channel<String>(Channel.UNLIMITED)
-            withCoreServer(realClock, options = on, onConnection = { core ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { core ->
                 core
                     .public()
                     .datagrams
@@ -71,7 +72,7 @@ class DatagramValueSendTests {
     @Test
     fun aValueLargerThanADatagramIsTooLargeAndAnEncodersFailureIsRethrown() =
         recordedBlocking {
-            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops, options = on)
                 val datagrams = assertIs<EncodedDatagramNegotiation.Negotiated>(client.connection.public().encodedDatagrams).encoded
                 val max =

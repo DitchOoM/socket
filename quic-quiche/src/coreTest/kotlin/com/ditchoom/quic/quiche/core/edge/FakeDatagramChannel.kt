@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -48,6 +49,8 @@ internal class FakeDatagramChannel private constructor(
     override val delivery: DatagramDelivery = DatagramDelivery.Raw
 
     private val lender = DatagramLender()
+
+    override val inARow = InlineRun()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep =
         try {

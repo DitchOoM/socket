@@ -64,7 +64,6 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_dgram_send_queue_len
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_early_data_reason
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_handshake_pto_ceiling_held
-import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_hold_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_initiate_key_update
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_closed
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_draining
@@ -78,7 +77,6 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_local_error
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_max_path_id
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate_source
-import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_move_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_on_timeout
@@ -99,7 +97,6 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_probe_path_with
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_bytes
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_qlog_write_through
-import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_raise_max_path_id
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_readable
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_recv_gaps
@@ -122,7 +119,6 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_path_backup
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_peer_address_validated
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_qlog_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_session
-import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_stream_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_token
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_skipped_numbers
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_socket_own_ids
@@ -766,6 +762,16 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             val rc = quiche_conn_path_stats(conn.handle.toCPointer()!!, pathIdx.convert(), out.ptr)
             if (rc < 0) return@memScoped null
             QuicPathStats(
+                local =
+                    decodePeerKey(
+                        out.local_addr.ptr.rawValue
+                            .toLong(),
+                    ),
+                remote =
+                    decodePeerKey(
+                        out.peer_addr.ptr.rawValue
+                            .toLong(),
+                    ),
                 validationState = out.validation_state.toLong(),
                 active = out.active,
                 recv = out.recv.toLong(),
@@ -1052,11 +1058,6 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
 
     override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit(quiche_conn_max_path_id(conn.handle.toCPointer()!!))
 
-    override fun connRaiseMaxPathId(
-        conn: QuicheConn,
-        largest: MultipathId,
-    ): Int = quiche_conn_raise_max_path_id(conn.handle.toCPointer()!!, largest.value.toUInt())
-
     override fun connScidsLeftOnPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -1103,25 +1104,6 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         order: CarryOrder,
     ): Int = quiche_conn_carry_on_path(conn.handle.toCPointer()!!, order.raw)
 
-    override fun connMovePath(
-        conn: QuicheConn,
-        path: MultipathId,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): QuicheNumber =
-        QuicheNumber(
-            quiche_conn_move_path(
-                conn.handle.toCPointer()!!,
-                path.value.toUInt(),
-                localAddr.toCPointer()!!,
-                localLen.convert(),
-                peerAddr.toCPointer()!!,
-                peerLen.convert(),
-            ),
-        )
-
     override fun connAbandonPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -1133,18 +1115,6 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         path: MultipathId,
         wish: PathWish,
     ): Int = quiche_conn_set_path_backup(conn.handle.toCPointer()!!, path.value.toUInt(), wish == PathWish.Backup)
-
-    override fun connSetStreamPlace(
-        conn: QuicheConn,
-        streamId: QuicStreamId,
-        place: StreamPlace,
-    ): Int = quiche_conn_set_stream_path(conn.handle.toCPointer()!!, streamId.id.toULong(), place.kind.toUInt(), place.path.value.toUInt())
-
-    override fun connHoldPath(
-        conn: QuicheConn,
-        path: MultipathId,
-        writes: PathWrites,
-    ): Int = quiche_conn_hold_path(conn.handle.toCPointer()!!, path.value.toUInt(), writes == PathWrites.Held)
 
     override fun connAnswerWhereAsked(conn: QuicheConn): Int = quiche_conn_answer_where_asked(conn.handle.toCPointer()!!)
 

@@ -195,6 +195,7 @@ internal class RelaySocket(
                 if (!fromKnown(datagram.peer, datagram.unguarded(), to)) firstWord(datagram, to)
             }
         while (true) {
+            if (channel.inARow.turnDue()) channel.inARow.giveTurn()
             when (val step = channel.receiveStep(handler)) {
                 ReceiveStep.Delivered -> Unit
                 is DatagramReceipt.Closed -> return step.end

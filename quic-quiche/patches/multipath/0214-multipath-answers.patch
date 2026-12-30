@@ -14,8 +14,8 @@ Details:
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -3074,6 +3074,14 @@ pub extern "C" fn quiche_conn_hold_path(
-     socket_int(conn.socket_hold_path(path_id, held))
+@@ -3029,6 +3029,14 @@ pub extern "C" fn quiche_conn_set_path_backup(
+     socket_int(conn.socket_set_path_status(path_id, status))
  }
  
 +// socket-multipath: what is sent on a stream of the peer's leaves on the path its last bytes came on.
@@ -200,8 +200,8 @@ diff --git a/quiche/src/socket_multipath_carry.rs b/quiche/src/socket_multipath_
 diff --git a/quiche/src/socket_multipath_carry_tests.rs b/quiche/src/socket_multipath_carry_tests.rs
 --- a/quiche/src/socket_multipath_carry_tests.rs
 +++ b/quiche/src/socket_multipath_carry_tests.rs
-@@ -669,3 +669,92 @@ fn s5_a_held_path_that_is_alone_stays_held() {
-     net.until("the data", |net| all_read(net, true, 0, 1_000));
+@@ -625,3 +625,92 @@ fn s5_7_two_timeouts_in_a_row_move_to_the_backup() {
+     net.until("the data", |net| all_read(net, true, 0, 500));
      net.is_well();
  }
 +

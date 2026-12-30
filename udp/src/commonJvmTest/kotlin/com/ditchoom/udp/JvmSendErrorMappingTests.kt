@@ -283,15 +283,25 @@ class JvmSendErrorRealSocketTests {
             channel.close()
         }
 
-    /** A broadcast from a socket that was not allowed one is refused by every system (EACCES): the answer is a failure that says so, and the socket stays open. */
+    /**
+     * A broadcast from a socket that was not allowed one is refused (EACCES): the answer is a failure that says so, and the socket stays open.
+     * Not on Windows, which sends it: its half of the mapping is pinned by [JvmSendErrorMappingTests].
+     */
     @Test
     fun aBroadcastTheSystemRefuses_isAnsweredAsAFailure() =
         runBlocking(Dispatchers.IO) {
+            if (isWindows) {
+                return@runBlocking recordSkip(
+                    JvmSendErrorRealSocketTests::class,
+                    SkipReason.HostBehaviourDiffers("Windows sends a broadcast from a socket that did not ask for the right"),
+                    gate = SkipGate.HostCannotProvideIt("a refused broadcast"),
+                )
+            }
+            // Linux has a broadcast address on the loopback too, which needs no route off the host: without one it answers "unreachable" to the general one.
+            val broadcast = if (System.getProperty("os.name") == "Linux") "127.255.255.255" else "255.255.255.255"
             val channel = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
             try {
-                val fault = failed { channel.send(SocketAddress(IpAddress("255.255.255.255"), Port(9)), payload()) }
-                // Windows words the refusal in the machine's language, which the mapping keeps as the JDK's own exception.
-                if (!isWindows) assertIs<DatagramSendError.NotPermitted>(fault)
+                assertIs<DatagramSendError.NotPermitted>(failed { channel.send(SocketAddress(IpAddress(broadcast), Port(9)), payload()) })
                 assertTrue(channel.isOpen, "a refused send ends no socket")
             } finally {
                 channel.close()

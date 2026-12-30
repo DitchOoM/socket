@@ -10,7 +10,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
-import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
@@ -21,10 +21,11 @@ import com.ditchoom.io.testkit.contract.StreamsTransportContract
 import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
@@ -34,11 +35,11 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.loopOfItsOwn
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
@@ -91,7 +92,7 @@ private class OnFakeNetwork(
                 serveQuicOnCore(
                     FakeDatagramChannel.over(net, served),
                     platformTlsConfig(),
-                    options.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(2u))),
+                    options.forServer().withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(2u))).forServer(),
                     memory = config.quicBufferFactory(),
                 ),
             ).value
@@ -151,11 +152,11 @@ private class OnFakeNetwork(
         const val SERVER = "server.test"
         const val PORT = 4433
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(Http3Alpn))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withIncomingStreams(IncomingStreams.Accept())
-                .forHttp3Server(WebTransportTransport.On)
+                .forHttp3Client(WebTransportTransport.On)
     }
 }

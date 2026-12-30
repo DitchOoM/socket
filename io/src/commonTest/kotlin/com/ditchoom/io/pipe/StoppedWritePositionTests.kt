@@ -56,19 +56,18 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class StoppedWritePositionTests {
     private class Rig(
-        test: TestScope,
+        clock: Clock,
     ) : ByteOut {
-        val pipe =
-            TunnelPipe(
-                BufferFactory.managed(),
-                object : Clock {
-                    override fun now(): Nanos = Nanos(test.currentTime * NANOS_PER_MILLI)
+        constructor(test: TestScope) : this(
+            object : Clock {
+                override fun now(): Nanos = Nanos(test.currentTime * NANOS_PER_MILLI)
 
-                    override suspend fun sleepUntil(time: Nanos) =
-                        if (time.raw == Long.MAX_VALUE) awaitCancellation() else delay((time.raw - now().raw).nanoseconds)
-                },
-                PIECE,
-            )
+                override suspend fun sleepUntil(time: Nanos) =
+                    if (time.raw == Long.MAX_VALUE) awaitCancellation() else delay((time.raw - now().raw).nanoseconds)
+            },
+        )
+
+        val pipe = TunnelPipe(BufferFactory.managed(), clock, PIECE)
         override val writePolicy: Deadline get() = Deadline.UntilClosed
         override val scopedSends: ScopedSends get() = pipe.sends
 
@@ -101,7 +100,7 @@ class StoppedWritePositionTests {
             val rig = Rig(this)
             val bytes = lent()
             val why = rig.write(bytes, Deadline.Within(1.seconds)).fold({ error("it went") }, { it })
-            assertIs<DeadlinePassed>(why)
+            assertEquals(0L, assertIs<DeadlinePassed>(why).bytesTaken)
             assertEquals(0 to TEXT.length, bytes.position() to bytes.limit())
             goesOn(rig, bytes)
         }
@@ -147,6 +146,54 @@ class StoppedWritePositionTests {
             assertEquals(0 to TEXT.length, bytes.position() to bytes.limit())
             assertEquals(TunnelPipe.NONE, rig.pipe.takeOutbound(), "the writer has it back")
             goesOn(rig, bytes)
+        }
+
+    /** The bound passes while the connection has the first piece: that much of it may be with the peer, and the answer says so. */
+    @Test
+    fun aWriteWhoseBoundPassedPartWaySaysHowMuchTheConnectionTook() =
+        runTest {
+            val rig = Rig(this)
+            val bytes = lent()
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.write(bytes, Deadline.Within(1.seconds)) }
+            val held = byteSegmentsOf(rig.pipe.takeOutbound())
+            rig.pipe.endWith(LettingGo { held.close() })
+            assertEquals(PIECE.toLong(), assertIs<DeadlinePassed>(writing.await().fold({ error("it went") }, { it })).bytesTaken)
+            assertEquals(PIECE to TEXT.length, bytes.position() to bytes.limit())
+        }
+
+    /** The connection lets go of the last piece in the moment the bound passes, and the writer hears of the bound first: all of it went. */
+    @Test
+    fun aWriteThatIsWholeAsItsBoundPassesSucceeds() =
+        runTest {
+            val set = ArrayList<LaneWake>()
+            val clock =
+                object : Clock {
+                    override fun now(): Nanos = Nanos(0)
+
+                    override suspend fun sleepUntil(time: Nanos) = awaitCancellation()
+
+                    override fun wakeAt(
+                        time: Nanos,
+                        on: CoroutineContext,
+                        wake: LaneWake,
+                    ): OneShot {
+                        set += wake
+                        return OneShot { set -= wake }
+                    }
+                }
+            val rig = Rig(clock)
+            val bytes = lent()
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.write(bytes, Deadline.Within(1.seconds)) }
+            repeat((TEXT.length - 1) / PIECE) {
+                byteSegmentsOf(rig.pipe.takeOutbound()).close()
+                runCurrent()
+            }
+            val last = byteSegmentsOf(rig.pipe.takeOutbound())
+            set.single().wake()
+            last.close()
+            writing.await().fold({ }, { error("told of $it for a write that is whole on the wire") })
+            assertEquals(TEXT.length, bytes.position())
+            goesOn(rig, lent())
         }
 
     /** The bound passes while the connection has the piece in hand: the stream is reset, and what it then has no room for is let go of. */

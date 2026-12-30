@@ -1,7 +1,22 @@
 @file:OptIn(ExperimentalCoroutinesApi::class)
 
-package com.ditchoom.network
+package com.ditchoom.testkit
 
+import com.ditchoom.network.BlockReason
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkObservation
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ObservationSequence
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.canRouteOffLink
+import com.ditchoom.network.isTransient
+import com.ditchoom.network.needsUserAction
+import com.ditchoom.network.networkId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +39,19 @@ class ScriptedNetworkMonitorTests {
     private fun confirmed(id: NetworkId) = NetworkState.Routable(id, InternetAccess.Observed.Confirmed)
 
     private fun pending(id: NetworkId) = NetworkState.Routable(id, InternetAccess.Observed.Pending)
+
+    @Test
+    fun scriptedMonitorReportsSignalledSoReactivityGatedFeaturesCanBeTested() {
+        // Non-vacuity guard for every downstream test that drives a flap through ScriptedNetworkMonitor:
+        // if the fake reported Polled or Static, a consumer that disables itself on a non-reactive
+        // monitor (webrtc's IceRestartPolicy.OnNetworkChange) would sit out the whole scripted timeline
+        // and the test would pass while proving nothing.
+        val script =
+            networkMonitorScript {
+                after(5.seconds) { state(NetworkState.Offline) }
+            }
+        assertEquals(MonitorMechanism.PlatformSignalled, ScriptedNetworkMonitor(script).capability.mechanism)
+    }
 
     @Test
     fun reportsInitialStateBeforePlay() =

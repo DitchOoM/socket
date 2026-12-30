@@ -4,9 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
@@ -33,7 +33,7 @@ class AndroidQuicTests {
     @Test
     fun aConnectToAnUnreachableHostAnswersNotConnected() =
         recordedBlocking(Dispatchers.IO) {
-            val opts = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+            val opts = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
             // A documentation address (RFC 5737) routes nowhere: the connect wires up the native lib, answers why it did
             // not connect as a value within its timeout, and never runs the block.
             var ran = false
@@ -48,7 +48,7 @@ class AndroidQuicTests {
 
     @Test
     fun quicOptionsValidates() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         assertTrue(options.applicationProtocols.isNotEmpty())
         assertTrue(options.maxUdpPayloadSize >= 1200.bytes)
     }

@@ -38,12 +38,12 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.CarriedPair
 import com.ditchoom.quic.quiche.core.edge.End
@@ -53,11 +53,11 @@ import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.rehome
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -83,9 +83,9 @@ import com.ditchoom.outcome.End as Ending
  */
 class UdpTunnelVirtualTest {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(DatagramSupport.Enabled())
@@ -98,7 +98,7 @@ class UdpTunnelVirtualTest {
     private fun tunnelled(
         seed: Long = 1L,
         lossy: Boolean = false,
-        options: QuicOptions = this.options,
+        options: QuicClientOptions = this.options,
         use: UdpProxyUse = UdpProxyUse.On { UdpTunnelAdmit.Allow },
         target: ScriptedTarget = ScriptedTarget(),
         body: suspend CoroutineScope.(VirtualPair, UdpTunnel) -> Unit,
@@ -290,12 +290,12 @@ class UdpTunnelVirtualTest {
             val serving =
                 launch {
                     val connection = inner.accept()
-                    connection.handleStreams {
+                    connection.acceptEachStream {
                         val stream = this as QuicStream
                         val asked =
                             stream.receive
                                 .retainAll(1.MiB)
-                                .orReturn { return@handleStreams }
+                                .orReturn { return@acceptEachStream }
                                 .use { it.contiguous() }
                         stream.send.seam
                             .write(asked, SendEnd.Finish)

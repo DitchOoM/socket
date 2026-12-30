@@ -716,7 +716,7 @@ sealed interface com.ditchoom.transport.network/Turn { // com.ditchoom.transport
 
 final class com.ditchoom.transport.network/AllowedRoutes { // com.ditchoom.transport.network/AllowedRoutes|null[0]
     constructor <init>(com.ditchoom.address/AllowedNetworks, com.ditchoom.address/AroundVpn, com.ditchoom.address/Dialed, com.ditchoom.network/NetworkMonitor) // com.ditchoom.transport.network/AllowedRoutes.<init>|<init>(com.ditchoom.address.AllowedNetworks;com.ditchoom.address.AroundVpn;com.ditchoom.address.Dialed;com.ditchoom.network.NetworkMonitor){}[0]
-    constructor <init>(com.ditchoom.address/AllowedNetworks, com.ditchoom.address/AroundVpn, com.ditchoom.address/Dialed, com.ditchoom.network/NetworkMonitor, com.ditchoom.transport.network/BindingPlatform, kotlin.coroutines/SuspendFunction0<kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>> = ...) // com.ditchoom.transport.network/AllowedRoutes.<init>|<init>(com.ditchoom.address.AllowedNetworks;com.ditchoom.address.AroundVpn;com.ditchoom.address.Dialed;com.ditchoom.network.NetworkMonitor;com.ditchoom.transport.network.BindingPlatform;kotlin.coroutines.SuspendFunction0<kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>>){}[0]
+    constructor <init>(com.ditchoom.address/AllowedNetworks, com.ditchoom.address/AroundVpn, com.ditchoom.address/Dialed, com.ditchoom.network/NetworkMonitor, com.ditchoom.transport.network/BindingPlatform, kotlin.coroutines/SuspendFunction1<kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>, kotlin.collections/Set<kotlin/String>> = ..., kotlin.coroutines/SuspendFunction0<kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>> = ...) // com.ditchoom.transport.network/AllowedRoutes.<init>|<init>(com.ditchoom.address.AllowedNetworks;com.ditchoom.address.AroundVpn;com.ditchoom.address.Dialed;com.ditchoom.network.NetworkMonitor;com.ditchoom.transport.network.BindingPlatform;kotlin.coroutines.SuspendFunction1<kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>,kotlin.collections.Set<kotlin.String>>;kotlin.coroutines.SuspendFunction0<kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>>){}[0]
 
     final val around // com.ditchoom.transport.network/AllowedRoutes.around|{}around[0]
         final fun <get-around>(): com.ditchoom.address/AroundVpn // com.ditchoom.transport.network/AllowedRoutes.around.<get-around>|<get-around>(){}[0]
@@ -801,6 +801,8 @@ final class com.ditchoom.transport.network/RoutePauses { // com.ditchoom.transpo
 final class com.ditchoom.transport.network/RouteSilence { // com.ditchoom.transport.network/RouteSilence|null[0]
     constructor <init>(com.ditchoom.transport.network/SilenceLimit) // com.ditchoom.transport.network/RouteSilence.<init>|<init>(com.ditchoom.transport.network.SilenceLimit){}[0]
 
+    final val since // com.ditchoom.transport.network/RouteSilence.since|{}since[0]
+        final fun <get-since>(): com.ditchoom.transport.network/AskedAt // com.ditchoom.transport.network/RouteSilence.since.<get-since>|<get-since>(){}[0]
     final val unanswered // com.ditchoom.transport.network/RouteSilence.unanswered|{}unanswered[0]
         final fun <get-unanswered>(): kotlin/Long // com.ditchoom.transport.network/RouteSilence.unanswered.<get-unanswered>|<get-unanswered>(){}[0]
 
@@ -844,6 +846,21 @@ final class com.ditchoom.transport.network/StandbyFacts { // com.ditchoom.transp
 
 final class com.ditchoom.transport.network/StandbyPace { // com.ditchoom.transport.network/StandbyPace|null[0]
     constructor <init>() // com.ditchoom.transport.network/StandbyPace.<init>|<init>(){}[0]
+}
+
+final value class com.ditchoom.transport.network/AskedAt { // com.ditchoom.transport.network/AskedAt|null[0]
+    final val raw // com.ditchoom.transport.network/AskedAt.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Long // com.ditchoom.transport.network/AskedAt.raw.<get-raw>|<get-raw>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.network/AskedAt.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.network/AskedAt.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.network/AskedAt.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.sansio/Nanos, #A1>): #A1 // com.ditchoom.transport.network/AskedAt.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.sansio.Nanos,0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // com.ditchoom.transport.network/AskedAt.Companion|null[0]
+        final const val NEVER // com.ditchoom.transport.network/AskedAt.Companion.NEVER|{}NEVER[0]
+            final fun <get-NEVER>(): kotlin/Long // com.ditchoom.transport.network/AskedAt.Companion.NEVER.<get-NEVER>|<get-NEVER>(){}[0]
+    }
 }
 
 final value class com.ditchoom.transport.network/SilentAt { // com.ditchoom.transport.network/SilentAt|null[0]

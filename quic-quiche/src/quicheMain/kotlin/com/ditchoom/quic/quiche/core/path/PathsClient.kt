@@ -6,11 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.network.NetworkId
+import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.sansio.SystemEntropy
 
 /** Whether a client's paths are asked of quiche by their addresses, one at a time, or by their ids. */
@@ -45,7 +48,7 @@ internal class ClientPaths(
     private val own = OwnIds(q, ids, random, factory)
     private val ends = PathEnds(peer.first(), free)
     private val facts = QuicheFacts(q, events)
-    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread)
+    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread, silence.home)
 
     override fun run(command: PathCommand.OfHands): PathAnswer =
         when (val now = facts.held) {
@@ -114,6 +117,12 @@ internal class ClientPaths(
         local: PeerKey,
         prior: RttPrior,
     ): PathEnd = peer.endAt(local, prior, ticket).also(ends::take).end
+
+    /** The peer's address, the same on every path. */
+    fun remote(): PeerKey = q.api.decodePeerKey(opened.peer.address)
+
+    /** The connection's statistics, its socket that carries being on [network]. */
+    fun stats(network: NetworkId): QuicStatsRead = opened.stats { machine.placeOf(it, network) }
 
     /** What the last push-out of the client's own ids came to, once ([OwnIds.took]). */
     fun pushed(): Push = own.took()

@@ -11,20 +11,23 @@ import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.ThrownFailures
+import com.ditchoom.io.afterSending
+import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import kotlin.time.Duration
 
 /**
@@ -131,11 +134,12 @@ private class MessageChannelStream<K, C : StreamCode>(
         }
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = ChunkedReads(source, clock = MonotonicClock)
+    override val scopedReads: ScopedReads = ChunkedReads(source, clock = channel.scopedMessageSends.clock)
 
     private val route =
         object : WriteRoute, ThrownFailures {
             private val sends = channel.scopedMessageSends
+            override val clock: Clock get() = sends.clock
 
             /** Cuts [bytes] into messages at the peer's maximum, in place, as many as the channel takes without waiting. */
             override fun now(bytes: ReadBuffer): Any {
@@ -153,13 +157,24 @@ private class MessageChannelStream<K, C : StreamCode>(
             override suspend fun write(
                 bytes: ReadBuffer,
                 deadline: Duration,
+            ) = write(bytes, CallBound.of(deadline, clock), ahead = 0)
+
+            /** The pieces of a write share one [bound]; [ahead] bytes of it went before these. */
+            private suspend fun write(
+                bytes: ReadBuffer,
+                bound: CallBound,
+                ahead: Long,
             ) {
+                val from = bytes.position()
                 while (bytes.hasRemaining()) {
+                    val before = ahead + (bytes.position() - from)
+                    val left = bound.left(clock)
+                    if (!left.isPositive()) throw Refused(DeadlinePassed(before))
                     val limit = bytes.limit()
                     bytes.setLimit(pieceEnd(bytes, limit))
-                    val sent = sends.pieceWaiting(kind, bytes, Boundary.End, deadline)
+                    val sent = sends.pieceWaiting(kind, bytes, Boundary.End, left)
                     bytes.setLimit(limit)
-                    if (sent is Failure) throw Refused(sent)
+                    if (sent is Failure) throw Refused(sent.afterSending(before))
                 }
             }
 
@@ -167,7 +182,13 @@ private class MessageChannelStream<K, C : StreamCode>(
                 buffers: List<ReadBuffer>,
                 deadline: Duration,
             ) {
-                for (bytes in buffers) write(bytes, deadline)
+                val bound = CallBound.of(deadline, clock)
+                var ahead = 0L
+                for (bytes in buffers) {
+                    val size = bytes.remaining()
+                    write(bytes, bound, ahead)
+                    ahead += size
+                }
             }
 
             override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown

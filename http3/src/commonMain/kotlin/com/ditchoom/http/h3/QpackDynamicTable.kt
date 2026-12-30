@@ -86,10 +86,19 @@ internal class QpackDynamicTable(
         value: String,
     ): Long? {
         val entrySize = qpackEntrySize(name, value)
-        if (entrySize > _capacity) return null
+        return if (entrySize > _capacity) null else add(QpackHeaderField(name, value), entrySize)
+    }
+
+    /** Inserts [entry], one of this table's, once more as the newest (RFC 9204 §4.3.4), evicting as [insert] does: it was in the table, so it fits. Its field and its size are the old one's. */
+    fun duplicate(entry: Entry): Long = add(entry.field, entry.size)
+
+    private fun add(
+        field: QpackHeaderField,
+        entrySize: Long,
+    ): Long {
         evictToFit(entrySize)
         val absolute = _insertCount
-        entries.addLast(Entry(absolute, QpackHeaderField(name, value), entrySize))
+        entries.addLast(Entry(absolute, field, entrySize))
         _size += entrySize
         _insertCount++
         return absolute

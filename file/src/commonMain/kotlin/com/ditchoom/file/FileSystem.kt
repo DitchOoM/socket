@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.file.path.FilePathParent
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
@@ -450,8 +451,10 @@ private fun nameBeside(
     // A name of the longest size that ends in the suffix itself would be its own new file, written in place: one byte less.
     var room = LONGEST_NAME - suffix.length
     while (name == path.name) name = path.name.startWithin(--room) + suffix
-    val parent = path.parent
-    return (if (parent == null) FilePath.of(name) else parent.resolve(name)).fold({ it }, { it })
+    return when (val parent = path.parent) {
+        is FilePathParent.Directory -> parent.path.resolve(name)
+        FilePathParent.Unnamed, FilePathParent.NoneAboveRoot -> FilePath.of(name)
+    }.fold({ it }, { it })
 }
 
 @PublishedApi
@@ -472,7 +475,11 @@ internal suspend fun FileSystem.syncedName(
     path: FilePath,
     durability: Durability,
 ): Any {
-    val dir = path.parent ?: FilePath.of(".").fold({ it }, { return it })
+    val dir =
+        when (val parent = path.parent) {
+            is FilePathParent.Directory -> parent.path
+            FilePathParent.Unnamed, FilePathParent.NoneAboveRoot -> FilePath.of(".").fold({ it }, { return it })
+        }
     return syncDirectory(dir, durability).fold({ Unit }, { FileFailure.NameNotDurable(path, it) })
 }
 

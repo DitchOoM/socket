@@ -14,6 +14,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -83,7 +84,7 @@ class WriteOwnershipTests {
                 } else {
                     coreTestOptions
                 }
-            withCoreServer(realClock, options = options, onConnection = { }) { server ->
+            withCoreServer(realClock, options = options.forServer(), onConnection = { }) { server ->
                 val connection = connectCore(realClock, server.port, loops = loops, options = options).connection.public()
                 try {
                     body(connection)

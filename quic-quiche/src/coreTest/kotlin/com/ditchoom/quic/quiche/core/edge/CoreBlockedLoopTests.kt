@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -79,7 +79,7 @@ class CoreBlockedLoopTests {
                 realClock,
                 config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, handlerStallBound = BOUND, clocks = realClock.clocks),
                 onConnection = { core ->
-                    core.public().handleStreams {
+                    core.public().acceptEachStream {
                         stream.complete(this.id.id)
                         while (blocked.load() == 1) Unit
                     }

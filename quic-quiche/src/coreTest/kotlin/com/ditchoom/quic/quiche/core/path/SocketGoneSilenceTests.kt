@@ -18,7 +18,7 @@ class SocketGoneSilenceTests {
     @Test
     fun aDatagramReadBeforeTheSocketDiedDoesNotMakeItsPathAnswer() {
         watch.baseline()
-        watch.socketGone()
+        watch.socketGone(Nanos(SECOND))
         watch.answered(Nanos(SECOND))
         assertSame(PathNews.Silent, news.read())
         watch.newPath(Nanos(2 * SECOND))
@@ -34,7 +34,7 @@ class SocketGoneSilenceTests {
     fun aGoneSocketIsNeverLate() {
         watch.baseline()
         watch.handed(Nanos(SECOND), data = 1, pings = 0)
-        watch.socketGone()
+        watch.socketGone(Nanos(SECOND))
         watch.verdict(Nanos(60 * SECOND))
         assertSame(PathNews.Silent, news.read())
         assertEquals(1L, news.told().silences)

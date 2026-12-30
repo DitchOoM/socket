@@ -274,7 +274,7 @@ abstract class com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite { // com
     constructor <init>() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.<init>|<init>(){}[0]
 
     final val testQuicOptions // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testQuicOptions|{}testQuicOptions[0]
-        final fun <get-testQuicOptions>(): com.ditchoom.quic/QuicOptions // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testQuicOptions.<get-testQuicOptions>|<get-testQuicOptions>(){}[0]
+        final fun <get-testQuicOptions>(): com.ditchoom.quic/QuicClientOptions // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testQuicOptions.<get-testQuicOptions>|<get-testQuicOptions>(){}[0]
 
     abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testTlsConfig|testTlsConfig(){}[0]
     final fun closeWhileConnectionsBlockingDoesNotDeadlock() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.closeWhileConnectionsBlockingDoesNotDeadlock|closeWhileConnectionsBlockingDoesNotDeadlock(){}[0]
@@ -288,7 +288,7 @@ abstract class com.ditchoom.testsuite.quic/QuicServerTestSuite { // com.ditchoom
     constructor <init>() // com.ditchoom.testsuite.quic/QuicServerTestSuite.<init>|<init>(){}[0]
 
     final val testQuicOptions // com.ditchoom.testsuite.quic/QuicServerTestSuite.testQuicOptions|{}testQuicOptions[0]
-        final fun <get-testQuicOptions>(): com.ditchoom.quic/QuicOptions // com.ditchoom.testsuite.quic/QuicServerTestSuite.testQuicOptions.<get-testQuicOptions>|<get-testQuicOptions>(){}[0]
+        final fun <get-testQuicOptions>(): com.ditchoom.quic/QuicClientOptions // com.ditchoom.testsuite.quic/QuicServerTestSuite.testQuicOptions.<get-testQuicOptions>|<get-testQuicOptions>(){}[0]
 
     abstract fun localhostCertPem(): kotlin/String // com.ditchoom.testsuite.quic/QuicServerTestSuite.localhostCertPem|localhostCertPem(){}[0]
     abstract fun localhostTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicServerTestSuite.localhostTlsConfig|localhostTlsConfig(){}[0]
@@ -327,7 +327,7 @@ abstract class com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite { // com.
     final fun aRejectionFailsTheConnectBeforeTheBlockRuns() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.aRejectionFailsTheConnectBeforeTheBlockRuns|aRejectionFailsTheConnectBeforeTheBlockRuns(){}[0]
     final fun aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget|aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget(){}[0]
     final fun theVerifierSeesTheWholeChainLeafFirst() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.theVerifierSeesTheWholeChainLeafFirst|theVerifierSeesTheWholeChainLeafFirst(){}[0]
-    open suspend fun connectOneCandidate(com.ditchoom.address/SocketAddress, kotlin/String, com.ditchoom.quic/QuicOptions, com.ditchoom.transport/TransportConfig, kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.connectOneCandidate|connectOneCandidate(com.ditchoom.address.SocketAddress;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.time.Duration){}[0]
+    open suspend fun connectOneCandidate(com.ditchoom.address/SocketAddress, kotlin/String, com.ditchoom.quic/QuicClientOptions, com.ditchoom.transport/TransportConfig, kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.connectOneCandidate|connectOneCandidate(com.ditchoom.address.SocketAddress;kotlin.String;com.ditchoom.quic.QuicClientOptions;com.ditchoom.transport.TransportConfig;kotlin.time.Duration){}[0]
     open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 

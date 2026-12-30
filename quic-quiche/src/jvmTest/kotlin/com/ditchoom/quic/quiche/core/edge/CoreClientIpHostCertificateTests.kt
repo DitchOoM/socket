@@ -5,6 +5,7 @@ import com.ditchoom.address.HostProblem
 import com.ditchoom.address.InvalidHost
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -13,10 +14,10 @@ import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.wildcardV4
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.Test
@@ -110,14 +111,13 @@ class CoreClientIpHostCertificateTests {
     private suspend fun withIdentityServer(
         identity: String,
         bindIpv6: Boolean,
-        body: suspend (port: Int, options: com.ditchoom.quic.QuicOptions) -> Unit,
+        body: suspend (port: Int, options: QuicClientOptions) -> Unit,
     ) {
         val chain = resource("$identity.crt")
         val tls = QuicTlsConfig.of(pemIdentity(pathOf(chain.absolutePath), pathOf(resource("$identity.key").absolutePath)))
         val options =
             coreTestOptions
-                .withCertificateCheck(CertificateCheck.Required())
-                .withTrust(ClientTrust.Anchors(chain.readText().toReadBuffer()))
+                .withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(chain.readText().toReadBuffer())))
         withCoreServer(realClock, tls = tls, bind = if (bindIpv6) wildcardV4() else loopbackV4(), onConnection = {
             awaitCancellation()
         }) { server ->

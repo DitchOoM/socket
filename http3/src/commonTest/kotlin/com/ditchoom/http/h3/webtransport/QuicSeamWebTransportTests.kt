@@ -25,8 +25,8 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.asEnd
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -179,7 +179,7 @@ class QuicSeamWebTransportTests {
             val link = QuicLink(connection, config)
             var id = -1L
             var firstRead: Any? = null
-            link.handleStreams(ReceiveAbandoned.Nobody) { stream ->
+            link.acceptEachStream(ReceiveAbandoned.Nobody) { stream ->
                 id = stream.streamId.id
                 firstRead =
                     stream.readNextKeeping(ReadAtLeast.Any, stream.begins(5.seconds)).also { (it as? ReadBuffer)?.let(stream::readKept) }

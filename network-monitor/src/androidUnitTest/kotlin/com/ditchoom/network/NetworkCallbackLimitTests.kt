@@ -25,7 +25,7 @@ class NetworkCallbackLimitTests {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @After
-    fun clearCapturedContext() = NetworkMonitor.resetAndroidContextForTesting()
+    fun clearCapturedContext() = NetworkMonitor.forgetAndroidApplicationContext()
 
     @Test
     fun thePlatformsMonitorPollsWhenNoCallbackIsLeft() {

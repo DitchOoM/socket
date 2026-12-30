@@ -22,9 +22,9 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
@@ -32,13 +32,15 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
@@ -47,7 +49,6 @@ import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -178,9 +179,9 @@ class WebTransportStreamAllocationTest {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val options =
-                    QuicOptions.Default
+                    QuicClientOptions.Default
                         .withCertificateCheck(
-                            CertificateCheck.Skipped,
+                            QuicCertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 connectionScope {
                     val listener =
@@ -189,14 +190,14 @@ class WebTransportStreamAllocationTest {
                             BindTo.loopback(LocalPort.Ephemeral),
                             Alpn("w2"),
                             tlsConfig(),
-                            options,
+                            options.forServer(),
                         ).getOrElse { fail("not serving: $it") }
                     val done = CompletableDeferred<Unit>()
                     val serving =
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.handleStreams { peer(this) }
+                                connection.acceptEachStream { peer(this) }
                                 done.await()
                             }
                         }

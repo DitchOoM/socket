@@ -21,6 +21,7 @@ import com.ditchoom.transport.RunsBesideVpn
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.put
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
 
 /**
  * What a QUIC connection tells the observer of its config, beside socket's own events: a QUIC connection's connect
@@ -117,6 +118,34 @@ class PathFailed
         override val level: Level get() = Level.Warning
 
         override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
+    }
+
+/** The peer does not answer on the path that carries, asked for the first time [silentFor] ago ([PeerAnswering.NotSince]): told once for each silence. */
+@Value
+class PeerNotAnswering
+    @InternalQuicApi
+    constructor(
+        val silentFor: Duration,
+        override val at: Where,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) = out.put("silentFor", Shown(silentFor.toString()))
+    }
+
+/** The peer answers again, [after] it was first asked without an answer. */
+@Value
+class PeerAnswersAgain
+    @InternalQuicApi
+    constructor(
+        val after: Duration,
+        override val at: Where,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) = out.put("after", Shown(after.toString()))
     }
 
 /**

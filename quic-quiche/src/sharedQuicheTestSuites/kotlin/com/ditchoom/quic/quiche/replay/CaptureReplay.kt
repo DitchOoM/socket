@@ -4,10 +4,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
@@ -246,8 +247,8 @@ internal suspend fun replayCapture(
     val peerOptions = schedule.peerTransport.toOptions(schedule.alpn)
     val pair =
         when (schedule.ours) {
-            QuicRole.Client -> QuichePairByHand.open(env, options = oursOptions, serverOptions = peerOptions)
-            QuicRole.Server -> QuichePairByHand.open(env, options = peerOptions, serverOptions = oursOptions)
+            QuicRole.Client -> QuichePairByHand.open(env, options = oursOptions, serverOptions = peerOptions.forServer())
+            QuicRole.Server -> QuichePairByHand.open(env, options = peerOptions, serverOptions = oursOptions.forServer())
         }
     try {
         return CaptureReplay(pair, schedule, beyond).run()
@@ -256,7 +257,7 @@ internal suspend fun replayCapture(
     }
 }
 
-internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
+internal fun TransportSetup.toOptions(alpn: String): QuicClientOptions =
     migrationSimOptions(
         idleTimeout = (IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout,
         migration =

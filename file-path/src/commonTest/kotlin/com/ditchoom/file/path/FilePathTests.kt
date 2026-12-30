@@ -4,7 +4,6 @@ import com.ditchoom.outcome.FailureKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FilePathTests {
@@ -29,12 +28,12 @@ class FilePathTests {
         assertEquals("app.log", p.name)
         assertEquals(listOf("var", "log", "app.log"), p.segments)
         assertTrue(p.isAbsolute)
-        assertEquals("/var/log", p.parent?.text)
-        assertEquals("/var", p.parent?.parent?.text)
-        assertEquals(FilePath.Root, p.parent?.parent?.parent)
-        assertNull(FilePath.Root.parent)
-        assertNull(path("single").parent)
-        assertEquals("rel", path("rel/leaf").parent?.text)
+        assertEquals(FilePathParent.Directory(path("/var/log")), p.parent)
+        assertEquals(FilePathParent.Directory(path("/var")), path("/var/log").parent)
+        assertEquals(FilePathParent.Directory(FilePath.Root), path("/var").parent)
+        assertEquals(FilePathParent.NoneAboveRoot, FilePath.Root.parent)
+        assertEquals(FilePathParent.Unnamed, path("single").parent)
+        assertEquals(FilePathParent.Directory(path("rel")), path("rel/leaf").parent)
     }
 
     @Test

@@ -30,6 +30,7 @@ import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.trace.BlockedLoop
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
+import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -110,8 +111,13 @@ internal class ReadInbox(
     /** The receiver [passOn] was for never came to be. */
     fun unpass() = buffer.unpass()
 
-    /** Inside: the receiver that took the stream has what is kept: see [ReadLend.passed]. */
-    fun passed(): LentBytes = buffer.passed().also { letLeaseGo() }
+    /** The receiver that took the stream asks for what is kept, which is in [kept] once it is told [PassedOn.Taken]: see [ReadLend.passedTo]. */
+    fun passedTo(ready: Runnable): PassedOn = buffer.passedTo(ready)
+
+    fun kept(): LentBytes = buffer.kept()
+
+    /** Inside: the reads' deadline goes with the stream. */
+    fun passedOn() = letLeaseGo()
 
     /** The receiver that took the stream ended before it took what is kept: the buffer goes back. */
     fun dropPassed() = buffer.leave()

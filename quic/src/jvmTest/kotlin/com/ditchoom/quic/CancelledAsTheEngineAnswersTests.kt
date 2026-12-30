@@ -46,7 +46,7 @@ class CancelledAsTheEngineAnswersTests {
 
         override suspend fun connect(
             to: Dial,
-            options: QuicOptions,
+            options: QuicClientOptions,
             transport: TransportConfig,
             timeout: Duration,
         ): QuicConnect<QuicConnection> =
@@ -57,7 +57,7 @@ class CancelledAsTheEngineAnswersTests {
         override suspend fun serve(
             at: BindTo,
             tls: QuicTlsConfig,
-            options: QuicOptions,
+            options: QuicServerOptions,
             transport: TransportConfig,
         ): QuicServe<QuicListener> = QuicServe.Serving(countingCloses<QuicListener>()).also { caller().cancel() }
     }
@@ -82,7 +82,7 @@ class CancelledAsTheEngineAnswersTests {
                     engine,
                     Dial.Endpoints(PEER, emptyList(), Host("example.test")),
                     ALPN,
-                    QuicOptions.Default,
+                    QuicClientOptions.Default,
                     observed,
                 )
             }

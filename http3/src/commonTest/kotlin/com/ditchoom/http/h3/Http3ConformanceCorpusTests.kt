@@ -11,6 +11,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.OwnedStream
+import com.ditchoom.http.h3.client.FieldSectionLimit
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
@@ -135,7 +136,11 @@ class Http3ConformanceCorpusTests {
                     Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 16384L),
                 ),
             )
-        assertEquals(16384L, settings.maxFieldSectionSize, "known settings still parse; unknown ids ignored")
+        assertEquals(
+            FieldSectionLimit.AtMost(16_384.bytes),
+            settings.maxFieldSectionSize,
+            "known settings still parse; unknown ids ignored",
+        )
     }
 
     // =====================================================================================

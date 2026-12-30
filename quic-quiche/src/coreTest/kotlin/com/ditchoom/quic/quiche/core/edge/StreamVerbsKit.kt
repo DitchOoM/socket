@@ -11,8 +11,9 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -82,10 +83,10 @@ internal fun bothEnds(
     val arrivals = Arrivals()
     val over = CompletableDeferred<Unit>()
     val served = CompletableDeferred<QuicConnection>()
-    withCoreServer(realClock, options = MANY_STREAMS, onConnection = { core ->
+    withCoreServer(realClock, options = MANY_STREAMS.forServer(), onConnection = { core ->
         val connection = core.public()
         served.complete(connection)
-        connection.handleStreams {
+        connection.acceptEachStream {
             arrivals.arrived(this as QuicStream)
             over.await()
         }

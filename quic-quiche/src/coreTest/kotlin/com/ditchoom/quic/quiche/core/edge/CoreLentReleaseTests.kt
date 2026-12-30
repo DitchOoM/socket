@@ -16,7 +16,8 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketDrops
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -93,9 +94,9 @@ class CoreLentReleaseTests {
             val faulty = FaultyChannel(shared.quic) { _, _ -> if (hanging.load() == 1) SendFault.Hangs else SendFault.Passes }
             try {
                 repeat(ROUNDS) { round ->
-                    val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
+                    val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions.forServer(), memory = leakedMemory())
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(served, "round $round").value
-                    val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+                    val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
                     val client = connectCore(realClock, shared.localAddress.port.number, loops = realClock.loops)
                     assertSharedPortEchoes(client.connection.public(), round)
                     hanging.store(1)

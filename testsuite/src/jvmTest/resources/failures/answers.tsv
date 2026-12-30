@@ -529,11 +529,7 @@ QuicRejected(refusal=QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout)	WrongCall
 QuicRejected(refusal=QuicRefusal.Option.MaxUdpPayload.TooLarge)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.MaxUdpPayload.TooSmall)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.NoApplicationProtocol)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Option.Trust.AnchorsNotUsed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Option.Trust.BundledRootsNotUsed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Option.Trust.NameAlwaysChecked)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.Trust.NoCertificate)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Option.Trust.SetOnAServer)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativeAccessClosed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.LinuxArm64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.LinuxX64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -576,6 +572,7 @@ TlsFault.CertificateInvalid	NotSecure	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
 TlsFault.CertificateTooLarge	NotSecure	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
 TlsFault.HandshakeFailed	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.HandshakeTimedOut	TooSlow	Soon	-	-	TryOthers	-	-	-	-	-	-
+TlsFault.IdentityNotMade	Busy(Unstated)	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.IoFailed(phase=Handshake)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.IoFailed(phase=Read)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.IoFailed(phase=Shutdown)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
@@ -924,6 +921,7 @@ Unreachable(why=TlsFault.CertificateInvalid)	NotSecure	WhenNetworkChanges	Never	
 Unreachable(why=TlsFault.CertificateTooLarge)	NotSecure	WhenNetworkChanges	Never	Never	-	careful	7	6	WhenNetworkChanges/Never/careful	same	Problem/Problem/Warning
 Unreachable(why=TlsFault.HandshakeFailed)	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TlsFault.HandshakeTimedOut)	TooSlow	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+Unreachable(why=TlsFault.IdentityNotMade)	Busy(Unstated)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TlsFault.IoFailed(phase=Handshake))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 Unreachable(why=TlsFault.IoFailed(phase=Shutdown))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

@@ -22,28 +22,29 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +75,9 @@ internal class AndroidQuicLoopback : AutoCloseable {
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), AndroidQuicLoopback.ALPN, tlsConfig(), OPTIONS) {
+                    bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), AndroidQuicLoopback.ALPN, tlsConfig(), SERVER_OPTIONS) {
                         val listener = this
-                        val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
+                        val serverJob = launch { listener.serve { acceptEachStream { sinkOrEcho(this) } } }
                         try {
                             connectQuic(
                                 Quiche,
@@ -115,8 +116,20 @@ internal class AndroidQuicLoopback : AutoCloseable {
         val ALPN = Alpn("bench")
 
         val OPTIONS =
-            QuicOptions.Default
-                .withCertificateCheck(CertificateCheck.Skipped)
+            QuicClientOptions.Default
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
+                .withMigration(MigrationPolicy.Forbidden)
+                .withFlowControl(
+                    FlowControl.Default
+                        .withInitialMaxData((64L * 1024 * 1024).bytes)
+                        .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
+                        .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+
+        /** The same for the serving end. */
+        val SERVER_OPTIONS =
+            QuicServerOptions.Default
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(

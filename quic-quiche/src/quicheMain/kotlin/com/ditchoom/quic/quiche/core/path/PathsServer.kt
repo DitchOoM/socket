@@ -7,6 +7,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.quiche.QuicConnStats
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
@@ -201,7 +202,9 @@ internal class ServerPaths(
 
     fun read(): PathRead = first.read()
 
-    fun stats(): QuicStatsRead = first.stats()
+    fun stats(): QuicStatsRead = first.stats(ServerPlaces)
+
+    fun counters(): QuicConnStats = first.counters()
 
     /**
      * What quiche is told about a datagram that came from [from] on the socket [on] names, whose replies leave by that socket.

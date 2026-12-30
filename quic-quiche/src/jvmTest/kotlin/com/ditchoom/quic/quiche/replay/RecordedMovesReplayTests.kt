@@ -9,6 +9,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.PacketNumber
@@ -256,7 +257,7 @@ class RecordedMovesReplayTests {
             val plain = SETUP.toOptions(ALPN)
             VirtualPair.with(
                 plain.withTrace(into(client)),
-                serverOptions = { plain.withTrace(into(server)) },
+                serverOptions = { plain.withTrace(into(server)).forServer() },
                 network = { oneWay = ONE_WAY },
                 linkSeed = seed,
                 tls = coreTlsConfig(TestCertificate.Rsa2048),

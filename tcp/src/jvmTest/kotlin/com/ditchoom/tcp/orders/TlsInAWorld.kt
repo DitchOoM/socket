@@ -24,6 +24,7 @@ import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.tcp.CloseNotifyEnd
 import com.ditchoom.tcp.ConnectionPort
@@ -180,6 +181,9 @@ internal class TlsInAWorld(
         override val scopedSends: ChunkedSends =
             ScopedSends(
                 object : WriteRoute {
+                    @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+                    override val clock: Clock get() = clocks.monotonic
+
                     override suspend fun write(
                         bytes: ReadBuffer,
                         deadline: Duration,

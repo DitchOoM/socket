@@ -175,7 +175,12 @@ private fun Dialed.isThisHost(): Boolean =
             }
     }
 
-private fun IpAddress.isThisHost(): Boolean = kind == IpKind.Loopback
+// Not `kind` alone: `64:ff9b::127.0.0.1` and `2002:7f00:1::` are of the kind of what they stand for, and leave this host to be translated.
+private fun IpAddress.isThisHost(): Boolean =
+    when (this) {
+        is IpAddress.V4 -> kind == IpKind.Loopback
+        is IpAddress.V6 -> kind == IpKind.Loopback && hi == 0L
+    }
 
 /**
  * Refuses a listener, a multicast channel and a datagram link where this config names the networks it may use: each is reached where it is bound, and

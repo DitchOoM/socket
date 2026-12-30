@@ -16,8 +16,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamSend
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -94,8 +95,8 @@ class A6SendBench {
         val measured = System.getenv("A6_ROUNDS")?.toIntOrNull() ?: 9
         val got = Channel<Received>(Channel.UNLIMITED)
         val check = AtomicReference(Check.CountOnly)
-        withCoreServer(realClock, options = options, onConnection = { core ->
-            core.public().handleStreams {
+        withCoreServer(realClock, options = options.forServer(), onConnection = { core ->
+            core.public().acceptEachStream {
                 val checking = check.load()
                 var bytes = 0L
                 var hash = 0L

@@ -135,6 +135,7 @@ internal class PathSilence(
     private val sends = RouteSilence(threshold.sendsLimit)
     private val proof = PathProof(facts, threshold)
     private var run: Run = Run.None
+    private var goneAt = Nanos(0L)
     private val owing = Owed.Owing()
     private var owed: Owed = Owed.None
     private var phase = WatchPhase.Handshaking
@@ -188,12 +189,13 @@ internal class PathSilence(
     }
 
     /**
-     * The carrying socket failed for good: nothing is left to judge, so the path is silent from now, whatever [Silence] says, until
+     * The carrying socket failed for good at [now]: nothing is left to judge, so the path is silent from now, whatever [Silence] says, until
      * another socket carries.
      */
-    fun socketGone() {
+    fun socketGone(now: Nanos) {
         if (run is Run.SocketGone) return
         run = Run.SocketGone
+        goneAt = now
         tell(PathNews.Silent)
     }
 
@@ -207,6 +209,21 @@ internal class PathSilence(
 
     /** What the watch says of the active path now. */
     fun now(): PathNews = news
+
+    /** Whether the path is silent for want of a socket. */
+    fun withoutSocket(): Boolean = run is Run.SocketGone
+
+    /** At [now], for how long the peer has not answered on a silent path. One whose socket went is silent since then. */
+    fun silentFor(now: Nanos): Span {
+        val first =
+            when (run) {
+                is Run.Unreached -> proof.since
+                is Run.Declared, is Run.Building -> if (owed is Owed.Owing) return Span(now.value - owing.at) else expiries.since
+                is Run.SocketGone -> return Span(now.value - goneAt.value)
+                is Run.None -> return Span(0L)
+            }
+        return first.fold(nothingOpen = { Span(0L) }, at = { Span(now.value - it.raw) })
+    }
 
     /** A datagram arrived at [now]: the path answered, unless the peer is known to hear nothing of ours ([read]). */
     fun answered(now: Nanos) {

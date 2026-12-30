@@ -23,6 +23,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.tcp.ByteStreamLink
 import com.ditchoom.tcp.LinkCounts
 import com.ditchoom.tcp.MockTcpClientConnection
@@ -96,7 +97,7 @@ class ResetUnderAMachinesWriteTests {
             )
 
         override val scopedSends: ChunkedSends =
-            ScopedSends(OrderedWrites({ _, _ -> reset() }, { _, _ -> reset() }), scopedReads)
+            ScopedSends(OrderedWrites(VirtualClock(), { _, _ -> reset() }, { _, _ -> reset() }), scopedReads)
 
         private fun reset(): Nothing = throw TransportException(TransportFailure.Closed.ConnectionReset())
     }

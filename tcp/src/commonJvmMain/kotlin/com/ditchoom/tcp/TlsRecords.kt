@@ -176,9 +176,9 @@ internal class TlsRecords(
      * by hand: an inlined function's locals would ride in it across every send, 16 B a write and more.
      */
     private suspend fun wrapInTurn(plainText: BaseJvmBuffer): BytesWritten {
+        var plaintextConsumed = 0
         try {
             refuseAfterACut()
-            var plaintextConsumed = 0
             while (plainText.hasRemaining()) {
                 val record = sendRecord(plainText)
                 plaintextConsumed += record.plaintextConsumed.count
@@ -187,7 +187,7 @@ internal class TlsRecords(
             return sealed(plaintextConsumed, plainText)
         } catch (e: Throwable) {
             cutBy(e)
-            throw e
+            throw e.afterSending(plaintextConsumed.toLong())
         } finally {
             turn.give()
         }
@@ -274,7 +274,11 @@ internal class TlsRecords(
     /** Waits for the turn: what is left of [timeout]. A bound that passed first sent nothing, and the connection goes on. */
     private suspend fun behindTheOthers(timeout: Duration): Duration {
         val left = turn.take(timeout, clock)
-        if (left == MessageTurn.PASSED) throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported))
+        if (left ==
+            MessageTurn.PASSED
+        ) {
+            throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported, bytesTaken = 0))
+        }
         return left
     }
 
@@ -295,7 +299,12 @@ internal class TlsRecords(
     private suspend fun sealPiece(piece: BaseJvmBuffer): BytesWritten {
         var plaintextConsumed = 0
         while (piece.hasRemaining()) {
-            val record = sendRecord(piece)
+            val record =
+                try {
+                    sendRecord(piece)
+                } catch (passed: TransportException) {
+                    throw passed.afterSending(plaintextConsumed.toLong())
+                }
             plaintextConsumed += record.plaintextConsumed.count
             if (record.ciphertextSent.count == 0) break
         }
@@ -637,7 +646,11 @@ internal class TlsRecords(
         try {
             val result = seal(plainText, lease.unwrapFully() as BaseJvmBuffer)
             (lease.unwrapFully() as BaseJvmBuffer).resetForRead()
-            sendAll { lease.unwrapFully() as BaseJvmBuffer }
+            try {
+                sendAll { lease.unwrapFully() as BaseJvmBuffer }
+            } catch (passed: TransportException) {
+                throw passed.ofPlaintext(result.bytesConsumed())
+            }
             return SentRecord(
                 plaintextConsumed = BytesWritten(result.bytesConsumed()),
                 ciphertextSent = BytesWritten(result.bytesProduced()),
@@ -674,7 +687,14 @@ internal class TlsRecords(
     private fun askedFor(thrown: TransportException): TransportException {
         val passed = thrown.failure
         if (passed !is TransportFailure.Timeout.Write || passed.deadline == writeAsked) return thrown
-        return TransportException(TransportFailure.Timeout.Write(writeAsked, passed.localStall), thrown)
+        return TransportException(TransportFailure.Timeout.Write(writeAsked, passed.localStall, passed.bytesTaken), thrown)
+    }
+
+    /** What the caller hears of a record of [plaintext] of its bytes that did not go whole: with any of it out all of them count, for the peer reads none of a part. */
+    private fun TransportException.ofPlaintext(plaintext: Int): TransportException {
+        val passed = failure
+        if (passed !is TransportFailure.Timeout.Write || passed.bytesTaken == 0L) return this
+        return TransportException(TransportFailure.Timeout.Write(passed.deadline, passed.localStall, plaintext.toLong()), this)
     }
 
     /** Writes all of [sealed] through [rawWrite], every step within what is left of the bound the holder of the [turn] began. */

@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho
@@ -49,7 +50,7 @@ class QuicClientMainThreadSafetyTest {
                 val mainLike = coroutineContext[ContinuationInterceptor]!!
                 withContext(Dispatchers.IO) {
                     val served =
-                        bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
+                        bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options.forServer()) {
                             val listener = this
                             coroutineScope {
                                 val echo = launch { listener.serveEcho() }

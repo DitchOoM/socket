@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.NO_RTT_NANOS
+import com.ditchoom.transport.network.AskedAt
 import com.ditchoom.transport.network.RouteSilence
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -53,6 +54,9 @@ internal class PathProof(
     private var measuredAt = Nanos(0L)
     private var roundTripBefore = 0L
     private var beforeUntil = Nanos(0L)
+
+    /** When the first of what the peer has not acknowledged was sent. */
+    val since: AskedAt get() = asks.since
 
     /** The peer was sent something at [now] that it must acknowledge. */
     fun asked(now: Nanos) {

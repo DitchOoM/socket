@@ -5,8 +5,8 @@ package com.ditchoom.testsuite.quic
 import com.ditchoom.address.Dial
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
@@ -166,7 +166,7 @@ internal fun retryConnection(why: String): Nothing = throw RetryConnectionExcept
 internal suspend fun withLiveQuicConnection(
     hostname: String,
     port: Int,
-    quicOptions: QuicOptions,
+    quicOptions: QuicClientOptions,
     timeout: Duration,
     attempts: Int = 4,
     reason: String = "connection never came up live (drain-storm wedge)",
@@ -228,7 +228,7 @@ internal suspend fun withLiveAttempts(
 internal suspend fun withTracedQuicConnection(
     hostname: String,
     port: Int,
-    quicOptions: QuicOptions,
+    quicOptions: QuicClientOptions,
     timeout: Duration,
     label: String,
     block: suspend (QuicConnection) -> Unit,
@@ -291,8 +291,8 @@ suspend fun awaitUntil(
  * watchosSimulatorArm64).
  *
  * Used by `QuicHarnessIntegrationTests` to select the Apple pinned-trust
- * configuration (certificateCheck = CertificateCheck.Required() against the pinned harness CA) instead of the
- * certificateCheck = CertificateCheck.Skipped the other targets use.
+ * configuration (certificateCheck = QuicCertificateCheck.Required.Default against the pinned harness CA) instead of the
+ * certificateCheck = QuicCertificateCheck.Skipped the other targets use.
  */
 expect fun isAppleKNative(): Boolean
 

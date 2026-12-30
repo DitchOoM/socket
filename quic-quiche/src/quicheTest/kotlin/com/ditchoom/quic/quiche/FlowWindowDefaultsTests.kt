@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 class FlowWindowDefaultsTests {
     @Test
     fun theDefaultStreamCeilingSustainsEightyPercentOfTwoPointFiveGigabitAtFiftyMilliseconds() {
-        val handed = windowsHandedToQuiche(QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))))
+        val handed = windowsHandedToQuiche(QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))))
         val perRoundTrip = handed.stream / 2
         val needed = (0.8 * LINK_BYTES_PER_SECOND * 0.051).toLong()
         assertTrue(perRoundTrip >= needed, "stream window ${handed.stream} carries $perRoundTrip per RTT, needs $needed")
@@ -28,7 +28,9 @@ class FlowWindowDefaultsTests {
                     (FlowWindow.of(8_000_000.bytes) as FlowWindow.Made.Ok).window,
                 ).withMaxConnectionWindow((FlowWindow.of(9_000_000.bytes) as FlowWindow.Made.Ok).window)
         val handed =
-            windowsHandedToQuiche(QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withFlowControl(fc))
+            windowsHandedToQuiche(
+                QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withFlowControl(fc),
+            )
         assertEquals(8_000_000L, handed.stream)
         assertEquals(9_000_000L, handed.connection)
     }
@@ -38,7 +40,7 @@ class FlowWindowDefaultsTests {
         val connection: Long,
     )
 
-    private fun windowsHandedToQuiche(options: QuicOptions): Windows {
+    private fun windowsHandedToQuiche(options: QuicClientOptions): Windows {
         var stream = 0L
         var connection = 0L
         val calls =
@@ -51,7 +53,7 @@ class FlowWindowDefaultsTests {
                     connection = v
                 }
             }
-        applyQuicOptions(options, calls, QuicRole.Client)
+        applyQuicOptions(options, calls)
         return Windows(stream, connection)
     }
 

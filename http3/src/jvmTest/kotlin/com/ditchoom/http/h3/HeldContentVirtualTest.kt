@@ -41,19 +41,19 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -80,10 +80,10 @@ class HeldContentVirtualTest {
         stream: ByteCount = 1.MiB,
         connection: ByteCount = 10.MiB,
         most: ByteCount = 128.MiB,
-    ): QuicOptions =
-        QuicOptions.Default
+    ): QuicClientOptions =
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -158,7 +158,7 @@ class HeldContentVirtualTest {
 
     /** A client and a server on [options]; the server answers each request as [answer] says. */
     private fun connected(
-        options: QuicOptions,
+        options: QuicClientOptions,
         answer: suspend Http3ServerExchange.() -> Responded,
         use: suspend CoroutineScope.(VirtualPair, Http3Connection) -> Unit,
     ) = VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
@@ -185,7 +185,7 @@ class HeldContentVirtualTest {
 
     private fun CoroutineScope.lane(
         on: Http3Connection,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ) = Http3Lane(on, this, Scheme.Https, options.flowControl.initialMaxStreamDataBidiLocal)
 
     /** The readers hop through the pair's dispatcher once a read, so they go before its clock. */
@@ -395,7 +395,7 @@ class HeldContentVirtualTest {
 
     private fun unreadAnswersStopNobody(
         count: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
         content: ByteCount,
     ) = connected(options, answers(content)) { pair, connection ->
         val lane = lane(connection, options)
@@ -454,8 +454,8 @@ class HeldContentVirtualTest {
             val answering =
                 launch {
                     server
-                        .handleStreams(ReceiveAbandoned.Nobody) { stream ->
-                            if (stream.streamId.id % 4 != 0L) return@handleStreams
+                        .acceptEachStream(ReceiveAbandoned.Nobody) { stream ->
+                            if (stream.streamId.id % 4 != 0L) return@acceptEachStream
                             Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(H3Wire.chunk(head).fold({ it }, { error("$it") })))
                             writes(1.MiB, 16.KiB) { piece ->
                                 Http3StreamWriter.writeBody(stream, piece, Http3DataPiece(), SendEnd.More, stream.writePolicy)

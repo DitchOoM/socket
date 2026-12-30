@@ -5,6 +5,7 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.from
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreServe
@@ -60,7 +61,7 @@ class RefusedAnswersTests {
                     mismatch = MismatchResponse.Fail,
                     bind = wildcardV4(),
                     tls = platformTlsConfig(),
-                    options = coreTestOptions,
+                    options = coreTestOptions.forServer(),
                     factory = leakedMemory(),
                     api = platformQuicheApi(),
                     readPolicy = Deadline.Within(10.seconds),

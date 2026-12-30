@@ -1,24 +1,27 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.path.IdsAhead
 import com.ditchoom.quic.quiche.core.path.PATHS_AHEAD
 import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
-import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.quic.tuning.SlowStart
+import com.ditchoom.transport.InsecureTlsApi
 
 /**
  * Platform-neutral bindings for quiche config calls.
@@ -93,41 +96,26 @@ internal interface QuicConfigCalls {
  * pinned none of their own (otherwise a `verify_peer = true` handshake has no trust store and
  * every real server is rejected with TLS `certificate_unknown` (alert 48)).
  *
- * - serverCertificateHashes pinning is enforced post-handshake against quiche_conn_peer_cert() by
- *   the connect path, NOT by quiche's chain verifier. Under the default HashOnly (browser parity:
- *   the leaf hash is the sole trust check) we turn quiche's verify_peer OFF, so the handshake
- *   completes against a self-signed / ephemeral leaf with no CA. RequireBoth additionally demands
- *   the chain validate, so verify_peer stays ON (a self-signed leaf is then rejected even on a hash
- *   match — the browser cannot express this mode).
- * - With no pinned hashes: verify unless explicitly disabled, and always verify when CA anchors are
- *   pinned (trustedCaCertificatesPem implies verification against those anchors regardless of
- *   verifyPeer; anchors are loaded by the platform connect path).
+ * ON exactly for [QuicCertificateCheck.Required]. A pin and the app's own verifiers are asked after the handshake, against
+ * quiche_conn_peer_cert() and by the connect path, NOT by quiche's chain verifier: with [QuicCertificateCheck.PinnedOnly] or
+ * [QuicCertificateCheck.VerifiersOnly] the handshake completes against a self-signed leaf with no CA, and what decides comes then.
  */
-internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
-    if (options.serverCertificateHashes.isNotEmpty()) {
-        options.certificateHashVerification == CertificateHashVerification.RequireBoth
-    } else {
-        options.certificateCheck != CertificateCheck.Skipped || options.trustedCaCertificatesPem.isNotEmpty()
+@OptIn(InsecureTlsApi::class)
+internal fun resolveVerifyPeer(options: QuicClientOptions): Boolean =
+    when (options.certificateCheck) {
+        is QuicCertificateCheck.Required -> true
+        is QuicCertificateCheck.PinnedOnly, is QuicCertificateCheck.VerifiersOnly, QuicCertificateCheck.Skipped -> false
     }
 
 /**
- * Whether a server asks its clients for a certificate: only when it names the authorities to check one against. Without
- * them nothing could vouch for a certificate, so none is asked for and the client is served without one.
- */
-internal fun asksForClientCertificate(options: QuicOptions): Boolean = options.trustedCaCertificatesPem.isNotEmpty()
-
-/**
- * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.earlyData]
- * says so; a client offers it only on a connection whose [QuicOptions.resumption] carries early data —
+ * Whether a quiche config enables 0-RTT. A server accepts it when [QuicServerOptions.earlyData]
+ * says so; a client offers it only on a connection whose [QuicClientOptions.resumption] carries early data —
  * never implicitly, since 0-RTT data can be replayed (RFC 8446 §8).
  */
-internal fun earlyDataEnabled(
-    options: QuicOptions,
-    role: QuicRole,
-): Boolean =
-    when (role) {
-        QuicRole.Server -> options.earlyData == ServerEarlyData.Accepted
-        QuicRole.Client ->
+internal fun earlyDataEnabled(options: QuicOptions): Boolean =
+    when (options) {
+        is QuicServerOptions -> options.earlyData == ServerEarlyData.Accepted
+        is QuicClientOptions ->
             when (options.resumption) {
                 QuicResumption.None, is QuicResumption.Resume -> false
                 is QuicResumption.ResumeWithEarlyData -> true
@@ -152,7 +140,8 @@ internal sealed interface ReceiveCeiling {
 }
 
 /**
- * Apply all [QuicOptions] to a quiche config for [role] via platform-specific [calls].
+ * Apply all of [options] to a quiche config via platform-specific [calls]. A server's asks no client for a certificate: the server that wants
+ * one says so after this.
  *
  * This is the single source of truth for config sequencing — JVM and Linux
  * both delegate here instead of duplicating the logic.
@@ -160,7 +149,6 @@ internal sealed interface ReceiveCeiling {
 internal fun applyQuicOptions(
     options: QuicOptions,
     calls: QuicConfigCalls,
-    role: QuicRole,
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ) {
     // Transport
@@ -208,16 +196,16 @@ internal fun applyQuicOptions(
     )
     calls.setActiveConnectionIdLimit(options.activeConnectionIdLimit)
     calls.verifyPeer(
-        when (role) {
-            QuicRole.Client -> resolveVerifyPeer(options)
-            QuicRole.Server -> asksForClientCertificate(options)
+        when (options) {
+            is QuicClientOptions -> resolveVerifyPeer(options)
+            is QuicServerOptions -> false
         },
     )
 
     // Congestion control
     calls.setCcAlgorithm(options.congestionControl.quicheValue)
     when (val cc = options.congestionControl) {
-        is CongestionControl.Cubic -> calls.enableHystart(cc.enableHystart)
+        is CongestionControl.Cubic -> calls.enableHystart(cc.slowStart == SlowStart.LeavesEarly)
         is CongestionControl.Reno, is CongestionControl.Bbr2 -> {}
     }
     when (val window = options.initialCongestionWindow) {
@@ -236,7 +224,7 @@ internal fun applyQuicOptions(
     }
 
     calls.discoverPmtu(options.pmtuDiscovery == PmtuDiscovery.Probing)
-    if (earlyDataEnabled(options, role)) calls.enableEarlyData()
+    if (earlyDataEnabled(options)) calls.enableEarlyData()
     calls.grease(options.grease == Grease.Sent)
 
     // Unreliable datagrams (RFC 9221) — only when explicitly enabled.

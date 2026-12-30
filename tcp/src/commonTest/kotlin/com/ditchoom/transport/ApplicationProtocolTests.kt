@@ -2,6 +2,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.InvalidApplicationProtocol
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import kotlin.test.Test
@@ -53,7 +54,7 @@ class ApplicationProtocolTests {
     fun aConfigKeepsItsOfferInOrder() {
         val config = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")))
         assertEquals(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")), config.applicationProtocols)
-        assertEquals(true, config.isInsecure())
+        assertEquals(CertificateCheck.Skipped, config.certificateCheck)
         assertEquals(emptyList(), TlsConfig.Default.applicationProtocols)
     }
 

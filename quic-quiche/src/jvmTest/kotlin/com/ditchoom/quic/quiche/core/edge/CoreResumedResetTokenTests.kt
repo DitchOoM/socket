@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.demux.ResetKey
 import com.ditchoom.quic.quiche.core.demux.ResetTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -94,7 +95,6 @@ class CoreResumedResetTokenTests {
                 val first =
                     coreTestOptions
                         .withSessionStore(store)
-                        .withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
                         .withTrace(
                             Tracing.Captured(
                                 QuicTraceCapture
@@ -106,7 +106,7 @@ class CoreResumedResetTokenTests {
                         )
                 var port = 0
                 var ticket: QuicSessionTicket? = null
-                val served = coreTestOptions.withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
+                val served = coreTestOptions.forServer().withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
                 withCoreEchoServer(
                     realClock,
                     config = ServerConfig(statelessReset = key, clocks = realClock.clocks),
@@ -152,7 +152,6 @@ class CoreResumedResetTokenTests {
                     val second =
                         if (zeroRtt) {
                             coreTestOptions
-                                .withEarlyData(ServerEarlyData.Accepted)
                                 .withSessionStore(QuicSessionStore.NotKept)
                                 .withResumption(QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {})
                         } else {

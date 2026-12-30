@@ -22,28 +22,28 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,37 +85,50 @@ internal class QuicLoopback(
     private val ready = CompletableDeferred<QuicConnection>()
     private val stop = CompletableDeferred<Unit>()
     private val tls = QuicTlsConfig.of(pemIdentity(certFile(certDir, "cert.crt"), certFile(certDir, "cert.key")))
+    private val served = if (withDatagrams) SERVER_OPTIONS.withDatagrams(DatagramSupport.Enabled()) else SERVER_OPTIONS
     private val options = if (withDatagrams) OPTIONS.withDatagrams(DatagramSupport.Enabled()) else OPTIONS
 
     private val runner =
         scope.launch {
             try {
-                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), ALPN, tls, options) {
-                        val listener = this
-                        val serving =
-                            launch {
-                                listener.serve {
-                                    val connection = this
-                                    coroutineScope {
-                                        if (withDatagrams) launch { connection.datagramEndpoint().let { datagrams -> datagrams.receiveEach { datagrams.send(it.unguarded()) } } }
-                                        connection.handleStreams { sinkOrEcho(this) }
+                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), ALPN, tls, served) {
+                    val listener = this
+                    val serving =
+                        launch {
+                            listener.serve {
+                                val connection = this
+                                coroutineScope {
+                                    if (withDatagrams) {
+                                        launch {
+                                            connection.datagramEndpoint().let { datagrams ->
+                                                datagrams.receiveEach { datagrams.send(it.unguarded()) }
+                                            }
+                                        }
                                     }
+                                    connection.acceptEachStream { sinkOrEcho(this) }
                                 }
                             }
-                        coroutineScope {
-                            connectQuic(Quiche, Dial("127.0.0.1", listener.port), ALPN, options, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
-                                    ready.complete(this)
-                                    stop.await()
-                                }.getOrElse {
-                                    ready.completeExceptionally(IllegalStateException("the loopback client did not connect: $it"))
-                                    Unit
-                                }
                         }
-                        serving.cancel()
-                    }.getOrElse {
-                        ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it"))
-                        Unit
+                    coroutineScope {
+                        connectQuic(
+                            Quiche,
+                            Dial("127.0.0.1", listener.port),
+                            ALPN,
+                            options,
+                            TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+                        ) {
+                            ready.complete(this)
+                            stop.await()
+                        }.getOrElse {
+                            ready.completeExceptionally(IllegalStateException("the loopback client did not connect: $it"))
+                            Unit
+                        }
                     }
+                    serving.cancel()
+                }.getOrElse {
+                    ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it"))
+                    Unit
+                }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
             }
@@ -133,8 +146,21 @@ internal class QuicLoopback(
         val ALPN = Alpn("bench")
 
         val OPTIONS =
-            QuicOptions.Default
-                .withCertificateCheck(CertificateCheck.Skipped)
+            QuicClientOptions.Default
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
+                .withMigration(MigrationPolicy.Forbidden)
+                .withUdpBatching(udpBatchingOverride)
+                .withFlowControl(
+                    FlowControl.Default
+                        .withInitialMaxData((64L * 1024 * 1024).bytes)
+                        .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
+                        .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+
+        /** The same for the serving end. */
+        val SERVER_OPTIONS =
+            QuicServerOptions.Default
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withUdpBatching(udpBatchingOverride)

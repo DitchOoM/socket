@@ -7,8 +7,8 @@ import com.ditchoom.http.Versions
 import com.ditchoom.http.client.ConnectorOf
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.quic.QuicOptions
 
 /**
  * These settings with HTTP/3 over [engine]: the client tries HTTP/3 first and falls back to HTTP/2 or HTTP/1.1 by itself. The engine travels with
@@ -22,7 +22,7 @@ import com.ditchoom.quic.QuicOptions
 @OptIn(InternalHttpApi::class)
 public fun HttpSettings.withHttp3(
     engine: QuicEngine,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
 ): HttpSettings =
     withConnector(
         ConnectorOf(HttpVersion.Http3) { owner, config -> Http3Connector(owner, engine, options, config) },
@@ -33,7 +33,7 @@ public fun HttpSettings.withHttp3(
 @OptIn(InternalHttpApi::class)
 public fun HttpSettings.withHttp3Only(
     engine: QuicEngine,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
 ): HttpSettings =
     withConnector(ConnectorOf(HttpVersion.Http3) { owner, config -> Http3Connector(owner, engine, options, config) })
         .withVersions(Versions.Only(HttpVersion.Http3))

@@ -9,6 +9,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
 import kotlin.contracts.InvocationKind
@@ -115,6 +117,9 @@ class ScopeShapeAllocationTest {
 
     /** A link that takes every write at once, in place: the bytes are moved past, nothing kept. */
     private class Sink : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         var taken = 0L
 
         override fun now(bytes: ReadBuffer): Any {

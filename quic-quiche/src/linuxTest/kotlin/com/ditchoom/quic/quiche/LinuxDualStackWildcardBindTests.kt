@@ -8,13 +8,12 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
@@ -88,9 +87,8 @@ class LinuxDualStackWildcardBindTests {
 
     private companion object {
         val OPTIONS =
-            QuicOptions.Default
+            QuicServerOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

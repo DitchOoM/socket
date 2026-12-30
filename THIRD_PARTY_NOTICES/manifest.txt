@@ -18,8 +18,6 @@ listed http2/src/jvmTest/resources/hpack-test-case/stories.zip hpack-test-case.m
 listed http2/src/jvmTest/resources/hpack-test-case/LICENSE hpack-test-case.md
 header http1/src/commonTest/kotlin/com/ditchoom/http/h1/Rfc9112Vectors.kt ietf-rfc.md
 header http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackRfcStaticTable.kt ietf-rfc.md
-listed quic-quiche/mozilla-ca/cacert.pem mozilla-ca.md
-listed quic-quiche/mozilla-ca/cacert.pem.sha256 mozilla-ca.md
 listed test-harness/quic-interop/runner/LICENSE.md quic-interop-runner.md
 listed quic-quiche/libs/quiche/include/quiche.h quiche.md
 header http2/src/commonTest/kotlin/com/ditchoom/http/h2/HpackConformanceTest.kt ietf-rfc.md

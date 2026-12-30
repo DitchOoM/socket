@@ -14,18 +14,20 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicheApi
@@ -49,9 +51,9 @@ import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.TlsIdentity
@@ -91,14 +93,14 @@ class CoreEarlyEdgeTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
             .withDatagrams(DatagramSupport.Enabled())
 
-    private val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted)
+    private val serverOptions = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted)
 
     /** What a handler saw of one datagram: its bytes, and whether the client's Finished was held as it arrived. */
     private data class SeenDatagram(
@@ -206,7 +208,7 @@ class CoreEarlyEdgeTests {
     fun aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                val defaults = QuicOptions.Default.withApplicationProtocols(listOf(PROTOCOL)).withEarlyData(ServerEarlyData.Accepted)
+                val defaults = QuicServerOptions.Default.withApplicationProtocols(listOf(PROTOCOL)).withEarlyData(ServerEarlyData.Accepted)
                 withHeldServer(defaults) { server, hold ->
                     val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                     val serving =
@@ -251,7 +253,7 @@ class CoreEarlyEdgeTests {
                             coroutineScope {
                                 val handling =
                                     launch {
-                                        public.handleStreams {
+                                        public.acceptEachStream {
                                             streams.send(this to ended)
                                             awaitCancellation()
                                         }
@@ -299,7 +301,7 @@ class CoreEarlyEdgeTests {
 
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */
     private suspend fun withHeldServer(
-        options: QuicOptions,
+        options: QuicServerOptions,
         tls: QuicTlsConfig = platformTlsConfig(),
         block: suspend CoroutineScope.(CoreServer, HandshakeHold) -> Unit,
     ) {

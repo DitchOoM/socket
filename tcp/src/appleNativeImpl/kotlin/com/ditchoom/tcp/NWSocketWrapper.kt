@@ -235,7 +235,7 @@ internal open class NWSocketWrapper(
     @InternalSocketApi
     override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeWhole, ::gathered, ::packerNow),
+            OrderedWrites(config.clocks.monotonic, ::writeWhole, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -455,13 +455,18 @@ internal open class NWSocketWrapper(
         // like any other, leaves the connection open. A link that is free takes the bytes with nothing armed: the write
         // is over once nw_connection_send has taken its copy (EarlySendSink).
         val written = packer.writeWithin(buffer, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) abort()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        val count = written.orPassed { throw passed(deadline, it) }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
-        buffer.position(buffer.position() + written)
+        buffer.position(buffer.position() + count)
+    }
+
+    /** The timeout of a write of which [left] bytes may be out: nothing can follow a part, so with one the link ends. */
+    private fun passed(
+        deadline: Duration,
+        left: Int,
+    ): TransportException {
+        if (left > 0) abort()
+        return TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, left.toLong()))
     }
 
     /**
@@ -476,11 +481,7 @@ internal open class NWSocketWrapper(
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val written = packerFor(conn).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) abort()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        written.orPassed { throw passed(deadline, it) }.let { }
         buffers.movedPastWritten()
     }
 

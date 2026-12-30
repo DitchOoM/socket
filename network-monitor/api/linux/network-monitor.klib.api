@@ -7,6 +7,10 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:network-monitor>
+open annotation class com.ditchoom.network/InternalNetworkApi : kotlin/Annotation { // com.ditchoom.network/InternalNetworkApi|null[0]
+    constructor <init>() // com.ditchoom.network/InternalNetworkApi.<init>|<init>(){}[0]
+}
+
 abstract interface com.ditchoom.network/NetworkMonitor { // com.ditchoom.network/NetworkMonitor|null[0]
     abstract val state // com.ditchoom.network/NetworkMonitor.state|{}state[0]
         abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.network/NetworkState> // com.ditchoom.network/NetworkMonitor.state.<get-state>|<get-state>(){}[0]
@@ -27,9 +31,9 @@ abstract interface com.ditchoom.network/NetworkMonitor { // com.ditchoom.network
         final val AlwaysAvailable // com.ditchoom.network/NetworkMonitor.Companion.AlwaysAvailable|{}AlwaysAvailable[0]
             final fun <get-AlwaysAvailable>(): com.ditchoom.network/NetworkMonitor // com.ditchoom.network/NetworkMonitor.Companion.AlwaysAvailable.<get-AlwaysAvailable>|<get-AlwaysAvailable>(){}[0]
 
+        final fun forgetProcessDefault() // com.ditchoom.network/NetworkMonitor.Companion.forgetProcessDefault|forgetProcessDefault(){}[0]
         final fun installProcessDefault(com.ditchoom.network/NetworkMonitor) // com.ditchoom.network/NetworkMonitor.Companion.installProcessDefault|installProcessDefault(com.ditchoom.network.NetworkMonitor){}[0]
         final fun installedProcessDefaultOrNull(): com.ditchoom.network/NetworkMonitor? // com.ditchoom.network/NetworkMonitor.Companion.installedProcessDefaultOrNull|installedProcessDefaultOrNull(){}[0]
-        final fun resetProcessDefaultForTesting() // com.ditchoom.network/NetworkMonitor.Companion.resetProcessDefaultForTesting|resetProcessDefaultForTesting(){}[0]
     }
 }
 
@@ -470,47 +474,6 @@ final class com.ditchoom.network/NetworkInterfaceInfo { // com.ditchoom.network/
     final fun toString(): kotlin/String // com.ditchoom.network/NetworkInterfaceInfo.toString|toString(){}[0]
 }
 
-final class com.ditchoom.network/NetworkMonitorScript { // com.ditchoom.network/NetworkMonitorScript|null[0]
-    constructor <init>(com.ditchoom.network/MonitorCapability, com.ditchoom.network/NetworkState, kotlin.collections/List<com.ditchoom.network/NetworkMonitorScript.Transition>) // com.ditchoom.network/NetworkMonitorScript.<init>|<init>(com.ditchoom.network.MonitorCapability;com.ditchoom.network.NetworkState;kotlin.collections.List<com.ditchoom.network.NetworkMonitorScript.Transition>){}[0]
-
-    final val capability // com.ditchoom.network/NetworkMonitorScript.capability|{}capability[0]
-        final fun <get-capability>(): com.ditchoom.network/MonitorCapability // com.ditchoom.network/NetworkMonitorScript.capability.<get-capability>|<get-capability>(){}[0]
-    final val duration // com.ditchoom.network/NetworkMonitorScript.duration|{}duration[0]
-        final fun <get-duration>(): kotlin.time/Duration // com.ditchoom.network/NetworkMonitorScript.duration.<get-duration>|<get-duration>(){}[0]
-    final val initialState // com.ditchoom.network/NetworkMonitorScript.initialState|{}initialState[0]
-        final fun <get-initialState>(): com.ditchoom.network/NetworkState // com.ditchoom.network/NetworkMonitorScript.initialState.<get-initialState>|<get-initialState>(){}[0]
-    final val transitions // com.ditchoom.network/NetworkMonitorScript.transitions|{}transitions[0]
-        final fun <get-transitions>(): kotlin.collections/List<com.ditchoom.network/NetworkMonitorScript.Transition> // com.ditchoom.network/NetworkMonitorScript.transitions.<get-transitions>|<get-transitions>(){}[0]
-
-    final class Transition { // com.ditchoom.network/NetworkMonitorScript.Transition|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.network/NetworkState, kotlin/Long = ...) // com.ditchoom.network/NetworkMonitorScript.Transition.<init>|<init>(kotlin.time.Duration;com.ditchoom.network.NetworkState;kotlin.Long){}[0]
-
-        final val at // com.ditchoom.network/NetworkMonitorScript.Transition.at|{}at[0]
-            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.network/NetworkMonitorScript.Transition.at.<get-at>|<get-at>(){}[0]
-        final val droppedBefore // com.ditchoom.network/NetworkMonitorScript.Transition.droppedBefore|{}droppedBefore[0]
-            final fun <get-droppedBefore>(): kotlin/Long // com.ditchoom.network/NetworkMonitorScript.Transition.droppedBefore.<get-droppedBefore>|<get-droppedBefore>(){}[0]
-        final val state // com.ditchoom.network/NetworkMonitorScript.Transition.state|{}state[0]
-            final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.network/NetworkMonitorScript.Transition.state.<get-state>|<get-state>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkMonitorScript.Transition.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkMonitorScript.Transition.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.network/NetworkMonitorScript.Transition.toString|toString(){}[0]
-    }
-
-    final object Companion { // com.ditchoom.network/NetworkMonitorScript.Companion|null[0]
-        final fun steady(com.ditchoom.network/NetworkState = ..., com.ditchoom.network/MonitorCapability = ...): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.network/NetworkMonitorScript.Companion.steady|steady(com.ditchoom.network.NetworkState;com.ditchoom.network.MonitorCapability){}[0]
-    }
-}
-
-final class com.ditchoom.network/NetworkMonitorScriptBuilder { // com.ditchoom.network/NetworkMonitorScriptBuilder|null[0]
-    final fun after(kotlin.time/Duration, kotlin/Function1<com.ditchoom.network/NetworkMonitorScriptBuilder.TransitionWindow, kotlin/Unit>) // com.ditchoom.network/NetworkMonitorScriptBuilder.after|after(kotlin.time.Duration;kotlin.Function1<com.ditchoom.network.NetworkMonitorScriptBuilder.TransitionWindow,kotlin.Unit>){}[0]
-    final fun stateAt(kotlin.time/Duration, com.ditchoom.network/NetworkState, kotlin/Long = ...) // com.ditchoom.network/NetworkMonitorScriptBuilder.stateAt|stateAt(kotlin.time.Duration;com.ditchoom.network.NetworkState;kotlin.Long){}[0]
-
-    final inner class TransitionWindow { // com.ditchoom.network/NetworkMonitorScriptBuilder.TransitionWindow|null[0]
-        final fun state(com.ditchoom.network/NetworkState, kotlin/Long = ...) // com.ditchoom.network/NetworkMonitorScriptBuilder.TransitionWindow.state|state(com.ditchoom.network.NetworkState;kotlin.Long){}[0]
-    }
-}
-
 final class com.ditchoom.network/ObservationRelay { // com.ditchoom.network/ObservationRelay|null[0]
     constructor <init>(kotlinx.coroutines.flow/MutableStateFlow<com.ditchoom.network/NetworkState>) // com.ditchoom.network/ObservationRelay.<init>|<init>(kotlinx.coroutines.flow.MutableStateFlow<com.ditchoom.network.NetworkState>){}[0]
 
@@ -528,26 +491,6 @@ final class com.ditchoom.network/ObservationRelay { // com.ditchoom.network/Obse
         final const val OBSERVATION_BUFFER // com.ditchoom.network/ObservationRelay.Companion.OBSERVATION_BUFFER|{}OBSERVATION_BUFFER[0]
             final fun <get-OBSERVATION_BUFFER>(): kotlin/Int // com.ditchoom.network/ObservationRelay.Companion.OBSERVATION_BUFFER.<get-OBSERVATION_BUFFER>|<get-OBSERVATION_BUFFER>(){}[0]
     }
-}
-
-final class com.ditchoom.network/ScriptedNetworkMonitor : com.ditchoom.network/NetworkMonitor { // com.ditchoom.network/ScriptedNetworkMonitor|null[0]
-    constructor <init>(com.ditchoom.network/NetworkMonitorScript) // com.ditchoom.network/ScriptedNetworkMonitor.<init>|<init>(com.ditchoom.network.NetworkMonitorScript){}[0]
-
-    final val capability // com.ditchoom.network/ScriptedNetworkMonitor.capability|{}capability[0]
-        final fun <get-capability>(): com.ditchoom.network/MonitorCapability // com.ditchoom.network/ScriptedNetworkMonitor.capability.<get-capability>|<get-capability>(){}[0]
-    final val observationCount // com.ditchoom.network/ScriptedNetworkMonitor.observationCount|{}observationCount[0]
-        final fun <get-observationCount>(): kotlinx.coroutines.flow/StateFlow<kotlin/Long> // com.ditchoom.network/ScriptedNetworkMonitor.observationCount.<get-observationCount>|<get-observationCount>(){}[0]
-    final val observations // com.ditchoom.network/ScriptedNetworkMonitor.observations|{}observations[0]
-        final fun <get-observations>(): kotlinx.coroutines.flow/Flow<com.ditchoom.network/NetworkObservation> // com.ditchoom.network/ScriptedNetworkMonitor.observations.<get-observations>|<get-observations>(){}[0]
-    final val script // com.ditchoom.network/ScriptedNetworkMonitor.script|{}script[0]
-        final fun <get-script>(): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.network/ScriptedNetworkMonitor.script.<get-script>|<get-script>(){}[0]
-    final val state // com.ditchoom.network/ScriptedNetworkMonitor.state|{}state[0]
-        final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.network/NetworkState> // com.ditchoom.network/ScriptedNetworkMonitor.state.<get-state>|<get-state>(){}[0]
-
-    final fun close() // com.ditchoom.network/ScriptedNetworkMonitor.close|close(){}[0]
-    final fun playIn(kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.network/ScriptedNetworkMonitor.playIn|playIn(kotlinx.coroutines.CoroutineScope){}[0]
-    final fun set(com.ditchoom.network/NetworkState) // com.ditchoom.network/ScriptedNetworkMonitor.set|set(com.ditchoom.network.NetworkState){}[0]
-    final suspend fun play() // com.ditchoom.network/ScriptedNetworkMonitor.play|play(){}[0]
 }
 
 final value class com.ditchoom.network/ObservationSequence : kotlin/Comparable<com.ditchoom.network/ObservationSequence> { // com.ditchoom.network/ObservationSequence|null[0]
@@ -584,10 +527,10 @@ final fun (com.ditchoom.address/IpAddress).com.ditchoom.network/asLinkAddress():
 final fun (com.ditchoom.network/LinkAddresses).com.ditchoom.network/ownerOf(com.ditchoom.address/IpAddress): com.ditchoom.network/AddressOwner // com.ditchoom.network/ownerOf|ownerOf@com.ditchoom.network.LinkAddresses(com.ditchoom.address.IpAddress){}[0]
 final fun (com.ditchoom.network/NetworkMonitor).com.ditchoom.network/pathChanges(): kotlinx.coroutines.flow/Flow<com.ditchoom.network/NetworkId> // com.ditchoom.network/pathChanges|pathChanges@com.ditchoom.network.NetworkMonitor(){}[0]
 final fun (com.ditchoom.network/ReachResolution).com.ditchoom.network/permits(com.ditchoom.network/NetworkState): kotlin/Boolean // com.ditchoom.network/permits|permits@com.ditchoom.network.ReachResolution(com.ditchoom.network.NetworkState){}[0]
-final fun com.ditchoom.network/networkMonitorScript(com.ditchoom.network/MonitorCapability = ..., com.ditchoom.network/NetworkState = ..., kotlin/Function1<com.ditchoom.network/NetworkMonitorScriptBuilder, kotlin/Unit>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.network/networkMonitorScript|networkMonitorScript(com.ditchoom.network.MonitorCapability;com.ditchoom.network.NetworkState;kotlin.Function1<com.ditchoom.network.NetworkMonitorScriptBuilder,kotlin.Unit>){}[0]
 final suspend fun (com.ditchoom.network/NetworkMonitor.Companion).com.ditchoom.network/open(): com.ditchoom.network/NetworkMonitor // com.ditchoom.network/open|open@com.ditchoom.network.NetworkMonitor.Companion(){}[0]
 final suspend fun (com.ditchoom.network/NetworkMonitor.Companion).com.ditchoom.network/shared(): com.ditchoom.network/NetworkMonitor // com.ditchoom.network/shared|shared@com.ditchoom.network.NetworkMonitor.Companion(){}[0]
 final suspend fun com.ditchoom.network/listNetworkInterfaces(): kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo> // com.ditchoom.network/listNetworkInterfaces|listNetworkInterfaces(){}[0]
+final suspend fun com.ditchoom.network/switchesOfThisHost(kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>): kotlin.collections/Set<kotlin/String> // com.ditchoom.network/switchesOfThisHost|switchesOfThisHost(kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>){}[0]
 
 // Targets: [linux]
 final class com.ditchoom.network/LinuxNetworkMonitor : com.ditchoom.network/NetworkMonitor { // com.ditchoom.network/LinuxNetworkMonitor|null[0]

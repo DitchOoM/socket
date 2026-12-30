@@ -30,20 +30,21 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,8 +101,8 @@ class WebTransportDatagramAllocationTest {
         assertEquals(PER_ROUND.toLong() * (ROUNDS + WARM_UP) * QUEUED_PAYLOAD, seen)
         assertEquals(0L, queued.dropped)
         assertTrue(
-            smallest <= RUN_BYTES,
-            "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than the $RUN_BYTES a run itself costs, rounds ${perRound.joinToString()} B",
+            smallest <= RUN_BYTES + FIRST_TURN_BYTES,
+            "queue and receive allocated $smallest bytes over $PER_ROUND datagrams: more than the ${RUN_BYTES + FIRST_TURN_BYTES} a run itself costs, rounds ${perRound.joinToString()} B",
         )
     }
 
@@ -134,8 +135,8 @@ class WebTransportDatagramAllocationTest {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val options =
-                    QuicOptions.Default
-                        .withCertificateCheck(CertificateCheck.Skipped)
+                    QuicClientOptions.Default
+                        .withCertificateCheck(QuicCertificateCheck.Skipped)
                         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                         .withDatagrams(DatagramSupport.Enabled())
                 connectionScope {
@@ -145,7 +146,7 @@ class WebTransportDatagramAllocationTest {
                             BindTo.loopback(LocalPort.Ephemeral),
                             Alpn("w1"),
                             tlsConfig(),
-                            options,
+                            options.forServer(),
                         ).getOrElse { fail("not serving: $it") }
                     val done = CompletableDeferred<Unit>()
                     val serving = launch { listener.serve { done.await() } }
@@ -222,6 +223,9 @@ class WebTransportDatagramAllocationTest {
 
     private companion object {
         const val PER_ROUND = 20_000
+
+        /** What the first turn a round gives the thread's other coroutines costs, once however many follow: the way back to its coroutine. */
+        const val FIRST_TURN_BYTES = 104L
 
         /**
          * What one `demux.run()` itself allocates, whatever it carries: its receive loop. Over it, a datagram would be costing.

@@ -517,6 +517,8 @@ abstract interface <#A: in kotlin/Any?> com.ditchoom.io.message/MessageOut { // 
 }
 
 abstract interface <#A: in kotlin/Any?> com.ditchoom.io.message/MessageSends { // com.ditchoom.io.message/MessageSends|null[0]
+    abstract val clock // com.ditchoom.io.message/MessageSends.clock|{}clock[0]
+        abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.io.message/MessageSends.clock.<get-clock>|<get-clock>(){}[0]
     abstract val memory // com.ditchoom.io.message/MessageSends.memory|{}memory[0]
         abstract fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.message/MessageSends.memory.<get-memory>|<get-memory>(){}[0]
     abstract val over // com.ditchoom.io.message/MessageSends.over|{}over[0]
@@ -603,6 +605,9 @@ abstract interface com.ditchoom.io.chunk/StagedPieces { // com.ditchoom.io.chunk
 }
 
 abstract interface com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.io.chunk/WriteRoute|null[0]
+    abstract val clock // com.ditchoom.io.chunk/WriteRoute.clock|{}clock[0]
+        abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.io.chunk/WriteRoute.clock.<get-clock>|<get-clock>(){}[0]
+
     abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.io.chunk/WriteRoute.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
     abstract suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration) // com.ditchoom.io.chunk/WriteRoute.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Duration){}[0]
     open fun atOnce(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.chunk/WriteRoute.atOnce|atOnce(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -668,6 +673,9 @@ abstract interface com.ditchoom.io.datagram/DatagramOutlet { // com.ditchoom.io.
 }
 
 abstract interface com.ditchoom.io.datagram/DatagramReceiver { // com.ditchoom.io.datagram/DatagramReceiver|null[0]
+    abstract val inARow // com.ditchoom.io.datagram/DatagramReceiver.inARow|{}inARow[0]
+        abstract fun <get-inARow>(): com.ditchoom.io.chunk/InlineRun // com.ditchoom.io.datagram/DatagramReceiver.inARow.<get-inARow>|<get-inARow>(){}[0]
+
     abstract suspend fun receiveStep(com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.io.datagram/DatagramReceiver.receiveStep|receiveStep(com.ditchoom.io.datagram.DatagramHandler){}[0]
 }
 
@@ -955,6 +963,46 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditch
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.Opened.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.Opened.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.Opened.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.chunk/AsksWhatWent { // com.ditchoom.io.chunk/AsksWhatWent|null[0]
+    abstract fun about(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/AsksWhatWent.about|about(com.ditchoom.io.chunk.PendingWrite){}[0]
+
+    final object NoOne : com.ditchoom.io.chunk/AsksWhatWent { // com.ditchoom.io.chunk/AsksWhatWent.NoOne|null[0]
+        final fun about(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/AsksWhatWent.NoOne.about|about(com.ditchoom.io.chunk.PendingWrite){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.chunk/AsksWhatWent.NoOne.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/AsksWhatWent.NoOne.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.chunk/AsksWhatWent.NoOne.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.chunk/KnowsWhatWent { // com.ditchoom.io.chunk/KnowsWhatWent|null[0]
+    abstract fun went(): com.ditchoom.io.chunk/Went // com.ditchoom.io.chunk/KnowsWhatWent.went|went(){}[0]
+}
+
+sealed interface com.ditchoom.io.chunk/Went : com.ditchoom.io.chunk/KnowsWhatWent { // com.ditchoom.io.chunk/Went|null[0]
+    open fun went(): com.ditchoom.io.chunk/Went // com.ditchoom.io.chunk/Went.went|went(){}[0]
+
+    final class Part : com.ditchoom.io.chunk/Went { // com.ditchoom.io.chunk/Went.Part|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.io.chunk/Went.Part.<init>|<init>(kotlin.Long){}[0]
+
+        final val bytes // com.ditchoom.io.chunk/Went.Part.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Long // com.ditchoom.io.chunk/Went.Part.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.io.chunk/Went.Part.toString|toString(){}[0]
+    }
+
+    final object Nothing : com.ditchoom.io.chunk/Went { // com.ditchoom.io.chunk/Went.Nothing|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.chunk/Went.Nothing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/Went.Nothing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.chunk/Went.Nothing.toString|toString(){}[0]
+    }
+
+    final object Whole : com.ditchoom.io.chunk/Went { // com.ditchoom.io.chunk/Went.Whole|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.chunk/Went.Whole.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/Went.Whole.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.chunk/Went.Whole.toString|toString(){}[0]
     }
 }
 
@@ -2355,7 +2403,7 @@ abstract class <#A: kotlin/Any> com.ditchoom.io/TakeOnce : com.ditchoom.io/Dropp
     open fun toString(): kotlin/String // com.ditchoom.io/TakeOnce.toString|toString(){}[0]
 }
 
-abstract class com.ditchoom.io.chunk/PendingWrite : com.ditchoom.io.chunk/QueueTop { // com.ditchoom.io.chunk/PendingWrite|null[0]
+abstract class com.ditchoom.io.chunk/PendingWrite : com.ditchoom.io.chunk/KnowsWhatWent, com.ditchoom.io.chunk/QueueTop { // com.ditchoom.io.chunk/PendingWrite|null[0]
     constructor <init>() // com.ditchoom.io.chunk/PendingWrite.<init>|<init>(){}[0]
 
     abstract val buffer // com.ditchoom.io.chunk/PendingWrite.buffer|{}buffer[0]
@@ -2378,6 +2426,7 @@ abstract class com.ditchoom.io.chunk/PendingWrite : com.ditchoom.io.chunk/QueueT
     final fun arm() // com.ditchoom.io.chunk/PendingWrite.arm|arm(){}[0]
     final fun cancel(): kotlin/Boolean // com.ditchoom.io.chunk/PendingWrite.cancel|cancel(){}[0]
     final fun watchOver(): kotlinx.coroutines/CompletableDeferred<kotlin/Unit> // com.ditchoom.io.chunk/PendingWrite.watchOver|watchOver(){}[0]
+    open fun went(): com.ditchoom.io.chunk/Went // com.ditchoom.io.chunk/PendingWrite.went|went(){}[0]
 }
 
 abstract class com.ditchoom.io.datagram/PassingLayer : com.ditchoom.io.datagram/DatagramMachine { // com.ditchoom.io.datagram/PassingLayer|null[0]
@@ -2563,6 +2612,7 @@ final class com.ditchoom.io.chunk/NowWrite : com.ditchoom.io.chunk/PendingWrite,
     final fun look(): kotlin/Any // com.ditchoom.io.chunk/NowWrite.look|look(){}[0]
     final fun written() // com.ditchoom.io.chunk/NowWrite.written|written(){}[0]
     final suspend fun await() // com.ditchoom.io.chunk/NowWrite.await|await(){}[0]
+    final suspend fun await(com.ditchoom.io.chunk/WhatWent) // com.ditchoom.io.chunk/NowWrite.await|await(com.ditchoom.io.chunk.WhatWent){}[0]
     final suspend fun letGo() // com.ditchoom.io.chunk/NowWrite.letGo|letGo(){}[0]
 }
 
@@ -2585,8 +2635,6 @@ final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/Packi
 
     final val abandonedPending // com.ditchoom.io.chunk/PackingWriter.abandonedPending|{}abandonedPending[0]
         final fun <get-abandonedPending>(): kotlin/Boolean // com.ditchoom.io.chunk/PackingWriter.abandonedPending.<get-abandonedPending>|<get-abandonedPending>(){}[0]
-    final val giveUpsWithBytesOut // com.ditchoom.io.chunk/PackingWriter.giveUpsWithBytesOut|{}giveUpsWithBytesOut[0]
-        final fun <get-giveUpsWithBytesOut>(): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.giveUpsWithBytesOut.<get-giveUpsWithBytesOut>|<get-giveUpsWithBytesOut>(){}[0]
     final val stagedCount // com.ditchoom.io.chunk/PackingWriter.stagedCount|{}stagedCount[0]
         final fun <get-stagedCount>(): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.stagedCount.<get-stagedCount>|<get-stagedCount>(){}[0]
     final val stagedFirst // com.ditchoom.io.chunk/PackingWriter.stagedFirst|{}stagedFirst[0]
@@ -2609,11 +2657,11 @@ final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/Packi
     final fun writeGroupNow(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.io.chunk/PackingWriter.writeGroupNow|writeGroupNow(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final fun writeNow(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.chunk/PackingWriter.writeNow|writeNow(com.ditchoom.buffer.ReadBuffer){}[0]
     final suspend fun endAfterWrites(kotlin/Throwable) // com.ditchoom.io.chunk/PackingWriter.endAfterWrites|endAfterWrites(kotlin.Throwable){}[0]
-    final suspend fun giveUp(com.ditchoom.io.chunk/PendingWrite, kotlin/Boolean = ...): kotlin/Boolean // com.ditchoom.io.chunk/PackingWriter.giveUp|giveUp(com.ditchoom.io.chunk.PendingWrite;kotlin.Boolean){}[0]
-    final suspend fun write(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.write|write(com.ditchoom.buffer.ReadBuffer){}[0]
-    final suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
+    final suspend fun giveUp(com.ditchoom.io.chunk/PendingWrite, kotlin/Boolean = ...) // com.ditchoom.io.chunk/PackingWriter.giveUp|giveUp(com.ditchoom.io.chunk.PendingWrite;kotlin.Boolean){}[0]
+    final suspend fun write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io.chunk/AsksWhatWent = ...): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.write|write(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.chunk.AsksWhatWent){}[0]
+    final suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.io.chunk/AsksWhatWent = ...): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.io.chunk.AsksWhatWent){}[0]
     final suspend fun writePortion(com.ditchoom.io/Portion) // com.ditchoom.io.chunk/PackingWriter.writePortion|writePortion(com.ditchoom.io.Portion){}[0]
-    final suspend fun writeStaged(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.io.chunk/StagedPieces): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.writeStaged|writeStaged(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.io.chunk.StagedPieces){}[0]
+    final suspend fun writeStaged(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.io.chunk/StagedPieces, com.ditchoom.io.chunk/AsksWhatWent = ...): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.writeStaged|writeStaged(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.io.chunk.StagedPieces;com.ditchoom.io.chunk.AsksWhatWent){}[0]
 }
 
 final class com.ditchoom.io.chunk/SendBudget { // com.ditchoom.io.chunk/SendBudget|null[0]
@@ -2680,6 +2728,13 @@ final class com.ditchoom.io.chunk/TallySnapshot { // com.ditchoom.io.chunk/Tally
     final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/TallySnapshot.hashCode|hashCode(){}[0]
     final fun toJson(): kotlin/String // com.ditchoom.io.chunk/TallySnapshot.toJson|toJson(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io.chunk/TallySnapshot.toString|toString(){}[0]
+}
+
+final class com.ditchoom.io.chunk/WhatWent : com.ditchoom.io.chunk/AsksWhatWent { // com.ditchoom.io.chunk/WhatWent|null[0]
+    constructor <init>() // com.ditchoom.io.chunk/WhatWent.<init>|<init>(){}[0]
+
+    final fun about(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/WhatWent.about|about(com.ditchoom.io.chunk.PendingWrite){}[0]
+    final fun went(): com.ditchoom.io.chunk/Went // com.ditchoom.io.chunk/WhatWent.went|went(){}[0]
 }
 
 final class com.ditchoom.io.datagram/Arrived { // com.ditchoom.io.datagram/Arrived|null[0]
@@ -3911,6 +3966,8 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
         final fun <get-lent>(): com.ditchoom.io/Lent // com.ditchoom.io/ChunkedReads.lent.<get-lent>|<get-lent>(){}[0]
     final val ourSide // com.ditchoom.io/ChunkedReads.ourSide|{}ourSide[0]
         final fun <get-ourSide>(): com.ditchoom.io/OurSide // com.ditchoom.io/ChunkedReads.ourSide.<get-ourSide>|<get-ourSide>(){}[0]
+    open val endFoundBySends // com.ditchoom.io/ChunkedReads.endFoundBySends|{}endFoundBySends[0]
+        open fun <get-endFoundBySends>(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.endFoundBySends.<get-endFoundBySends>|<get-endFoundBySends>(){}[0]
 
     final var mostUnused // com.ditchoom.io/ChunkedReads.mostUnused|{}mostUnused[0]
         final fun <get-mostUnused>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/ChunkedReads.mostUnused.<get-mostUnused>|<get-mostUnused>(){}[0]
@@ -3922,6 +3979,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     final fun blockThrew() // com.ditchoom.io/ChunkedReads.blockThrew|blockThrew(){}[0]
     final fun close() // com.ditchoom.io/ChunkedReads.close|close(){}[0]
     final fun closing() // com.ditchoom.io/ChunkedReads.closing|closing(){}[0]
+    final fun endSeen(): com.ditchoom.io/LinkLoss // com.ditchoom.io/ChunkedReads.endSeen|endSeen(){}[0]
     final fun failure(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.io/ChunkedReads.failure|failure(kotlin.Throwable){}[0]
     final fun frameDone() // com.ditchoom.io/ChunkedReads.frameDone|frameDone(){}[0]
     final fun landed(kotlin/Any, kotlin/Int): kotlin/Any // com.ditchoom.io/ChunkedReads.landed|landed(kotlin.Any;kotlin.Int){}[0]
@@ -3942,6 +4000,7 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/ChunkedReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/Failure? // com.ditchoom.io/ChunkedReads.failureOf|failureOf(kotlin.Throwable){}[0]
     open fun ourEnd(): com.ditchoom.outcome/End // com.ditchoom.io/ChunkedReads.ourEnd|ourEnd(){}[0]
+    open fun sendsFoundTheEnd(com.ditchoom.outcome/End) // com.ditchoom.io/ChunkedReads.sendsFoundTheEnd|sendsFoundTheEnd(com.ditchoom.outcome.End){}[0]
 }
 
 open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.ditchoom.io/ChunkedSends|null[0]

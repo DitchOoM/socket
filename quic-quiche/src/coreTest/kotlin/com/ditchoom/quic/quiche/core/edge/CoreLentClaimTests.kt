@@ -25,6 +25,7 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.ToOnePeer
 import com.ditchoom.quic.quiche.bindQuic
@@ -93,7 +94,7 @@ class CoreLentClaimTests {
             val channel = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             try {
                 connectionScope(TransportConfig.Default.leaked().withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))) {
-                    val bound = bindQuic(Quiche, channel, Alpn("relay"), platformTlsConfig(), coreTestOptions)
+                    val bound = bindQuic(Quiche, channel, Alpn("relay"), platformTlsConfig(), coreTestOptions.forServer())
                     val whyNot = assertIs<NotBound>(bound.fold({ error("bound") }, { it }))
                     assertIs<TransportFailure.Listen.ChoosesNoNetwork>(whyNot.why)
                     val peer = SocketAddress(IpAddress("192.0.2.1"), Port(443))
@@ -130,7 +131,7 @@ class CoreLentClaimTests {
                         memory = leakedMemory(),
                     )
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
-                val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
+                val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions.forServer(), memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicServe.Refused>(serve).refusal)
                 handlers.cancel()
                 listener.closeAll()

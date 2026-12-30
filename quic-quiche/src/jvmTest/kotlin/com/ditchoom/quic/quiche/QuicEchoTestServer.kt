@@ -8,15 +8,15 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.walk.BuildRevision
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
@@ -56,16 +56,15 @@ fun main(args: Array<String>) {
     // caller discovers it rather than assuming it. Never identify a socket by a bare constant.
     val requestedPort = if (args.size == 3) args[2].toInt() else 0
     val quicOptions =
-        QuicOptions.Default
+        QuicServerOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.
             // the Apple group path, issue #109) can round-trip. Stream-only clients
             // are unaffected — this only advertises the transport parameter.
             .withDatagrams(DatagramSupport.Enabled())
             // The process is stopped with a signal.
-            .withQlogWrittenThrough()
+            .let { it.withTrace(qlogWrittenThrough(it.trace)) }
     val tlsConfig = QuicTlsConfig.of(pemIdentity(pathOf(certPath), pathOf(keyPath)))
 
     println(startLine(requestedPort))
@@ -87,7 +86,7 @@ fun main(args: Array<String>) {
                     ),
                 ),
                 tlsConfig,
-                quicOptions,
+                quicOptions.forServer(),
                 memory = leakedMemory(),
             ) { listener ->
                 // The listener's *bound* port, not what was asked for: with requestedPort = 0 the OS picks, and this is

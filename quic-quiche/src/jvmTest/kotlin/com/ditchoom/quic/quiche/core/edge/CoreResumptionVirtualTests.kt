@@ -10,8 +10,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicFullHandshakeReason
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ServerEarlyData
@@ -28,8 +28,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,18 +51,17 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoreResumptionVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withEarlyData(ServerEarlyData.Accepted)
             // Each test offers the tickets it means to: a fresh connection here is one that offers none.
             .withSessionStore(QuicSessionStore.NotKept)
 
     @Test
     fun aRequestWrittenAsZeroRttIsAnsweredOneRoundTripSoonerThanOnAFreshConnection() =
-        VirtualPair.with(options) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val ticket = ticketOf(pair)
 
@@ -85,7 +84,7 @@ class CoreResumptionVirtualTests {
 
     @Test
     fun anEarlyStreamNotMarkedReplaySafeIsReadOnlyOnceTheHandshakeCompletes() =
-        VirtualPair.with(options) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val serving = serve(pair, ReplaySafety.Default)
             val ticket = ticketOf(pair)
             val resumed = timedRequest(pair, early(ticket))
@@ -106,10 +105,13 @@ class CoreResumptionVirtualTests {
         val keys = QuicSessionTicketKeys.Shared(keyMaterial())
         val tls = coreTlsConfig().withSessionTicketKeys(keys)
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options, tls = tls) { pair -> issued = ticketOf(pair) }
+        VirtualPair.with(options, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+            issued =
+                ticketOf(pair)
+        }
         val ticket = assertNotNull(issued)
         // The same key, so the ticket still resumes; early data off, so its 0-RTT is declined.
-        VirtualPair.with(options.withEarlyData(ServerEarlyData.Refused), tls = tls) { pair ->
+        VirtualPair.with(options, tls = tls) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val sentFrom = pair.now()
             val resumed = timedRequest(pair, early(ticket))
@@ -129,10 +131,10 @@ class CoreResumptionVirtualTests {
     @Test
     fun aTicketOfferedToAnotherServerIsAFullHandshakeAndItsEarlyRequestArrivesOnce() {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options) { pair -> issued = ticketOf(pair) }
+        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair -> issued = ticketOf(pair) }
         val ticket = assertNotNull(issued)
         // A server of its own ticket key cannot open the first server's ticket.
-        VirtualPair.with(options) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val resumed = timedRequest(pair, early(ticket))
 
@@ -188,16 +190,16 @@ class CoreResumptionVirtualTests {
 
     /** What a timed request connects with, and where its stream comes from. */
     private sealed interface Request {
-        val options: QuicOptions
+        val options: QuicClientOptions
 
         /** A connection with no ticket: the request goes once it is established. */
         class Fresh(
-            override val options: QuicOptions,
+            override val options: QuicClientOptions,
         ) : Request
 
         /** A resumption whose 0-RTT block writes the request and hands its stream to [stream]. */
         class Early(
-            override val options: QuicOptions,
+            override val options: QuicClientOptions,
             val stream: CompletableDeferred<QuicStream>,
         ) : Request
     }

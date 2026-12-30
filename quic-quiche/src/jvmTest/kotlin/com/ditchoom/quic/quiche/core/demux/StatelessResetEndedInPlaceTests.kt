@@ -16,6 +16,7 @@ import com.ditchoom.io.loop.testkit.awaitBlocking
 import com.ditchoom.io.loop.testkit.markTurn
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
@@ -259,7 +260,7 @@ class StatelessResetEndedInPlaceTests {
             mismatch = MismatchResponse.Fail,
             bind = bind,
             tls = platformTlsConfig(),
-            options = coreTestOptions,
+            options = coreTestOptions.forServer(),
             factory = leakedMemory(),
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(WAIT),

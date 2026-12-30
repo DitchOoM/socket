@@ -35,6 +35,21 @@ class RouteSilenceTests {
         for (limit in listOf(expiries, sends, checks)) assertEquals(-1L, limit.silentMillis(2.seconds))
     }
 
+    /** A silence began with the first thing that was asked, not with the last thing that was heard. */
+    @Test
+    fun itIsSilentSinceTheFirstAskWithoutAnAnswer() {
+        val route = RouteSilence(sends)
+
+        fun since() = route.since.fold(nothingOpen = { -1L }, at = { it.raw / 1_000_000 })
+        assertEquals(-1L, since())
+        for (a in listOf(300, 550)) route.asked(at(a.milliseconds))
+        assertEquals(300L, since())
+        route.forget()
+        assertEquals(-1L, since())
+        route.asked(at(7.seconds))
+        assertEquals(7_000L, since())
+    }
+
     /** A WebRTC pair that nobody hears: asked after 0.5, 1 and 2 seconds more, and the fourth has half a second. */
     @Test
     fun theChecksOfAPairAreSilentAfterFourSeconds() {

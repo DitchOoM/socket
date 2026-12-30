@@ -3,7 +3,7 @@ package com.ditchoom.quic
 /**
  * wasmJs has no QUIC engine at all — it has no QUIC stack (no raw UDP
  * access in WASM environments), so `connect()` throws before any certificate is presented and
- * [QuicOptions.serverCertificateHashes] is never consulted.
+ * [com.ditchoom.quic.trust.LeafPins] is never consulted.
  *
  * A browser `WebTransport` session does enforce `serverCertificateHashes` and its W3C constraints
  * natively, but that is `:webtransport`'s `WebTransportOptions.serverCertificateHashes` going

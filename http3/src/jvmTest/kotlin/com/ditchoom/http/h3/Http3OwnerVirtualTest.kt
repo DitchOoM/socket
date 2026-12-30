@@ -25,6 +25,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.http.h3.client.Http3GoAway
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
@@ -37,13 +38,14 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
@@ -54,7 +56,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -81,9 +82,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Http3OwnerVirtualTest {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -187,14 +188,14 @@ class Http3OwnerVirtualTest {
                 pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
                 val ending = async { owner.shutdown(Shutdown.Graceful(60.seconds)) }
                 // The first GOAWAY names the largest id: it refuses nothing, and says the server is going.
-                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
-                assertEquals((1L shl 62) - 4, h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != Http3GoAway.NotReceived && clock.sleepingWithin(1.seconds) }
+                assertEquals(goAwayOf((1L shl 62) - 4), h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
                 // The second waits a round trip on the config's clock, which has not moved: nothing more arrives however long the link runs.
                 pair.runFor(2.seconds)
-                assertEquals((1L shl 62) - 4, h3.goAway.value, "the second GOAWAY waits for its round trip")
+                assertEquals(goAwayOf((1L shl 62) - 4), h3.goAway.value, "the second GOAWAY waits for its round trip")
                 clock.advance(10.seconds)
-                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
-                assertEquals(4L, h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == goAwayOf(4L) }
+                assertEquals(goAwayOf(4L), h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
                 // The request in flight is not cut: the server waits for it.
                 pair.runFor(1.seconds)
                 assertFalse(ending.isCompleted, "the end waits for the request in flight")
@@ -224,12 +225,12 @@ class Http3OwnerVirtualTest {
                 pair.runUntil(within = 30.seconds) { stuckStarted.isCompleted }
                 // A rolling deploy's drain: opens are refused at once, and the connection's own graceful end follows, with its goodbye.
                 val draining = async { owner.drain(over = 10.seconds, each = Shutdown.Graceful(60.seconds)) }
-                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
-                assertEquals((1L shl 62) - 4, h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != Http3GoAway.NotReceived && clock.sleepingWithin(1.seconds) }
+                assertEquals(goAwayOf((1L shl 62) - 4), h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
                 assertEquals(ScopeEnd.Drained, owner.refusal()?.by, "the drain refuses opens")
                 clock.advance(10.seconds)
-                pair.runUntil(within = 30.seconds) { h3.goAway.value == 8L }
-                assertEquals(8L, h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == goAwayOf(8L) }
+                assertEquals(goAwayOf(8L), h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
                 release.complete(Unit)
                 pair.runUntil(within = 30.seconds) { slowStatus != -1 }
                 assertEquals("finished", slowBody, "the request in flight finished whole")
@@ -256,9 +257,9 @@ class Http3OwnerVirtualTest {
             drained(pair) {
                 pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
                 val ending = async { owner.shutdown(Shutdown.Graceful(60.seconds)) }
-                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != Http3GoAway.NotReceived && clock.sleepingWithin(1.seconds) }
                 clock.advance(10.seconds)
-                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == goAwayOf(4L) }
                 // A client that does not honour the GOAWAY (ours does): its request names stream 4, which the second GOAWAY refused.
                 val head = H3Wire.headers(":method" to "GET", ":scheme" to "https", ":authority" to "localhost", ":path" to "/late")
                 val bytes = BufferFactory.deterministic().allocate(head.size.bytes)
@@ -294,9 +295,9 @@ class Http3OwnerVirtualTest {
             drained(pair) {
                 pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
                 val ending = async { owner.shutdown(Shutdown.Graceful(5.seconds)) }
-                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != Http3GoAway.NotReceived && clock.sleepingWithin(1.seconds) }
                 clock.advance(1.seconds)
-                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == goAwayOf(4L) }
                 // The handler never answers: the limit passes, and the end is cut.
                 clock.advance(10.seconds)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }

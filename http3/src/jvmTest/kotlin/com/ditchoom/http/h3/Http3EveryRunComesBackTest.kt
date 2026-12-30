@@ -17,19 +17,20 @@ import com.ditchoom.leakkit.Reader
 import com.ditchoom.leakkit.ReaderThrew
 import com.ditchoom.leakkit.everyRunTest
 import com.ditchoom.leakkit.noRunIsLostPerConnection
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import java.io.File
 import kotlin.test.Test
 
 /** The rows of `:http`'s `EveryRunComesBackTest` over QUIC: each side's reader leaves a body in every way, and no run is lost for it. */
 class Http3EveryRunComesBackTest {
-    private val insecure = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
+    private val insecure = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
 
     private val tls =
         checkNotNull(this::class.java.classLoader.getResource("certs/cert.crt"))
@@ -48,7 +49,7 @@ class Http3EveryRunComesBackTest {
         client: Reader,
     ) {
         val listening =
-            bindHttp3(Quiche, tls, quicOptions = insecure) {
+            bindHttp3(Quiche, tls, quicOptions = insecure.forServer()) {
                 server.read(request.body)
                 respond(h3Head(Status.Ok), body())
             }.fold({ it }, { error("$it") })

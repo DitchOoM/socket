@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.decode.DecodeDemotions
@@ -21,12 +22,18 @@ import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.HandedOnceWork
+import com.ditchoom.quic.quiche.core.conn.HeldEnd
+import com.ditchoom.quic.quiche.core.conn.HeldOver
+import com.ditchoom.quic.quiche.core.conn.HeldStream
+import com.ditchoom.quic.quiche.core.conn.Rested
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
+import com.ditchoom.quic.quiche.core.stream.HeldFor
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamIo
@@ -114,6 +121,9 @@ class RealStreamInboxModel : StreamInboxModel() {
 
     private val idle = IdleRead()
 
+    /** What the connection's end found unread in quiche, finished by the peer or not: written by the end before it tells the stream. */
+    private var held = HeldStream(RestedRun(), HeldEnd.Open, MEMORY, HeldFor.Receiver)
+
     private val host =
         object : InboxHost {
             override fun lentBytes() = LentBytes(idle, MEMORY)
@@ -140,7 +150,14 @@ class RealStreamInboxModel : StreamInboxModel() {
                 why: AbortWhy,
             ) = wrong.add("a receiver that did not throw stopped its stream").let { }
 
-            override fun receiverLeft() = left.incrementAndGet().let { }
+            override fun receiverLeft(stream: QuicStreamId) = left.incrementAndGet().let { }
+
+            override fun behind(
+                stream: QuicStreamId,
+                kept: RestedRun,
+            ) = held.behind(kept)
+
+            override fun over(stream: QuicStreamId): HeldOver = held.over()
         }
 
     private val lane =
@@ -163,7 +180,7 @@ class RealStreamInboxModel : StreamInboxModel() {
             override fun onEnd(end: End) =
                 alone {
                     ends.incrementAndGet()
-                    if (end == End.PeerFinished && got.get() != came) wrong.add("the end after ${got.get()} of $came bytes")
+                    if (got.get() != came) wrong.add("the end after ${got.get()} of $came bytes")
                 }
         }
 
@@ -195,6 +212,13 @@ class RealStreamInboxModel : StreamInboxModel() {
     }
 
     override fun connectionEnds() {
+        if (!over) {
+            // quiche still held bytes no look had read, and the peer's FIN.
+            came += BYTES
+            val rest = MEMORY.allocate(BYTES.bytes)
+            held = HeldStream(RestedRun().also { it.add(Rested.of(rest, 0, BYTES)) }, HeldEnd.Finished, MEMORY, HeldFor.Receiver)
+            rest.freeNativeMemory()
+        }
         over = true
         works.shut(ConnEnd.Released) { it.gone(ConnEnd.Released) }
         table.endAll(ConnEnd.Released)

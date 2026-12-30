@@ -1042,6 +1042,9 @@ public final class com/ditchoom/transport/HostResolverKt {
 	public static final fun resolvedInOrder (Ljava/util/List;Lcom/ditchoom/address/Host$Name;)Lcom/ditchoom/transport/Resolution;
 }
 
+public abstract interface annotation class com/ditchoom/transport/InsecureTlsApi : java/lang/annotation/Annotation {
+}
+
 public abstract interface annotation class com/ditchoom/transport/InternalSocketApi : java/lang/annotation/Annotation {
 }
 
@@ -2414,6 +2417,7 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	public final fun counted ()Lcom/ditchoom/transport/LinkCounted;
 	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	protected fun failureOf (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
+	protected fun getEndFoundBySends ()Lcom/ditchoom/io/LinkLoss;
 	public final fun getHeldBoundNanos ()J
 	public final fun getLinkWatch ()Lcom/ditchoom/transport/LinkWatch;
 	public final fun getObservedAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -2429,6 +2433,7 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	protected fun ourEnd ()Lcom/ditchoom/outcome/End;
 	public final fun putOn (Lcom/ditchoom/transport/OnNetwork;)V
 	public final fun repliesSent (J)V
+	protected fun sendsFoundTheEnd (Lcom/ditchoom/outcome/End;)V
 	public final fun threw (Ljava/lang/Throwable;)V
 	public final fun unsentSeen (J)V
 	public final fun whenBesideVpn (Lkotlin/jvm/functions/Function2;)V
@@ -2709,6 +2714,16 @@ public final class com/ditchoom/transport/TlsFault$HandshakeTimedOut : com/ditch
 	public fun getDescription ()Ljava/lang/String;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getLimit-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TlsFault$IdentityNotMade : com/ditchoom/transport/TlsFault {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3357,8 +3372,9 @@ public final class com/ditchoom/transport/TransportFailure$Timeout$StreamOpen : 
 }
 
 public final class com/ditchoom/transport/TransportFailure$Timeout$Write : com/ditchoom/transport/TransportFailure$Timeout {
-	public synthetic fun <init> (JLcom/ditchoom/io/LocalStall;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/io/LocalStall;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesTaken ()J
 	public final fun getDeadline-UwyO8pc ()J
 	public fun getDescription ()Ljava/lang/String;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
@@ -3755,6 +3771,13 @@ public final class com/ditchoom/transport/tls/PeerCertificates$Anonymous : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/tls/PeerCertificates$NoLongerHeld : com/ditchoom/transport/tls/PeerCertificates {
+	public static final field INSTANCE Lcom/ditchoom/transport/tls/PeerCertificates$NoLongerHeld;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/tls/PeerCertificates$NotReported : com/ditchoom/transport/tls/PeerCertificates {
 	public static final field INSTANCE Lcom/ditchoom/transport/tls/PeerCertificates$NotReported;
 	public fun equals (Ljava/lang/Object;)Z
@@ -3768,6 +3791,17 @@ public final class com/ditchoom/transport/tls/PeerCertificates$Presented : com/d
 	public final fun getChain ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/PeerCertificatesHeld {
+	public static final field Companion Lcom/ditchoom/transport/tls/PeerCertificatesHeld$Companion;
+	public final fun letGo ()V
+	public final fun take ()Lcom/ditchoom/transport/tls/PeerCertificates;
+}
+
+public final class com/ditchoom/transport/tls/PeerCertificatesHeld$Companion {
+	public final fun getNotReported ()Lcom/ditchoom/transport/tls/PeerCertificatesHeld;
+	public final fun of (Lcom/ditchoom/transport/tls/PeerCertificates;)Lcom/ditchoom/transport/tls/PeerCertificatesHeld;
 }
 
 public abstract interface class com/ditchoom/transport/tls/ProtocolNegotiation {
@@ -3806,14 +3840,14 @@ public abstract interface class com/ditchoom/transport/tls/Tls {
 }
 
 public final class com/ditchoom/transport/tls/Tls$Negotiated : com/ditchoom/transport/tls/Tls {
-	public fun <init> (Lcom/ditchoom/transport/tls/ProtocolNegotiation;Lcom/ditchoom/transport/tls/TlsVersion;Lcom/ditchoom/transport/tls/TlsResumption;Lcom/ditchoom/transport/tls/PeerCertificates;)V
-	public synthetic fun <init> (Lcom/ditchoom/transport/tls/ProtocolNegotiation;Lcom/ditchoom/transport/tls/TlsVersion;Lcom/ditchoom/transport/tls/TlsResumption;Lcom/ditchoom/transport/tls/PeerCertificates;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/tls/ProtocolNegotiation;Lcom/ditchoom/transport/tls/TlsVersion;Lcom/ditchoom/transport/tls/TlsResumption;Lcom/ditchoom/transport/tls/PeerCertificatesHeld;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/tls/ProtocolNegotiation;Lcom/ditchoom/transport/tls/TlsVersion;Lcom/ditchoom/transport/tls/TlsResumption;Lcom/ditchoom/transport/tls/PeerCertificatesHeld;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlpn ()Lcom/ditchoom/transport/tls/ProtocolNegotiation;
-	public final fun getPeerCertificates ()Lcom/ditchoom/transport/tls/PeerCertificates;
 	public final fun getResumption ()Lcom/ditchoom/transport/tls/TlsResumption;
 	public final fun getVersion ()Lcom/ditchoom/transport/tls/TlsVersion;
 	public fun hashCode ()I
+	public final fun takePeerCertificates ()Lcom/ditchoom/transport/tls/PeerCertificates;
 	public fun toString ()Ljava/lang/String;
 }
 

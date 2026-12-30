@@ -39,10 +39,10 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt 1 ours Node hands over
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/EpollTcpListener.kt 1 turn-in tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxAccepting.kt
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxAccepting.kt 1 turn
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTcpListener.kt 1 turn-in tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxAccepting.kt
-udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt 1 turn
-udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt 1 turn
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/NwUdpDatagramChannel.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/datagram/ReceivedDatagram.kt
+udp/src/appleNativeImpl/kotlin/com/ditchoom/udp/PosixUdpDatagramChannel.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/datagram/ReceivedDatagram.kt
 udp/src/commonJvmMain/kotlin/com/ditchoom/udp/NioDatagramChannel.kt 1 turn
-udp/src/commonMain/kotlin/com/ditchoom/udp/ClaimLane.kt 1 turn
+udp/src/commonMain/kotlin/com/ditchoom/udp/ClaimLane.kt 1 turn-in io/src/commonMain/kotlin/com/ditchoom/io/datagram/ReceivedDatagram.kt
 udp/src/commonMain/kotlin/com/ditchoom/udp/UdpOpen.kt 2 ours no queue: it hands on what the engine's own channel took, and that channel gives the turn
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt 1 turn
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt 1 turn

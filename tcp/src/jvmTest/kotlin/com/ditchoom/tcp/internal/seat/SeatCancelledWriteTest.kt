@@ -9,6 +9,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.Went
+import com.ditchoom.io.chunk.WhatWent
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -21,6 +23,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -277,15 +280,15 @@ class SeatCancelledWriteTest {
         kotlinx.coroutines.test.runTest {
             val events = ConcurrentLinkedQueue<String>()
             val (_, _, writer) = parkedSeat(listOf(0), events)
-            val before = writer.giveUpsWithBytesOut
+            val asks = WhatWent()
             val write =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd")) } }
+                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd"), asks) } }
                 }
             advanceTimeBy(11)
             runCurrent()
             assertTrue(write.isCompleted)
-            assertEquals(before, writer.giveUpsWithBytesOut, "the caller would end a link nothing of the write left")
+            assertEquals(Went.Nothing, asks.went(), "the caller would end a link nothing of the write left")
             assertTrue("link closed" !in events)
         }
 
@@ -294,15 +297,15 @@ class SeatCancelledWriteTest {
         kotlinx.coroutines.test.runTest {
             val events = ConcurrentLinkedQueue<String>()
             val (_, _, writer) = parkedSeat(listOf(2), events)
-            val before = writer.giveUpsWithBytesOut
+            val asks = WhatWent()
             val write =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd")) } }
+                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd"), asks) } }
                 }
             advanceTimeBy(11)
             runCurrent()
             assertTrue(write.isCompleted)
-            assertEquals(before + 1, writer.giveUpsWithBytesOut, "part of the message is out: the caller must end the link")
+            assertEquals(2, assertIs<Went.Part>(asks.went(), "part of the message is out: the caller must end the link").bytes)
             assertTrue("link closed" in events, "the link stayed open under half a message: $events")
         }
 }

@@ -11,8 +11,8 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Unsupported
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineName
@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 public class Http3Connector(
     private val owner: ConnectionScope,
     private val engine: QuicEngine,
-    private val options: QuicOptions,
+    private val options: QuicClientOptions,
     /** What the connect is bounded by: the owner's config unless the client chose a connect limit of its own. */
     private val config: TransportConfig = owner.config,
 ) : ClientConnector {

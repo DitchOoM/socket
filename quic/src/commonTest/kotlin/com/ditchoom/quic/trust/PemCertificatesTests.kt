@@ -5,13 +5,14 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.transport.tls.ClientTrust
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 
-/** The certificates of a PEM text, whatever is around them, and what [QuicOptions.withTrust] keeps of the caller's buffer. */
+/** The certificates of a PEM text, whatever is around them, and what [QuicCertificateCheck.Required.withRoots] keeps of the caller's buffer. */
 class PemCertificatesTests {
     private fun block(body: String) = "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"
 
@@ -47,13 +48,25 @@ class PemCertificatesTests {
         val buffer = BufferFactory.Default.allocate(200.bytes)
         buffer.writeText(block("AAAA"))
         buffer.resetForRead()
-        val options = QuicOptions.Default.withTrust(ClientTrust.Anchors(buffer))
-        val same = QuicOptions.Default.withTrust(ClientTrust.Anchors(block("AAAA").toReadBuffer()))
+        val options =
+            QuicClientOptions.Default.withCertificateCheck(
+                QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(buffer)),
+            )
+        val same =
+            QuicClientOptions.Default.withCertificateCheck(
+                QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(block("AAAA").toReadBuffer())),
+            )
         assertEquals(0, buffer.position(), "the caller's position does not move")
         for (i in 0 until buffer.limit()) buffer[i] = 0.toByte()
-        assertEquals(listOf(block("AAAA")), options.trustedCaCertificatesPem)
+        assertEquals(
+            listOf(block("AAAA")),
+            assertIs<ServerRoots.Anchors>(assertIs<QuicCertificateCheck.Required>(options.certificateCheck).roots).certificates,
+        )
         assertEquals(same, options)
-        assertNotEquals(QuicOptions.Default, options)
-        assertEquals(QuicOptions.Default, options.withTrust(ClientTrust.System))
+        assertNotEquals(QuicClientOptions.Default, options)
+        assertEquals(
+            QuicClientOptions.Default,
+            options.withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(ClientTrust.System)),
+        )
     }
 }

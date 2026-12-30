@@ -9,17 +9,18 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.HandshakeBound
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.PtoRule
 import com.ditchoom.quic.quiche.core.edge.buildClientConfig
 import com.ditchoom.quic.quiche.core.edge.configureServer
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.udp.encodeToNative
@@ -56,8 +57,11 @@ abstract class NamedAnchorsTestSuite {
         Identity(fileWith("other.crt", TrustTestMaterial.OTHER_CERT), fileWith("other.key", TrustTestMaterial.OTHER_KEY))
     }
 
-    protected val options: QuicOptions = migrationSimOptions().withCertificateCheck(CertificateCheck.Required())
-    protected val namingOne: QuicOptions = options.withTrust(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+    protected val options: QuicClientOptions = migrationSimOptions().withCertificateCheck(QuicCertificateCheck.Required.Default)
+    protected val namingOne: QuicClientOptions =
+        options.withCertificateCheck(
+            QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer())),
+        )
 
     /** A server that asks its clients for a certificate of the authority the client above names. */
     private val asks: ClientAuth = ClientAuth.Optional(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
@@ -122,7 +126,7 @@ abstract class NamedAnchorsTestSuite {
 
     /** Carries a handshake to its end between a client with the certificate [clientIs] holds, if any, and a server that is [serverIs]. */
     protected fun handshake(
-        client: QuicOptions,
+        client: QuicClientOptions,
         serverIs: Identity,
         clientAuth: ClientAuth = ClientAuth.None,
         clientIs: List<Identity> = emptyList(),
@@ -148,7 +152,7 @@ abstract class NamedAnchorsTestSuite {
             api,
             serverConfig,
             QuicTlsConfig.of(pemIdentity(pathOf(serverIs.chain), pathOf(serverIs.key))).withClientAuth(clientAuth),
-            options,
+            options.forServer(),
             memory,
             RULE,
         )

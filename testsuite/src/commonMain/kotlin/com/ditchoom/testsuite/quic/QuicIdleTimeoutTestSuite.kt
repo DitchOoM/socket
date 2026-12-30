@@ -14,23 +14,23 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -69,8 +69,8 @@ abstract class QuicIdleTimeoutTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private fun options(idleTimeout: Duration) =
-        QuicOptions.Default
-            .withCertificateCheck(CertificateCheck.Skipped)
+        QuicClientOptions.Default
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("idle-timeout")
 
@@ -101,7 +101,7 @@ abstract class QuicIdleTimeoutTestSuite {
             wrapTestBody {
                 val opts = options(IDLE_TIMEOUT)
                 withListener(testTlsConfig(), opts) { listener ->
-                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { acceptEachStream(::echoStream) } }
                     try {
                         val connectBound = (READ_TIMEOUT + 5.seconds).scaled
                         withLiveAttempts(connectBound, reason = "idle-timeout connection never came up live") { confirmLive ->

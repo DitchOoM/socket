@@ -7,6 +7,7 @@ import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Dialed
 import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
@@ -81,27 +82,40 @@ internal expect suspend fun openBrowserSession(
     options: WebTransportOptions,
     pooling: BrowserPooling,
     config: TransportConfig,
-): Outcome<WebTransportSession>
+): Outcome<BrowserWebTransportSession>
 
 /** A browser session as its owner holds it: ending it closes the `WebTransport`. A page has no way to ask for a drain first. */
-private class OwnedBrowserSession(
-    private val session: WebTransportSession,
+internal class OwnedBrowserSession(
+    private val session: BrowserWebTransportSession,
     override val at: Where.Link,
     override val onThrow: OnThrow,
 ) : Owned {
+    /** Closes the session. One that the peer reset, or that the browser lost, before that is told ([WebTransportSessionCut]). */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
-        val _ = session.close()
-        return OwnedEnd.Clean
-    }
+    ): OwnedEnd =
+        when (val closing = session.closeNow()) {
+            BrowserWebTransportSession.Closing.Begun -> OwnedEnd.Clean
+            is BrowserWebTransportSession.Closing.OverBefore -> leftBy(closing.end)
+        }
 
+    /** Closes the session. One that was still running was cut. */
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
-        val _ = session.close()
-        return OwnedEnd.Clean
-    }
+    ): OwnedEnd =
+        when (val closing = session.closeNow()) {
+            BrowserWebTransportSession.Closing.Begun -> OwnedEnd.of(WebTransportSessionCut(at, why))
+            is BrowserWebTransportSession.Closing.OverBefore -> leftBy(closing.end)
+        }
+
+    private fun leftBy(end: End): OwnedEnd =
+        if (end is End.Lost ||
+            end is End.PeerReset
+        ) {
+            OwnedEnd.of(WebTransportSessionCut(at, UnfinishedWhy.PeerGone(end)))
+        } else {
+            OwnedEnd.Clean
+        }
 }

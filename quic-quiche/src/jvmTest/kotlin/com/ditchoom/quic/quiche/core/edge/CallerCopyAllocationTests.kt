@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -63,7 +64,7 @@ class CallerCopyAllocationTests {
                 val bursts = Channel<Unit>(Channel.UNLIMITED)
                 withCoreEchoServer(
                     realClock,
-                    options = senderOptions,
+                    options = senderOptions.forServer(),
                     unsolicited = {
                         val stream = openStream()
                         repeat(WARM_UPS + ROUNDS) {

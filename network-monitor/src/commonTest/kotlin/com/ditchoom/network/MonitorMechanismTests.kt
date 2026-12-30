@@ -38,19 +38,6 @@ class MonitorMechanismTests {
     }
 
     @Test
-    fun scriptedMonitorReportsSignalledSoReactivityGatedFeaturesCanBeTested() {
-        // Non-vacuity guard for every downstream test that drives a flap through ScriptedNetworkMonitor:
-        // if the fake reported Polled or Static, a consumer that disables itself on a non-reactive
-        // monitor (webrtc's IceRestartPolicy.OnNetworkChange) would sit out the whole scripted timeline
-        // and the test would pass while proving nothing.
-        val script =
-            networkMonitorScript {
-                after(FIVE_SECONDS) { state(NetworkState.Offline) }
-            }
-        assertEquals(MonitorMechanism.PlatformSignalled, ScriptedNetworkMonitor(script).capability.mechanism)
-    }
-
-    @Test
     fun polledCarriesItsIntervalSoLatencyIsKnowable() {
         // Polled is a data class, not an object, precisely so the consumer can compare the detection
         // latency against its own deadline (ICE consent is 30s; a 5s poll fits, a 60s poll does not).

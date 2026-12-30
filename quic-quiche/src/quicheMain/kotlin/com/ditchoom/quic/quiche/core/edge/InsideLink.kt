@@ -2,12 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
@@ -23,8 +25,6 @@ import com.ditchoom.quic.QuicLoss
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.StreamRecvStep
-import com.ditchoom.quic.quiche.core.conn.HeldLend
-import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Awaits
 import com.ditchoom.quic.quiche.core.stream.StreamBytes
@@ -232,6 +232,31 @@ internal class InsideLink(
         to: LinkWrites,
     ) = writing(portion.segments, WriteEnd.More, to)
 
+    /**
+     * Quiche keeps bytes of its own of what it took, until the peer acknowledged them: what is left is all that is read again, and that goes on
+     * from a copy. In the lane like every call, so no step of the write is under way.
+     */
+    override suspend fun letGo(portion: Portion): LetGo {
+        val underWay = segments === portion.segments
+        if (underWay) putBehindWhatWent()
+        portion.letGo()
+        if (underWay) {
+            freeCopy()
+            index = 0
+            length = 0
+            sent = 0
+        }
+        return LetGo.Now
+    }
+
+    /** Each segment's position is behind the bytes of it that quiche took, which a write moves only here. */
+    private fun putBehindWhatWent() {
+        for (i in 0 until index) {
+            val bytes = segments[i]
+            bytes.position(if (i < index - 1) bytes.limit() else bytes.limit() - length + sent)
+        }
+    }
+
     override suspend fun finish(to: LinkWrites) = writing(emptyList(), WriteEnd.Finish, to)
 
     private suspend fun writing(
@@ -324,7 +349,7 @@ internal class InsideLink(
     ): Int {
         val at = into.position()
         val room = into.remaining()
-        val step = NativeBytes.writingTo(into, { from.take(it + at, room) }, { takeCopied(from, into, room) })
+        val step = from.takeInto(into) { connection.bufferFactory }
         val took =
             step.fold(
                 more = { it },
@@ -350,24 +375,6 @@ internal class InsideLink(
         // A read that left room had all there is: quiche tells the turn that finds more.
         arrivals = if (took == room || from === kept) LinkArrivals.Maybe else LinkArrivals.Dry
         return took
-    }
-
-    /** Memory quiche cannot write to is read into through the connection's own, copied once. */
-    private fun takeCopied(
-        from: StreamBytes,
-        into: WriteBuffer,
-        room: Int,
-    ): StreamRecvStep {
-        val copy = connection.bufferFactory.allocate(room.bytes)
-        try {
-            val step = NativeBytes.writingTo(copy, { from.take(it, room) }, { notNative(copy) })
-            val count = step.fold(more = { it }, last = { it }, nothingYet = { 0 }, gone = { 0 }, reset = { 0 }, error = { 0 })
-            into.set(into.position(), copy, 0, count)
-            connection.bufferFactory.copiedAcross(count)
-            return step
-        } finally {
-            copy.freeNativeMemory()
-        }
     }
 
     private fun answerReader() {
@@ -553,33 +560,33 @@ internal class InsideLink(
     }
 }
 
-/** The connection's own factory made [buffer] without an address. */
-private fun notNative(buffer: ReadBuffer): Nothing = raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
-
-/** What the connection's end kept of [stream], as a reader inside a lane takes it: one copy more than a live read. */
-internal class KeptAfterEnd(
-    private val edge: EdgeState,
-    private val stream: QuicStreamId,
-) : StreamBytes {
-    override fun take(
-        address: Long,
-        room: Int,
-    ): StreamRecvStep =
-        when (val held = edge.lend(stream, 1)) {
-            is HeldTake.Bytes -> {
-                val bytes = held.buffer
-                val count = minOf(room, bytes.remaining())
-                val from = bytes.position()
-                NativeBytes.addressing(bytes, { NativeBytes.copy(it + from, address, count) }, {
-                    edge.heldDone(stream, bytes, Unread.Dropped)
-                    notNative(bytes)
-                })
-                bytes.position(from + count)
-                edge.heldDone(stream, bytes, Unread.Kept)
-                StreamRecvStep.data(count, fin = false)
-            }
-            is HeldTake.Finished -> StreamRecvStep.data(0, fin = true)
-            is HeldTake.Reset -> StreamRecvStep.reset(held.code)
-            is HeldTake.Closed, is HeldTake.Busy, is HeldLend.Short -> StreamRecvStep.Gone
-        }
+/** What this has for [into], written straight into the room it has left; its position stays. Memory without an address costs a copy through [factory]'s. */
+internal inline fun StreamBytes.takeInto(
+    into: WriteBuffer,
+    factory: () -> BufferFactory,
+): StreamRecvStep {
+    val at = into.position()
+    val room = into.remaining()
+    return NativeBytes.writingTo(into, { take(it + at, room) }, { takeCopied(into, room, factory()) })
 }
+
+/** Memory quiche cannot write to is read into through the connection's own, of [factory], copied once. */
+internal fun StreamBytes.takeCopied(
+    into: WriteBuffer,
+    room: Int,
+    factory: BufferFactory,
+): StreamRecvStep {
+    val copy = factory.allocate(room.bytes)
+    try {
+        val step = NativeBytes.writingTo(copy, { take(it, room) }, { notNative(copy) })
+        val count = step.fold(more = { it }, last = { it }, nothingYet = { 0 }, gone = { 0 }, reset = { 0 }, error = { 0 })
+        into.set(into.position(), copy, 0, count)
+        factory.copiedAcross(count)
+        return step
+    } finally {
+        copy.freeNativeMemory()
+    }
+}
+
+/** The connection's own factory made [buffer] without an address. */
+internal fun notNative(buffer: ReadBuffer): Nothing = raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)

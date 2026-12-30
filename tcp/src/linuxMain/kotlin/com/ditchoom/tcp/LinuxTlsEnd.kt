@@ -27,6 +27,7 @@ import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
@@ -189,9 +190,13 @@ internal sealed interface LinuxTlsEnd {
     ) : LinuxTlsEnd {
         override val proof: PeerProof get() = PeerProof.None
 
+        private var presented = PeerCertificatesHeld.NotReported
+
         override fun settled(): Tls.Negotiated {
             val version = TlsVersion.ofWire(SSL_version(ssl))
-            return Tls.Negotiated(serverAlpn(), version, resumptionOf(ssl, version), clientCertificates())
+            val alpn = serverAlpn()
+            presented = PeerCertificatesHeld.of(clientCertificates())
+            return Tls.Negotiated(alpn, version, resumptionOf(ssl, version), presented)
         }
 
         /** What this side picked, or why it picked nothing: the client offered none, or offered some the server has none of. */
@@ -262,6 +267,7 @@ internal sealed interface LinuxTlsEnd {
         }
 
         override fun free() {
+            presented.letGo()
             SSL_free(ssl)
             tls.release()
         }

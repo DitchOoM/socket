@@ -20,8 +20,8 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -616,7 +616,7 @@ class PublicPathAllocationTests {
     /** A stream whose first read is the single byte [DOWNLOAD] gets [TOTAL] bytes back; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
-        connection.handleStreams { stream ->
+        connection.acceptEachStream { stream ->
             when (val first = stream.read(10.seconds).bufferOrNull()) {
                 is ReadBuffer -> {
                     val buffer = first

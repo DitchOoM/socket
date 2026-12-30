@@ -51,11 +51,12 @@ internal class StallWork(
     }
 }
 
-/** Reads the connection's statistics inside and resumes the caller with them. */
+/** Reads the connection's statistics inside, [on] telling which network its socket is on, and resumes the caller with them. */
 internal class StatsWork(
+    private val on: PeerAnswers,
     private val cont: CancellableContinuation<QuicStatsRead>,
 ) : ConnWork() {
-    override fun run(inside: Inside) = cont.resume(inside.stats())
+    override fun run(inside: Inside) = cont.resume(inside.stats(on.network()))
 
     override fun gone(end: ConnEnd) = cont.resume(QuicStatsRead.Ended)
 }

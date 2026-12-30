@@ -2,9 +2,10 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.webtransport.run
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trust.PeerCertificateChain
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.trace.TraceEvent
@@ -122,7 +123,7 @@ class PublicEndpointAttemptTests {
                         enter("handshake")
                         val sink =
                             assertIs<Tracing.Captured>(
-                                observing(QuicOptions.Default).trace,
+                                observing(QuicClientOptions.Default).trace,
                             ).capture.captureFor().sink
                         events.forEach { sink.emit(it) }
                         awaitCancellation()
@@ -146,9 +147,7 @@ class PublicEndpointAttemptTests {
                 PublicEndpointAttempt.run("e", 200.milliseconds, cancelGrace = 5.seconds, dispatcher = onTestTime()) {
                     enter("handshake")
                     val verifier: ServerCertVerifier =
-                        observing(
-                            QuicOptions.Default,
-                        ).serverCertVerifiers.single()
+                        assertIs<QuicCertificateCheck.Required>(observing(QuicClientOptions.Default).certificateCheck).verifiers.single()
                     verifier.verify(PeerCertificateChain("e", emptyList(), kotlin.time.Instant.fromEpochSeconds(0)))
                     awaitCancellation()
                 }

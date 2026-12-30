@@ -247,7 +247,7 @@ internal class SocketAnswers(
         home: PathHome,
     ): PathOutcome {
         state.carriedBy(CarryingSocket.Gone(event.fault))
-        silence.socketGone()
+        silence.socketGone(now)
         val stage = home.stage
         when (stage) {
             PathStage.Closing -> {

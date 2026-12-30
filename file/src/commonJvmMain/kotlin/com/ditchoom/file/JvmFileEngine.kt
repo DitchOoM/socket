@@ -652,6 +652,15 @@ internal open class JvmReadScope(
         }
     }
 
+    /**
+     * What was read ahead is given back unread, for the file is not what it was: called once a write or a cut is over and before it answers,
+     * so a read that begins after the answer finds what the file has now.
+     */
+    protected fun forgetAhead() {
+        val left = ahead.getAndUpdate { if (it is Ahead.Closed) it else Ahead.None }
+        if (left is Ahead.Pending) discard(left)
+    }
+
     override fun closing() {
         val left = ahead.getAndSet(Ahead.Closed)
         if (left is Ahead.Pending) discard(left)
@@ -695,6 +704,8 @@ internal class JvmWriteScope(
             } catch (e: Exception) {
                 val f = e.toFailure(path)
                 Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
+            } finally {
+                forgetAhead()
             }
         }
 
@@ -702,18 +713,24 @@ internal class JvmWriteScope(
 
     override suspend fun truncate(to: ByteCount): Outcome<Unit> =
         lane.run {
-            openOr {
-                syncs.soFar().fold({ }, { return@openOr Outcome.failed(it) })
-                val size = channel.size()
-                if (to.inWholeBytes < size) {
-                    channel.truncate(to.inWholeBytes)
-                } else if (to.inWholeBytes > size) {
-                    // Extending: write one zero at the new last byte; the gap reads as zeros.
-                    channel.write(ByteBuffer.allocate(1), to.inWholeBytes - 1)
-                }
-                Outcome.Ok
+            try {
+                openOr { sized(to) }
+            } finally {
+                forgetAhead()
             }
         }
+
+    private fun sized(to: ByteCount): Outcome<Unit> {
+        syncs.soFar().fold({ }, { return Outcome.failed(it) })
+        val size = channel.size()
+        if (to.inWholeBytes < size) {
+            channel.truncate(to.inWholeBytes)
+        } else if (to.inWholeBytes > size) {
+            // Extending: write one zero at the new last byte; the gap reads as zeros.
+            channel.write(ByteBuffer.allocate(1), to.inWholeBytes - 1)
+        }
+        return Outcome.Ok
+    }
 
     override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
 }

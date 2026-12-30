@@ -27,7 +27,7 @@ import kotlin.time.Duration
  * ends with; anything else thrown is a bug and is thrown on.
  */
 internal class OutcomeWrites(
-    private val clock: Clock,
+    override val clock: Clock,
     private val sink: OneByOne,
 ) : WriteRoute,
     ThrownFailures {
@@ -77,6 +77,16 @@ internal class OutcomeWrites(
         val failure: Failure,
     ) : Exception()
 }
+
+/** What a message of several buffers ends with whose next one failed with this: a bound that passed counts the [before] bytes of those ahead of it. */
+internal fun Failure.afterSending(before: Long): Failure =
+    if (this is DeadlinePassed &&
+        before > 0
+    ) {
+        DeadlinePassed(before + bytesTaken)
+    } else {
+        this
+    }
 
 /** What [OutcomeWrites] writes to, in its turn. */
 internal interface OneByOne {
@@ -152,11 +162,14 @@ fun ScopedSends(
                 ): Outcome<Unit> {
                     val bound = CallBound.of(deadline, clock)
                     var taken = 0
+                    var went = 0L
                     try {
                         while (taken < buffers.size) {
                             val left = if (taken == 0) deadline else bound.left(clock)
-                            if (!left.isPositive()) return Outcome.failed(DeadlinePassed(0))
-                            take.invoke(buffers[taken], left).fold({ taken += 1 }, { return Outcome.failed(it) })
+                            if (!left.isPositive()) return Outcome.failed(DeadlinePassed(went))
+                            val size = buffers[taken].remaining()
+                            take.invoke(buffers[taken], left).fold({ taken += 1 }, { return Outcome.failed(it.afterSending(went)) })
+                            went += size
                         }
                         return Outcome.Ok
                     } finally {

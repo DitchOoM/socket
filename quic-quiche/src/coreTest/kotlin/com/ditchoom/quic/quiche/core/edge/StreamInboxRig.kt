@@ -11,8 +11,13 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.HandedOnceWork
+import com.ditchoom.quic.quiche.core.conn.HeldEnd
+import com.ditchoom.quic.quiche.core.conn.HeldOver
+import com.ditchoom.quic.quiche.core.conn.HeldStream
 import com.ditchoom.quic.quiche.core.conn.Inside
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.stream.HeldFor
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.testing.HandClock
@@ -102,9 +107,19 @@ internal class LoopInboxHost(
 
     var left = 0
 
-    override fun receiverLeft() {
+    override fun receiverLeft(stream: QuicStreamId) {
         left++
     }
+
+    /** What the connection's end holds of the one stream a test ends. */
+    var held = HeldStream(RestedRun(), HeldEnd.Open, bufferFactory, HeldFor.Receiver)
+
+    override fun behind(
+        stream: QuicStreamId,
+        kept: RestedRun,
+    ) = held.behind(kept)
+
+    override fun over(stream: QuicStreamId): HeldOver = held.over()
 }
 
 /** Work of an inbox's, or of the host's stop, run as the loop runs it; anything else is not this test's. */

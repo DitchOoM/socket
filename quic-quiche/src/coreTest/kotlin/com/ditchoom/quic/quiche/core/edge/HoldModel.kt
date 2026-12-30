@@ -178,7 +178,7 @@ internal class HoldModel(
 
     /** A read that needs [need] bytes, made when the buffer is not the loop's; its block takes them and keeps the rest. */
     fun read(need: Int): ReadNext {
-        if (blockHas.load() == 1) return ReadNext.Busy
+        if (blockHas.load() == 1 || receiverHasIt.load() == 1) return ReadNext.Busy
         // Before the end the loop has the buffer: a read of the model does not park there ([waits] does).
         if (now() is ReadHold.Idle) return ReadNext.Busy
         // As a read parks: the bytes being put to rest are waited for, and whoever rests them answers.
@@ -211,9 +211,40 @@ internal class HoldModel(
         }
     }
 
+    /** The receiver's work, handed to the loop: it asks for what the reads kept there, or where the ended connection refuses it. */
+    private val receiverAsks = AtomicInt(0)
+
+    /** The stream refuses reads from here: its receiver has it. */
+    private val receiverHasIt = AtomicInt(0)
+
+    /** The app gives the stream a receiver, which takes over what the reads kept. */
+    fun receiverComes() {
+        if (blockHas.load() == 1 || passOn() == Pass.InRead) return
+        receiverHasIt.store(1)
+        receiverAsks.store(1)
+        if (endPublished.load() == 1) receiverWorks()
+    }
+
+    private fun receiverWorks() {
+        if (receiverAsks.compareAndSet(1, 0)) asks()
+    }
+
+    /** It asks again when it is told that the bytes rest just now. */
+    private fun asks() {
+        when (passedTo { asks() }) {
+            PassedOn.Taken -> {
+                takes(keptCount())
+                giveBack()
+                unread.store(0)
+            }
+            PassedOn.Later, PassedOn.LetGo -> Unit
+        }
+    }
+
     /** The connection ends: published first, then each stream's buffer is told. */
     fun end() {
         endPublished.store(1)
+        receiverWorks()
         connectionEnded()
     }
 
@@ -226,6 +257,7 @@ internal class HoldModel(
 
     /** The loop runs a move the stream asked of it. */
     fun runs() {
+        receiverWorks()
         if (now() is ReadHold.Leaving) leave()
         if (settlePending.compareAndSet(1, 0)) spent(ReadEnd.Ended(END))
         if (lastReturned.load() == 1 && blockHas.load() == 0) ranAfterLast.store(1)

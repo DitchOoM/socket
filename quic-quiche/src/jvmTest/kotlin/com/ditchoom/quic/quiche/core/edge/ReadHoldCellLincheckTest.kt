@@ -61,6 +61,10 @@ abstract class ReadHoldCellModel(
         @Param(name = "count") take: Int,
     ) = hold.blockGrowsAndReturns(take)
 
+    /** Reads and a receiver are the app's one after the other: it is refused while a block has the bytes, and takes what a read left. */
+    @Operation(nonParallelGroup = "reader")
+    fun receiverComes() = hold.receiverComes()
+
     @Operation(nonParallelGroup = "stopper")
     fun stop() = hold.stop()
 
@@ -172,6 +176,29 @@ abstract class ReadHoldCellModel(
                     thread { actor(ReadHoldCellModel::stop) }
                 }
                 post { actor(ReadHoldCellModel::runs) }
+            }.addCustomScenario {
+                // A receiver takes the stream over while the connection ends: it has every byte the reads left.
+                initial { actor(ReadHoldCellModel::holds, 3) }
+                parallel {
+                    thread { actor(ReadHoldCellModel::end) }
+                    thread {
+                        actor(ReadHoldCellModel::read, 1)
+                        actor(ReadHoldCellModel::receiverComes)
+                    }
+                }
+            }.addCustomScenario {
+                initial {
+                    actor(ReadHoldCellModel::holds, 3)
+                    actor(ReadHoldCellModel::lendsToBlock)
+                }
+                parallel {
+                    thread { actor(ReadHoldCellModel::end) }
+                    thread {
+                        actor(ReadHoldCellModel::blockReturns, 1)
+                        actor(ReadHoldCellModel::receiverComes)
+                    }
+                    thread { actor(ReadHoldCellModel::stop) }
+                }
             }.threads(3)
             .actorsPerThread(3)
             .actorsBefore(1)
@@ -196,6 +223,8 @@ class ReadHoldCellSpec {
     fun blockReturns(take: Int) = Unit
 
     fun blockGrowsAndReturns(take: Int) = Unit
+
+    fun receiverComes() = Unit
 
     fun stop() = Unit
 

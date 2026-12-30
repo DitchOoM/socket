@@ -322,7 +322,6 @@ private fun QuicConnectionStats.dropping(drops: QuicDatagramDrops) =
         datagramsSent = datagramsSent,
         datagramsReceived = datagramsReceived,
         paths = paths,
-        activePath = activePath,
         datagramDrops = drops,
         socketDrops = socketDrops,
     )

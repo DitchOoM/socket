@@ -1,8 +1,13 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.BidiStream
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.LinkLoss
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Value
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -25,7 +30,23 @@ import com.ditchoom.transport.tls.Tls
 @OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalIoApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface TcpConnection : BidiStream {
-    /** Whether the connection was opened and neither side of this program closed it. Only a hint: a write's answer says how the link is. */
+    /**
+     * Whether the connection is open, or how it ended, as far as this side knows now: a peer that went away without a word is found by a read or
+     * a write, not by asking here, so before one of them this is [TcpConnectionLife.Open]. The peer's FIN ends only the peer's direction:
+     * reads answer it, and the connection is open until this side closes it. Reads a few fields and never suspends; safe from any thread.
+     */
+    fun life(): TcpConnectionLife {
+        val reads = scopedReads
+        val seen = if (reads is ChunkedReads) reads.endSeen() else LinkLoss.NotSeen
+        return when {
+            seen is LinkLoss.Seen -> TcpConnectionLife.Ended(seen.end)
+            isOpen -> TcpConnectionLife.Open
+            else -> TcpConnectionLife.Ended(End.WeClosed(EndCode.None))
+        }
+    }
+
+    /** Whether this side has its socket and did not close it: what [life] is made of beside what the reads saw. */
+    @InternalSocketApi
     val isOpen: Boolean
 
     /** What the write verbs, and the pump of a machine, send through. */
@@ -61,4 +82,15 @@ interface TcpConnection : BidiStream {
     fun stats(): LinkStats = (scopedReads as? TcpReads)?.stats() ?: LinkStats.NotCounted
 
     companion object
+}
+
+/** Whether a TCP connection is open, or how it ended: the answer of [TcpConnection.life]. */
+sealed interface TcpConnectionLife {
+    data object Open : TcpConnectionLife
+
+    /** Ended as [end] says; the first cause when there were several, so a reset that came before this side's close stays a reset. */
+    @Value
+    class Ended(
+        val end: End,
+    ) : TcpConnectionLife
 }

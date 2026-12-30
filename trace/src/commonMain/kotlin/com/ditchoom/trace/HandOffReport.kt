@@ -3,6 +3,7 @@ package com.ditchoom.trace
 import com.ditchoom.outcome.Value
 
 /** A recording to read hand-offs from: a connection's trace or a loop's, named by [label]. */
+@InternalTraceApi
 @Value
 class Recording(
     val label: String,
@@ -16,6 +17,7 @@ class Recording(
  * datagram, so it is never joined to another: each is a datagram of its own, printed as `tag unknown`. A gap as long as the delay its peer saw says it was held on
  * this side, waiting for a full socket; a short one says the socket took it and the delay came after.
  */
+@InternalTraceApi
 object HandOffReport {
     fun of(
         recordings: List<Recording>,

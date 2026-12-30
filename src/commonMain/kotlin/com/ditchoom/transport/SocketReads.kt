@@ -19,6 +19,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.asTimeSource
 import com.ditchoom.io.chunk.ChunkReads
@@ -43,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -99,6 +101,15 @@ open class SocketReads(
         tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at, layer)
         attached()
     }
+
+    @Volatile
+    private var sendsEnd: LinkLoss = LinkLoss.NotSeen
+
+    override fun sendsFoundTheEnd(end: End) {
+        if (sendsEnd == LinkLoss.NotSeen) sendsEnd = LinkLoss.Seen(end)
+    }
+
+    override val endFoundBySends: LinkLoss get() = sendsEnd
 
     /** Whether an observer watches this connection, so the owner of its queue takes a kernel snapshot only then. */
     val watched: Boolean get() = tally is LinkTally.On

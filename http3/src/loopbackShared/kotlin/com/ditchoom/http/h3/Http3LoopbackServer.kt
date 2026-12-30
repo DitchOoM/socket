@@ -16,7 +16,7 @@ import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -124,7 +124,7 @@ internal class Http3LoopbackServer(
             qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
             qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
         }
-        link.handleStreams(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(link, stream) }
+        link.acceptEachStream(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(link, stream) }
     }
 
     private val control = CompletableDeferred<H3Stream>()

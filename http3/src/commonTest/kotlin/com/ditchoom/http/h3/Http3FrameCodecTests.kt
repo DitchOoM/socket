@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.stream.append
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.http.h3.client.PeerSwitch
 import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.webtransport.PeerDatagrams
 import com.ditchoom.http.h3.webtransport.PeerTransport
@@ -160,8 +161,8 @@ class Http3FrameCodecTests {
 
         // The decoded peer view is judged to speak the legacy WebTransport codepoints.
         val peer = Http3Settings((decoded as Http3Frame.Settings).entries)
-        assertTrue(peer.enableConnectProtocol)
-        assertTrue(peer.h3DatagramEnabled)
+        assertEquals(PeerSwitch.On, peer.enableConnectProtocol)
+        assertEquals(PeerSwitch.On, peer.h3Datagram)
         assertEquals(17L, peer.wtMaxSessions)
         assertEquals(
             WebTransportPeerSupport.Supported(WebTransportVersion.Legacy),

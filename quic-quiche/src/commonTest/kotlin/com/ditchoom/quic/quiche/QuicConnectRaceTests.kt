@@ -7,6 +7,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -123,7 +124,7 @@ class QuicConnectRaceTests {
         /** The racer over this engine's single-endpoint connect. */
         suspend fun connectRacing(
             to: Dial,
-            quicOptions: QuicOptions,
+            quicOptions: QuicClientOptions,
             transport: TransportConfig,
             timeout: Duration,
         ): QuicRacedConnect<Dialled> =
@@ -134,7 +135,7 @@ class QuicConnectRaceTests {
         private suspend fun connect(
             endpoint: SocketAddress,
             serverName: String,
-            quicOptions: QuicOptions,
+            quicOptions: QuicClientOptions,
         ): Dialled {
             startedAt += scope.testScheduler.currentTime
             dialled += endpoint
@@ -171,7 +172,7 @@ class QuicConnectRaceTests {
         }
     }
 
-    private val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("race")))
+    private val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("race")))
 
     private suspend fun TestScope.race(
         vararg script: Pair<SocketAddress, Answer>,
@@ -372,7 +373,7 @@ class QuicConnectRaceTests {
             assertEquals(
                 listOf(0L),
                 engine.startedAt,
-                "every attempt is built from the one QuicOptions the caller passed, so an argument the " +
+                "every attempt is built from the one QuicClientOptions the caller passed, so an argument the " +
                     "connect does not permit is refused identically at every endpoint — reporting it once " +
                     "per candidate would turn one programming error into a list of them",
             )

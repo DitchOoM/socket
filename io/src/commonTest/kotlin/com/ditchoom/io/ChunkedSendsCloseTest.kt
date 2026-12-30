@@ -18,6 +18,8 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.AtomicInt
@@ -71,6 +73,9 @@ class ChunkedSendsCloseTest {
     }
 
     private object NoRoute : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         override fun now(bytes: ReadBuffer): Any = NotNow
 
         override suspend fun write(
@@ -131,6 +136,9 @@ class ChunkedSendsCloseTest {
 
     /** A route whose every write is refused, as a direction that is over answers. */
     private object Refuses : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         override fun now(bytes: ReadBuffer): Any = NotNow
 
         override suspend fun write(

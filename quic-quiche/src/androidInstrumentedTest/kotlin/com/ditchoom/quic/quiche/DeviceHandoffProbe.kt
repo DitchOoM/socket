@@ -59,9 +59,9 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
@@ -77,6 +77,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trySend
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -107,7 +108,6 @@ import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -393,9 +393,9 @@ class DeviceHandoffProbe {
             val target = lane.target
             val laneEmit = probe.emit
             val options =
-                QuicOptions.Default
+                QuicClientOptions.Default
                     .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                    .withCertificateCheck(CertificateCheck.Skipped)
+                    .withCertificateCheck(QuicCertificateCheck.Skipped)
                     .withTrace(
                         Tracing.Captured(
                             QuicTraceCapture.minting({

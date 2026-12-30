@@ -79,6 +79,7 @@ import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.TooLarge
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.anotherLinkMayDo
+import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.asEnd
@@ -195,11 +196,12 @@ internal class Http3Lane(
     private val finished = AtomicReference<ConnectionStanding>(ConnectionStanding.Open)
 
     /**
-     * Starts the two watches the pool's reads need (GOAWAY, and the connection's end); the connector calls it once, right after the connection
+     * Starts the watches the pool's reads need (GOAWAY, whether the server answers, and the connection's end); the connector calls it once, right after the connection
      * is made. They tell the pool sooner; who waits in [awaitEnd] hears the end also when this lane's scope was over before it.
      */
     fun watching(): Http3Lane {
         scope.launch { connection.goAway.collect { changes.update { it + 1 } } }
+        scope.launch { connection.answering.collect { changes.update { it + 1 } } }
         // Whoever waits notes the end too, so nobody depends on this one having run.
         @Suppress("LAUNCH_WITHOUT_END")
         scope.launch { noteEnd().let { } }
@@ -233,14 +235,18 @@ internal class Http3Lane(
     override val standing: ConnectionStanding
         get() {
             val now = finished.load()
-            return if (now is ConnectionStanding.Open &&
-                (connection.goingAway || !connection.acceptsRequests || connection.isBesideVpn())
-            ) {
-                ConnectionStanding.Draining
-            } else {
-                now
+            return when {
+                now !is ConnectionStanding.Open -> now
+                connection.goingAway || !connection.acceptsRequests || connection.isBesideVpn() -> ConnectionStanding.Draining
+                // Seconds have passed without an answer as QUIC says so: a new call is better off elsewhere now, and this one ends only as it is idle.
+                connection.answering.value is PeerAnswering.NotSince -> ConnectionStanding.Suspect(connection.now())
+                else -> now
             }
         }
+
+    override suspend fun awaitSign() {
+        changes.first { standing !is ConnectionStanding.Suspect }.let { }
+    }
 
     override fun peersTime(now: Nanos): Nanos = Nanos(now.raw - connection.heldBack().inWholeNanoseconds)
 

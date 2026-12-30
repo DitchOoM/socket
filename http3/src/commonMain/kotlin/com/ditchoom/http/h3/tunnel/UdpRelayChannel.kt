@@ -20,6 +20,7 @@ import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.webtransport.DatagramRingReader
 import com.ditchoom.http.h3.webtransport.SessionDatagramRing
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -85,6 +86,9 @@ public class UdpRelayChannel internal constructor(
         payload: ReadBuffer,
         options: DatagramSendOptions,
     ): DatagramSend = inbox.send(core, to, payload)
+
+    @InternalIoApi
+    public override val inARow: InlineRun = InlineRun()
 
     @InternalIoApi
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {

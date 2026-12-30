@@ -9,16 +9,16 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -38,9 +38,9 @@ import kotlin.time.toDuration
  */
 class StreamWriteProgressVirtualTests {
     private fun options() =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
             .withPmtuDiscovery(PmtuDiscovery.Off)
@@ -67,7 +67,7 @@ class StreamWriteProgressVirtualTests {
             val client = pair.client.connection.public()
             val arrived = CompletableDeferred<QuicStream>()
             val serving =
-                launch { server.handleStreams { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
+                launch { server.acceptEachStream { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             var result: StreamWrite? = null
             launch { result = stream.send.seam.writeAndFree(payload(TOTAL), SendEnd.Finish, Deadline.Within(60.seconds)) }
@@ -96,7 +96,7 @@ class StreamWriteProgressVirtualTests {
             val client = pair.client.connection.public()
             val arrived = CompletableDeferred<QuicStream>()
             val serving =
-                launch { server.handleStreams { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
+                launch { server.acceptEachStream { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             var result: StreamWrite? = null
             var endedAt = -1L
@@ -131,7 +131,7 @@ class StreamWriteProgressVirtualTests {
             val client = pair.client.connection.public()
             val arrived = CompletableDeferred<QuicStream>()
             val serving =
-                launch { server.handleStreams { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
+                launch { server.acceptEachStream { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             var result: StreamWrite? = null
             launch { result = stream.send.seam.writeAndFree(payload(TOTAL), SendEnd.Finish, Deadline.UntilClosed) }
@@ -158,7 +158,7 @@ class StreamWriteProgressVirtualTests {
             val client = pair.client.connection.public()
             val arrived = CompletableDeferred<QuicStream>()
             val serving =
-                launch { server.handleStreams { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
+                launch { server.acceptEachStream { arrived.complete(this as QuicStream).also { CompletableDeferred<Unit>().await() } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             var first: StreamWrite? = null
             launch { first = stream.send.seam.writeAndFree(payload(1), SendEnd.More) }

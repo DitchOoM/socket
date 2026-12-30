@@ -11,13 +11,14 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -26,10 +27,10 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -104,14 +105,14 @@ class CoreConnectTimeoutTests {
             serveQuicOnCore(
                 BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 platformTlsConfig(),
-                options,
+                options.forServer(),
                 memory = leakedMemory(),
             ) { listener ->
                 val serving =
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams {
+                            server.acceptEachStream {
                                 when (this) {
                                     is QuicStream -> receive.seam.readEach { send.seam.write(it) }
                                     is QuicReceiveStream -> seam.readEach { }
@@ -160,9 +161,9 @@ class CoreConnectTimeoutTests {
         val FAR = 10.minutes
         val HANG_GUARD = 60.seconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(IDLE) as IdleTimeout.After.Made.Ok).timeout)
 
         /** Nothing but the connect's own timeout (or a bound a test adds) ends a handshake: no policy bound, an idle timer far off. */

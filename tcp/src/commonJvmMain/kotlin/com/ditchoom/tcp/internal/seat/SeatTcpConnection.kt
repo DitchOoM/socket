@@ -35,7 +35,7 @@ import com.ditchoom.tcp.SocketClaim
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TcpReceiving
-import com.ditchoom.tcp.WRITE_EXPIRED
+import com.ditchoom.tcp.afterSending
 import com.ditchoom.tcp.connectionPortOf
 import com.ditchoom.tcp.endWrites
 import com.ditchoom.tcp.internal.nio.moveInto
@@ -188,6 +188,8 @@ internal abstract class SeatTcpConnection(
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
+        override val clock: Clock get() = linkClock
+
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
             val jvm = bytes.unwrapFully()
@@ -309,7 +311,15 @@ internal abstract class SeatTcpConnection(
         val tls = tlsHandler
         if (tls != null) {
             var sealed = 0
-            tls.wrapAll(deadline) { seal -> for (buffer in buffers) sealed += writeAny(buffer, seal).count }
+            tls.wrapAll(deadline) { seal ->
+                for (buffer in buffers) {
+                    try {
+                        sealed += writeAny(buffer, seal).count
+                    } catch (passed: TransportException) {
+                        throw passed.afterSending(sealed.toLong())
+                    }
+                }
+            }
             return sealed
         }
         val direct = takesAllInPlace(buffers)
@@ -326,14 +336,14 @@ internal abstract class SeatTcpConnection(
                     pieces.free()
                 }
             }
-        if (written < 0) {
-            // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
-            // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
-            if (written == WRITE_EXPIRED) abort()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow()))
-        }
+        val count =
+            written.orPassed { left ->
+                // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
+                if (left > 0) abort()
+                throw TransportException(TransportFailure.Timeout.Write(deadline, seat.loop.stallNow(), left.toLong()))
+            }
         if (!direct) buffers.movedPastWritten()
-        return written
+        return count
     }
 
     /**
@@ -372,8 +382,8 @@ internal abstract class SeatTcpConnection(
             seat.writeWithin(buffer, timeout)
         } catch (expired: WriteDeadlineExpired) {
             // Part of the write may be out: the link ends. Nothing of it left (it waited in the queue, or its gather withdrew it): it goes on.
-            if (expired.bytesMayBeOut) abort()
-            throw TransportException(TransportFailure.Timeout.Write(timeout, expired.stall))
+            if (expired.left > 0) abort()
+            throw TransportException(TransportFailure.Timeout.Write(timeout, expired.stall, expired.left))
         }
     }
 

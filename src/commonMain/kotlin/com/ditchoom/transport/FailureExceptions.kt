@@ -18,7 +18,7 @@ fun Failure.asReadException(deadline: Duration): TransportException =
 /** What a failed write of [deadline] is thrown as, for callers that prefer exceptions to an `Outcome`. */
 fun Failure.asWriteException(deadline: Duration): TransportException =
     when (this) {
-        is DeadlinePassed -> TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
+        is DeadlinePassed -> TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, bytesTaken))
         else -> asClosedException()
     }
 
@@ -33,6 +33,7 @@ private fun Failure.asClosedException(): TransportException =
 /** What the socket threw, as the outcome of a read or a send on a link this side keeps as [ourSide]. */
 internal fun TransportException.asFailure(ourSide: OurSide): Failure =
     when (val failure = this.failure) {
+        is TransportFailure.Timeout.Write -> if (failure.bytesTaken == 0L) LinkFailures.deadline else DeadlinePassed(failure.bytesTaken)
         is TransportFailure.Timeout -> LinkFailures.deadline
         is TransportFailure.Closed.LinkLost -> End.Lost(failure.why)
         is TransportFailure.Closed.NetworkLost -> failure.asEnd()

@@ -13,6 +13,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -44,7 +45,13 @@ class NothingWaitsForDefaultQuicTests {
                 withTimeout(20.seconds) {
                     connectionScope {
                         val listener =
-                            bindQuic(Quiche, BindTo.Ephemeral, ALPN, platformTlsConfig(), options).orReturn { fail("not bound: $it") }
+                            bindQuic(
+                                Quiche,
+                                BindTo.Ephemeral,
+                                ALPN,
+                                platformTlsConfig(),
+                                options.forServer(),
+                            ).orReturn { fail("not bound: $it") }
                         val handled = CompletableDeferred<Unit>()
                         val serving =
                             launch {

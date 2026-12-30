@@ -670,7 +670,7 @@ class Http3MalformedMessageTests {
                     Outcome.Failed(e)
                 }
             assertNull(
-                connection.connectionError.takeIf {
+                connection.connectionErrorOrNull.takeIf {
                     row.violation != null && row.violation.isStreamError()
                 },
                 "a malformed message is the stream's error, not the connection's",

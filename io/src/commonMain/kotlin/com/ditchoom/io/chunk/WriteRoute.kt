@@ -3,7 +3,9 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Portion
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
 
 /**
@@ -16,6 +18,10 @@ import kotlin.time.Duration
  */
 @InternalIoApi
 interface WriteRoute {
+    /** What this link's bounds are counted on: the clock of its config, also for the waits in front of a write ([PendingRuns]). */
+    @OptIn(ExperimentalSansIoApi::class)
+    val clock: Clock
+
     /**
      * Writes all of [bytes] without waiting and answers [Unit], answers the [Throwable] the link's write failed with, or
      * answers a [NowWrite] that took [bytes] and finishes by itself, or [NotNow] with none of them taken.

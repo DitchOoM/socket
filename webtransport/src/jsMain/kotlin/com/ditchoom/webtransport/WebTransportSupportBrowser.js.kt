@@ -15,7 +15,7 @@ internal actual suspend fun openBrowserSession(
     options: WebTransportOptions,
     pooling: BrowserPooling,
     config: TransportConfig,
-): Outcome<WebTransportSession> {
+): Outcome<BrowserWebTransportSession> {
     val init: dynamic = js("({})")
     init.allowPooling = pooling == BrowserPooling.Shared
     if (options.subprotocols.isNotEmpty()) init.protocols = options.subprotocols.toTypedArray()

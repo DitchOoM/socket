@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.observe.OpMark
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Runnable
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
@@ -64,6 +65,18 @@ internal sealed interface ReadNext {
 
 /** What becomes of the bytes a read's block leaves unread. */
 internal enum class Unread { Dropped, Kept }
+
+/** What a receiver that took a stream's reads over is told when it asks for the bytes they kept. */
+internal enum class PassedOn {
+    /** They are the receiver's from here. */
+    Taken,
+
+    /** The ended connection puts them to rest just now: the receiver is called once they do. */
+    Later,
+
+    /** The stream was let go meanwhile, with what was kept. */
+    LetGo,
+}
 
 /** Whether a receiver took a stream's reads over, or a read's block still has its bytes. */
 internal enum class Pass { Passed, InRead }
@@ -207,6 +220,17 @@ internal sealed interface ReadHold {
 
         /** The stream let go meanwhile: the thread that rests the bytes frees them. */
         data object LetGo : BeingRested
+
+        /** A receiver took the stream meanwhile: the bytes are passed to it once they rest. */
+        sealed interface ToReceiver : BeingRested
+
+        /** It has not asked for them yet. */
+        data object Passing : ToReceiver
+
+        /** It asked for them ([passedTo]): the thread that rests them runs [ready] once it may ask again. */
+        class Asked(
+            val ready: Runnable,
+        ) : ToReceiver
     }
 
     /** A receiver took the stream: the loop moves what is kept to it and frees the buffer. */

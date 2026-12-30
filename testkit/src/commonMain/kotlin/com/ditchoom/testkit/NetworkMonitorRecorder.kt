@@ -3,12 +3,10 @@ package com.ditchoom.testkit
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.network.NetworkMonitorScript
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ObservationSequence
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.permits
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
@@ -114,7 +112,7 @@ class NetworkMonitorRecorder(
      * invisible to it, so a recorder driven by `state` writes nothing for a link flapping hard while
      * always resolving back to the same rung — the burst that most deserves recording. Collecting
      * `observations` preserves those repeats, [networkMonitorScriptFromTrace] turns each into its own
-     * transition, and [com.ditchoom.network.ScriptedNetworkMonitor] replays them as the platform chatter
+     * transition, and [com.ditchoom.testkit.ScriptedNetworkMonitor] replays them as the platform chatter
      * they were, bumping [NetworkMonitor.observationCount] once each. A monitor that does not report
      * density defaults `observations` to `state`, so the two collapse there.
      */

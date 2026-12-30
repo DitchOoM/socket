@@ -6,7 +6,7 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -41,7 +41,7 @@ internal class ClientWiring(
     val handle: QuicheConn,
     /** The connection's session: its first source id, which names its qlog and key log. */
     val session: QuicSessionId,
-    val options: QuicOptions,
+    val options: QuicClientOptions,
     val memory: EdgeMemory,
     val running: RunningLoop,
     val socket: StackSocket,

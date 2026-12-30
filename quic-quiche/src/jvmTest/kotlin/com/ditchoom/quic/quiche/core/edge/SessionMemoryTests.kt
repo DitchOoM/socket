@@ -7,13 +7,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -27,7 +27,7 @@ import kotlin.time.TestTimeSource
 
 /** The library's ticket store: one use per ticket, newest wins, bounded in age and in servers, and lock-free. */
 class SessionMemoryTests {
-    private val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+    private val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
     private val key = QuicSessionKey.of(Host("example.test"), Port(443), options)
 
     @Test
@@ -95,10 +95,10 @@ class SessionMemoryTests {
             QuicSessionKey.of(Host("example.test"), Port(443), options.withApplicationProtocols(listOf(ApplicationProtocol("h3")))),
         )
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
-        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(CertificateCheck.Skipped)))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(QuicCertificateCheck.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
         memory.keep(
-            QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(CertificateCheck.Skipped)),
+            QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(QuicCertificateCheck.Skipped)),
             ticket(1),
         )
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))

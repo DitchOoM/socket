@@ -102,7 +102,7 @@ class MemoryMessageChannel internal constructor(
     override val maxMessage: MessageLimit,
     override val peerMax: MessageLimit,
     private val memory: BufferFactory,
-    clock: Clock,
+    private val clock: Clock,
 ) : MessageChannel<MemoryKind, MemoryStreamCode> {
     override val readPolicy: Deadline = Deadline.UntilClosed
     override val writePolicy: Deadline = Deadline.UntilClosed
@@ -153,6 +153,7 @@ class MemoryMessageChannel internal constructor(
     private val sends =
         object : MessageSends<MemoryKind> {
             override val memory: BufferFactory get() = this@MemoryMessageChannel.memory
+            override val clock: Clock get() = this@MemoryMessageChannel.clock
             override val over: SendsOver get() = outgoing.over
 
             override suspend fun pieceWaiting(

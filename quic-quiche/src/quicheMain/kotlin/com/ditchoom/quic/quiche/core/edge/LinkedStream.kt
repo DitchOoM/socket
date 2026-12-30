@@ -134,7 +134,7 @@ internal class LinkedStream(
                     }
                 }
             }
-            is LinkSeat.TooLate -> block(EndedLink(seated.end))
+            is LinkSeat.TooLate -> block(EndedLink(connection, stream, seated.end))
         }
 
     /** Open until the link left. */
@@ -261,16 +261,34 @@ private class CutLinkWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** The link of a stream whose connection had ended before anything was read or sent on it. */
+/** The link of a stream whose connection had ended before anything was read or sent on it: what was received by then is read first. */
 private class EndedLink(
+    private val connection: LinkHost,
+    private val stream: QuicStreamId,
     private val end: End,
 ) : ByteLink {
+    private val kept = connection.keptOf(stream)
+
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
     override suspend fun read(
         into: WriteBuffer,
         to: LinkReads,
-    ) = to.ended(end)
+    ) {
+        val at = into.position()
+        val step = kept.takeInto(into) { connection.bufferFactory }
+        step.fold(
+            more = { took ->
+                into.position(at + took)
+                to.bytes(took)
+            },
+            last = { to.finished() },
+            nothingYet = { to.ended(end) },
+            gone = { to.ended(end) },
+            reset = { code -> to.ended(End.PeerReset(code)) },
+            error = { to.ended(end) },
+        )
+    }
 
     override suspend fun write(
         portion: Portion,
@@ -279,9 +297,9 @@ private class EndedLink(
 
     override suspend fun finish(to: LinkWrites) = to.ended(end)
 
-    override fun stop(code: EndCode) = Unit
+    override fun stop(code: EndCode) = connection.letGo(stream)
 
-    override suspend fun abort(code: EndCode) = Unit
+    override suspend fun abort(code: EndCode) = connection.letGo(stream)
 
-    override suspend fun close() = Unit
+    override suspend fun close() = connection.letGo(stream)
 }

@@ -17,7 +17,10 @@ import kotlinx.coroutines.flow.flowOf
 internal actual val radioSourceOfThisRuntime: RadioSource =
     RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { radio ->
         RadioRequest(
-            answer = { RadioAnswer.Attached(SocketPin.Network(NetworkId.KindOnly(radio), interfaceOf(radio)), flowOf(RadioNow.Attached)) },
+            answer = {
+                val pin = SocketPin.Network(NetworkId.KindOnly(radio), interfaceOf(radio))
+                RadioAnswer.Attached(pin, flowOf(RadioNow.Attached(pin)))
+            },
             release = {},
         )
     }

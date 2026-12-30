@@ -39,7 +39,7 @@ class DialEndTellsItsMemoryTests {
 
         override suspend fun connect(
             to: Dial,
-            options: QuicOptions,
+            options: QuicClientOptions,
             transport: TransportConfig,
             timeout: Duration,
         ): QuicConnect<QuicConnection> {
@@ -50,7 +50,7 @@ class DialEndTellsItsMemoryTests {
         override suspend fun serve(
             at: BindTo,
             tls: QuicTlsConfig,
-            options: QuicOptions,
+            options: QuicServerOptions,
             transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not dialled")
     }
@@ -91,7 +91,7 @@ class DialEndTellsItsMemoryTests {
         recordedTest {
             for ((name, ending) in endings) {
                 val before = ends().size
-                connectionScope { connectQuic(LeakingEngine(ending), peer, alpn, QuicOptions.Default, observedConfig) }
+                connectionScope { connectQuic(LeakingEngine(ending), peer, alpn, QuicClientOptions.Default, observedConfig) }
                 assertEquals(before + 1, ends().size, name)
             }
             assertEquals(endings.size, ends().size)
@@ -103,7 +103,7 @@ class DialEndTellsItsMemoryTests {
         recordedTest {
             for ((name, ending) in endings) {
                 val before = ends().size
-                connectQuic(LeakingEngine(ending), peer, alpn, QuicOptions.Default, config) { }
+                connectQuic(LeakingEngine(ending), peer, alpn, QuicClientOptions.Default, config) { }
                 assertEquals(before + 1, ends().size, name)
             }
             assertToldOnceWithTheLeakAt(0)
@@ -120,7 +120,15 @@ class DialEndTellsItsMemoryTests {
         recordedTest {
             val dial =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    connectionScope { connectQuic(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, observedConfig) }
+                    connectionScope {
+                        connectQuic(
+                            LeakingEngine { awaitCancellation() },
+                            peer,
+                            alpn,
+                            QuicClientOptions.Default,
+                            observedConfig,
+                        )
+                    }
                 }
             runCurrent()
             assertEquals(0, ends().size, "still dialing")
@@ -134,7 +142,7 @@ class DialEndTellsItsMemoryTests {
         recordedTest {
             val dial =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    connectQuic(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, config) { }
+                    connectQuic(LeakingEngine { awaitCancellation() }, peer, alpn, QuicClientOptions.Default, config) { }
                 }
             runCurrent()
             assertEquals(0, ends().size, "still dialing")

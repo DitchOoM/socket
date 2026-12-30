@@ -21,18 +21,19 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -89,16 +90,15 @@ abstract class Http3LoopbackHarness {
     // aggregate diagnostics rather than per-connection replay, and interleaving is what shows which
     // end stopped first.
     internal val serverQuicOptions =
-        QuicOptions.Default
-            .withCertificateCheck(CertificateCheck.Skipped)
+        QuicServerOptions.Default
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.serverSink)))
             .forHttp3Server()
 
     internal val clientQuicOptions =
-        QuicOptions.Default
-            .withCertificateCheck(CertificateCheck.Skipped)
+        QuicClientOptions.Default
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.clientSink)))
@@ -143,7 +143,7 @@ abstract class Http3LoopbackHarness {
     internal suspend fun <R> connectHttp3(
         hostname: String,
         port: Int,
-        quicOptions: QuicOptions,
+        quicOptions: QuicClientOptions,
         connectionOptions: TransportConfig,
         timeout: Duration,
         webTransport: WebTransportUse = WebTransportUse.Off,
@@ -163,7 +163,7 @@ abstract class Http3LoopbackHarness {
     internal suspend fun <R> bindHttp3(
         port: Int,
         tlsConfig: QuicTlsConfig,
-        quicOptions: QuicOptions,
+        quicOptions: QuicServerOptions,
         connectionOptions: TransportConfig,
         qpackCapacity: Long = 0,
         webTransport: WebTransportUse = WebTransportUse.Off,
@@ -191,7 +191,7 @@ abstract class Http3LoopbackHarness {
     internal suspend fun <R> withLoopbackQuicServer(
         port: Int,
         tlsConfig: QuicTlsConfig,
-        quicOptions: QuicOptions,
+        quicOptions: QuicServerOptions,
         alpn: Alpn = H3,
         block: suspend LoopbackQuicServer.() -> R,
     ): R =

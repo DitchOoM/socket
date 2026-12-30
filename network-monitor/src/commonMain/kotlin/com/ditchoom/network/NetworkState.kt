@@ -166,7 +166,7 @@ class MonitorCapability(
  * The highest rung of the link → route → internet ladder a monitor can ever report.
  *
  * Each case is also a **pairing rule** constraining what that monitor may emit. The rules are enforced
- * where they can fail cheapest — [ScriptedNetworkMonitor] validates a whole timeline against its
+ * where they can fail cheapest — `ScriptedNetworkMonitor` of `:testkit` validates a whole timeline against its
  * declared capability at construction, so an incoherent fixture fails in `commonTest` under virtual
  * time, on every platform, with no device.
  */
@@ -221,7 +221,7 @@ sealed interface ReachResolution {
  * permits any single state — what makes it an assertion is that it never changes
  * ([MonitorMechanism.Static]), not which value it names.
  *
- * Used by [ScriptedNetworkMonitor] to reject an incoherent timeline at construction, and by each
+ * Used by `ScriptedNetworkMonitor` of `:testkit` to reject an incoherent timeline at construction, and by each
  * platform monitor's own tests to prove its emissions match what it declares.
  */
 fun ReachResolution.permits(state: NetworkState): Boolean =

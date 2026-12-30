@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -79,6 +80,9 @@ class StagingCloseTests {
 private class OutcomeWritesRoute :
     com.ditchoom.io.chunk.WriteRoute,
     com.ditchoom.io.ThrownFailures {
+    @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+    override val clock: com.ditchoom.sansio.Clock = VirtualClock()
+
     override suspend fun writeGroup(
         buffers: List<com.ditchoom.buffer.ReadBuffer>,
         deadline: kotlin.time.Duration,

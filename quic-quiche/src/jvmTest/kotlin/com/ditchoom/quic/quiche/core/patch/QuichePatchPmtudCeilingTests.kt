@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.patch
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuichePairByHand
@@ -105,14 +105,14 @@ class QuichePatchPmtudCeilingTests {
             }
         }
 
-    private fun probed(recovery: CongestionControl): QuicOptions =
+    private fun probed(recovery: CongestionControl): QuicClientOptions =
         migrationSimOptions()
             .withCongestionControl(recovery)
             .withPmtuDiscovery(PmtuDiscovery.Probing)
             .withMaxUdpPayloadSize(SENDS.bytes)
 
     private suspend fun staged(
-        options: QuicOptions,
+        options: QuicClientOptions,
         ceilings: Map<QuicRole, ReceiveCeiling>,
         carries: (Int) -> Boolean = { true },
         body: (QuichePairByHand, Wire) -> Unit,

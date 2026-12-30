@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
 
 /** Whether the QUIC connection under HTTP/3 carries what WebTransport needs of it. */
@@ -21,13 +20,13 @@ internal enum class WebTransportTransport {
         }
 }
 
-/** These options with datagrams on when [transport] is WebTransport and the caller chose none; a caller's own bounds are kept. */
-internal fun QuicOptions.withWebTransportDatagrams(transport: WebTransportTransport): QuicOptions =
+/** This choice with datagrams on when [transport] is WebTransport and the caller chose none; a caller's own bounds are kept. */
+internal fun DatagramSupport.carrying(transport: WebTransportTransport): DatagramSupport =
     when (transport) {
         WebTransportTransport.Off -> this
         WebTransportTransport.On ->
-            when (datagrams) {
-                DatagramSupport.Disabled -> withDatagrams(DatagramSupport.Enabled())
+            when (this) {
+                DatagramSupport.Disabled -> DatagramSupport.Enabled()
                 is DatagramSupport.Enabled -> this
             }
     }

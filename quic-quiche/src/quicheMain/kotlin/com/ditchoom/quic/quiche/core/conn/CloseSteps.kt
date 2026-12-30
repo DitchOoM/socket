@@ -14,7 +14,6 @@ import com.ditchoom.quic.ConnectionOver
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.PeerCloseKind
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -124,10 +123,8 @@ internal fun ConnParts.ended(
     outcome: CloseOutcome,
 ) {
     if (sink.wantsTotals()) {
-        when (val read = slots.paths.stats()) {
-            is QuicStatsRead.Read -> sink.totals(read.stats.bytesReceived, read.stats.bytesSent)
-            is QuicStatsRead.Ended -> Unit
-        }
+        val read = slots.paths.counters()
+        sink.totals(read.recvBytes, read.sentBytes)
     }
     flight.facts.info {
         val unread = held.unread()
@@ -191,12 +188,12 @@ internal fun ConnParts.heldAtEnd(
     now: Nanos,
 ): HeldReads {
     val held = HashMap<Long, HeldStream>()
-    val live = HashMap<Long, HeldTake>()
+    val live = HashMap<Long, HeldOver>()
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
     streams.forEachEntry { entry ->
         live[entry.id.id] = afterTheEnd(entry.received)
         if (readOut && entry.received is Side.Open) {
-            val one = endHold.stream(entry.id)
+            val one = endHold.stream(entry.id, entry.reader.heldFor)
             if (one.owed() == Owed.Yes) held[entry.id.id] = one
         }
     }
@@ -212,11 +209,11 @@ internal fun ConnParts.heldAtEnd(
  * What a read of a live stream with nothing held takes after the end, by how its receiving side stood: a FIN or a reset
  * the stream's last read already took the bytes before, as before the end; the close otherwise.
  */
-private fun afterTheEnd(received: Side): HeldTake =
+private fun afterTheEnd(received: Side): HeldOver =
     when (received) {
-        is Side.Finished -> HeldTake.Finished
-        is Side.Reset -> HeldTake.Reset(received.code)
-        is Side.Open, is Side.Stopped, is Side.Refused, is Side.Abandoned, is Side.NotPart -> HeldTake.Closed
+        is Side.Finished -> HeldOver.Finished
+        is Side.Reset -> HeldOver.Reset(received.code)
+        is Side.Open, is Side.Stopped, is Side.Refused, is Side.Abandoned, is Side.NotPart -> HeldOver.Closed
     }
 
 /** At the end: a client's unused ticket goes back, and the end goes into the flight recording. */

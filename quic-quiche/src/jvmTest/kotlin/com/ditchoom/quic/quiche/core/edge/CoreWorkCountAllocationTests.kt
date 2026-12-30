@@ -13,8 +13,9 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -129,7 +130,7 @@ class CoreWorkCountAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on.forServer(), onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val held = HeldTime(loadQuicheApi())
                         withCountedClient(server.port, on, SendRule.ByLoop, ClientTime.Held(held)) { client, _ ->
                             DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
@@ -172,7 +173,7 @@ class CoreWorkCountAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on.forServer(), onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         withCountedClient(server.port, on, rule) { client, seams ->
                             DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
                                 onCallerThread {
@@ -279,7 +280,7 @@ class CoreWorkCountAllocationTests {
      */
     private suspend fun withCountedClient(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
         rule: SendRule,
         time: ClientTime = ClientTime.Host,
         body: suspend CoroutineScope.(CoreClient, Seams) -> Unit,

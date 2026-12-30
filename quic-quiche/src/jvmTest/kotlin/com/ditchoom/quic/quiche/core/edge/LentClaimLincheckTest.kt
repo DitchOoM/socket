@@ -1,3 +1,5 @@
+@file:OptIn(WaitsWithoutBound::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory

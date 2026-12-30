@@ -57,7 +57,7 @@ class ClientIdentityJvmTests {
         runBlocking {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(ClientIdentityJvmTests::class, tls(), handler = {
-                seen.complete((this.tls as Tls.Negotiated).peerCertificates)
+                seen.complete((this.tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {

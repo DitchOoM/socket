@@ -19,9 +19,9 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.NativeSocketRefusal
@@ -80,7 +80,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     peerIp: IpAddress,
     port: Int,
     identity: Host,
-    asked: QuicOptions,
+    options: QuicClientOptions,
     /** Which networks the connection may use. */
     networks: AllowedNetworks,
     /** Whether it may go around a VPN. */
@@ -131,7 +131,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
         // The loops' buffers hold what the path to the peer may carry, read before the socket is open: a loopback peer's
         // interface, or the largest that leaves the host. The socket's own interface then bounds the connection.
-        val set = loopsFor(loops, asked.datagramsOn(datagramSize, mtus.estimateFor(peerKey)))
+        val set = loopsFor(loops, options.datagramsOn(datagramSize, mtus.estimateFor(peerKey)))
         val running =
             when (val placed = set.place(factory, api)) {
                 is Placement.Placed -> placed.running
@@ -156,7 +156,6 @@ internal suspend fun OnSetupLane.connectOnLane(
         val allowed = AllowedRoutes(may, around, Dialed.Endpoint(peer, Dial(identity, Port(port))), ask.monitor)
         allowed.readCards()
         val pin = firstPinOf(allowed, radios, memory, radioWait)
-        val options = pin.optionsFor(asked)
         // The device as this connection may use it: what a network it may not use does is no news to it.
         val monitor = allowed.monitor
         val first = FirstSocketAsk(peer, peerKey, route, { routes.routeFor(peerKey, it, ask) }, deadline)
@@ -262,8 +261,8 @@ internal suspend fun OnSetupLane.connectOnLane(
                 ServerCheck(connection, built.conn, built.chain),
             )
         // The connection holds all of it, unstarted: the hand delivers it to the caller, who starts it, or releases it here
-        // if the caller left. A pinned connection stays on its radio's network whatever the default route does: no feed
-        // moves it, and a report that network is lost is a hint that has it probe, not an end.
+        // if the caller left. A pinned connection stays on its radio whatever the default route does: its feed knows of nothing else, and a
+        // report that the radio's network is lost is a hint that has it probe, not an end.
         setup = ClientSetup.Established
         return UnstartedClient(started, built) {
             when (pin) {
@@ -284,7 +283,16 @@ internal suspend fun OnSetupLane.connectOnLane(
                         )
                     }
                 }
-                is FirstPin.Radio -> scope.watchRadio(pin, allowed, sight, stands = built::stands, tell = connection::network)
+                is FirstPin.Radio ->
+                    scope.followRadio(
+                        pin,
+                        allowed,
+                        sight,
+                        onMoveOf(options.migration),
+                        ClientFeed(connection, built),
+                        stands = built::stands,
+                        tell = connection::network,
+                    )
             }
         }
     } finally {

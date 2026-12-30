@@ -12,6 +12,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Portion
 import com.ditchoom.io.ReadsGiven
 import com.ditchoom.io.chunk.NowWrite
+import com.ditchoom.io.chunk.WhatWent
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -32,6 +33,7 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.WithinDeadline
 import com.ditchoom.tcp.awaitWithin
+import com.ditchoom.tcp.of
 import com.ditchoom.tcp.withinDeadline
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.ClosedFault
@@ -161,7 +163,10 @@ internal class SeatFeedPort<L>(
 
     private suspend fun writeGroup(group: List<ReadBuffer>) {
         val within = link.writePolicy.toDuration()
-        whole(seat.writer.writeGroupWithin(group, within, link.linkClock), within)
+        seat.writer
+            .writeGroupWithin(group, within, link.linkClock)
+            .orPassed { throw outOfTime(within, it) }
+            .let { }
     }
 
     private suspend fun writeAlone(direct: ReadBuffer) {
@@ -182,27 +187,25 @@ internal class SeatFeedPort<L>(
             if (now is NowWrite) now.await() else seat.writer.write(direct)
             return
         }
+        val total = direct.remaining()
+        val asks = WhatWent()
         val waited =
             if (now is NowWrite) {
-                now.awaitWithin(link.linkClock, within)
+                now.awaitWithin(link.linkClock, within, asks)
             } else {
-                withinDeadline(link.linkClock, within) { seat.writer.write(direct).let { } }
+                withinDeadline(link.linkClock, within) { seat.writer.write(direct, asks).let { } }
             }
         when (waited) {
             is WithinDeadline.Completed -> Unit
-            WithinDeadline.Expired -> throw outOfTime(within)
+            WithinDeadline.Expired -> asks.of(total).orPassed { throw outOfTime(within, it) }.let { }
         }
     }
 
     /** A reply that did not leave in time ends the connection, whether a part of it is out or none: whoever waits for it waits in vain. */
-    private fun whole(
-        written: Int,
+    private fun outOfTime(
         within: Duration,
-    ) {
-        if (written < 0) throw outOfTime(within)
-    }
-
-    private fun outOfTime(within: Duration): Throwable = TransportException(TransportFailure.Timeout.Write(within, seat.loop.stallNow()))
+        left: Int,
+    ): Throwable = TransportException(TransportFailure.Timeout.Write(within, seat.loop.stallNow(), left.toLong()))
 }
 
 /** What [thrown], a read's or a write's of the seat, says of the connection. */

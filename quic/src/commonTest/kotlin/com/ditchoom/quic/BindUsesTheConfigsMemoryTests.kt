@@ -24,7 +24,7 @@ class BindUsesTheConfigsMemoryTests {
 
         override suspend fun connect(
             to: Dial,
-            options: QuicOptions,
+            options: QuicClientOptions,
             transport: TransportConfig,
             timeout: Duration,
         ): QuicConnect<QuicConnection> = error("not dialled")
@@ -32,7 +32,7 @@ class BindUsesTheConfigsMemoryTests {
         override suspend fun serve(
             at: BindTo,
             tls: QuicTlsConfig,
-            options: QuicOptions,
+            options: QuicServerOptions,
             transport: TransportConfig,
         ): QuicServe<QuicListener> {
             served = transport

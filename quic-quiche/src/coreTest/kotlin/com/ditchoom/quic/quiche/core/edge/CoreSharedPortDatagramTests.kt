@@ -15,6 +15,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -39,7 +40,7 @@ class CoreSharedPortDatagramTests {
     fun datagramsEchoOverALentChannel() =
         recordedBlocking {
             val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
-            withCoreServer(realClock, options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { echoAll(it.datagramChannel()) }) { server ->
                 val shared =
                     UdpSocket
                         .bind(

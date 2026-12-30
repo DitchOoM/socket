@@ -114,14 +114,6 @@ internal class MultipathByHand(
         )
     }
 
-    fun move(
-        path: Int,
-        endpoint: Int,
-    ): QuicheNumber =
-        pair.between(endpoint) { local, localLen, peer, peerLen ->
-            api.connMovePath(pair.client, MultipathId(path), local, localLen, peer, peerLen)
-        }
-
     /** What [block] answers on the clock of [conn]. */
     inline fun <T> on(
         conn: QuicheConn,

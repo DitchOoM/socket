@@ -211,6 +211,7 @@ class DatagramLender {
 suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceipt<R> {
     val once = ReceiveOnce<R>()
     val handler = DatagramHandler { datagram -> once.put(block(datagram)) }
+    if (inARow.turnDue()) inARow.giveTurn()
     return when (val step = receiveStep(handler)) {
         ReceiveStep.Delivered -> DatagramReceipt.Received(once.take())
         is DatagramReceipt.Closed -> step
@@ -231,6 +232,7 @@ suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (Receiv
 suspend inline fun DatagramReceiver.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceipt.Closed {
     val handler = DatagramHandler { datagram -> each(datagram) }
     while (true) {
+        if (inARow.turnDue()) inARow.giveTurn()
         when (val step = receiveStep(handler)) {
             ReceiveStep.Delivered -> Unit
             is DatagramReceipt.Closed -> return step

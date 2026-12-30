@@ -16,8 +16,9 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -97,39 +98,47 @@ class LoopTurnBudgetMeasureTests {
             // A's frames and the server's decode for nothing; only B's frames, decoded by the client's loop, spin.
             val codec = BeatCodec { 0L }
             val spinning = BeatCodec { spin }
-            withCoreServer(realClock, options = coreTestOptions.withApplicationProtocols(listOf(PING_PONG, BEATS)), onConnection = { core ->
-                val connection = core.public()
-                if (connection.handshake.applicationProtocol == PING_PONG) {
-                    connection.handleStreams {
-                        val stream = this as QuicStream
-                        val reply = frame()
-                        try {
-                            while (true) {
-                                val more =
-                                    stream.receive.seam
-                                        .read(codec, codec, MAX) { it }
-                                        .fold({ true }, { false })
-                                if (!more) break
-                                if (stream.send.seam.write(reply.again()) !is StreamWrite.Written) break
+            withCoreServer(
+                realClock,
+                options =
+                    coreTestOptions
+                        .withApplicationProtocols(
+                            listOf(PING_PONG, BEATS),
+                        ).forServer(),
+                onConnection = { core ->
+                    val connection = core.public()
+                    if (connection.handshake.applicationProtocol == PING_PONG) {
+                        connection.acceptEachStream {
+                            val stream = this as QuicStream
+                            val reply = frame()
+                            try {
+                                while (true) {
+                                    val more =
+                                        stream.receive.seam
+                                            .read(codec, codec, MAX) { it }
+                                            .fold({ true }, { false })
+                                    if (!more) break
+                                    if (stream.send.seam.write(reply.again()) !is StreamWrite.Written) break
+                                }
+                            } finally {
+                                reply.freeIfNeeded()
                             }
-                        } finally {
-                            reply.freeIfNeeded()
+                        }
+                    } else {
+                        connection.acceptEachStream {
+                            val stream = this as QuicStream
+                            // B's stream: the client's first frame opens it; then a frame every millisecond.
+                            stream.receive.seam.read(codec, codec, MAX) { it }
+                            val beat = frame()
+                            try {
+                                while (stream.send.seam.write(beat.again()) is StreamWrite.Written) delay(1.milliseconds)
+                            } finally {
+                                beat.freeIfNeeded()
+                            }
                         }
                     }
-                } else {
-                    connection.handleStreams {
-                        val stream = this as QuicStream
-                        // B's stream: the client's first frame opens it; then a frame every millisecond.
-                        stream.receive.seam.read(codec, codec, MAX) { it }
-                        val beat = frame()
-                        try {
-                            while (stream.send.seam.write(beat.again()) is StreamWrite.Written) delay(1.milliseconds)
-                        } finally {
-                            beat.freeIfNeeded()
-                        }
-                    }
-                }
-            }) { server ->
+                },
+            ) { server ->
                 // Each connection says whose it is by its protocol: which of two connections a server's handlers get first is nobody's promise.
                 val aCore = connectAs(PING_PONG, server.port)
                 val a = aCore.connection.public()

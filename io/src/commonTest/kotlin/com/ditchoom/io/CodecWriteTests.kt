@@ -22,6 +22,8 @@ import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +75,9 @@ class CodecWriteTests {
     private class FakeRoute(
         private val takesAtOnce: Boolean,
     ) : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         val calls = mutableListOf<ByteArray>()
         val held = mutableListOf<CompletableDeferred<Unit>>()
 
@@ -478,6 +483,9 @@ class CodecWriteTests {
             val boom = IllegalStateException("peer reset")
             val route =
                 object : WriteRoute {
+                    @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+                    override val clock: Clock = VirtualClock()
+
                     override fun now(bytes: ReadBuffer): Any = boom
 
                     override fun nowGroup(buffers: List<ReadBuffer>): Any = boom

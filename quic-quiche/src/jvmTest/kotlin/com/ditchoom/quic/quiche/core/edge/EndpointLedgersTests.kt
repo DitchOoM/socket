@@ -11,6 +11,8 @@ import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
@@ -40,7 +42,10 @@ class EndpointLedgersTests {
                     val mine = Ledgers()
                     val another = Ledgers()
                     val peer = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(port))), identity = "localhost")
-                    val options = coreTestOptions.withServerCertificateHashes(listOf(certificate.hash))
+                    val options =
+                        coreTestOptions.withCertificateCheck(
+                            QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(certificate.hash)),
+                        )
                     val connected =
                         withContext(mine) {
                             assertIs<QuicConnect.Connected<QuicConnection>>(

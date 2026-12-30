@@ -602,10 +602,30 @@ JNIEXPORT void JNICALL JNI_FN(nConnStats)(
     (*env)->SetLongArrayRegion(env, out, 0, 13, vals);
 }
 
+/* Writes an address into four slots: its family (4, 6, or 0 for none), port, and address, the high half first, as nSockAddrV6Hi and nSockAddrV6Lo read them. */
+static void put_sockaddr(jlong *slots, const struct sockaddr_storage *address) {
+    memset(slots, 0, 4 * sizeof(jlong));
+    if (address->ss_family == AF_INET) {
+        const struct sockaddr_in *v4 = (const struct sockaddr_in *)address;
+        slots[0] = 4;
+        slots[1] = (jlong)ntohs(v4->sin_port);
+        slots[3] = (jlong)(uint32_t)ntohl(v4->sin_addr.s_addr);
+    } else if (address->ss_family == AF_INET6) {
+        const struct sockaddr_in6 *v6 = (const struct sockaddr_in6 *)address;
+        slots[0] = 6;
+        slots[1] = (jlong)ntohs(v6->sin6_port);
+        for (int half = 0; half < 2; half++) {
+            uint64_t bits = 0;
+            for (int i = 0; i < 8; i++) bits = (bits << 8) | v6->sin6_addr.s6_addr[half * 8 + i];
+            slots[2 + half] = (jlong)bits;
+        }
+    }
+}
+
 /*
- * nConnPathStats slots (18): validation_state, active(0/1), recv, sent, lost, retrans,
+ * nConnPathStats slots (26): validation_state, active(0/1), recv, sent, lost, retrans,
  * total_pto_count, rtt, min_rtt, max_rtt, rttvar, cwnd, sent_bytes, recv_bytes, lost_bytes,
- * stream_retrans_bytes, pmtu, delivery_rate. Returns 0 on success or the negative quiche error
+ * stream_retrans_bytes, pmtu, delivery_rate, then the local and the peer address, each as put_sockaddr writes it. Returns 0 on success or the negative quiche error
  * (QUICHE_ERR_DONE when no path exists at path_idx) with the array untouched.
  */
 JNIEXPORT jint JNICALL JNI_FN(nConnPathStats)(
@@ -614,7 +634,7 @@ JNIEXPORT jint JNICALL JNI_FN(nConnPathStats)(
     memset(&stats, 0, sizeof(stats));
     int rc = quiche_conn_path_stats((const quiche_conn *)(uintptr_t)conn, (size_t)path_idx, &stats);
     if (rc < 0) return (jint)rc;
-    jlong vals[18];
+    jlong vals[26];
     vals[0]  = (jlong)stats.validation_state;
     vals[1]  = (jlong)(stats.active ? 1 : 0);
     vals[2]  = (jlong)stats.recv;
@@ -633,7 +653,9 @@ JNIEXPORT jint JNICALL JNI_FN(nConnPathStats)(
     vals[15] = (jlong)stats.stream_retrans_bytes;
     vals[16] = (jlong)stats.pmtu;
     vals[17] = (jlong)stats.delivery_rate;
-    (*env)->SetLongArrayRegion(env, out, 0, 18, vals);
+    put_sockaddr(vals + 18, &stats.local_addr);
+    put_sockaddr(vals + 22, &stats.peer_addr);
+    (*env)->SetLongArrayRegion(env, out, 0, 26, vals);
     return 0;
 }
 
@@ -1045,14 +1067,6 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnMaxPathId)(
         (const quiche_conn *)(uintptr_t)conn);
 }
 
-JNIEXPORT jint JNICALL JNI_FN(nConnRaiseMaxPathId)(
-    JNIEnv *env, jclass cls,
-    jlong conn, jint largest) {
-    return (jint)quiche_conn_raise_max_path_id(
-        (quiche_conn *)(uintptr_t)conn,
-        (uint32_t)largest);
-}
-
 JNIEXPORT jlong JNICALL JNI_FN(nConnScidsLeftOnPath)(
     JNIEnv *env, jclass cls,
     jlong conn, jint path) {
@@ -1092,18 +1106,6 @@ JNIEXPORT jint JNICALL JNI_FN(nConnCarryOnPath)(
         (int64_t)path);
 }
 
-JNIEXPORT jlong JNICALL JNI_FN(nConnMovePath)(
-    JNIEnv *env, jclass cls,
-    jlong conn, jint path, jlong local_addr, jint local_len, jlong peer_addr, jint peer_len) {
-    return (jlong)quiche_conn_move_path(
-        (quiche_conn *)(uintptr_t)conn,
-        (uint32_t)path,
-        (const struct sockaddr *)(uintptr_t)local_addr,
-        (socklen_t)local_len,
-        (const struct sockaddr *)(uintptr_t)peer_addr,
-        (socklen_t)peer_len);
-}
-
 JNIEXPORT jint JNICALL JNI_FN(nConnAbandonPath)(
     JNIEnv *env, jclass cls,
     jlong conn, jint path, jlong error_code) {
@@ -1120,25 +1122,6 @@ JNIEXPORT jint JNICALL JNI_FN(nConnSetPathWish)(
         (quiche_conn *)(uintptr_t)conn,
         (uint32_t)path,
         (bool)backup);
-}
-
-JNIEXPORT jint JNICALL JNI_FN(nConnSetStreamPlace)(
-    JNIEnv *env, jclass cls,
-    jlong conn, jlong stream_id, jint kind, jint path) {
-    return (jint)quiche_conn_set_stream_path(
-        (quiche_conn *)(uintptr_t)conn,
-        (uint64_t)stream_id,
-        (uint32_t)kind,
-        (uint32_t)path);
-}
-
-JNIEXPORT jint JNICALL JNI_FN(nConnHoldPath)(
-    JNIEnv *env, jclass cls,
-    jlong conn, jint path, jboolean held) {
-    return (jint)quiche_conn_hold_path(
-        (quiche_conn *)(uintptr_t)conn,
-        (uint32_t)path,
-        (bool)held);
 }
 
 JNIEXPORT jint JNICALL JNI_FN(nConnAnswerWhereAsked)(
@@ -1598,9 +1581,8 @@ JNIEXPORT jint JNICALL JNI_FN(nSockAddrPort)(JNIEnv *env, jclass cls, jlong addr
 }
 
 // Canonical decode: address bytes are returned in network order interpreted
-// big-endian, matching FfmQuicheApi (the reference). This gives PathKey one
-// meaning across backends so PathKey.toInetSocketAddress() reconstructs
-// unambiguously (V4 127.0.0.1 -> 0x7F000001; V6 halves big-endian).
+// big-endian, matching FfmQuicheApi (the reference). This gives PeerKey one
+// meaning across backends, so an address made of it is the same one everywhere (V4 127.0.0.1 -> 0x7F000001; V6 halves big-endian).
 JNIEXPORT jlong JNICALL JNI_FN(nSockAddrV4)(JNIEnv *env, jclass cls, jlong addr) {
     struct sockaddr_in *sa = (struct sockaddr_in *)(uintptr_t)addr;
     return (jlong)(uint32_t)ntohl(sa->sin_addr.s_addr);

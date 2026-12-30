@@ -7,8 +7,8 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
@@ -67,7 +67,7 @@ class PublicFinWithDataTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(PublicFinWithDataTests::class) {
                     withCoreServer(realClock, onConnection = { core ->
-                        core.public().handleStreams {
+                        core.public().acceptEachStream {
                             val stream = this as QuicStream
                             stream.receive.seam.readEach { }
                             stream.send.closeWrite()

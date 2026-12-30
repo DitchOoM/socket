@@ -10,6 +10,10 @@ open annotation class com.ditchoom.transport/ExperimentalDatagramApi : kotlin/An
     constructor <init>() // com.ditchoom.transport/ExperimentalDatagramApi.<init>|<init>(){}[0]
 }
 
+open annotation class com.ditchoom.transport/InsecureTlsApi : kotlin/Annotation { // com.ditchoom.transport/InsecureTlsApi|null[0]
+    constructor <init>() // com.ditchoom.transport/InsecureTlsApi.<init>|<init>(){}[0]
+}
+
 open annotation class com.ditchoom.transport/InternalSocketApi : kotlin/Annotation { // com.ditchoom.transport/InternalSocketApi|null[0]
     constructor <init>() // com.ditchoom.transport/InternalSocketApi.<init>|<init>(){}[0]
 }
@@ -534,6 +538,12 @@ sealed interface com.ditchoom.transport.tls/PeerCertificates { // com.ditchoom.t
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/PeerCertificates.Anonymous.toString|toString(){}[0]
     }
 
+    final object NoLongerHeld : com.ditchoom.transport.tls/PeerCertificates { // com.ditchoom.transport.tls/PeerCertificates.NoLongerHeld|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/PeerCertificates.NoLongerHeld.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/PeerCertificates.NoLongerHeld.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.tls/PeerCertificates.NoLongerHeld.toString|toString(){}[0]
+    }
+
     final object NotReported : com.ditchoom.transport.tls/PeerCertificates { // com.ditchoom.transport.tls/PeerCertificates.NotReported|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/PeerCertificates.NotReported.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/PeerCertificates.NotReported.hashCode|hashCode(){}[0]
@@ -574,12 +584,10 @@ sealed interface com.ditchoom.transport.tls/ProtocolNegotiation { // com.ditchoo
 
 sealed interface com.ditchoom.transport.tls/Tls { // com.ditchoom.transport.tls/Tls|null[0]
     final class Negotiated : com.ditchoom.transport.tls/Tls { // com.ditchoom.transport.tls/Tls.Negotiated|null[0]
-        constructor <init>(com.ditchoom.transport.tls/ProtocolNegotiation, com.ditchoom.transport.tls/TlsVersion, com.ditchoom.transport.tls/TlsResumption, com.ditchoom.transport.tls/PeerCertificates = ...) // com.ditchoom.transport.tls/Tls.Negotiated.<init>|<init>(com.ditchoom.transport.tls.ProtocolNegotiation;com.ditchoom.transport.tls.TlsVersion;com.ditchoom.transport.tls.TlsResumption;com.ditchoom.transport.tls.PeerCertificates){}[0]
+        constructor <init>(com.ditchoom.transport.tls/ProtocolNegotiation, com.ditchoom.transport.tls/TlsVersion, com.ditchoom.transport.tls/TlsResumption, com.ditchoom.transport.tls/PeerCertificatesHeld = ...) // com.ditchoom.transport.tls/Tls.Negotiated.<init>|<init>(com.ditchoom.transport.tls.ProtocolNegotiation;com.ditchoom.transport.tls.TlsVersion;com.ditchoom.transport.tls.TlsResumption;com.ditchoom.transport.tls.PeerCertificatesHeld){}[0]
 
         final val alpn // com.ditchoom.transport.tls/Tls.Negotiated.alpn|{}alpn[0]
             final fun <get-alpn>(): com.ditchoom.transport.tls/ProtocolNegotiation // com.ditchoom.transport.tls/Tls.Negotiated.alpn.<get-alpn>|<get-alpn>(){}[0]
-        final val peerCertificates // com.ditchoom.transport.tls/Tls.Negotiated.peerCertificates|{}peerCertificates[0]
-            final fun <get-peerCertificates>(): com.ditchoom.transport.tls/PeerCertificates // com.ditchoom.transport.tls/Tls.Negotiated.peerCertificates.<get-peerCertificates>|<get-peerCertificates>(){}[0]
         final val resumption // com.ditchoom.transport.tls/Tls.Negotiated.resumption|{}resumption[0]
             final fun <get-resumption>(): com.ditchoom.transport.tls/TlsResumption // com.ditchoom.transport.tls/Tls.Negotiated.resumption.<get-resumption>|<get-resumption>(){}[0]
         final val version // com.ditchoom.transport.tls/Tls.Negotiated.version|{}version[0]
@@ -587,6 +595,7 @@ sealed interface com.ditchoom.transport.tls/Tls { // com.ditchoom.transport.tls/
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/Tls.Negotiated.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/Tls.Negotiated.hashCode|hashCode(){}[0]
+        final fun takePeerCertificates(): com.ditchoom.transport.tls/PeerCertificates // com.ditchoom.transport.tls/Tls.Negotiated.takePeerCertificates|takePeerCertificates(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/Tls.Negotiated.toString|toString(){}[0]
     }
 
@@ -2498,6 +2507,21 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.HandshakeTimedOut.toString|toString(){}[0]
     }
 
+    final class IdentityNotMade : com.ditchoom.transport/TlsFault { // com.ditchoom.transport/TlsFault.IdentityNotMade|null[0]
+        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.transport/TlsFault.IdentityNotMade.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
+
+        final val description // com.ditchoom.transport/TlsFault.IdentityNotMade.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.transport/TlsFault.IdentityNotMade.description.<get-description>|<get-description>(){}[0]
+        final val detail // com.ditchoom.transport/TlsFault.IdentityNotMade.detail|{}detail[0]
+            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/TlsFault.IdentityNotMade.detail.<get-detail>|<get-detail>(){}[0]
+        final val kind // com.ditchoom.transport/TlsFault.IdentityNotMade.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/TlsFault.IdentityNotMade.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.IdentityNotMade.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.IdentityNotMade.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.IdentityNotMade.toString|toString(){}[0]
+    }
+
     final class IoFailed : com.ditchoom.transport/TlsFault { // com.ditchoom.transport/TlsFault.IoFailed|null[0]
         constructor <init>(com.ditchoom.transport/TlsIoPhase, com.ditchoom.transport/PlatformDetail) // com.ditchoom.transport/TlsFault.IoFailed.<init>|<init>(com.ditchoom.transport.TlsIoPhase;com.ditchoom.transport.PlatformDetail){}[0]
 
@@ -3246,8 +3270,10 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
         }
 
         final class Write : com.ditchoom.transport/TransportFailure.Timeout { // com.ditchoom.transport/TransportFailure.Timeout.Write|null[0]
-            constructor <init>(kotlin.time/Duration, com.ditchoom.io/LocalStall) // com.ditchoom.transport/TransportFailure.Timeout.Write.<init>|<init>(kotlin.time.Duration;com.ditchoom.io.LocalStall){}[0]
+            constructor <init>(kotlin.time/Duration, com.ditchoom.io/LocalStall, kotlin/Long) // com.ditchoom.transport/TransportFailure.Timeout.Write.<init>|<init>(kotlin.time.Duration;com.ditchoom.io.LocalStall;kotlin.Long){}[0]
 
+            final val bytesTaken // com.ditchoom.transport/TransportFailure.Timeout.Write.bytesTaken|{}bytesTaken[0]
+                final fun <get-bytesTaken>(): kotlin/Long // com.ditchoom.transport/TransportFailure.Timeout.Write.bytesTaken.<get-bytesTaken>|<get-bytesTaken>(){}[0]
             final val deadline // com.ditchoom.transport/TransportFailure.Timeout.Write.deadline|{}deadline[0]
                 final fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.transport/TransportFailure.Timeout.Write.deadline.<get-deadline>|<get-deadline>(){}[0]
             final val description // com.ditchoom.transport/TransportFailure.Timeout.Write.description|{}description[0]
@@ -3587,6 +3613,18 @@ final class com.ditchoom.transport.tls/NotACertificateHash : com.ditchoom.outcom
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotACertificateHash.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotACertificateHash.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotACertificateHash.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport.tls/PeerCertificatesHeld { // com.ditchoom.transport.tls/PeerCertificatesHeld|null[0]
+    final fun letGo() // com.ditchoom.transport.tls/PeerCertificatesHeld.letGo|letGo(){}[0]
+    final fun take(): com.ditchoom.transport.tls/PeerCertificates // com.ditchoom.transport.tls/PeerCertificatesHeld.take|take(){}[0]
+
+    final object Companion { // com.ditchoom.transport.tls/PeerCertificatesHeld.Companion|null[0]
+        final val NotReported // com.ditchoom.transport.tls/PeerCertificatesHeld.Companion.NotReported|{}NotReported[0]
+            final fun <get-NotReported>(): com.ditchoom.transport.tls/PeerCertificatesHeld // com.ditchoom.transport.tls/PeerCertificatesHeld.Companion.NotReported.<get-NotReported>|<get-NotReported>(){}[0]
+
+        final fun of(com.ditchoom.transport.tls/PeerCertificates): com.ditchoom.transport.tls/PeerCertificatesHeld // com.ditchoom.transport.tls/PeerCertificatesHeld.Companion.of|of(com.ditchoom.transport.tls.PeerCertificates){}[0]
+    }
 }
 
 final class com.ditchoom.transport/AcceptFailed : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/AcceptFailed|null[0]
@@ -4637,6 +4675,8 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
         final fun <get-receiveMemory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/SocketReads.receiveMemory.<get-receiveMemory>|<get-receiveMemory>(){}[0]
     final val watched // com.ditchoom.transport/SocketReads.watched|{}watched[0]
         final fun <get-watched>(): kotlin/Boolean // com.ditchoom.transport/SocketReads.watched.<get-watched>|<get-watched>(){}[0]
+    open val endFoundBySends // com.ditchoom.transport/SocketReads.endFoundBySends|{}endFoundBySends[0]
+        open fun <get-endFoundBySends>(): com.ditchoom.io/LinkLoss // com.ditchoom.transport/SocketReads.endFoundBySends.<get-endFoundBySends>|<get-endFoundBySends>(){}[0]
 
     final var heldBoundNanos // com.ditchoom.transport/SocketReads.heldBoundNanos|{}heldBoundNanos[0]
         final fun <get-heldBoundNanos>(): kotlin/Long // com.ditchoom.transport/SocketReads.heldBoundNanos.<get-heldBoundNanos>|<get-heldBoundNanos>(){}[0]
@@ -4659,6 +4699,7 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
     open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/Failure? // com.ditchoom.transport/SocketReads.failureOf|failureOf(kotlin.Throwable){}[0]
     open fun late(com.ditchoom.io/LateLoop) // com.ditchoom.transport/SocketReads.late|late(com.ditchoom.io.LateLoop){}[0]
     open fun ourEnd(): com.ditchoom.outcome/End // com.ditchoom.transport/SocketReads.ourEnd|ourEnd(){}[0]
+    open fun sendsFoundTheEnd(com.ditchoom.outcome/End) // com.ditchoom.transport/SocketReads.sendsFoundTheEnd|sendsFoundTheEnd(com.ditchoom.outcome.End){}[0]
     open fun wrote(kotlin/Long) // com.ditchoom.transport/SocketReads.wrote|wrote(kotlin.Long){}[0]
 }
 

@@ -15,29 +15,31 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,13 +64,13 @@ class CoreConnectionEndContractTests {
         recordedBlocking {
             val offered = CompletableDeferred<Unit>()
             val handled = CompletableDeferred<End>()
-            serving(options) { listener ->
+            serving(options.forServer()) { listener ->
                 val serving =
                     launch {
                         listener.serve {
                             val it = this
                             offered.complete(Unit)
-                            handled.complete(it.handleStreams { })
+                            handled.complete(it.acceptEachStream { })
                         }
                     }
                 val client = connected(connect(listener.port.number, options))
@@ -87,10 +89,10 @@ class CoreConnectionEndContractTests {
     @Test
     fun aClientBlockWaitingOnTheConnectionReturnsWithTheServersClose() =
         recordedBlocking {
-            serving(options) { listener ->
+            serving(options.forServer()) { listener ->
                 // The handler returns at once: the server closes the connection gracefully.
                 val serving = launch { listener.serve { } }
-                val connect = connectBlock(listener.port.number, options) { it.awaitConnectionEnd() }
+                val connect = connectBlock(listener.port.number, options) { it.awaitQuicEnd() }
                 val end = assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value
                 assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError), end)
                 serving.cancel()
@@ -100,7 +102,7 @@ class CoreConnectionEndContractTests {
     @Test
     fun aBlockThatClosesItsOwnConnectionRunsToItsOwnReturn() =
         recordedBlocking {
-            serving(options) { listener ->
+            serving(options.forServer()) { listener ->
                 val serving = launch { listener.serve { awaitEnd() } }
                 val connect =
                     connectBlock(listener.port.number, options) { connection ->
@@ -123,14 +125,14 @@ class CoreConnectionEndContractTests {
         recordedBlocking {
             // The client's idle timeout is far past the bound: only the server's close can end the wait in time.
             val patient = options.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            serving(options) { listener ->
+            serving(options.forServer()) { listener ->
                 val serving =
                     launch {
                         listener.serve {
                             val connection = this
                             val replied = CompletableDeferred<Unit>()
                             launch {
-                                connection.handleStreams {
+                                connection.acceptEachStream {
                                     val stream = this as QuicStream
                                     stream.receive.seam.readEach { }
                                     stream.send.seam.writeAndFree(text(REPLY), SendEnd.Finish)
@@ -145,7 +147,7 @@ class CoreConnectionEndContractTests {
                     connectBlock(listener.port.number, patient) { connection ->
                         val stream = connection.open().getOrElse { throw AssertionError("no stream: $it") }
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text(REQUEST), SendEnd.Finish))
-                        withTimeout(CLOSE_BOUND) { connection.awaitConnectionEnd() }
+                        withTimeout(CLOSE_BOUND) { connection.awaitQuicEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(
                     QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError),
@@ -156,7 +158,7 @@ class CoreConnectionEndContractTests {
         }
 
     private suspend fun serving(
-        options: QuicOptions,
+        options: QuicServerOptions,
         block: suspend (QuicListener) -> Unit,
     ) {
         assertIs<QuicServe.Serving<Unit>>(
@@ -174,12 +176,12 @@ class CoreConnectionEndContractTests {
 
     private suspend fun connect(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig.Default.leaked(), WAIT)
 
     private suspend fun <R> connectBlock(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
         block: suspend (QuicConnection) -> R,
     ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig.Default.leaked(), WAIT, block)
 
@@ -203,9 +205,9 @@ class CoreConnectionEndContractTests {
         val CLOSE_BOUND: Duration = 5.seconds
         val GRACE = 250.milliseconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

@@ -13,6 +13,7 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.QuicDatagramTooLarge
@@ -64,7 +65,7 @@ class CoreDatagramTests {
     @Test
     fun aConnectionWithDatagramsOnClosesCleanlyWithNoneSent() =
         recordedBlocking {
-            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops, options = on)
                 assertTrue(client.connection.datagramChannel().maxPayload > 0.bytes)
                 client.connection.close(QuicError.NoError)
@@ -74,7 +75,7 @@ class CoreDatagramTests {
     @Test
     fun datagramsEchoInBothDirectionsByteExact() =
         recordedBlocking {
-            withCoreServer(realClock, options = on, onConnection = { connection ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
                 echo(channel)
@@ -100,7 +101,7 @@ class CoreDatagramTests {
     @Test
     fun aDatagramLargerThanThePathCarriesIsRefusedWithWhatFits() =
         recordedBlocking {
-            withCoreServer(realClock, options = on, onConnection = { echo(it.datagramChannel()) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { echo(it.datagramChannel()) }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
@@ -139,7 +140,7 @@ class CoreDatagramTests {
     @Test
     fun aConnectionWithDatagramsOffRefusesBothDirectionsAsNotNegotiated() =
         recordedBlocking {
-            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops)
                 try {
                     val channel = client.connection.datagramChannel()
@@ -165,7 +166,7 @@ class CoreDatagramTests {
                             ).withSendQueueLen((DatagramQueueLength.of(SENT) as DatagramQueueLength.Made.Ok).length),
                     ),
                 )
-            withCoreServer(realClock, options = small, onConnection = { connection ->
+            withCoreServer(realClock, options = small.forServer(), onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 send(channel, payloadOf(SERVER_FIRST, 0))
                 // The client reads that one, then goes quiet; the server sends the flood once it is told to.
@@ -214,7 +215,8 @@ class CoreDatagramTests {
             val refused = CompletableDeferred<List<Int>>()
             // Callers serve in place on both ends, as on Linux and Android: the client's receive enters its connection.
             val stalling = { io: EndpointLinks -> StallingIo(io, stall) }
-            withCoreServer(realClock, options = small, wrapIo = stalling, sends = SendRule.InPlace, onConnection = { connection ->
+            val served = small.forServer()
+            withCoreServer(realClock, options = served, wrapIo = stalling, sends = SendRule.InPlace, onConnection = { connection ->
                 val channel = connection.datagramChannel()
                 go.await()
                 val notSent = ArrayList<Int>()
@@ -254,7 +256,7 @@ class CoreDatagramTests {
     @Test
     fun aReceiveParkedWhenTheConnectionClosesEndsWithClosedAndNoLeak() =
         recordedBlocking {
-            withCoreServer(realClock, options = on, onConnection = { delay(HOLD) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops, options = on)
                 val channel = client.connection.datagramChannel()
                 val parked = async { channel.receiveCopied() }

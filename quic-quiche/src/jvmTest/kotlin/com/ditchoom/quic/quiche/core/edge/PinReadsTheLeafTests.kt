@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicFullHandshakeReason
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.CheckClose
 import com.ditchoom.quic.quiche.HandshakeBudget
@@ -15,6 +15,8 @@ import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TrustFailure
@@ -34,14 +36,26 @@ import kotlin.time.Duration.Companion.seconds
  */
 class PinReadsTheLeafTests {
     private val pinned =
-        QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withServerCertificateHashes(listOf(zeroHash()))
+        QuicClientOptions.Default
+            .withApplicationProtocols(
+                listOf(ApplicationProtocol("test")),
+            ).withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(zeroHash())))
 
     @Test
     fun aMatchingPinPassesAChainTooLongThatNoCheckReads() {
         val leaf = pinnedLeaf()
         val options =
-            pinned.withServerCertificateHashes(
-                listOf(CertificateHash.sha256(certificate(sha256(leaf))).fold({ it }, { error("$it") })),
+            pinned.withCertificateCheck(
+                QuicCertificateCheck.PinnedOnly.of(
+                    LeafPins.AnyOf.of(
+                        CertificateHash
+                            .sha256(
+                                certificate(sha256(leaf)),
+                            ).fold({
+                                it
+                            }, { error("$it") }),
+                    ),
+                ),
             )
         val chain = kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(leaf))))
         recordedBlocking {
@@ -89,7 +103,7 @@ class PinReadsTheLeafTests {
     /** How the check of [chain] under [options] closed the connection: [CheckClose.Abandoned] where it did not. */
     private fun closeOf(
         chain: KeptChain,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ): CheckClose =
         recordedBlocking {
             var closed: CheckClose = CheckClose.Abandoned
@@ -99,7 +113,7 @@ class PinReadsTheLeafTests {
 
     private suspend fun check(
         chain: KeptChain,
-        options: QuicOptions,
+        options: QuicClientOptions,
         closeWith: suspend (CheckClose) -> Unit,
     ) = verifyServerAfterHandshake(
         "localhost",
@@ -108,7 +122,7 @@ class PinReadsTheLeafTests {
         BufferFactory.deterministic(),
         HandshakeBudget(10.seconds, Until.after(10.seconds, HandClock().clocks())),
         chain::copy,
-        closeWith,
+        closeWith = closeWith,
     )
 
     /** The W3C-conformant pinned leaf the build mints, as DER. */

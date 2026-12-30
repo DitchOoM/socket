@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuichePairByHand
@@ -112,7 +113,7 @@ internal class PacedFlows(
     /** One more client, its handshake done over an empty line; it uploads from the next [run]. */
     suspend fun open(
         env: MigrationSimEnv,
-        options: QuicOptions,
+        options: QuicClientOptions,
         late: Duration,
         arrivalsLate: Duration = ZERO,
     ): Flow {

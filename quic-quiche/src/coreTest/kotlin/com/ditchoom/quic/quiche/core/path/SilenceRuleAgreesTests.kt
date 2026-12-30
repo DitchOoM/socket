@@ -73,7 +73,7 @@ class SilenceRuleAgreesTests {
                 1 -> after.newPath(at).also { before.newPath(at) }
                 2 -> facts.index = 1L - facts.index
                 3 -> facts.hasPath = !facts.hasPath
-                4 -> after.socketGone().also { before.socketGone() }
+                4 -> after.socketGone(at).also { before.socketGone() }
                 5 -> after.carried(at).also { before.carried(at) }
                 in 6..15 -> facts.expiries += random.nextLong(1, 3)
                 in 16..30 -> data++

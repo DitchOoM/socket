@@ -27,8 +27,9 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -227,7 +228,7 @@ internal suspend fun withCoreServer(
     config: ServerConfig = ServerConfig(clocks = clock.clocks),
     bind: PeerKey = loopbackV4(),
     api: QuicheApi = platformQuicheApi(),
-    options: QuicOptions = coreTestOptions,
+    options: QuicServerOptions = coreTestOptions.forServer(),
     tls: QuicTlsConfig = platformTlsConfig(),
     wrapIo: (EndpointLinks) -> EndpointLinks = { it },
     sends: SendRule = sendRuleOfThisRuntime,

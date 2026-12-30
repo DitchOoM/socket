@@ -15,9 +15,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicLinkedStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -25,10 +25,10 @@ import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReceiverPlace
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -50,9 +50,9 @@ import com.ditchoom.quic.quiche.core.edge.End as Side
  */
 class AwaitedReadsVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -199,7 +199,7 @@ class AwaitedReadsVirtualTests {
         val got = Got()
         val reading =
             launch {
-                client.handleStreams {
+                client.acceptEachStream {
                     val stream = this
                     coroutineScope {
                         read(stream, got)

@@ -121,8 +121,8 @@ class WriteSettledBeforeItsCallerGoesOnTests {
         letters: String,
         /** Whether each letter is a buffer of its own. */
         apart: Boolean = true,
-        write: suspend (List<ReadBuffer>) -> Int,
-    ): Int {
+        write: suspend (List<ReadBuffer>) -> Written,
+    ): Written {
         val memory = BufferFactory.managed().allocate(letters.length.bytes)
         letters.forEach { memory.writeByte(it.code.toByte()) }
         memory.resetForRead()
@@ -138,7 +138,7 @@ class WriteSettledBeforeItsCallerGoesOnTests {
         shape: Shape,
         bound: Duration,
         clock: Clock,
-    ): Int =
+    ): Written =
         when (shape) {
             Shape.OneBuffer -> lent("aaa", apart = false) { writeWithin(it[0], bound, clock) }
             Shape.Group -> lent("aaa") { writeGroupWithin(it, bound, clock) }
@@ -151,7 +151,7 @@ class WriteSettledBeforeItsCallerGoesOnTests {
         const val MORE_THAN_ONE_GATHER = 1026
     }
 
-    private fun CoroutineScope.started(block: suspend () -> Int): Deferred<Result<Int>> =
+    private fun CoroutineScope.started(block: suspend () -> Written): Deferred<Result<Written>> =
         async(start = CoroutineStart.UNDISPATCHED) { runCatching { block() } }
 
     @Test
@@ -172,7 +172,7 @@ class WriteSettledBeforeItsCallerGoesOnTests {
         val case = "$shape, $leaves, link $link"
         val socket = HeldSocket()
         val ahead = if (link == Link.Busy) "-" else ""
-        if (link == Link.Busy) started { lent("-") { socket.writer.write(it[0]) } }
+        if (link == Link.Busy) started { lent("-") { Written.whole(socket.writer.write(it[0])) } }
         val clock = HandClock()
         // Not a child of the test: a write that never ends fails its case, and the test still ends.
         val caller = CoroutineScope(coroutineContext.minusKey(Job) + Job())
@@ -193,10 +193,10 @@ class WriteSettledBeforeItsCallerGoesOnTests {
         runCurrent()
         assertTrue(write.isCompleted, "$case: the caller may leave")
         if (leaves != Leaves.CancelledAtTheCall && leaves != Leaves.CancelledLater) {
-            assertEquals(WRITE_EXPIRED_UNSENT, write.await().getOrThrow(), case)
+            assertEquals(Written.Nothing, write.await().getOrThrow(), case)
         }
         val next = started { lent("bbb") { socket.writer.writeGroupWithin(it, Duration.INFINITE, clock) } }
-        val finish = started { socket.writer.endWrites().let { 0 } }
+        val finish = started { socket.writer.endWrites().let { Written.whole(0) } }
         socket.takesAll()
         runCurrent()
         assertEquals("${ahead}bbb", socket.wire.toString(), case)
@@ -219,7 +219,7 @@ class WriteSettledBeforeItsCallerGoesOnTests {
                     runCurrent()
                     assertTrue(said.isCompleted, "$shape, $bound: the caller may leave")
                     socket.takesAll()
-                    assertEquals(WRITE_EXPIRED, said.await().getOrThrow(), "$shape, $bound")
+                    assertEquals(Written.passed(left = 1), said.await().getOrThrow(), "$shape, $bound")
                     assertTrue(socket.ended, "$shape, $bound")
                     assertEquals("a", socket.wire.toString(), "$shape, $bound")
                 }

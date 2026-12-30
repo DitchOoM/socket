@@ -4,8 +4,8 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamSend
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -42,7 +42,7 @@ class StreamValueAllocationTests {
     private fun joining(encoder: Encoder<String>) =
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     ValueSendTests.receiveOf(this).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->

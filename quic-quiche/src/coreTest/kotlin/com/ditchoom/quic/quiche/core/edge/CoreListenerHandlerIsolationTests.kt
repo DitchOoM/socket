@@ -11,24 +11,25 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -50,9 +51,9 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalAtomicApi::class)
 class CoreListenerHandlerIsolationTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("isolation")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -64,7 +65,7 @@ class CoreListenerHandlerIsolationTests {
                         serveQuicOnCore(
                             BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                             platformTlsConfig(),
-                            options,
+                            options.forServer(),
                             memory = leakedMemory(),
                         ),
                     ).value
@@ -77,7 +78,7 @@ class CoreListenerHandlerIsolationTests {
                         listener.serve {
                             val connection = this
                             if (handled.incrementAndFetch() == 1) throw IllegalStateException("the first handler fails")
-                            connection.handleStreams {
+                            connection.acceptEachStream {
                                 val (send, receive) = assertIs<QuicStream>(this)
                                 receive.seam.readEach { send.seam.write(it) }
                                 send.closeWrite()

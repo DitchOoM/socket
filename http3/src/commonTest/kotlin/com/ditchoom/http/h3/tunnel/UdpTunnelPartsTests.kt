@@ -79,9 +79,14 @@ class UdpTunnelPartsTests {
     private fun client(text: String) = TunnelClient.of(IpAddress(text))
 
     private fun TunnelLedger.taken(client: TunnelClient): TunnelLedger.Place =
-        assertIs<TunnelLedger.Entry.Entered>(enter(client, clock.at)).place
+        assertIs<TunnelLedger.Entry.Entered>(
+            enter(client, TunnelRateGate(UdpTunnelRate.Unlimited), TunnelRates.WAYS_OF_A_TUNNEL, clock.at),
+        ).place
 
-    private fun TunnelLedger.full(client: TunnelClient): UdpTunnelHolder = assertIs<TunnelLedger.Entry.Full>(enter(client, clock.at)).whose
+    private fun TunnelLedger.full(client: TunnelClient): UdpTunnelHolder =
+        assertIs<TunnelLedger.Entry.Full>(
+            enter(client, TunnelRateGate(UdpTunnelRate.Unlimited), TunnelRates.WAYS_OF_A_TUNNEL, clock.at),
+        ).whose
 
     private fun ledger(
         client: Int,
@@ -132,7 +137,7 @@ class UdpTunnelPartsTests {
     fun aClientsConnectionsShareItsRate() {
         val ledger = ledger(client = 9, proxy = 9)
 
-        fun rates(place: TunnelLedger.Place) = TunnelRates(TunnelRateGate(UdpTunnelRate.Unlimited), place.rate, ledger.rate, clock)
+        fun rates(place: TunnelLedger.Place) = TunnelRates(place.connection, place.ofClient, place.ofProxy, clock)
         val one = rates(ledger.taken(client("203.0.113.1")))
         val two = rates(ledger.taken(client("203.0.113.1")))
         val other = rates(ledger.taken(client("203.0.113.2")))

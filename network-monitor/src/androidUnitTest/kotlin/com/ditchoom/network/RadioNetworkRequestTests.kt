@@ -30,7 +30,7 @@ class RadioNetworkRequestTests {
     @Before
     @After
     fun clearCapturedContext() {
-        NetworkMonitor.resetAndroidContextForTesting()
+        NetworkMonitor.forgetAndroidApplicationContext()
     }
 
     @Test

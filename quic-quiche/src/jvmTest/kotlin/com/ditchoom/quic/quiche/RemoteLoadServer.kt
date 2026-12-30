@@ -8,16 +8,17 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -25,13 +26,13 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -50,9 +51,9 @@ import kotlin.time.Duration.Companion.seconds
 fun main(args: Array<String>) {
     val tls = QuicTlsConfig.of(pemIdentity(pathOf(args[0]), pathOf(args[1])))
     val base =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withFlowControl(
                 FlowControl.Default
@@ -62,10 +63,10 @@ fun main(args: Array<String>) {
             ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
     val options = if (args.size > 3) base.withTrace(Tracing.Captured(perConnectionCapture(File(args[3])))) else base
     recordedBlocking(Dispatchers.IO) {
-        serveQuic(tls, options, BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
+        serveQuic(tls, options.forServer(), BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
             println("READY port=${listener.port.number}")
             System.out.flush()
-            listener.serve { handleStreams { serve(this) } }
+            listener.serve { acceptEachStream { serve(this) } }
         }.getOrElse { error("the load server was not served: $it") }
     }
 }

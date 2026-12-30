@@ -17,13 +17,15 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -37,6 +39,7 @@ import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.FlightEvidence
@@ -50,7 +53,6 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -90,7 +92,7 @@ class CoreCandidateRaceTests {
     @Test
     fun aNamedPeerWhoseFirstAddressNeverAnswersCostsOneAttemptDelayRatherThanTheConnectBudget() =
         recordedBlocking {
-            serving(options) { listener ->
+            serving(options.forServer()) { listener ->
                 val asked = CompletableDeferred<String>()
                 val resolver =
                     HostResolver { host ->
@@ -131,7 +133,7 @@ class CoreCandidateRaceTests {
         recordedBlocking {
             // This test reads the ended connections' events from the evidence, which a spill to files keeps as a line each.
             FlightEvidence.spillTo(null)
-            serving(options) { listener ->
+            serving(options.forServer()) { listener ->
                 val peer =
                     candidatesDial(
                         listOf(
@@ -171,8 +173,8 @@ class CoreCandidateRaceTests {
         recordedBlocking {
             // Two servers, so both candidates answer: the only shape in which a race yields a second established
             // connection that has to be closed.
-            serving(options) { first ->
-                serving(options) { second ->
+            serving(options.forServer()) { first ->
+                serving(options.forServer()) { second ->
                     val jobs = listOf(launch { first.hold() }, launch { second.hold() })
                     val candidates =
                         listOf(SocketAddress(v4(LOOPBACK), Port(first.port.number)), SocketAddress(v4(LOOPBACK), Port(second.port.number)))
@@ -210,13 +212,12 @@ class CoreCandidateRaceTests {
     @OptIn(ExperimentalAtomicApi::class)
     fun anEarlyDataBlockRunsOncePerCandidateTheRaceReaches() =
         recordedBlocking {
-            val early = options.withEarlyData(ServerEarlyData.Accepted)
-            serving(early) { listener ->
+            serving(options.forServer().withEarlyData(ServerEarlyData.Accepted)) { listener ->
                 val job = launch { listener.hold() }
-                val ticket = firstTicket(listener.port.number, early)
+                val ticket = firstTicket(listener.port.number, options)
                 val runs = AtomicInt(0)
                 val resuming =
-                    early.withResumption(
+                    options.withResumption(
                         QuicResumption.ResumeWithEarlyData(ticket) {
                             runs.incrementAndFetch()
                             open().orFail().send.finishOrFail()
@@ -252,7 +253,7 @@ class CoreCandidateRaceTests {
     /** A full-handshake connection to [port] that returns the ticket its server issued. */
     private suspend fun firstTicket(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ): QuicSessionTicket {
         val client = connectCore(realClock, port, loops = loops, options = options)
         try {
@@ -266,7 +267,7 @@ class CoreCandidateRaceTests {
     private suspend fun QuicListener.hold() = serve { awaitCancellation() }
 
     private suspend fun serving(
-        serverOptions: QuicOptions,
+        serverOptions: QuicServerOptions,
         block: suspend (QuicListener) -> Unit,
     ) {
         val served =
@@ -292,9 +293,9 @@ class CoreCandidateRaceTests {
         val ABANDON_BOUND = 3.seconds
 
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Manual)
     }

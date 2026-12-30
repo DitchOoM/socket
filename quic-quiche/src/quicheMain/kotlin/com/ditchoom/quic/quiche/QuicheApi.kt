@@ -1055,12 +1055,6 @@ internal interface QuicheApi {
     /** The largest path id both ends allow now ([PathIdLimit.Without] until the handshake agreed on multipath). */
     fun connMaxPathId(conn: QuicheConn): PathIdLimit
 
-    /** Allows the peer path ids up to [largest]: one that ended makes room for one more. Returns 0 or a negative quiche error. */
-    fun connRaiseMaxPathId(
-        conn: QuicheConn,
-        largest: MultipathId,
-    ): Int
-
     /** How many more of our connection ids the peer takes for [path]. */
     fun connScidsLeftOnPath(
         conn: QuicheConn,
@@ -1095,16 +1089,6 @@ internal interface QuicheApi {
         order: CarryOrder,
     ): Int
 
-    /** A client moves [path] to other addresses: its id stays. The answer is the number of the peer's connection id used there. */
-    fun connMovePath(
-        conn: QuicheConn,
-        path: MultipathId,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): QuicheNumber
-
     /** Ends [path], telling the peer [errorCode]; what it owed goes out on another. Returns 0 or a negative quiche error. */
     fun connAbandonPath(
         conn: QuicheConn,
@@ -1119,23 +1103,9 @@ internal interface QuicheApi {
         wish: PathWish,
     ): Int
 
-    /** Says where the data of [streamId] is sent. Returns 0 or a negative quiche error. */
-    fun connSetStreamPlace(
-        conn: QuicheConn,
-        streamId: QuicStreamId,
-        place: StreamPlace,
-    ): Int
-
-    /** Lets [connSend] write packets for [path], or not while the path's socket is full. Returns 0 or a negative quiche error. */
-    fun connHoldPath(
-        conn: QuicheConn,
-        path: MultipathId,
-        writes: PathWrites,
-    ): Int
-
     /**
-     * From now on what is sent on a stream of the peer's leaves on the path its last bytes came on, while that one answers and unless
-     * [connSetStreamPlace] says otherwise. Returns 0, or a negative quiche error without multipath.
+     * From now on what is sent on a stream of the peer's leaves on the path its last bytes came on, while that one answers. Returns 0, or a
+     * negative quiche error without multipath.
      */
     fun connAnswerWhereAsked(conn: QuicheConn): Int
 
@@ -1448,13 +1418,13 @@ internal sealed interface QuichePeerClose {
 internal const val PLACEHOLDER_HANDLE = 1L
 
 /** [QuicheApi.connStreamSendCount]'s `which` for the bytes the application wrote. */
-const val STREAM_COUNT_WRITTEN: Int = 0
+internal const val STREAM_COUNT_WRITTEN: Int = 0
 
 /** [QuicheApi.connStreamSendCount]'s `which` for the bytes put in a packet. */
-const val STREAM_COUNT_SENT: Int = 1
+internal const val STREAM_COUNT_SENT: Int = 1
 
 /** [QuicheApi.connStreamSendCount]'s `which` for the bytes the peer acknowledged, as a contiguous prefix. */
-const val STREAM_COUNT_ACKED: Int = 2
+internal const val STREAM_COUNT_ACKED: Int = 2
 
 /** What [QuicheApi.connStreamSendCount] answers for a stream quiche no longer holds: quiche's `UINT64_MAX`, as a signed -1. */
-const val NO_STREAM_COUNT: Long = -1L
+internal const val NO_STREAM_COUNT: Long = -1L

@@ -4,9 +4,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.QuicheApi
@@ -139,7 +139,7 @@ class CoreBackendBindingTests {
                         (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
                     ).withActiveConnectionIdLimit(ACTIVE_ID_LIMIT)
             val taken = AtomicReference<PeerTransportParams>(PeerTransportParams.NotYetNegotiated)
-            withCoreEchoServer(realClock, options = options) { server ->
+            withCoreEchoServer(realClock, options = options.forServer()) { server ->
                 val client =
                     connectCore(realClock, server.port, loops = loops, options = options, api = TakesParams(platformQuicheApi(), taken))
                 try {
@@ -164,8 +164,8 @@ class CoreBackendBindingTests {
     ): Long {
         while (true) {
             val stats = assertIs<QuicStatsRead.Read>(connection.stats()).stats
-            val path = stats.activePath
-            if (path is QuicActivePathStats.Measured && path.pathMtuBytes > floor.bytes) return path.pathMtuBytes.inWholeBytes
+            val path = stats.paths.first()
+            if (path.pathMtuBytes > floor.bytes) return path.pathMtuBytes.inWholeBytes
             delay(POLL)
         }
     }

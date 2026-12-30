@@ -306,6 +306,19 @@ sealed interface TlsFault : TransportFailure.Tls {
         override val kind: FailureKind get() = FailureKind.unexpected
     }
 
+    /**
+     * The system made no identity of a certificate and key that show no fault, and said [detail]: its trust service was not there, or it had no
+     * memory. The [identity][com.ditchoom.transport.tls.TlsIdentity] is not at fault ([TransportFailure.Tls.IdentityUnusable]), and the same call may
+     * succeed a moment later.
+     */
+    @Value
+    class IdentityNotMade(
+        val detail: PlatformDetail,
+    ) : TlsFault {
+        override val description: String get() = "The system made no TLS identity" + detail.suffix()
+        override val kind: FailureKind get() = FailureKind.busy
+    }
+
     /** The TLS stack failed during [phase] and said [detail]. */
     @Value
     class IoFailed(

@@ -13,8 +13,8 @@ import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -266,7 +266,7 @@ class CoreKeepingReadTests {
             val cue = Channel<Send>(Channel.UNLIMITED)
             withCoreServer(realClock, onConnection = { core ->
                 val connection = core.public()
-                connection.handleStreams {
+                connection.acceptEachStream {
                     val stream = this as QuicStream
                     for (step in cue) {
                         when (step) {

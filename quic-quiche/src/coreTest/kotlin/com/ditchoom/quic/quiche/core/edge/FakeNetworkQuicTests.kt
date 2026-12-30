@@ -8,23 +8,24 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,10 +77,15 @@ class FakeNetworkQuicTests {
         val clientPort = net.udp("client.test")
         val served =
             assertIs<QuicServe.Serving<QuicListener>>(
-                serveQuicOnCore(FakeDatagramChannel.over(net, serverPort), platformTlsConfig(), options, memory = leakedMemory()),
+                serveQuicOnCore(
+                    FakeDatagramChannel.over(net, serverPort),
+                    platformTlsConfig(),
+                    options.forServer(),
+                    memory = leakedMemory(),
+                ),
             )
         val listener = served.value
-        val handlers = backgroundScope.launch { listener.serve { handleStreams(::sharedPortEcho) } }
+        val handlers = backgroundScope.launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
         val at = SocketAddress(IpAddress(net.addressOf("chat.test")), Port(SERVER_PORT))
         val connection =
             connectQuicOnCore(
@@ -100,9 +106,9 @@ class FakeNetworkQuicTests {
     private companion object {
         const val SERVER_PORT = 4433
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

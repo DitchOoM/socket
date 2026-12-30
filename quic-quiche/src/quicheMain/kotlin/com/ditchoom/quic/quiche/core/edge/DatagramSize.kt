@@ -1,7 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.STANDARD_DATAGRAM
@@ -35,17 +38,22 @@ private val PROBED_FIRST_WINDOW: InitialCongestionWindow =
         is InitialCongestionWindow.Packets.Made.NotPositive -> InitialCongestionWindow.EngineDefault
     }
 
-internal fun QuicOptions.sizedBy(size: DatagramSize): QuicOptions =
+internal fun QuicClientOptions.sizedBy(size: DatagramSize): QuicClientOptions =
     when (size) {
-        DatagramSize.Probed ->
-            withPmtuDiscovery(PmtuDiscovery.Probing)
-                .withInitialCongestionWindow(
-                    when (val window = initialCongestionWindow) {
-                        is InitialCongestionWindow.EngineDefault -> PROBED_FIRST_WINDOW
-                        is InitialCongestionWindow.Packets -> window
-                    },
-                )
+        DatagramSize.Probed -> withPmtuDiscovery(PmtuDiscovery.Probing).withInitialCongestionWindow(initialCongestionWindow.probed())
         DatagramSize.Configured -> this
+    }
+
+internal fun QuicServerOptions.sizedBy(size: DatagramSize): QuicServerOptions =
+    when (size) {
+        DatagramSize.Probed -> withPmtuDiscovery(PmtuDiscovery.Probing).withInitialCongestionWindow(initialCongestionWindow.probed())
+        DatagramSize.Configured -> this
+    }
+
+private fun InitialCongestionWindow.probed(): InitialCongestionWindow =
+    when (this) {
+        is InitialCongestionWindow.EngineDefault -> PROBED_FIRST_WINDOW
+        is InitialCongestionWindow.Packets -> this
     }
 
 /**

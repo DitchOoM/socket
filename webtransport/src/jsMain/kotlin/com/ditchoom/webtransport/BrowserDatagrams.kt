@@ -13,6 +13,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -76,6 +77,8 @@ internal class BrowserDatagrams(
         val _ = writer.write(chunk).catch { } // a datagram may be lost: Sent says it was handed over
         return DatagramSend.Sent
     }
+
+    override val inARow = InlineRun()
 
     @InternalIoApi
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {

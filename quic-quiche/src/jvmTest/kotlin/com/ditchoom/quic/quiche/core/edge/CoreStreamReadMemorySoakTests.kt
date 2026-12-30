@@ -7,8 +7,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.DefaultBufferTier
 import com.ditchoom.quic.quiche.NativeFootprintMeter
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -22,9 +23,9 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.sampleFootprint
 import com.ditchoom.quic.quiche.settleAndCollect
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -52,9 +53,9 @@ class CoreStreamReadMemorySoakTests {
     private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             // Longer than the whole soak, so a slow runner cannot idle the connection out mid-measurement.
             .withIdleTimeout((IdleTimeout.After.of(5.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
@@ -70,7 +71,7 @@ class CoreStreamReadMemorySoakTests {
             withTimeout(SOAK_BUDGET) {
                 // The server's reads wait out the measuring pauses: a footprint sample on Windows starts a PowerShell, which
                 // with the settling GCs can take longer than the default 10 s.
-                withCoreEchoServer(realClock, options = options, opBound = SOAK_BUDGET) { server ->
+                withCoreEchoServer(realClock, options = options.forServer(), opBound = SOAK_BUDGET) { server ->
                     val client = connectCore(realClock, server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
                     // One send buffer for the whole soak, caller-owned and reused: nothing the write side allocates drifts in.

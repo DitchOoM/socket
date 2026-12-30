@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.Span
+import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.transport.network.Spread
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -146,11 +147,13 @@ internal class PathNewsCell(
 
 /**
  * What a client's silence watch is built with: whether it judges its path ([watch]), how far its awaiting-peer probe
- * backs off ([probeCap], the idle timeout), where it tells the edge ([news]), and how long the pauses between a client's tries are ([spread]).
+ * backs off ([probeCap]), where it tells the edge ([news]), how long the pauses between a client's tries are ([spread]),
+ * and which network the client was opened on ([home]): another socket is had there when the one it has fails.
  */
 internal class SilenceRule(
     val watch: Silence,
     val probeCap: Span,
     val news: PathNewsCell,
     val spread: Spread,
+    val home: SocketPin = SocketPin.Default,
 )

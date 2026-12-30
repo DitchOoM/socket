@@ -1,4 +1,10 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, InternalIoApi::class, InternalDatagramLoopApi::class, com.ditchoom.sansio.EngineApi::class)
+@file:OptIn(
+    InternalSocketApi::class,
+    ExperimentalDatagramApi::class,
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    com.ditchoom.sansio.EngineApi::class,
+)
 
 package com.ditchoom.benchmark.native
 
@@ -19,19 +25,16 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.write
-import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fixtures.pemIdentity
@@ -91,12 +94,12 @@ internal class RemoteQuic(
         scope.launch {
             try {
                 connectQuic(Quiche, Dial(host, port), QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
-                        ready.complete(this)
-                        stop.await()
-                    }.getOrElse {
-                        ready.completeExceptionally(IllegalStateException("no connection to the server: $it"))
-                        Unit
-                    }
+                    ready.complete(this)
+                    stop.await()
+                }.getOrElse {
+                    ready.completeExceptionally(IllegalStateException("no connection to the server: $it"))
+                    Unit
+                }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
             }
@@ -144,7 +147,7 @@ internal class WireQuicBulk : WireBench("wireQuicBulk", Kind.Throughput, unitsPe
 
     override suspend fun op() {
         client
-            .openStream { 
+            .openStream {
                 repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
                     chunk.position(0)
                     chunk.setLimit(CHUNK)
@@ -216,8 +219,8 @@ internal class WireQuicHandshake(
     private suspend fun handshake() {
         val (host, port) = config.peer()
         connectQuic(Quiche, Dial(host, port), QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
-                if (++handshakes % 50 == 1) reportStats("handshake #$handshakes", this)
-            }.getOrElse { error("the handshake failed: $it") }
+            if (++handshakes % 50 == 1) reportStats("handshake #$handshakes", this)
+        }.getOrElse { error("the handshake failed: $it") }
     }
 }
 
@@ -242,12 +245,12 @@ internal class WireQuicPeers(
             scope.launch {
                 try {
                     connectQuic(Quiche, Dial(host, port), QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
-                            slot.complete(openBenchStream())
-                            stop.await()
-                        }.getOrElse {
-                            slot.completeExceptionally(IllegalStateException("peer did not connect: $it"))
-                            Unit
-                        }
+                        slot.complete(openBenchStream())
+                        stop.await()
+                    }.getOrElse {
+                        slot.completeExceptionally(IllegalStateException("peer did not connect: $it"))
+                        Unit
+                    }
                 } catch (t: Throwable) {
                     slot.completeExceptionally(t)
                 }
@@ -385,7 +388,10 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
             chunk.setLimit(CHUNK)
             client.write(chunk, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         }
-        client.read(Deadline.Within(IO_TIMEOUT)) { skip(); }.fold({ }, { error("no acknowledgement: $it") })
+        client
+            .read(Deadline.Within(IO_TIMEOUT)) {
+                skip()
+            }.fold({ }, { error("no acknowledgement: $it") })
     }
 
     private companion object {
@@ -413,7 +419,12 @@ internal suspend fun serveWire(
                 var seen = 0L
                 try {
                     while (true) {
-                        val r = peer.read(Deadline.Within(IO_TIMEOUT * 20)) { val got = remaining; skip(); got }
+                        val r =
+                            peer.read(Deadline.Within(IO_TIMEOUT * 20)) {
+                                val got = remaining
+                                skip()
+                                got
+                            }
                         val got = r.fold({ it }, { break })
                         seen += got
                         while (seen >= TCP_ACK_EVERY) {
@@ -440,12 +451,12 @@ internal suspend fun serveWire(
                 d.payload.freeIfNeeded()
             }
         }
-        bindQuic(Quiche, BindTo.at(IpAddress(host), Port(port)), QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS) {
-                val listener = this
-                launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
-                println("KNB-SERVING quic=${listener.port.number} udp=${port + 1}")
-                awaitCancellation()
-            }.getOrElse { error("the server was not bound: $it") }
+        bindQuic(Quiche, BindTo.at(IpAddress(host), Port(port)), QuicLoopback.ALPN, tls, QuicLoopback.SERVER_OPTIONS) {
+            val listener = this
+            launch { listener.serve { acceptEachStream { sinkOrEcho(this) } } }
+            println("KNB-SERVING quic=${listener.port.number} udp=${port + 1}")
+            awaitCancellation()
+        }.getOrElse { error("the server was not bound: $it") }
     }
 }
 
@@ -459,10 +470,12 @@ internal suspend fun reportStats(
     val read = connection.stats()
     if (read !is com.ditchoom.quic.QuicStatsRead.Read) return
     val st = read.stats
-    val path = st.activePath as? com.ditchoom.quic.QuicActivePathStats.Measured
+    val path = st.paths.firstOrNull { it.use is com.ditchoom.quic.QuicPathUse.Carries }
+    val roundTrip = path?.roundTrip as? com.ditchoom.quic.QuicRoundTrip.Measured
     println(
         "# stats $tag: sent=${st.packetsSent} recv=${st.packetsReceived} lost=${st.packetsLost} spurious=${st.packetsSpuriouslyLost} " +
-            "retx=${st.packetsRetransmitted} pto=${path?.probeTimeouts} srtt=${path?.smoothedRtt} minrtt=${path?.minRtt} cwnd=${path?.congestionWindowBytes} " +
+            "retx=${st.packetsRetransmitted} pto=${path?.probeTimeouts} srtt=${roundTrip?.smoothed} minrtt=${roundTrip?.shortest} " +
+            "cwnd=${path?.congestionWindowBytes} " +
             "mtu=${path?.pathMtuBytes} rate=${path?.deliveryRateBytesPerSecond}",
     )
 }

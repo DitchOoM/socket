@@ -26,7 +26,7 @@ sealed interface QuicMultipath {
 
     /**
      * One path carries what the connection sends, and the one on the other network stays open beside it, so going there and back costs
-     * no new question. Which networks there may be is [QuicOptions.standbyLink]'s to say; with
+     * no new question. Which networks there may be is [QuicClientOptions.standbyLink]'s to say; with
      * [KeepReady][com.ditchoom.network.StandbyLink.KeepReady] the second path is opened before it is needed. Beside the
      * packets that open it, nothing the application sends goes over the path that does not carry.
      *

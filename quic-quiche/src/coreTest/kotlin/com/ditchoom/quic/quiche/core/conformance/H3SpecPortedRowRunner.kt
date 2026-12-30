@@ -1,10 +1,12 @@
 // Third-party notice: THIRD_PARTY_NOTICES/h3spec.md
 package com.ditchoom.quic.quiche.core.conformance
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.PairOpening
@@ -87,7 +89,7 @@ internal object H3SpecPortedRowRunner {
                         api.configLogKeys(it)
                         api.configEnableEarlyData(it)
                     },
-                    serverOptions = migrationSimOptions().withEarlyData(ServerEarlyData.Accepted),
+                    serverOptions = migrationSimOptions().forServer().withEarlyData(ServerEarlyData.Accepted),
                     opening = PairOpening(PtoRule.Rfc9002, PtoRule.Rfc9002, PairSession.Resumed),
                 )
             } else {

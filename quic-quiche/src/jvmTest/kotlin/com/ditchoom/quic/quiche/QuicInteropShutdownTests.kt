@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
@@ -38,7 +39,7 @@ class QuicInteropShutdownTests {
                 serveQuicOnCore(
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                     platformTlsConfig(),
-                    interopBaseOptions(),
+                    interopBaseOptions().forServer(),
                     memory = leakedMemory(),
                 ) { listener ->
                     val connected = CompletableDeferred<Unit>()
@@ -61,7 +62,7 @@ class QuicInteropShutdownTests {
                         ).value
                     withTimeout(30.seconds) { connected.await() }
                     serving.cancelAndJoin()
-                    val end = withTimeout(30.seconds) { client.awaitConnectionEnd() }
+                    val end = withTimeout(30.seconds) { client.awaitQuicEnd() }
                     assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, "the client's connection ended: $end")
                 }
             assertIs<QuicServe.Serving<Unit>>(served)

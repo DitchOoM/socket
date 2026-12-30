@@ -17,14 +17,15 @@ import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionIdentity
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ServeWatch
 import com.ditchoom.quic.encodeAlpnList
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
-import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
@@ -67,9 +68,9 @@ import com.ditchoom.quic.quiche.core.edge.offeredAlpn
 import com.ditchoom.quic.quiche.core.edge.openClientLink
 import com.ditchoom.quic.quiche.core.edge.orRefuse
 import com.ditchoom.quic.quiche.core.edge.refuse
+import com.ditchoom.quic.quiche.core.edge.serverVerdictOn
 import com.ditchoom.quic.quiche.core.edge.sessionPlan
 import com.ditchoom.quic.quiche.core.edge.sizedBy
-import com.ditchoom.quic.quiche.core.edge.verdictOn
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopIds
@@ -103,6 +104,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
+import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.link.NativeLinks
@@ -112,13 +114,13 @@ import com.ditchoom.quic.quiche.trace.TraceMemory
 import com.ditchoom.quic.quiche.trace.letGo
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
@@ -177,10 +179,10 @@ internal class ReplayClient(
 /** Reads and writes wait at most this long: on virtual time, as long as any replay runs. */
 internal val REPLAY_DEADLINE = 1.hours
 
-internal fun replayOptions(conditions: Conditions): QuicOptions =
-    QuicOptions.Default
+internal fun replayOptions(conditions: Conditions): QuicClientOptions =
+    QuicClientOptions.Default
         .withApplicationProtocols(listOf(ALPN))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(conditions.idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
         .withHandshakePacing(conditions.handshakePacing)
 
@@ -190,7 +192,7 @@ internal fun replayOptions(conditions: Conditions): QuicOptions =
  */
 internal suspend fun replayServer(
     api: QuicheApi,
-    options: QuicOptions,
+    options: QuicServerOptions,
     factory: BufferFactory,
     io: EndpointLinks,
     clock: VirtualClock,
@@ -199,7 +201,7 @@ internal suspend fun replayServer(
     /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
     ceiling: PathCeiling = PathCeiling.Unknown,
 ): CoreServer {
-    verdictOn(options).orRefuse()
+    serverVerdictOn(options, tls).orRefuse()
     // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
     // A server given its interface's ceiling probes, as every served address does.
     val size = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured
@@ -207,7 +209,7 @@ internal suspend fun replayServer(
     return ServerSetup(
         port = ServerPort.Bound(peerKeyOf(LOCALHOST, 0)),
         tls = tls,
-        options = options.sizedBy(size),
+        options = options.sizedBy(size).forServer(),
         ceiling = options.ceilingOn(size, ceiling, datagrams),
         datagrams = datagrams,
         factory = factory,
@@ -237,7 +239,7 @@ internal suspend fun replayServer(
  */
 internal suspend fun replayClient(
     api: QuicheApi,
-    options: QuicOptions,
+    options: QuicClientOptions,
     factory: BufferFactory,
     io: EndpointLinks,
     clock: VirtualClock,
@@ -258,6 +260,8 @@ internal suspend fun replayClient(
     around: AroundVpn = QUIC_AROUND_VPN,
     into: IntoVpn = IntoVpn.WhenBetter,
     routes: SocketRoutes = SocketRoutes.OfTheSystem,
+    /** How its first socket was pinned: to a radio's network beside the default one, or to none. */
+    pin: SocketPin = SocketPin.Default,
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val datagram =
@@ -293,7 +297,7 @@ internal suspend fun replayClient(
     val socket = StackSocket.Linked(opened.socket, SocketBound(local, opened.bound.granted))
     val config = api.configNew(QUIC_V1)
     encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
-    applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client, ceiling)
+    applyQuicOptions(options, ApiQuicConfigCalls(api, config), ceiling)
     val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)
     val peer = peerKey.encodeToNative(factory)
@@ -390,6 +394,7 @@ internal suspend fun replayClient(
             standby = standby,
             sight = sight(clock),
             ledgers = Ledgers(),
+            pin = pin,
         )
     val parts = ClientParts(wiring, peer, localAddress)
     val connection =
@@ -403,7 +408,7 @@ internal suspend fun replayClient(
 
 /** The trace [options] ask for, let go of with the client's [memory]. */
 private fun replayCapture(
-    options: QuicOptions,
+    options: QuicClientOptions,
     memory: EdgeMemory,
 ): TraceCapture =
     when (val made = traceRecorderFor(options, Clocks.System)) {

@@ -10,7 +10,7 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -53,8 +53,8 @@ internal class FakeRadios(
 ) {
     val asked = CopyOnWriteArrayList<NetworkKind.Radio>()
 
-    /** Whether the attached network is still the radio's. */
-    val states = MutableStateFlow(RadioNow.Attached)
+    /** Which network the radio has. */
+    val states = MutableStateFlow<RadioNow>(RadioNow.Attached(rigPin(NetworkKind.Wifi)))
     private val releaseCount = AtomicInteger()
     private val released = Channel<Unit>(Channel.UNLIMITED)
 
@@ -66,11 +66,7 @@ internal class FakeRadios(
     val source =
         RadioSource.Pinnable(setOf(NetworkKind.Wifi, NetworkKind.Cellular)) { radio ->
             asked += radio
-            val pin =
-                SocketPin.Network(
-                    NetworkId.Link(radio, RIG_HANDLE),
-                    NetworkPin.Handle(RIG_HANDLE),
-                )
+            val pin = rigPin(radio)
             RadioRequest(
                 answer = { answer(radio, pin, this) },
                 release = {
@@ -80,6 +76,8 @@ internal class FakeRadios(
             )
         }
 }
+
+private fun rigPin(radio: NetworkKind.Radio) = SocketPin.Network(NetworkId.Link(radio, RIG_HANDLE), NetworkPin.Handle(RIG_HANDLE))
 
 /** Only [radio], which no default network of the rig's is. */
 internal fun only(radio: NetworkKind.Radio): AllowedNetworks =
@@ -92,7 +90,7 @@ internal fun refusalOf(failure: TransportException): NetworkRefusal =
 /** A core connect to [port] with [radios] for its radio source that may use [networks], on [loops], beside the default network [network] names, a cable. */
 internal suspend fun pinnedConnect(
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     radios: RadioSource,
     loops: LoopSet,
     networks: AllowedNetworks,

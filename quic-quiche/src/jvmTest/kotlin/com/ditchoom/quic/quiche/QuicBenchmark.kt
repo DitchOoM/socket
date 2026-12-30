@@ -11,19 +11,21 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.ObservableQuicLink
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -37,7 +39,6 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -84,9 +85,9 @@ fun main(args: Array<String>) {
     val label = args.getOrElse(3) { "loopback" }
     val scale = (System.getenv("QUIC_BENCH_SCALE")?.toDoubleOrNull() ?: 1.0).coerceIn(0.01, 10.0)
     val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Forbidden)
             .withFlowControl(
@@ -97,12 +98,12 @@ fun main(args: Array<String>) {
             ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)))
     val results =
         recordedBlocking(Dispatchers.IO) {
-            serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { listener ->
+            serveQuic(tls, options.forServer(), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { listener ->
                 val serverJob =
                     launch {
                         listener.serve {
                             observed(this)
-                            handleStreams { sinkOrEcho(this) }
+                            acceptEachStream { sinkOrEcho(this) }
                         }
                     }
                 try {
@@ -174,7 +175,7 @@ private fun observed(connection: QuicConnection): QuicConnection {
 /** Connects to the benchmark server and runs [block]; a benchmark that cannot connect stops. */
 private suspend fun <R> connected(
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     block: suspend (QuicConnection) -> R,
 ): R =
     connectQuic(Dial("127.0.0.1", port), options, timeout = CONNECT_TIMEOUT) { block(observed(it)) }.getOrElse {
@@ -222,7 +223,7 @@ private fun mbps(
 
 private suspend fun bulk(
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     bytes: Long,
 ): Double =
     connected(port, options) { connection ->
@@ -234,7 +235,7 @@ private suspend fun bulk(
 
 private suspend fun parallelStreams(
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     perStream: Long,
 ): Double =
     connected(port, options) { connection ->
@@ -246,7 +247,7 @@ private suspend fun parallelStreams(
 
 private suspend fun requestResponse(
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     rounds: Int,
 ): Map<String, Double> =
     connected(port, options) { connection ->
@@ -282,7 +283,7 @@ private suspend fun requestResponse(
 
 private suspend fun handshakes(
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     count: Int,
 ): Double {
     connected(port, options) { } // warm-up

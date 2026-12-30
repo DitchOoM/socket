@@ -21,6 +21,7 @@ import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
@@ -200,7 +201,7 @@ internal object NodeServerTls {
                 version == TlsVersion.Tls13 -> TlsResumption.Ticket
                 else -> TlsResumption.Resumed
             }
-        return Tls.Negotiated(alpn, version, resumption, peerCertificates(socket, config.clientAuth))
+        return Tls.Negotiated(alpn, version, resumption, PeerCertificatesHeld.of(peerCertificates(socket, config.clientAuth)))
     }
 
     /** The chain the client sent, leaf first, as Node's own DER buffers (views, not copies); anonymous when none, unreported when none was asked for. */

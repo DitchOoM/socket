@@ -2,18 +2,20 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.use
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.Grease
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
 import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.QuicConfigCalls
-import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.loadTrustAnchors
+import com.ditchoom.quic.quiche.namedAnchors
 import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /** A quiche config call a client config is built with, by its name. */
@@ -70,19 +72,19 @@ internal data class ClientConfigPlan(
 
 /** The plan of the config [buildClientConfig] makes from [options] and [handshake]. */
 internal fun clientConfigPlan(
-    options: QuicOptions,
+    options: QuicClientOptions,
     handshake: HandshakeRule,
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ): ClientConfigPlan {
     val recording = RecordedCalls()
-    applyClientOptions(options.forQuiche(QuicRole.Client), recording, ceiling)
-    return ClientConfigPlan(recording.calls(), offeredAlpn(options), options.trustedCaCertificatesPem, handshake.priorNanos())
+    applyClientOptions(options.forQuiche(), recording, ceiling)
+    return ClientConfigPlan(recording.calls(), offeredAlpn(options), namedAnchors(options), handshake.priorNanos())
 }
 
 /** A new client config from [options] and [handshake]; freed again if a step fails. */
 internal fun buildClientConfig(
     api: QuicheApi,
-    options: QuicOptions,
+    options: QuicClientOptions,
     handshake: HandshakeRule,
     factory: BufferFactory,
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
@@ -90,7 +92,7 @@ internal fun buildClientConfig(
     val config = api.configNew(QUIC_V1)
     return runCatching {
         encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
-        applyClientOptions(options.forQuiche(QuicRole.Client), ApiQuicConfigCalls(api, config), ceiling)
+        applyClientOptions(options.forQuiche(), ApiQuicConfigCalls(api, config), ceiling)
         handshake.applyTo(api, config)
         loadTrustAnchors(api, config, options, factory)
         config
@@ -178,7 +180,7 @@ private const val QUIC_V1 = 1
  * The application protocols a client offers: its ticket's alone when it sends 0-RTT, so early bytes are read under the
  * protocol they were written for ([verdictOn] refused a connect whose options do not list it), and its options' otherwise.
  */
-internal fun offeredAlpn(options: QuicOptions): List<ApplicationProtocol> =
+internal fun offeredAlpn(options: QuicClientOptions): List<ApplicationProtocol> =
     when (val resumption = options.resumption) {
         is QuicResumption.None, is QuicResumption.Resume -> options.applicationProtocols
         is QuicResumption.ResumeWithEarlyData -> listOf(resumption.ticket.protocol)

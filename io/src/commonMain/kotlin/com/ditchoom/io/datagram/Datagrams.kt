@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.outcome.Value
 
 /**
@@ -102,6 +103,14 @@ interface DatagramReceiver {
      */
     @InternalIoApi
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep
+
+    /**
+     * The receives of this endpoint in a row: a datagram that is there already is lent without suspending, so [receive] and [receiveEach], and whoever
+     * calls [receiveStep] in a loop, give the others of their thread a turn as it says. Abstract, so that no endpoint is without one. An
+     * endpoint made of another shares that one's.
+     */
+    @InternalIoApi
+    val inARow: InlineRun
 }
 
 /**

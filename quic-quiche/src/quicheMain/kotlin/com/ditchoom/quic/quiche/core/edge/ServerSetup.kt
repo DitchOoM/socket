@@ -1,12 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.QuicheApi
@@ -71,7 +72,7 @@ import kotlinx.coroutines.Runnable
 internal class ServerSetup(
     private val port: ServerPort,
     private val tls: QuicTlsConfig,
-    private val options: QuicOptions,
+    private val options: QuicServerOptions,
     /** What the server advertises it receives, and its connections' discovery probes up to. */
     private val ceiling: ReceiveCeiling,
     /** The largest datagram the server's buffers hold. */

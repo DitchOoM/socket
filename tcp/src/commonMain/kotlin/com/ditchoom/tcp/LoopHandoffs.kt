@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -140,8 +141,8 @@ interface HandoffSink {
  * of these facts is the order the loop and the callers met in. A [Level.Debug] fact.
  */
 @InternalSocketApi
-@ConsistentCopyVisibility
-data class LoopHandoff internal constructor(
+@Value
+class LoopHandoff internal constructor(
     override val at: Where.Link,
     val kind: HandoffKind,
     val loopPass: PassNumber,

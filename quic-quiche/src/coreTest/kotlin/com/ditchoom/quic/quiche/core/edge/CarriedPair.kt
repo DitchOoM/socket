@@ -4,9 +4,10 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.LinkClass
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
@@ -86,7 +87,7 @@ internal class CarriedPair private constructor(
         /** Both ends with [options]; the client's handshake starts at once. */
         suspend fun open(
             pair: VirtualPair,
-            options: QuicOptions,
+            options: QuicClientOptions,
             fromClient: (ByteArray) -> Unit,
             fromServer: (ByteArray) -> Unit,
         ): CarriedPair {
@@ -94,7 +95,8 @@ internal class CarriedPair private constructor(
             val api = object : QuicheApi by platformQuicheApi() {}
             val serverIo = CarriedIo(fromServer)
             val clientIo = CarriedIo(fromClient)
-            val server = replayServer(api, options, leakedMemory(), serverIo, pair.clock, config = ServerConfig(clocks = pair.clocks()))
+            val server =
+                replayServer(api, options.forServer(), leakedMemory(), serverIo, pair.clock, config = ServerConfig(clocks = pair.clocks()))
             clientIo.from = peerKeyOf(LOCALHOST, server.port)
             val client =
                 replayClient(

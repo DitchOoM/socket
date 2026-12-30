@@ -1,5 +1,14 @@
-package com.ditchoom.network
+package com.ditchoom.testkit
 
+import com.ditchoom.network.InternalNetworkApi
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkObservation
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ObservationRelay
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.permits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -13,9 +22,7 @@ import kotlin.time.Duration
 /**
  * A [NetworkMonitor] that reports a fixed [NetworkMonitorScript] instead of observing a real platform —
  * the deterministic way to drive network-dependent behaviour (QUIC auto-migration, transport-fallback
- * backoff resets, ICE restarts in `../webrtc`) without a physical Wi-Fi↔cellular switch. It ships in
- * `:network-monitor` alongside [NetworkMonitor.AlwaysAvailable] so any consumer of the network-awareness
- * contract can use it without pulling in `:socket`'s TCP/TLS stack.
+ * backoff resets, ICE restarts in `../webrtc`) without a physical Wi-Fi↔cellular switch. For tests.
  *
  * The monitor starts at the script's [initialState][NetworkMonitorScript.initialState] and stays there
  * until [play] is invoked; [play] then advances [state] at each scheduled offset by [delay]-ing the
@@ -43,6 +50,7 @@ import kotlin.time.Duration
  * val playback = monitor.playIn(scope)         // drive the timeline
  * ```
  */
+@OptIn(InternalNetworkApi::class)
 class ScriptedNetworkMonitor(
     /** The timeline this monitor plays. Its initial state is what the monitor reports before [play]. */
     val script: NetworkMonitorScript,

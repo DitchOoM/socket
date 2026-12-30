@@ -33,6 +33,7 @@ import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
@@ -109,7 +110,8 @@ internal class AppleServerTls private constructor(
                     ?: PeerCertificates.Anonymous
             }
         // Network.framework's Security metadata says nothing of resumption.
-        return Tls.Negotiated(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)), TlsResumption.Unreported, peer)
+        val version = TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn))
+        return Tls.Negotiated(negotiation, version, TlsResumption.Unreported, PeerCertificatesHeld.of(peer))
     }
 
     companion object {

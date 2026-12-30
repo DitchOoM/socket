@@ -27,10 +27,10 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveFrames
 import com.ditchoom.tcp.TcpFrameHandler
@@ -356,19 +356,19 @@ private fun quicServer(
 ) = runBlocking<Unit>(Dispatchers.IO) {
     val codec = PingCodec()
     val viewCodec = PingViewCodec()
-    bindQuic(Quiche, BindTo.at(IpAddress(host), Port(udpPort)), QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS) {
+    bindQuic(Quiche, BindTo.at(IpAddress(host), Port(udpPort)), QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.SERVER_OPTIONS) {
         val listener = this
         launch {
             listener.serve {
-                handleStreams {
+                acceptEachStream {
                     val stream = this as com.ditchoom.quic.QuicStream
                     if (callback) {
                         stream.receiveFrames(viewCodec) { ping: Ping, reply: QuicSendStream -> reply.trySend(ping, viewCodec) }
                         awaitCancellation()
                     } else {
                         while (true) {
-                            val seq = stream.receive.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@handleStreams })
-                            stream.send.write(Ping(seq), codec).fold({ }, { return@handleStreams })
+                            val seq = stream.receive.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@acceptEachStream })
+                            stream.send.write(Ping(seq), codec).fold({ }, { return@acceptEachStream })
                         }
                     }
                 }

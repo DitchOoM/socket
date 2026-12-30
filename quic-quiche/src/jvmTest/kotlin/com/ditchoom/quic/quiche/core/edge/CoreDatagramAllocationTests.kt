@@ -6,6 +6,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -45,7 +46,7 @@ class CoreDatagramAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreDatagramAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on.forServer(), onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         val client = connectCore(realClock, server.port, factory = BufferPool.io, options = on, loops = realClock.loops)
                         val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                         val done = CompletableFuture<kotlin.Result<Pair<Double, Double>>>()

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.patch
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NO_STREAM_COUNT
 import com.ditchoom.quic.quiche.QuichePairByHand
@@ -419,7 +420,7 @@ class QuichePatchStreamTests {
         recordedTest {
             val options = migrationSimOptions()
             val tight = options.withFlowControl(FlowControl.Default.withInitialMaxData(REQUEST_TEXT.length.bytes))
-            val pair = QuichePairByHand.open(env, options = tight, serverOptions = options)
+            val pair = QuichePairByHand.open(env, options = tight, serverOptions = options.forServer())
             try {
                 val stream = QuicStreamId(0)
                 val other = QuicStreamId(4)

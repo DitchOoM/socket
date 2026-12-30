@@ -21,7 +21,7 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.NetworkUse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
@@ -33,6 +33,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.CarryingEnd
@@ -48,7 +49,6 @@ import com.ditchoom.transport.network.StandbyPace
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.network.Turn
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -346,7 +346,7 @@ internal class StandbyRun(
 
 /** Runs [body] on a pair whose client keeps a scripted standby link, its feed and echo running. */
 internal fun standbyRun(
-    options: QuicOptions = STANDBY_OPTIONS,
+    options: QuicClientOptions = STANDBY_OPTIONS,
     attached: Boolean = true,
     standby: ScriptedStandby = ScriptedStandby(),
     clientApi: (QuicheApi) -> QuicheApi = { it },
@@ -401,9 +401,9 @@ internal val STANDBY_ETHERNET = NetworkId.Link(NetworkKind.Ethernet, 3L)
 internal const val LOCALHOST_ADDRESS = "127.0.0.1"
 
 internal val STANDBY_OPTIONS =
-    QuicOptions.Default
+    QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withStandbyLink(com.ditchoom.network.StandbyLink.KeepReady)

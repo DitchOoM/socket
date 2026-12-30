@@ -4,11 +4,11 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.demux.echoStream
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,9 +17,9 @@ import kotlin.time.Duration.Companion.minutes
 /** The tests' echo server serves a stream until its peer ends it: a caller that pauses, however long, is answered when it goes on. */
 class EchoAfterQuietVirtualTests {
     private val neverIdle =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout(IdleTimeout.Never)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

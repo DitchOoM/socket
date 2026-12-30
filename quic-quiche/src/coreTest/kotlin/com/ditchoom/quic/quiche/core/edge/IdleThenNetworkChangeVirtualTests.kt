@@ -1,11 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.testing.peerKeyOf
@@ -156,7 +157,7 @@ class IdleThenNetworkChangeVirtualTests {
         }
 
     private fun idle(
-        options: QuicOptions = STANDBY_OPTIONS,
+        options: QuicClientOptions = STANDBY_OPTIONS,
         body: suspend CoroutineScope.(StandbyRun) -> Unit,
     ) = standbyRun(options) { run ->
         run.stopEcho()

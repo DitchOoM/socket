@@ -8,16 +8,18 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.OpenHandleMeter
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.Shutdown
@@ -72,7 +74,7 @@ class CoreRaceLoserFdLeakTests {
     fun aPinnedPeerLosingARaceAlsoGivesItsSocketBack() =
         recordedBlocking {
             twoServersOneCertificate { certificate, ports ->
-                val pinned = quiet.withServerCertificateHashes(listOf(certificate.hash))
+                val pinned = quiet.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(certificate.hash)))
                 measuringRaces(ports, pinned) { outcome ->
                     assertNothingLeft(outcome, "a losing candidate cancelled while verifying the peer's certificate")
                 }
@@ -117,7 +119,7 @@ class CoreRaceLoserFdLeakTests {
 
     private suspend fun measuringRaces(
         serverPorts: List<Int>,
-        options: QuicOptions,
+        options: QuicClientOptions,
         check: (Measured) -> Unit,
     ) {
         FirstFlightGate(serverPorts).use { gate ->
@@ -149,7 +151,7 @@ class CoreRaceLoserFdLeakTests {
     private suspend fun race(
         gate: FirstFlightGate,
         peer: Dial,
-        options: QuicOptions,
+        options: QuicClientOptions,
         transport: TransportConfig,
     ): QuicCandidateLoss {
         gate.arm()

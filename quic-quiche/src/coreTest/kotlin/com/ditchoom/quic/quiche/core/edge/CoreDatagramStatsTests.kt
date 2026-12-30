@@ -11,6 +11,7 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -83,7 +84,7 @@ class CoreDatagramStatsTests {
                 )
             val stall = AtomicReference<Stall>(Stall.Off)
             val serverSide = CompletableDeferred<CoreConnection>()
-            withCoreServer(realClock, options = options, onConnection = { serverSide.complete(it) }) { server ->
+            withCoreServer(realClock, options = options.forServer(), onConnection = { serverSide.complete(it) }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops, options = options, wrapIo = { StallingIo(it, stall) })
                 try {
                     val channel = client.connection.datagramChannel()
@@ -137,7 +138,7 @@ class CoreDatagramStatsTests {
             val serverSide = CompletableDeferred<CoreConnection>()
             val everythingArrived = CompletableDeferred<Unit>()
             val delivered = CompletableDeferred<Long>()
-            withCoreServer(realClock, options = options, wrapIo = { WithholdingAcks(it, acks) }, onConnection = { connection ->
+            withCoreServer(realClock, options = options.forServer(), wrapIo = { WithholdingAcks(it, acks) }, onConnection = { connection ->
                 serverSide.complete(connection)
                 // The receiver reads nothing until everything the sender sent has reached its connection: as slow as a receiver gets.
                 everythingArrived.await()

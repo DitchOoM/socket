@@ -1,19 +1,17 @@
 package consumer.smoke
 
-import com.ditchoom.sansio.Fields
-import com.ditchoom.http.ResponseHead
-import com.ditchoom.http.HttpVersion
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Authority
+import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
@@ -22,12 +20,18 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -36,11 +40,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 /**
  * Behavioural smoke against the PUBLISHED artifacts: a real bindHttp3 and connectHttp3
@@ -52,9 +51,13 @@ import kotlinx.coroutines.withTimeout
 @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
 class LoopbackSmokeTest {
     private val serverOpts =
-        QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicServerOptions.Default
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val clientOpts =
-        QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+        QuicClientOptions.Default
+            .withCertificateCheck(
+                QuicCertificateCheck.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private val tls =
         QuicTlsConfig.of(
@@ -85,10 +88,16 @@ class LoopbackSmokeTest {
                     val status =
                         connectHttp3(Quiche, Origin.Https("localhost", port), clientOpts, connOpts.withConnectTimeout(15.seconds)) {
                             phase("client connected")
-                            val r = request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
+                            val r =
+                                request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
                             phase("response headers read")
                             try {
-                                r.body.retainAll(64.MiB).orReturn { throw AssertionError("body: $it") }.use { it.contiguous() }.freeIfNeeded()
+                                r.body
+                                    .retainAll(
+                                        64.MiB,
+                                    ).orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
+                                    .freeIfNeeded()
                                 phase("response body read")
                                 r.status.code
                             } finally {

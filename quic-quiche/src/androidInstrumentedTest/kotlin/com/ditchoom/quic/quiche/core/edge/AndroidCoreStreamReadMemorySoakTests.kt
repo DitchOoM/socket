@@ -9,8 +9,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -20,9 +21,9 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
@@ -47,9 +48,9 @@ class AndroidCoreStreamReadMemorySoakTests {
     private val loops = LoopSet(1, clock = realClock, stack = testNetStack)
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(5.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
     @After
@@ -59,7 +60,7 @@ class AndroidCoreStreamReadMemorySoakTests {
     fun theNativeHeapIsFlatAcrossThousandsOfScopedStreamReads() =
         recordedBlocking {
             withTimeout(SOAK_BUDGET) {
-                withCoreEchoServer(realClock, options = options) { server ->
+                withCoreEchoServer(realClock, options = options.forServer()) { server ->
                     val client = connectCore(realClock, server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
                     val out = BufferPool.io.allocate(PAYLOAD.length.bytes)

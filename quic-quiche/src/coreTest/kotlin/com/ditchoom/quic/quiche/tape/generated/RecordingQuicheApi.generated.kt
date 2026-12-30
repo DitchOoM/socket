@@ -1794,21 +1794,6 @@ internal class RecordingQuicheApi(
         }
     }
 
-    override fun connRaiseMaxPathId(conn: QuicheConn, largest: MultipathId): Int {
-        tape.open(TapeOp.connRaiseMaxPathId)
-        tape.arg(conn.handle)
-        tape.arg(largest.value.toLong())
-        var threw = true
-        try {
-            val r = inner.connRaiseMaxPathId(conn, largest)
-            tape.answer(r)
-            threw = false
-            return r
-        } finally {
-            tape.close(threw)
-        }
-    }
-
     override fun connScidsLeftOnPath(conn: QuicheConn, path: MultipathId): Long {
         tape.open(TapeOp.connScidsLeftOnPath)
         tape.arg(conn.handle)
@@ -1878,25 +1863,6 @@ internal class RecordingQuicheApi(
         }
     }
 
-    override fun connMovePath(conn: QuicheConn, path: MultipathId, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): QuicheNumber {
-        tape.open(TapeOp.connMovePath)
-        tape.arg(conn.handle)
-        tape.arg(path.value.toLong())
-        tape.arg(localAddr)
-        tape.arg(localLen.toLong())
-        tape.arg(peerAddr)
-        tape.arg(peerLen.toLong())
-        var threw = true
-        try {
-            val r = inner.connMovePath(conn, path, localAddr, localLen, peerAddr, peerLen)
-            tape.answer(r)
-            threw = false
-            return r
-        } finally {
-            tape.close(threw)
-        }
-    }
-
     override fun connAbandonPath(conn: QuicheConn, path: MultipathId, errorCode: Long): Int {
         tape.open(TapeOp.connAbandonPath)
         tape.arg(conn.handle)
@@ -1921,38 +1887,6 @@ internal class RecordingQuicheApi(
         var threw = true
         try {
             val r = inner.connSetPathWish(conn, path, wish)
-            tape.answer(r)
-            threw = false
-            return r
-        } finally {
-            tape.close(threw)
-        }
-    }
-
-    override fun connSetStreamPlace(conn: QuicheConn, streamId: QuicStreamId, place: StreamPlace): Int {
-        tape.open(TapeOp.connSetStreamPlace)
-        tape.arg(conn.handle)
-        tape.arg(streamId.id)
-        tape.arg(place.raw)
-        var threw = true
-        try {
-            val r = inner.connSetStreamPlace(conn, streamId, place)
-            tape.answer(r)
-            threw = false
-            return r
-        } finally {
-            tape.close(threw)
-        }
-    }
-
-    override fun connHoldPath(conn: QuicheConn, path: MultipathId, writes: PathWrites): Int {
-        tape.open(TapeOp.connHoldPath)
-        tape.arg(conn.handle)
-        tape.arg(path.value.toLong())
-        tape.arg(writes.ordinal.toLong())
-        var threw = true
-        try {
-            val r = inner.connHoldPath(conn, path, writes)
             tape.answer(r)
             threw = false
             return r

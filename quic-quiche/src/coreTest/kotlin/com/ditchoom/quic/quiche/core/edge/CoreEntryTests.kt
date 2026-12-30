@@ -28,24 +28,26 @@ import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quicError
@@ -56,6 +58,8 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
@@ -63,7 +67,8 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -89,8 +94,8 @@ class CoreEntryTests {
     @Test
     fun aConnectToTheListenerIsEchoedByItsHandler() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
-                val serving = launch { listener.serve { handleStreams(::echo) } }
+            serving(serverOptions.forServer()) { listener ->
+                val serving = launch { listener.serve { acceptEachStream(::echo) } }
                 val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port.number, clientOptions))
                 assertEquals(QuicCandidateRace.Unopposed(local(listener.port.number)), connected.race)
                 val client = connected.value
@@ -110,7 +115,7 @@ class CoreEntryTests {
     @Test
     fun aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 // A bound socket nothing reads: it takes every datagram and answers none, on every host whatever its routes.
                 val silent = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
                 try {
@@ -138,14 +143,14 @@ class CoreEntryTests {
     @Test
     fun theListenerAcceptsEachConnectionInItsPublicShape() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("refused: $it") }
                 val accepted = assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() })
                 val server = accepted.connection
                 assertEquals(ApplicationProtocol("test"), server.handshake.applicationProtocol)
                 assertIs<QuicPeerLeaf.NotPresented>(server.handshake.peerLeaf, "a client presents no certificate")
                 val got = CompletableDeferred<ByteArray>()
-                launch { server.handleStreams { got.complete(collect(receiveOf(this))) } }
+                launch { server.acceptEachStream { got.complete(collect(receiveOf(this))) } }
                 client.openSendStream { seam.write(bytes(payload()), SendEnd.Finish) }.orFail()
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
                 client.close(Shutdown.Immediate)
@@ -170,21 +175,23 @@ class CoreEntryTests {
                 ) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
+            // A server has no standby link to ask for; a certificate it cannot insist on is what every runtime refuses it.
+            val insisting = platformTlsConfig().withClientAuth(ClientAuth.Required(ClientTrust.System))
             val serve =
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
-                    platformTlsConfig(),
-                    held,
+                    insisting,
+                    serverOptions.forServer(),
                     memory = leakedMemory(),
                 ) { ran++ }
-            assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicServe.Refused>(serve).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.RequiredNotEnforced, assertIs<QuicServe.Refused>(serve).refusal)
             assertEquals(0, ran)
         }
 
     @Test
     fun aClientThatRefusesStreamsAdvertisesZeroAndOneThatAcceptsTakesThem() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val opens = CompletableDeferred<List<StreamOpen.NotOpened>>()
                 val serving =
                     launch {
@@ -204,7 +211,7 @@ class CoreEntryTests {
                 refusing.close(Shutdown.Immediate)
                 serving.cancel()
             }
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val opened = CompletableDeferred<StreamWrite>()
                 val serving =
                     launch {
@@ -224,7 +231,7 @@ class CoreEntryTests {
                 val accepting = clientOptions.withIncomingStreams(IncomingStreams.Accept())
                 val client = connect(listener.port.number, accepting).getOrElse { throw AssertionError("refused: $it") }
                 val got = CompletableDeferred<ByteArray>()
-                launch { client.handleStreams { got.complete(collect(receiveOf(this))) } }
+                launch { client.acceptEachStream { got.complete(collect(receiveOf(this))) } }
                 assertIs<StreamWrite.Written>(withTimeout(WAIT) { opened.await() })
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
                 client.close(Shutdown.Immediate)
@@ -236,14 +243,14 @@ class CoreEntryTests {
     fun theApplicationsWriteCutCodeReachesThePeerWhenAWriteStopsPartWay() =
         recordedBlocking {
             val narrow = serverOptions.withFlowControl(FlowControl.Default.withInitialMaxStreamDataBidiRemote(WINDOW.toLong().bytes))
-            serving(narrow) { listener ->
+            serving(narrow.forServer()) { listener ->
                 val release = CompletableDeferred<Unit>()
                 val why = CompletableDeferred<ScopedRead.NoData>()
                 val serving =
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams {
+                            server.acceptEachStream {
                                 release.await()
                                 why.complete(receiveOf(this).seam.readEach { })
                             }
@@ -271,13 +278,13 @@ class CoreEntryTests {
     @Test
     fun theBlocksEndLeavesFinishedStreamsAloneWhicheverOfItsResetAndCloseTheServerMeetsFirst() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val ends = Channel<ScopedRead.NoData>(Channel.UNLIMITED)
                 val serving =
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams { ends.trySend(receiveOf(this).seam.readEach { }) }
+                            server.acceptEachStream { ends.trySend(receiveOf(this).seam.readEach { }) }
                         }
                     }
                 val codes = QuicAbortCodes.Default.withWriteCut(QuicAppErrorCode(CUT_CODE))
@@ -305,13 +312,13 @@ class CoreEntryTests {
     @Test
     fun aStreamFinishedBeforeAGracefulCloseIsReadToItsFinAfterTheClose() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val ends = Channel<String>(Channel.UNLIMITED)
                 val serving =
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams {
+                            server.acceptEachStream {
                                 // The reader starts only once the client's close ended the connection.
                                 server.awaitEnd()
                                 var bytes = 0
@@ -350,7 +357,10 @@ class CoreEntryTests {
                         connectCore(
                             realClock,
                             port,
-                            options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)),
+                            options =
+                                coreTestOptions.withCertificateCheck(
+                                    QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(served.hash)),
+                                ),
                             loops = realClock.loops,
                         )
                     val leaf =
@@ -382,13 +392,13 @@ class CoreEntryTests {
     @Test
     fun theDatagramDoorSendsOnlyWhenDatagramsWereNegotiated() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("$it") }
                 assertSame(DatagramNegotiation.NotNegotiated, client.datagrams)
                 client.close(Shutdown.Immediate)
             }
             val withDatagrams = serverOptions.withDatagrams(DatagramSupport.Enabled())
-            serving(withDatagrams) { listener ->
+            serving(withDatagrams.forServer()) { listener ->
                 val client =
                     connect(
                         listener.port.number,
@@ -406,7 +416,7 @@ class CoreEntryTests {
     @Test
     fun aHandshakeThePeerRefusesIsAFailedValueWithTheEnd() =
         recordedBlocking {
-            serving(serverOptions.withApplicationProtocols(listOf(ApplicationProtocol("other")))) { listener ->
+            serving(serverOptions.withApplicationProtocols(listOf(ApplicationProtocol("other"))).forServer()) { listener ->
                 val failed = assertIs<QuicConnect.Failed>(connect(listener.port.number, clientOptions))
                 val end = assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
@@ -415,7 +425,12 @@ class CoreEntryTests {
                 mint().use { served ->
                     withMintedCoreServer(realClock, served, onConnection = { }) { port ->
                         val failed =
-                            assertIs<QuicConnect.Failed>(connect(port, clientOptions.withServerCertificateHashes(listOf(pinned.hash))))
+                            assertIs<QuicConnect.Failed>(
+                                connect(
+                                    port,
+                                    clientOptions.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(pinned.hash))),
+                                ),
+                            )
                         val refused = assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(failed.end, "the check refused the server")
                         assertIs<CertificateHashPinningFailure.HashMismatch>(
                             assertIs<TrustFailure.Pin>(refused.refusal).failure,
@@ -432,12 +447,12 @@ class CoreEntryTests {
     @Test
     fun aListenerWhosePortIsTakenIsAFailedValue() =
         recordedBlocking {
-            serving(serverOptions) { listener ->
+            serving(serverOptions.forServer()) { listener ->
                 val taken =
                     serveQuicOnCore(
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(listener.port.number))),
                         platformTlsConfig(),
-                        serverOptions,
+                        serverOptions.forServer(),
                         memory = leakedMemory(),
                     )
                 val failed = assertIs<QuicServe.Failed>(taken)
@@ -452,10 +467,10 @@ class CoreEntryTests {
                 serveQuicOnCore(
                     BindTo.at(IpAddress("::"), LocalPort.Ephemeral),
                     platformTlsConfig(),
-                    serverOptions,
+                    serverOptions.forServer(),
                     memory = leakedMemory(),
                 ) { listener ->
-                    val serving = launch { listener.serve { handleStreams(::echo) } }
+                    val serving = launch { listener.serve { acceptEachStream(::echo) } }
                     for (address in listOf(IpAddress(LOOPBACK), IpAddress("::1"))) {
                         val endpoint = SocketAddress(address, Port(listener.port.number))
                         val client =
@@ -485,7 +500,7 @@ class CoreEntryTests {
     private suspend fun acceptAfterClose(): QuicAccept = checkNotNull(lastListener).accept()
 
     private suspend fun serving(
-        options: QuicOptions,
+        options: QuicServerOptions,
         block: suspend (QuicListener) -> Unit,
     ) {
         val served =
@@ -503,7 +518,7 @@ class CoreEntryTests {
 
     private suspend fun connect(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ): QuicConnect<QuicConnection> =
         connectQuicOnCore(candidatesDial(listOf(local(port)), "localhost"), options, TransportConfig.Default.leaked(), WAIT)
 
@@ -549,9 +564,9 @@ class CoreEntryTests {
         const val ALERT_BAD_CERTIFICATE = 42
         val WAIT = 10.seconds
         val clientOptions =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         val serverOptions = clientOptions
     }

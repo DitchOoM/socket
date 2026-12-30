@@ -20,8 +20,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
@@ -132,7 +132,7 @@ class FrameReceiveAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(FrameReceiveAllocationTests::class) {
                 withCoreServer(realClock, sends = sends, onConnection = { connection ->
-                    connection.public().handleStreams {
+                    connection.public().acceptEachStream {
                         val (send, receive) = this as QuicStream
                         while (true) {
                             val tick = receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }

@@ -74,7 +74,7 @@ class OneBoundPerCallTests {
         runTest {
             val sink = Sink(each = 60.milliseconds)
             val why = sink.out.write(three(), Deadline.Within(100.milliseconds)).fold({ error("written") }, { it })
-            assertIs<DeadlinePassed>(assertIs<Failure>(why))
+            assertEquals(2L, assertIs<DeadlinePassed>(assertIs<Failure>(why)).bytesTaken, "two of the three went")
             assertEquals(listOf(100.milliseconds, 40.milliseconds), sink.bounds)
             assertEquals(1, sink.cuts, "a part is out: the direction is cut")
         }

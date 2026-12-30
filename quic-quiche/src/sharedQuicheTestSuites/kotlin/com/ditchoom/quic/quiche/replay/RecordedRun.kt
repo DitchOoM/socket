@@ -374,9 +374,10 @@ internal object RecordingToRun {
         }
 
     /**
-     * How the end's connection stood: closed by the peer, or by itself when its close went out, in a datagram it wrote
-     * after the last it read. An end that recorded closing itself with nothing written since its last read had read the
-     * peer's close first: quiche was closed by the peer.
+     * How the end's connection stood: closed by the peer, or by itself when its close went out. Quiche is handed the close where the recording says
+     * so ([TraceEvent.CloseAsked]), and the next datagram it writes carries it; what the end reads after that, before its state is recorded, changes
+     * nothing any more. An end that recorded closing itself and wrote nothing after it was asked had read the peer's close first: quiche was
+     * closed by the peer. A recording from before the asking was recorded tells it by the last datagram alone: written, or read.
      */
     private fun endingOf(
         recording: List<TraceEvent>,
@@ -384,10 +385,12 @@ internal object RecordingToRun {
     ): RecordedEnding {
         val closed = recording.filterIsInstance<TraceEvent.State>().firstOrNull { it.name.endsWith(CLOSED) } ?: return RecordedEnding.Open
         val detail = closed.detail.orEmpty()
-        val wroteLast = life.indexOfLast { it is TraceEvent.DgramOut } > life.indexOfLast { it is TraceEvent.DgramIn }
+        val asked = life.indexOfFirst { it is TraceEvent.CloseAsked }
+        val since = if (asked >= 0) asked else life.indexOfLast { it is TraceEvent.DgramIn }
+        val closeWent = life.indexOfLast { it is TraceEvent.DgramOut } > since
         return when {
             detail.startsWith(PEER) -> RecordedEnding.ClosedByPeer
-            detail.startsWith(LOCAL) -> if (wroteLast) RecordedEnding.ClosedLocally else RecordedEnding.ClosedByPeer
+            detail.startsWith(LOCAL) -> if (closeWent) RecordedEnding.ClosedLocally else RecordedEnding.ClosedByPeer
             else -> RecordedEnding.Otherwise(detail)
         }
     }

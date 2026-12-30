@@ -16,8 +16,8 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -120,7 +120,9 @@ class LoopCallbackTests {
             val receivedPass = LongArray(MEASURED)
             val lastSend = LongArray(MEASURED)
             val onLoop = BooleanArray(MEASURED)
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+            withCoreServer(realClock, onConnection = { core ->
+                core.public().acceptEachStream { echoBytes(this as QuicStream) }
+            }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops)
                 val loopName = client.loop.name
                 val counts = client.loop.counts
@@ -188,7 +190,9 @@ class LoopCallbackTests {
     @Test
     fun receivingAndDecodingAViewFrameOnTheLoopAllocatesNothing() =
         recordedBlocking {
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+            withCoreServer(realClock, onConnection = { core ->
+                core.public().acceptEachStream { echoBytes(this as QuicStream) }
+            }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops)
                 val stream =
                     client.connection
@@ -223,7 +227,9 @@ class LoopCallbackTests {
         recordedBlocking {
             val thread = CompletableDeferred<String>()
             var loopName = ""
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+            withCoreServer(realClock, onConnection = { core ->
+                core.public().acceptEachStream { echoBytes(this as QuicStream) }
+            }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops)
                 val stream =
                     client.connection
@@ -246,7 +252,9 @@ class LoopCallbackTests {
             val done = CompletableDeferred<Unit>()
             val kept = ArrayList<ByteArray>()
             var calls = 0
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { echoBytes(this as QuicStream) } }) { server ->
+            withCoreServer(realClock, onConnection = { core ->
+                core.public().acceptEachStream { echoBytes(this as QuicStream) }
+            }) { server ->
                 val client = connectCore(realClock, server.port, loops = loops)
                 val stream =
                     client.connection

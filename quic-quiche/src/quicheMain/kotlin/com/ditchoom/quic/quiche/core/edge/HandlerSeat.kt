@@ -39,7 +39,7 @@ internal class HandlerSeats(
  * Where one connection's application code runs: its handlers on the lane its [home] gives, and what asks for its loop's
  * thread on [dispatcher]. Handlers whose home is the loop run on that same lane. The handlers' lane is made at the
  * connection's first application code: a server's at its offer, once its handshake completed (or its 0-RTT was accepted);
- * a client's at its first [handleStreams]. A connection that ends before then costs the pool nothing but this seat.
+ * a client's at its first [acceptEachStream]. A connection that ends before then costs the pool nothing but this seat.
  */
 @Published
 internal class HandlerSeat(

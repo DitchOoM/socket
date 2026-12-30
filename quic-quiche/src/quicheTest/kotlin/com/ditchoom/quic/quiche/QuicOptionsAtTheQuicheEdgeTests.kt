@@ -5,11 +5,12 @@ import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.conn.DatagramRule
 import com.ditchoom.quic.quiche.core.conn.KeepAliveRule
-import com.ditchoom.quic.quiche.core.edge.PROBE_CAP_UNBOUNDED_IDLE
+import com.ditchoom.quic.quiche.core.edge.LONGEST_PROBE_WAIT
 import com.ditchoom.quic.quiche.core.edge.datagramRuleOf
 import com.ditchoom.quic.quiche.core.edge.keepAliveRuleOf
 import com.ditchoom.quic.quiche.core.edge.probeCapOf
@@ -24,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Each case of the sealed [QuicOptions] choices, as the quiche config and the core's rules receive it. */
 class QuicOptionsAtTheQuicheEdgeTests {
-    private val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+    private val base = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
 
     @Test
     fun aBoundedIdleTimeoutIsHandedToQuicheInMilliseconds() {
@@ -45,8 +46,12 @@ class QuicOptionsAtTheQuicheEdgeTests {
     @Test
     fun anIdleTimeoutThatNeverFiresIsQuichesZero() {
         assertEquals(listOf("idle 0"), handed(base.withIdleTimeout(IdleTimeout.Never)).filter { it.startsWith("idle") })
-        assertEquals(PROBE_CAP_UNBOUNDED_IDLE, probeCapOf(base.withIdleTimeout(IdleTimeout.Never)).nanos)
+        assertEquals(LONGEST_PROBE_WAIT, probeCapOf(base.withIdleTimeout(IdleTimeout.Never)).nanos)
     }
+
+    /** Red when the probe backs off to the idle timeout whatever it is. */
+    @Test
+    fun aLongIdleTimeoutDoesNotMakeTheProbeSlower() = assertEquals(LONGEST_PROBE_WAIT, probeCapOf(QuicClientOptions.Default).nanos)
 
     @Test
     fun theEngineDefaultWindowSetsNothingAndAnExplicitOneIsHandedThrough() {
@@ -99,7 +104,7 @@ class QuicOptionsAtTheQuicheEdgeTests {
         assertEquals(offInstalls, handed(base).filter { it == "keylog" })
     }
 
-    private fun handed(options: QuicOptions): List<String> {
+    private fun handed(options: QuicClientOptions): List<String> {
         val calls = mutableListOf<String>()
         val recording =
             object : QuicConfigCalls by SimQuicConfigCalls(StubQuicheApi(), QuicheConfig(1L)) {
@@ -122,7 +127,7 @@ class QuicOptionsAtTheQuicheEdgeTests {
                     calls += "keylog"
                 }
             }
-        applyQuicOptions(options, recording, QuicRole.Client)
+        applyQuicOptions(options, recording)
         return calls
     }
 }

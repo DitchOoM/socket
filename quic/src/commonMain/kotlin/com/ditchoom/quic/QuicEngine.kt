@@ -24,7 +24,7 @@ interface QuicEngine {
     @InternalQuicApi
     suspend fun connect(
         to: Dial,
-        options: QuicOptions,
+        options: QuicClientOptions,
         transport: TransportConfig,
         timeout: Duration,
     ): QuicConnect<QuicConnection>
@@ -37,7 +37,7 @@ interface QuicEngine {
     suspend fun serve(
         at: BindTo,
         tls: QuicTlsConfig,
-        options: QuicOptions,
+        options: QuicServerOptions,
         transport: TransportConfig,
     ): QuicServe<QuicListener>
 }

@@ -1,25 +1,26 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.PlatformChainTrust
 import com.ditchoom.quic.quiche.QuicConfigCalls
-import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.core.conn.ChainSource
+import com.ditchoom.quic.quiche.pinnedLeaves
 import com.ditchoom.quic.quiche.platformChainTrust
+import com.ditchoom.quic.quiche.verifiersOf
 
 /**
  * The calls a client config is built with from [options]: the shared option calls, with quiche's own chain check
  * off where the platform's store checks the chain after the handshake instead.
  */
 internal fun applyClientOptions(
-    options: QuicOptions,
+    options: QuicClientOptions,
     calls: QuicConfigCalls,
     ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ) {
-    applyQuicOptions(options, calls, QuicRole.Client, ceiling)
+    applyQuicOptions(options, calls, ceiling)
     when (platformChainTrust(options)) {
         is PlatformChainTrust.InHandshake -> Unit
         is PlatformChainTrust.AfterHandshake -> calls.verifyPeer(false)
@@ -28,12 +29,12 @@ internal fun applyClientOptions(
 
 /** Copied at completion only when [ServerCheck] will read it: a pin, a verifier, or the platform's store after the handshake. */
 internal fun chainSourceOf(
-    options: QuicOptions,
+    options: QuicClientOptions,
     factory: BufferFactory,
 ): ChainSource {
     val read =
-        options.serverCertificateHashes.isNotEmpty() ||
-            options.serverCertVerifiers.isNotEmpty() ||
+        pinnedLeaves(options).isNotEmpty() ||
+            verifiersOf(options).isNotEmpty() ||
             platformChainTrust(options) is PlatformChainTrust.AfterHandshake
     return if (read) ChainSource.Copied(factory) else ChainSource.NotAsked
 }

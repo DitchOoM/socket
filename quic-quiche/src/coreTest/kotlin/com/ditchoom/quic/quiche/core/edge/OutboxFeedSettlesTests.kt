@@ -76,4 +76,22 @@ class OutboxFeedSettlesTests {
         assertSame(Nobody, table.writerOf(stream), "the stream's send side is over; the feed still holds the writer park")
         assertEquals(0, table.liveStreams(), "a Stopped and Finished stream stays in the table")
     }
+
+    /**
+     * The queue's bytes went before its FIN was asked for, so the stream's entry holds the queue. The FIN then ends the spent stream before the
+     * queue lets go: the entry, which waits for the next stream, must not keep the queue, nor the receiver that listens to it.
+     */
+    @Test
+    fun theEntryOfAFinishedStreamHoldsNothingOfItWhileItWaitsForTheNext() {
+        val entry = table.entry(stream)
+        outbox.queue(BufferFactory.deterministic().allocate(64.bytes), 0, WriteEnd.More)
+        val feed = host.handed.filterIsInstance<OutboxFeed>().first()
+        feed.drainAndPark(table)
+        assertSame(feed, entry.holder, "the queue is open and quiche took all of it")
+        table.receiveEnded(stream, Side.Finished)
+        outbox.finishAsked()
+        feed.drainAndPark(table)
+        assertEquals(0, table.liveStreams(), "both sides are over")
+        assertSame(Nobody, entry.holder, "the spent stream's queue is still held")
+    }
 }

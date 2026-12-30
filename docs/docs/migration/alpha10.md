@@ -187,7 +187,7 @@ Options and configuration types are never data classes either: a private constru
 | `WebTransportLimits(sessions = 4u)` | `WebTransportLimits.Default.withSessions(4u)` |
 | `flowControl.copy(...)` | the `with` functions of `FlowControl` |
 | `FlowControl.Default.withMaxStreamWindow(size)` | `withMaxStreamWindow((FlowWindow.of(size) as FlowWindow.Made.Ok).window)`: `of` answers `Made.NotPositive` for a size of zero, so no exception |
-| `QuicOptions(...)`, `options.copy(...)` | `QuicOptions.Default` and its `with` functions |
+| `QuicOptions(...)`, `options.copy(...)` | `QuicOptions.Default` and its `with` functions; since alpha19 `QuicClientOptions.Default` or `QuicServerOptions.Default` |
 | `QuicTraceCapture(sink = s)`, `QuicTraceCapture(sinkFor = f)`, `QuicTraceCapture(captureFor = c, qlog = q)` | `QuicTraceCapture.sharing(s)`, `.perConnection(f)`, `.minting(c, q)` |
 | `QuicTraceCapture(..., recordNetworkObservations = true)` | `.withNetworkObservations(NetworkObservations.Recorded)` |
 | `TlsConfig.copy(...)`, `TlsServerConfig.copy(...)` | the `with` functions they already had |
@@ -359,7 +359,7 @@ An option value with a rule (a positive duration, a count of one or more, a rang
 | `FirstBytes.range(a, b)` | `FirstBytes.of(a, b)`: `Made.Ok(bytes)`, `Made.FirstOutOfRange(given)` or `Made.LastOutOfRange(given)`; a constant range is `FirstBytes.matching { it in a..b }` |
 | `ShareLimits.Default.withInboxSlots(n)` (and the other two) | `ShareLimits.of(inbox, outbox, slotBytes)`, and the `with` functions, answer `Made.Ok(limits)`, `Made.NoInboxSlots`, `Made.NoOutboxSlots` or `Made.SlotBytesOutOfRange` |
 
-```kotlin given="base: QuicOptions, timeout: kotlin.time.Duration"
+```kotlin given="base: QuicClientOptions, timeout: kotlin.time.Duration"
 val options =
     when (val made = IdleTimeout.After.of(timeout)) {
         is IdleTimeout.After.Made.Ok -> base.withIdleTimeout(made.timeout)

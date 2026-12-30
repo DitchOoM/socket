@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
@@ -48,6 +49,7 @@ internal class ChainReportingTrustManager(
         socket: Socket?,
     ) = reporting(chain) { delegate.checkServerTrusted(chain, authType, socket) }
 
+    @OptIn(InsecureTlsApi::class)
     override fun checkServerTrusted(
         chain: Array<out X509Certificate>?,
         authType: String?,

@@ -211,7 +211,10 @@ val config = TransportConfig.Default.withBufferFactory(BufferFactory.determinist
 ## Connection State
 
 ```kotlin given="socket: TcpConnection"
-val isOpen: Boolean = socket.isOpen
+when (val life = socket.life()) {
+    TcpConnectionLife.Open -> println("open")
+    is TcpConnectionLife.Ended -> println("ended: ${life.end}")
+}
 when (val local = socket.localPort()) {
     is ConnectionPort.Known -> println("from port ${local.port}")
     ConnectionPort.Unknown -> println("not open yet, or not any more")
@@ -219,6 +222,9 @@ when (val local = socket.localPort()) {
 ```
 
 `remotePort()` answers the same for the peer's side.
+
+`life()` says what this side knows now. A peer that went away without a word is found by a read or a write, not by asking; and a peer's FIN ends only
+its own direction, so the connection stays open until you close it.
 
 ## Counting what a connection moved
 

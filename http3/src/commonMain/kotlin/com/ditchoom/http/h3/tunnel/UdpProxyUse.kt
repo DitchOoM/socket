@@ -196,7 +196,10 @@ public class UdpTunnelLimits private constructor(
     }
 }
 
-/** How fast tunnels may go. What is over the rate is dropped and counted, as a full socket buffer does it. */
+/**
+ * How fast tunnels may go. What is over the rate is dropped and counted, as a full socket buffer does it. Those who share one are each sure of
+ * an even part of it, and use what the others leave.
+ */
 @ExperimentalHttpApi
 public sealed interface UdpTunnelRate {
     /** As fast as the connection and the network carry it. */

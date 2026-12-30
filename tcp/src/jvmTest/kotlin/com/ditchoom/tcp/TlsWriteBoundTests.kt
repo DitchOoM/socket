@@ -57,7 +57,7 @@ class TlsWriteBoundTests {
                     rawWrite = { from, timeout ->
                         waits += timeout
                         withTimeoutOrNull(timeout) { delay(step) }
-                            ?: throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported))
+                            ?: throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported, bytesTaken = 1))
                         val n = minOf(most, from.byteBuffer.remaining())
                         from.byteBuffer.position(from.byteBuffer.position() + n)
                         n.also { taken += it }
@@ -82,16 +82,18 @@ class TlsWriteBoundTests {
     private suspend fun passes(
         bound: Duration,
         write: suspend () -> Unit,
-    ) {
-        val passed = assertFailsWith<TransportException> { write() }.failure
-        assertEquals(bound, (passed as TransportFailure.Timeout.Write).deadline, "the bound the caller asked for")
+    ): Long {
+        val passed = assertFailsWith<TransportException> { write() }.failure as TransportFailure.Timeout.Write
+        assertEquals(bound, passed.deadline, "the bound the caller asked for")
+        return passed.bytesTaken
     }
 
     @Test
     fun aWriteOfManyRecordsEndsAtItsBound() =
         runTest {
             val socket = SlowSocket(this, step = 4.seconds)
-            passes(10.seconds) { socket.records.wrap(plain(5 * RECORD), 10.seconds) }
+            val taken = passes(10.seconds) { socket.records.wrap(plain(5 * RECORD), 10.seconds) }
+            assertTrue(taken in 2L * RECORD..3L * RECORD, "two records are out and a part of the third, and the answer is $taken")
             assertEquals(10_000, currentTime)
             assertEquals(listOf(10.seconds, 6.seconds, 2.seconds), socket.waits)
             assertEquals(1, socket.cuts, "a part of the write went: the connection cannot go on")
@@ -101,7 +103,7 @@ class TlsWriteBoundTests {
     fun aRecordTakenAFewBytesAtATimeEndsAtTheBoundOfItsWrite() =
         runTest {
             val socket = SlowSocket(this, step = 1.seconds, most = 1)
-            passes(10.seconds) { socket.records.wrap(plain(100), 10.seconds) }
+            assertEquals(100, passes(10.seconds) { socket.records.wrap(plain(100), 10.seconds) })
             assertEquals(10_000, currentTime)
             assertEquals(9, socket.taken, "the tenth step was not over when the bound was")
         }
@@ -110,7 +112,7 @@ class TlsWriteBoundTests {
     fun aMessageOfSeveralPiecesHasOneBound() =
         runTest {
             val socket = SlowSocket(this, step = 4.seconds)
-            passes(10.seconds) { socket.records.wrapAll(10.seconds) { seal -> repeat(5) { seal(plain(10)) } } }
+            passes(10.seconds) { socket.records.wrapAll(10.seconds) { seal -> repeat(5) { seal(plain(10)) } } }.let { }
             assertEquals(10_000, currentTime)
         }
 
@@ -121,7 +123,7 @@ class TlsWriteBoundTests {
             val socket = SlowSocket(this, step = 4.seconds)
             val ahead = async { socket.records.wrap(plain(10), Duration.INFINITE) }
             runCurrent()
-            passes(10.seconds) { socket.records.wrap(plain(3 * RECORD), 10.seconds) }
+            passes(10.seconds) { socket.records.wrap(plain(3 * RECORD), 10.seconds) }.let { }
             assertEquals(10_000, currentTime)
             assertEquals(10, ahead.await().count)
             assertEquals(listOf(Duration.INFINITE, 6.seconds, 2.seconds), socket.waits)
@@ -144,7 +146,7 @@ class TlsWriteBoundTests {
     fun aBoundOfNothingAsksTheSocketOnce() =
         runTest {
             val socket = SlowSocket(this, step = 1.milliseconds)
-            passes(Duration.ZERO) { socket.records.wrap(plain(10), Duration.ZERO) }
+            passes(Duration.ZERO) { socket.records.wrap(plain(10), Duration.ZERO) }.let { }
             assertEquals(listOf(Duration.ZERO), socket.waits)
         }
 

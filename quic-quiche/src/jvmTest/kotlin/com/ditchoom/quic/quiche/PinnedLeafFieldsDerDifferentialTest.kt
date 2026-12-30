@@ -8,8 +8,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.pem
-import java.io.File
+import java.security.KeyStore
 import java.util.Base64
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,8 +23,7 @@ import kotlin.time.Instant
 /**
  * The load-bearing correctness evidence for the hand-rolled DER walk in [parsePinnedLeafFieldsDer]:
  * field-for-field agreement with `java.security` ([parsePinnedLeafFieldsJvm]) — a battle-tested
- * reference X.509 parser — over a real corpus of **127** certificates: the 121 vendored Mozilla NSS
- * roots (`mozilla-ca/cacert.pem`, the bundle already shipped for iOS `verifyPeer=true` trust) plus the
+ * reference X.509 parser — over a real corpus: the roots of the JDK's own trust store, more than a hundred, and the
  * 6 generated `testcerts` fixtures.
  *
  * This is the same evidence standard the repo already applies to its other hand-rolled codec (the
@@ -31,7 +32,7 @@ import kotlin.time.Instant
  * A mismatch here means the walk is wrong on a real-world certificate shape — treat it as a stop-ship
  * for the Apple constraint enforcement this parser backs, not as a test to relax.
  *
- * **What the corpus does and does not cover.** All 127 entries are self-signed roots or OpenSSL-minted
+ * **What the corpus does and does not cover.** All entries are self-signed roots or OpenSSL-minted
  * fixtures, and every one of them encodes its validity as a seconds-precision `Z`-terminated UTCTime or
  * GeneralizedTime and its key as a namedCurve EC or an RSA key. So "agreement over the corpus" is a
  * statement about those shapes, not about X.509 in general — and in particular the corpus contains
@@ -41,8 +42,7 @@ import kotlin.time.Instant
  *
  * Runs on the JVM only (that is where the reference parser lives); the corpus is platform-independent,
  * so the same bytes exercised here are what every other target runs through the identical quicheMain
- * code. `AppleMozillaCaDerParseTest` re-walks the same 121 roots on macOS **and** the iOS simulator to
- * prove the K/N compilation of it behaves, and `PinnedLeafFieldsDerTests` pins frozen vectors everywhere.
+ * code. `PinnedLeafFieldsDerTests` pins frozen vectors everywhere.
  */
 class PinnedLeafFieldsDerDifferentialTest {
     /**
@@ -57,14 +57,14 @@ class PinnedLeafFieldsDerDifferentialTest {
     private var ecP256Seen = 0
 
     @Test
-    fun agreesWithJavaSecurityOverTheMozillaRootCorpus() {
-        val certs = mozillaRootDers()
-        assertTrue(certs.size >= 100, "expected the vendored Mozilla bundle, found ${certs.size} certificates")
-        certs.forEachIndexed { index, der -> assertAgrees("mozilla-ca/cacert.pem[$index]", der) }
+    fun agreesWithJavaSecurityOverTheJdksRoots() {
+        val certs = jdkRootDers()
+        assertTrue(certs.size >= 100, "expected the JDK's trust store, found ${certs.size} certificates")
+        certs.forEachIndexed { index, der -> assertAgrees("cacerts[$index]", der) }
         assertEquals(certs.size, comparisons, "every parsed root must have been compared field-for-field")
         assertTrue(comparisons >= 100, "only $comparisons comparisons ran — the corpus did not load")
         assertTrue(ecP256Seen > 0, "no EC P-256 root in the corpus: the isEcP256 comparison would be vacuously all-false")
-        println("PinnedLeafFieldsDerDifferentialTest: $comparisons Mozilla roots compared ($ecP256Seen EC P-256), 0 mismatches")
+        println("PinnedLeafFieldsDerDifferentialTest: $comparisons roots compared ($ecP256Seen EC P-256), 0 mismatches")
     }
 
     @Test
@@ -170,13 +170,13 @@ class PinnedLeafFieldsDerDifferentialTest {
         return buf
     }
 
-    private fun mozillaRootDers(): List<ByteArray> = PEM_BLOCK.findAll(mozillaCaPem().readText()).map { pemToDer(it.value) }.toList()
-
-    /** The bundle is vendored in the module, so resolve it relative to the module dir (the test cwd). */
-    private fun mozillaCaPem(): File {
-        val candidates = listOf(File("mozilla-ca/cacert.pem"), File("quic-quiche/mozilla-ca/cacert.pem"))
-        return candidates.firstOrNull { it.isFile }
-            ?: error("mozilla-ca/cacert.pem not found from ${File(".").absolutePath} — tried ${candidates.map { it.path }}")
+    private fun jdkRootDers(): List<ByteArray> {
+        val managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        managers.init(null as KeyStore?)
+        return managers.trustManagers
+            .filterIsInstance<X509TrustManager>()
+            .flatMap { it.acceptedIssuers.toList() }
+            .map { it.encoded }
     }
 
     private fun fixturePem(name: String): String =

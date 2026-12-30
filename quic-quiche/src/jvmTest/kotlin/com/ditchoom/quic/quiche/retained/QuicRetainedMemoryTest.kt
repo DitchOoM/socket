@@ -13,25 +13,26 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.edge.StreamInbox
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.retained.QuicRetainedPeer.SEVERAL
 import com.ditchoom.quic.quiche.serveQuic
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -288,13 +289,13 @@ class QuicRetainedMemoryTest {
         asAnApp {
             val scope = CoroutineScope(Dispatchers.Default)
             val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
-            val served = serveQuic(tls, retainedClientOptions, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val served = serveQuic(tls, retainedClientOptions.forServer(), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
             val serving =
                 scope.launch {
                     listener.serve {
                         bufferFactory.let { memory ->
-                            handleStreams { answersAtTheEnd(this as QuicStream, memory) }
+                            acceptEachStream { answersAtTheEnd(this as QuicStream, memory) }
                         }
                     }
                 }
@@ -368,10 +369,11 @@ class QuicRetainedMemoryTest {
     ) = asAnApp {
         val scope = CoroutineScope(Dispatchers.Default)
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
+                .forServer()
                 .withAcceptQueue((AcceptQueueLength.of(WARM_UP + many) as AcceptQueueLength.Made.Ok).length)
                 .let { if (mode == SEVERAL) it.withMultipath(QuicMultipath.OneSpare) else it }
         val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))

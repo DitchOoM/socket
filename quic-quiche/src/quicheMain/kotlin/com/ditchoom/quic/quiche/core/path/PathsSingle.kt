@@ -3,12 +3,15 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.quiche.KnownPaths
+import com.ditchoom.quic.quiche.QuicConnStats
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.RttSample
 import com.ditchoom.quic.quiche.core.udp.SockAddr
+import com.ditchoom.quic.quiche.readCounters
 import com.ditchoom.quic.quiche.readStats
 import kotlin.time.Duration
 
@@ -32,8 +35,11 @@ internal class SinglePath(
         return PathRead.Read(stats.recv, stats.totalPtoCount, sample, stats.lost)
     }
 
-    /** The connection's statistics and its active path's, whichever path that is now. Allocates: read on request only. */
-    fun stats(): QuicStatsRead = q.api.readStats(q.handle)
+    /** The connection's statistics and those of its paths, as [known] places them. Allocates: read on request only. */
+    fun stats(known: KnownPaths): QuicStatsRead = q.api.readStats(q.handle, known)
+
+    /** The connection's counters alone. */
+    fun counters(): QuicConnStats = q.api.readCounters(q.handle)
 }
 
 /** A reading of the path's statistics. */

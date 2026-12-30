@@ -12,13 +12,14 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.Urgency
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
@@ -100,7 +101,7 @@ class DriverCallReplayTests {
 
     /** The recordings of the last connection [scenario] made. */
     private fun recording(
-        options: (QuicOptions) -> QuicOptions = { it },
+        options: (QuicClientOptions) -> QuicClientOptions = { it },
         network: FakeDatagramLink.() -> Unit = {},
         setup: TransportSetup = SETUP,
         certificate: TestCertificate = TestCertificate.Rsa2048,
@@ -125,7 +126,7 @@ class DriverCallReplayTests {
         serverOptions = setup.toOptions(ALPN).withTrace(into(served))
         VirtualPair.with(
             clientOptions,
-            serverOptions = { serverOptions },
+            serverOptions = { serverOptions.forServer() },
             network = network,
             tls = coreTlsConfig(certificate),
         ) { pair ->
@@ -193,7 +194,7 @@ class DriverCallReplayTests {
                 val first = pair.reconnect(clientOptions).connection
                 pair.runUntil { first.sessionTicket.value is QuicSessionTicketState.Issued }
                 val ticket = assertIs<QuicSessionTicketState.Issued>(first.sessionTicket.value).ticket
-                pair.restartServer(serverOptions)
+                pair.restartServer(serverOptions.forServer())
                 // As when the system gives the new server the port of the one before it.
                 held.keep(QuicSessionKey.of(Host("localhost"), Port(pair.server.port), clientOptions), ticket)
                 val client = pair.reconnect(clientOptions).connection
@@ -252,8 +253,8 @@ class DriverCallReplayTests {
     }
 
     /** What the running scenario's client connects with. */
-    private lateinit var clientOptions: QuicOptions
-    private lateinit var serverOptions: QuicOptions
+    private lateinit var clientOptions: QuicClientOptions
+    private lateinit var serverOptions: QuicClientOptions
 
     @Test
     fun aMoveToAnotherAddress() {

@@ -41,6 +41,8 @@ internal class FaultyChannel(
     override val maxPayload: ByteCount get() = inner.maxPayload
     override val delivery: DatagramDelivery get() = inner.delivery
 
+    override val inARow get() = inner.inARow
+
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = inner.receiveStep(handler)
 
     override fun send(

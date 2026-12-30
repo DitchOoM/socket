@@ -3,10 +3,9 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.http.h3.client.PeerSwitch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Phase 0 — pure, deterministic tests for WebTransport SETTINGS (no I/O): the [Http3Settings]
@@ -23,16 +22,16 @@ class WebTransportSettingsTests {
                 Http3SettingId.H3_DATAGRAM to 1L,
                 Http3SettingId.WEBTRANSPORT_MAX_SESSIONS to 42L,
             )
-        assertTrue(s.enableConnectProtocol)
-        assertTrue(s.h3DatagramEnabled)
+        assertEquals(PeerSwitch.On, s.enableConnectProtocol)
+        assertEquals(PeerSwitch.On, s.h3Datagram)
         assertEquals(42L, s.wtMaxSessions)
     }
 
     @Test
     fun defaults_whenAbsent() {
         val s = Http3Settings(emptyList())
-        assertFalse(s.enableConnectProtocol)
-        assertFalse(s.h3DatagramEnabled)
+        assertEquals(PeerSwitch.NotSent, s.enableConnectProtocol)
+        assertEquals(PeerSwitch.NotSent, s.h3Datagram)
         assertEquals(0L, s.wtMaxSessions)
     }
 }

@@ -171,13 +171,12 @@ internal class ReadLend(
         return wake(waiting, how, bytes.answer, decoded) { connection.edge.handed.add(listed) }
     }
 
-    /** The receiver that took the stream has what is kept, with its memory; it finds none when the stream was let go meanwhile. */
-    fun passed(): LentBytes =
-        if (moved(ReadHold.Passing, ReadHold.Left)) bytes else LentBytes(connection.edge.reads, connection.bufferFactory)
+    /** The bytes the reads kept, for the receiver that took them over ([passedTo]). */
+    fun kept(): LentBytes = bytes
 
     override fun keptCount(): Int = bytes.kept()
 
-    override fun rests() = bytes.rest()
+    override fun rests() = bytes.rest { connection.edge.behind(stream, it) }
 
     override fun heldBack(bytes: ReadBuffer) = connection.edge.heldDone(stream, bytes, Unread.Kept)
 
@@ -209,7 +208,7 @@ internal class ReadLend(
 
     override fun afterEnd(need: Int): ReadNext = connection.afterEnd(stream, need)
 
-    override fun unmetAfterEnd(): ReadNext = connection.unmetAfterEnd()
+    override fun unmetAfterEnd(): ReadNext = connection.unmetAfterEnd(stream)
 
     override fun woken(
         waiting: ReadHold.Waiting,

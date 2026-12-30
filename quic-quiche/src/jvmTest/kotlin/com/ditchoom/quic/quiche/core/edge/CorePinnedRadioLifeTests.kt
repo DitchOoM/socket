@@ -175,7 +175,7 @@ class CorePinnedRadioLifeTests {
                         Silent(io).also { silent = it }
                     }
                 silent?.dead = true
-                val end = withTimeout(RIG_WAIT) { client.connection.public().awaitConnectionEnd() }
+                val end = withTimeout(RIG_WAIT) { client.connection.public().awaitQuicEnd() }
                 assertIs<QuicConnectionEnd.TimedOut.Idle>(end)
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "an idle connection lets its request go once")
@@ -298,7 +298,7 @@ class CorePinnedRadioLifeTests {
 
     private fun anyHandle() = NetworkPin.Handle(RIG_HANDLE)
 
-    private fun radiosStates(): Flow<RadioNow> = MutableStateFlow(RadioNow.Attached)
+    private fun radiosStates(): Flow<RadioNow> = MutableStateFlow(RadioNow.Lost)
 
     /** A socket that, once [dead], sends nothing and hears nothing: the path goes silent and the connection idles out. */
     private class Silent(

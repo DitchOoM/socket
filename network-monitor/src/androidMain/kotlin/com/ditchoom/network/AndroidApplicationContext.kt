@@ -1,6 +1,7 @@
 package com.ditchoom.network
 
 import android.content.Context
+import com.ditchoom.outcome.Value
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -17,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 private val applicationContext = AtomicReference<Context?>(null)
 
 /**
- * Records the application [Context] that [NetworkMonitor.Companion.androidOrNull] (and therefore
+ * Records the application [Context] that [NetworkMonitor.Companion.openAndroid] (and therefore
  * `NetworkMonitor.open()`) will use, **without** constructing a monitor or registering any
  * `ConnectivityManager` callback.
  *
@@ -31,8 +32,20 @@ fun NetworkMonitor.Companion.installAndroidApplicationContext(context: Context) 
     applicationContext.set(context.applicationContext)
 }
 
+/** What [openAndroid] answered. */
+sealed interface AndroidMonitorOpen {
+    /** A reactive [monitor], the caller's to [close][NetworkMonitor.close]. */
+    @Value
+    class Opened(
+        val monitor: NetworkMonitor,
+    ) : AndroidMonitorOpen
+
+    /** No application [Context] is known: App Startup did not run, and nobody called [installAndroidApplicationContext]. */
+    data object NoApplicationContext : AndroidMonitorOpen
+}
+
 /**
- * A reactive [AndroidNetworkMonitor] if an application [Context] is known, else `null`.
+ * Opens a reactive [AndroidNetworkMonitor] if an application [Context] is known.
  *
  * Public because the owning platform module (`com.ditchoom:socket`) delegates its Android
  * platform-monitor actual (behind `NetworkMonitor.open()`) here across the module boundary — the same delegation
@@ -43,14 +56,18 @@ fun NetworkMonitor.Companion.installAndroidApplicationContext(context: Context) 
  * calls this at most once per process, so prefer that over calling this repeatedly. Android allows an app 100 callbacks at a time;
  * past them this throws an [IllegalStateException] that says so.
  */
-fun NetworkMonitor.Companion.androidOrNull(): NetworkMonitor? = applicationContext.get()?.let(::AndroidNetworkMonitor)
+fun NetworkMonitor.Companion.openAndroid(): AndroidMonitorOpen =
+    when (val context = applicationContext.get()) {
+        null -> AndroidMonitorOpen.NoApplicationContext
+        else -> AndroidMonitorOpen.Opened(AndroidNetworkMonitor(context))
+    }
 
 /**
- * Whether an application [Context] has been captured — i.e. whether [androidOrNull] would return a
+ * Whether an application [Context] has been captured — i.e. whether [openAndroid] would open a
  * reactive monitor — **without constructing anything**.
  *
  * This is the configuration-time question: *"if I ask for a monitor here, will it be pushed or polled?"*
- * Every other way to answer it has a side effect. [androidOrNull] and `NetworkMonitor.open()` build
+ * Every other way to answer it has a side effect. [openAndroid] and `NetworkMonitor.open()` build
  * a monitor that registers a `ConnectivityManager.NetworkCallback`, so a caller probing for reactivity
  * has to register and immediately unregister one. `NetworkMonitor.shared()` is worse in the
  * negative case: it caches whatever it built for the life of the process, so probing an Android app
@@ -68,14 +85,11 @@ fun NetworkMonitor.Companion.androidOrNull(): NetworkMonitor? = applicationConte
 fun NetworkMonitor.Companion.hasAndroidApplicationContext(): Boolean = applicationContext.get() != null
 
 /**
- * Clears the captured application [Context], restoring the "App Startup never ran" state.
- *
- * **Test-only**, and the Android half of [NetworkMonitor.Companion.resetProcessDefaultForTesting] —
- * see there for why a one-way process-global is untestable without it. Needed to exercise the
- * degraded path: [hasAndroidApplicationContext] returning false, [androidOrNull] returning null, and
- * the Android `NetworkMonitor.open()` falling back to [PollingNetworkMonitor].
+ * Forgets the captured [Context], as in a process where nothing captured one. An app has no use for it: tests call `forgetAndroidContext()` of
+ * `:testkit`, which is this.
  */
-fun NetworkMonitor.Companion.resetAndroidContextForTesting() {
+@InternalNetworkApi
+fun NetworkMonitor.Companion.forgetAndroidApplicationContext() {
     applicationContext.set(null)
 }
 

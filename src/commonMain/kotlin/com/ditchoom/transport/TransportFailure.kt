@@ -497,13 +497,18 @@ sealed interface TransportFailure : Failure {
             override val kind: FailureKind get() = FailureKind.tooSlow
         }
 
-        /** A write exceeded [deadline]. */
+        /**
+         * A write exceeded [deadline] with [bytesTaken] bytes of it out. 0: none of it left, so it may be made again, on this connection if it is
+         * still open. More: a part may have reached the peer, so the connection is closed; what the system had without saying how much of it it sent
+         * counts as out. A write that was whole on the wire as the bound passed is no timeout.
+         */
         @Value
         class Write(
             val deadline: Duration,
             override val localStall: LocalStall,
+            val bytesTaken: Long,
         ) : Timeout {
-            override val description: String get() = "Write timed out after $deadline"
+            override val description: String get() = "Write timed out after $deadline, $bytesTaken bytes of it out"
             override val kind: FailureKind get() = FailureKind.tooSlow
         }
 
@@ -699,7 +704,7 @@ enum class TlsIdentityFault(
     /** The platform cannot serve TLS from a TCP server. */
     ServerTlsUnsupported("this platform cannot terminate TLS on a TCP server yet"),
 
-    /** The platform cannot use a PEM identity; use [TlsIdentity.pkcs12] (Apple takes PKCS#12 only). */
+    /** The system cannot use a PEM identity (an Apple system without `SecIdentityCreate`); use [TlsIdentity.pkcs12]. */
     PemUnsupportedOnPlatform("this platform cannot use a PEM identity; use TlsIdentity.pkcs12"),
 
     /** The platform cannot serve [ClientAuth.Optional] (Apple: Network.framework has no way to ask without requiring). */

@@ -17,21 +17,22 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.harness.QuicHarnessConfig
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipGate
@@ -43,7 +44,6 @@ import com.ditchoom.testsuite.quic.isAppleKNative
 import com.ditchoom.testsuite.quic.quicHarnessAvailability
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -63,10 +63,10 @@ import kotlin.time.Duration.Companion.seconds
  * launched directly on the macos-latest runner (no Docker) for the Apple path.
  *
  * TLS trust is platform-specific (see the `applePinnedTrust` field). Non-Apple
- * targets connect with `certificateCheck = CertificateCheck.Skipped` and accept the peer cert directly
+ * targets connect with `certificateCheck = QuicCertificateCheck.Skipped` and accept the peer cert directly
  * — we're exercising the QUIC client API surface (handshake, stream open,
  * write+read, multi-stream IDs), not cert validation. The Apple path PINS the
- * harness CA via [QuicOptions.trust], so quiche's BoringSSL
+ * harness CA via [QuicClientOptions.trust], so quiche's BoringSSL
  * validates the chain against it as the sole anchor. The peer serves
  * `valid.crt` (SAN DNS:localhost), so Apple connects via `localhost` to satisfy
  * the hostname check.
@@ -78,9 +78,9 @@ import kotlin.time.Duration.Companion.seconds
 class QuicHarnessIntegrationTests {
     private val bufferFactory = BufferFactory.deterministic()
 
-    // Apple runs certificateCheck = CertificateCheck.Required() and PINS the harness CA via
+    // Apple runs certificateCheck = QuicCertificateCheck.Required.Default and PINS the harness CA via
     // ClientTrust.Anchors, so quiche validates the chain against ca.crt as
-    // the sole anchor. Other targets keep certificateCheck = CertificateCheck.Skipped and accept the
+    // the sole anchor. Other targets keep certificateCheck = QuicCertificateCheck.Skipped and accept the
     // self-signed peer cert directly. No platform forces the asymmetry; it is
     // kept because it exercises the pinning path on a real target.
     private fun harnessTrust(): ClientTrust =
@@ -91,16 +91,15 @@ class QuicHarnessIntegrationTests {
 
     private val applePinnedTrust = isAppleKNative()
     private val quicOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             // ALPN must match what QuicEchoTestServer advertises — see
             // QuicEchoTestServer.kt's `applicationProtocols = listOf(ApplicationProtocol("test"))`.
             .withApplicationProtocols(listOf(ApplicationProtocol(QuicHarnessConfig.alpn)))
-            .withCertificateCheck(if (applePinnedTrust) CertificateCheck.Required() else CertificateCheck.Skipped)
-            // Pin the harness CA on Apple (no-op elsewhere). caCertPem is null when
-            // the cert matrix wasn't generated — then Apple falls back to default
+            // Pin the harness CA on Apple. caCertPem is null when the cert matrix wasn't generated — then Apple falls back to default
             // trust and gracefully SKIPs below rather than failing the build.
-            .withTrust(harnessTrust())
-            .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
+            .withCertificateCheck(
+                if (applePinnedTrust) QuicCertificateCheck.Required.Default.withRoots(harnessTrust()) else QuicCertificateCheck.Skipped,
+            ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // Apple connects via the SAN-matching DNS name "localhost" (valid.crt has
     // DNS:localhost) so the hostname check passes; other targets use the
@@ -220,7 +219,7 @@ class QuicHarnessIntegrationTests {
         runAgainstHarness(quicOptions.withDatagrams(DatagramSupport.Enabled()), block)
 
     private suspend fun runAgainstHarness(
-        options: QuicOptions,
+        options: QuicClientOptions,
         block: suspend (QuicConnection) -> Unit,
     ) {
         // Apple simulator launched via KGP's default `simctl spawn --standalone`, which runs
@@ -294,7 +293,7 @@ class QuicHarnessIntegrationTests {
     /**
      * Handles a SERVER-initiated stream (issue #112). The echo peer opens one stream toward
      * the client and writes a fixed greeting, exercising the path where peer-initiated
-     * streams reach [QuicConnection.handleStreams] — what an HTTP/3 client needs for the server's
+     * streams reach [QuicConnection.acceptEachStream] — what an HTTP/3 client needs for the server's
      * control + QPACK unidirectional streams.
      */
     @Test
@@ -306,7 +305,7 @@ class QuicHarnessIntegrationTests {
                         val greeting = CompletableDeferred<String>()
                         val handling =
                             launch {
-                                connection.handleStreams {
+                                connection.acceptEachStream {
                                     when (this) {
                                         is QuicStream -> greeting.complete(readAll(this.receive))
                                         is QuicReceiveStream -> greeting.complete(readAll(this))

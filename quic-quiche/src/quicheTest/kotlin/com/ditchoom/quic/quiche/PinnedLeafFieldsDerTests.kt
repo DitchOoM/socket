@@ -28,7 +28,7 @@ import kotlin.time.Instant
  * question, covered by `ServerCertificatePinConstraintsTests`, not this one.
  *
  * Agreement with a reference X.509 parser over a real corpus is asserted separately, by
- * `PinnedLeafFieldsDerDifferentialTest` (vs `java.security`, over 121 Mozilla roots + 6 fixtures).
+ * `PinnedLeafFieldsDerDifferentialTest` (vs `java.security`, over the JDK's roots + 6 fixtures).
  */
 class PinnedLeafFieldsDerTests {
     // --- positives: real certificates, bytes frozen at the time this test was written ---
@@ -66,7 +66,7 @@ class PinnedLeafFieldsDerTests {
     }
 
     /**
-     * The one certificate in the vendored 121-root Mozilla corpus that encodes both validity fields as
+     * The one certificate among the 121 public roots a list of 2026 had that encodes both validity fields as
      * GeneralizedTime (`0x18`) rather than UTCTime — Certum Trusted Network CA 2. Its `notAfter` is in
      * 2046, past the UTCTime century pivot, which is exactly why it uses the wider type.
      */
@@ -358,7 +358,7 @@ class PinnedLeafFieldsDerTests {
             )
 
         /**
-         * Certum Trusted Network CA 2, from the vendored `mozilla-ca/cacert.pem` — the one root of 121
+         * Certum Trusted Network CA 2 — the one root of 121 public ones
          * whose validity is GeneralizedTime (`0x18`) rather than UTCTime. Frozen.
          */
         val GENERALIZED_TIME_CA =

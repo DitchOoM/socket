@@ -127,15 +127,17 @@ import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.WaitEnd
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
@@ -258,7 +260,7 @@ public class Http3Connection private constructor(
     public val bufferFactory: BufferFactory get() = link.bufferFactory
 
     private val peerSettingsDeferred = CompletableDeferred<Http3Settings>()
-    private val _goAway = MutableStateFlow<Long?>(null)
+    private val _goAway = MutableStateFlow<Http3GoAway>(Http3GoAway.NotReceived)
 
     // Completed by the next GOAWAY, then replaced: a request watches it with one small handler, no coroutine of its own (a collector of
     // [goAway] per request cost 1.1 KB of the 1.8 KB a request through the lane allocated).
@@ -273,18 +275,19 @@ public class Http3Connection private constructor(
 
     // Read from the deferred itself: whoever it told finds the error here too, on whatever thread it runs.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val connectionErrorOrNull: Http3StreamException?
+    internal val connectionErrorOrNull: Http3StreamException?
         get() = if (connectionErrorDeferred.isCompleted) connectionErrorDeferred.getCompleted() else null
 
     /**
      * The first fatal connection-level protocol error detected on a critical stream (the peer's
-     * control stream — RFC 9114 §8), or null if none. Carries the [Http3ErrorCode] the endpoint
-     * would put on a CONNECTION_CLOSE. Once non-null the connection is unusable: a [request]
+     * control stream — RFC 9114 §8), or [Http3ConnectionError.None]. Carries the [Http3ErrorCode] the endpoint
+     * would put on a CONNECTION_CLOSE. Once raised the connection is unusable: a [request]
      * issued after it fails with this very exception, so a caller that
      * did not check first still learns the recorded reason rather than a transport close. See
      * [awaitConnectionError] to suspend until one occurs.
      */
-    public val connectionError: Http3StreamException? get() = connectionErrorOrNull
+    public val connectionError: Http3ConnectionError
+        get() = connectionErrorOrNull?.let { Http3ConnectionError.Raised(it) } ?: Http3ConnectionError.None
 
     /**
      * Suspends until a fatal connection-level protocol error is detected, then returns it. A connection that ends
@@ -333,6 +336,12 @@ public class Http3Connection private constructor(
     /** Whether its network lies beside a VPN it did not move into yet: new calls belong in there. */
     internal fun isBesideVpn(): Boolean = link.isBesideVpn()
 
+    /** Whether the server answers what it is asked, over the network the connection is on. */
+    internal val answering: StateFlow<PeerAnswering> get() = link.answering
+
+    /** The time as the connection's config measures it. */
+    internal fun now(): Nanos = link.clock.now()
+
     private val decoder =
         QpackDecoderDriver(
             QpackDecoder(QPACK_MAX_TABLE_CAPACITY, DEFAULT_MAX_FIELD_SECTION_SIZE, QPACK_BLOCKED_STREAMS),
@@ -353,12 +362,11 @@ public class Http3Connection private constructor(
     // acknowledgment accounting that has to be ordered with its writes.
 
     /**
-     * The last client-initiated stream id the peer will process, from a server GOAWAY frame
-     * (RFC 9114 §7.2.6), or null until one is received. Once non-null, callers should stop
-     * issuing [request]s — the server is shutting the connection down gracefully. Holds the
+     * What the server's GOAWAY said (RFC 9114 §7.2.6), [Http3GoAway.NotReceived] until one is here. Once one is, callers
+     * should stop issuing [request]s — the server is shutting the connection down gracefully. Holds the
      * lowest id seen across repeated GOAWAYs (ids are non-increasing).
      */
-    public val goAway: StateFlow<Long?> get() = _goAway.asStateFlow()
+    public val goAway: StateFlow<Http3GoAway> get() = _goAway.asStateFlow()
 
     /**
      * Suspends until the peer's control stream has delivered its SETTINGS frame (RFC 9114
@@ -679,7 +687,7 @@ public class Http3Connection private constructor(
      * Opens a UDP tunnel (RFC 9298) through the proxy at the other end of this connection, as [request] asks, or answers why there is none
      * ([com.ditchoom.http.h3.tunnel.UdpTunnelNotOpened]). The caller closes the tunnel; it ends with the connection at the latest, and a
      * graceful close of the connection ends it once the requests are done. The connection needs QUIC datagrams:
-     * `QuicOptions.withDatagrams(DatagramSupport.Enabled())`. The config's interceptors do not see it.
+     * `QuicClientOptions.withDatagrams(DatagramSupport.Enabled())`. The config's interceptors do not see it.
      */
     public suspend fun openUdpTunnel(request: UdpTunnelRequest): Outcome<UdpTunnel> =
         UdpTunnelClient(this, tunnels, scope).open(TunnelToTarget(request))
@@ -768,13 +776,14 @@ public class Http3Connection private constructor(
     }
 
     /** Whether the server's GOAWAY says it does not process a request on stream [streamId] (RFC 9114 section 5.2). */
-    internal fun refusesRequestOn(streamId: Long): Boolean {
-        val firstRefused = _goAway.value
-        return firstRefused != null && streamId >= firstRefused
-    }
+    internal fun refusesRequestOn(streamId: Long): Boolean =
+        when (val said = _goAway.value) {
+            is Http3GoAway.Received -> streamId >= said.firstRefused.value
+            Http3GoAway.NotReceived -> false
+        }
 
     /** Whether the server has sent GOAWAY. */
-    internal val goingAway: Boolean get() = _goAway.value != null || !flights.accepting
+    internal val goingAway: Boolean get() = _goAway.value != Http3GoAway.NotReceived || !flights.accepting
 
     /** The server's SETTINGS within the read deadline, or why there are none. */
     internal suspend fun awaitPeerSettings(): PeerSettingsSeen {
@@ -1307,7 +1316,7 @@ public class Http3Connection private constructor(
      * also when the connection's scope was over before the router began.
      */
     private fun startRouter() {
-        scope.startOwed(begins = Begins.Always, work = { link.handleStreams(ReceiveAbandoned.Nobody) { stream -> route(stream) } }) {
+        scope.startOwed(begins = Begins.Always, work = { link.acceptEachStream(ReceiveAbandoned.Nobody) { stream -> route(stream) } }) {
             if (!peerSettingsDeferred.isCompleted) {
                 peerSettingsDeferred.completeExceptionally(Http3StreamException(Http3Violation.ConnectionClosedBeforeSettings))
             }
@@ -1565,7 +1574,7 @@ public class Http3Connection private constructor(
                     // Reject duplicate / reserved-HTTP/2 setting ids (H3_SETTINGS_ERROR) before
                     // exposing the settings; the throw is caught below and aborts the connection.
                     val peerSettings = validatePeerSettings(first.entries)
-                    peerSettings.maxFieldSectionSize?.let { peerFieldSectionLimit = it }
+                    peerFieldSectionLimit = peerSettings.maxFieldSectionSize.sizeOrMax
                     link.watch.tell { SettingsReceived(it, H3Role.Client, peerSettings) }
                     peerSettingsDeferred.complete(peerSettings)
                     readControlFrames(reader)
@@ -1613,8 +1622,14 @@ public class Http3Connection private constructor(
                 is Http3Frame.GoAway -> {
                     // §7.2.6: from a server it names a client-initiated bidirectional stream (the low two bits of its id are 00).
                     if (frame.id and 0x3L != 0L) throw Http3StreamException(Http3Violation.Ids.GoawayNotRequestStream(frame.id))
-                    val lowest = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
-                    _goAway.value = lowest
+                    val lowest =
+                        frame.loweringFrom(
+                            when (val before = _goAway.value) {
+                                is Http3GoAway.Received -> before.firstRefused.value
+                                Http3GoAway.NotReceived -> Long.MAX_VALUE
+                            },
+                        )
+                    _goAway.value = Http3GoAway.Received(GoAwayId(lowest))
                     // The value first, then the swap, then the completion: a watcher that loads the old one is completed, one that loads the new
                     // one has seen the value.
                     goAwayNext.exchange(CompletableDeferred()).complete(lowest)

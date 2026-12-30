@@ -515,6 +515,20 @@ final class com.ditchoom.webtransport/WebTransportRejected : com.ditchoom.outcom
     final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportRejected.toString|toString(){}[0]
 }
 
+final class com.ditchoom.webtransport/WebTransportSessionCut : com.ditchoom.sansio/Unfinished { // com.ditchoom.webtransport/WebTransportSessionCut|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/UnfinishedWhy) // com.ditchoom.webtransport/WebTransportSessionCut.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.UnfinishedWhy){}[0]
+
+    final val at // com.ditchoom.webtransport/WebTransportSessionCut.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.webtransport/WebTransportSessionCut.at.<get-at>|<get-at>(){}[0]
+    final val why // com.ditchoom.webtransport/WebTransportSessionCut.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.webtransport/WebTransportSessionCut.why.<get-why>|<get-why>(){}[0]
+
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.webtransport/WebTransportSessionCut.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportSessionCut.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportSessionCut.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportSessionCut.toString|toString(){}[0]
+}
+
 final value class com.ditchoom.webtransport/WebTransportAppErrorCode : com.ditchoom.io/StreamCode { // com.ditchoom.webtransport/WebTransportAppErrorCode|null[0]
     constructor <init>(kotlin/UInt) // com.ditchoom.webtransport/WebTransportAppErrorCode.<init>|<init>(kotlin.UInt){}[0]
 

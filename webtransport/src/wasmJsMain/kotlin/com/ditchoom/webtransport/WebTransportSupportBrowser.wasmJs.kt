@@ -17,7 +17,7 @@ internal actual suspend fun openBrowserSession(
     options: WebTransportOptions,
     pooling: BrowserPooling,
     config: TransportConfig,
-): Outcome<WebTransportSession> {
+): Outcome<BrowserWebTransportSession> {
     // W3C WebTransport serverCertificateHashes: [{ algorithm, value: BufferSource }]. The browser
     // treats these as the sole trust check (no chain validation). Each value is copied to a fresh
     // Uint8Array at the wasm/JS boundary; toJsUint8Array does not advance the source buffer.

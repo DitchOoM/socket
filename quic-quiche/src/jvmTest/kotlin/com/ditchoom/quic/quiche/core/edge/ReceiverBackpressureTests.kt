@@ -9,8 +9,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -84,14 +84,14 @@ class ReceiverBackpressureTests {
                 // Told once the server's handler has read the marker of its stream: whatever is written before is read with it.
                 val markerRead = mapOf(SLOW to CompletableDeferred<Unit>(), FAST to CompletableDeferred<Unit>())
                 withCoreServer(realClock, onConnection = { core ->
-                    core.public().handleStreams {
+                    core.public().acceptEachStream {
                         val stream = this as QuicStream
                         // The first byte names the stream's receiver: S blocks in every call, anything else does not.
                         // The first byte names the receiver; it is read alone, so the pattern starts with the next.
                         val first =
                             stream.receive.seam
                                 .read { it.readByte() }
-                                .getOrElse { return@handleStreams }
+                                .getOrElse { return@acceptEachStream }
                         markerRead.getValue(first).complete(Unit)
                         val upload =
                             if (first == SLOW) {

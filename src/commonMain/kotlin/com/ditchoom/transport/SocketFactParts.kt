@@ -180,7 +180,10 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
             out.put("deadline", deadline)
         }
         is TransportFailure.Timeout.Read -> out.put("readDeadline", deadline)
-        is TransportFailure.Timeout.Write -> out.put("writeDeadline", deadline)
+        is TransportFailure.Timeout.Write -> {
+            out.put("writeDeadline", deadline)
+            out.put("bytesTaken", bytesTaken)
+        }
         is TransportFailure.Timeout.StreamOpen -> out.put("streamOpenDeadline", deadline)
         is IoFault.Unmapped -> {
             out.put("site", Shown(site.phrase))

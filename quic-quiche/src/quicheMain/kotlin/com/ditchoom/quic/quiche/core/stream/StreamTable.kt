@@ -320,6 +320,7 @@ internal class StreamTable(
         if (entryOf(entry.id) !== entry) return
         entries.remove(entry.id.id)
         if (entry.sent is Side.Finished) book.finished(io, entry.id)
+        entry.rests()
         spare.add(entry)
     }
 

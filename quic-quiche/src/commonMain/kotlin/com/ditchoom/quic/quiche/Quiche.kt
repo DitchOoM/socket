@@ -4,12 +4,13 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -32,7 +33,7 @@ object Quiche : QuicEngine {
 
     override suspend fun connect(
         to: Dial,
-        options: QuicOptions,
+        options: QuicClientOptions,
         transport: TransportConfig,
         timeout: Duration,
     ): QuicConnect<QuicConnection> = coreConnect(to, options, transport, timeout)
@@ -40,7 +41,7 @@ object Quiche : QuicEngine {
     override suspend fun serve(
         at: BindTo,
         tls: QuicTlsConfig,
-        options: QuicOptions,
+        options: QuicServerOptions,
         transport: TransportConfig,
     ): QuicServe<QuicListener> = coreServe(at, tls, options, transport)
 
@@ -53,7 +54,7 @@ object Quiche : QuicEngine {
         channel: AnyPeerDatagramChannel,
         peer: SocketAddress,
         identity: Host,
-        options: QuicOptions,
+        options: QuicClientOptions,
         transport: TransportConfig,
         timeout: Duration,
     ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, transport, timeout)
@@ -62,7 +63,7 @@ object Quiche : QuicEngine {
     suspend fun serveOver(
         channel: AnyPeerDatagramChannel,
         tls: QuicTlsConfig,
-        options: QuicOptions,
+        options: QuicServerOptions,
         transport: TransportConfig,
     ): QuicServe<QuicListener> = coreServeOver(channel, tls, options, transport)
 

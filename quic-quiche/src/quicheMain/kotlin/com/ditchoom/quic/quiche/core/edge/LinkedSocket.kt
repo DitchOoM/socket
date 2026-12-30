@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.LinkSocketRefused
+import com.ditchoom.quic.quiche.anyOfItsFamily
 import com.ditchoom.quic.quiche.asNotOpened
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopIo
@@ -300,7 +301,7 @@ internal fun specOf(
     batching: UdpBatching = UdpBatching.Newest,
 ): LinkSpec =
     LinkSpec
-        .of(linkBindOf(bindKeyOf(bind, peer)), binding)
+        .of(linkBindOf(bindKeyOf(bind, peer, clients)), binding)
         .withPeering(
             peering =
                 when (peer) {
@@ -400,10 +401,11 @@ private fun LinkedSocket.besideOf(
 internal fun bindKeyOf(
     bind: PeerKey,
     peer: SocketPeer,
+    clients: ClientSockets,
 ): PeerKey =
     when (peer) {
         is SocketPeer.Unconnected -> if (bind.isWildcard()) PeerKey.v6(bind.port, 0L, 0L) else bind
-        is SocketPeer.Connected -> bind
+        is SocketPeer.Connected -> if (clients == ClientSockets.ConnectedAlongThePath) peer.peer.anyOfItsFamily() else bind
     }
 
 /** The io of a linked socket: a second socket is a link of the same engine, on a port of its own, connected to the same peer. */

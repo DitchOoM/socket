@@ -42,6 +42,31 @@ class AllowedNetworksTests {
     }
 
     @Test
+    fun anAddressIsTheInterfacesInWhicheverFormTheSystemWritesIt() {
+        fun ip(text: String) = (IpAddress.parse(text) as IpParse.Parsed).address
+
+        fun verdict(
+            asked: String,
+            held: String,
+        ) = AllowedNetworks
+            .only(InterfaceHolding(ip(asked)))
+            .verdictOn(NetworkTraits(CarriedBy.Untold, InterfaceNamed.As(InterfaceName("eth1")), setOf(ip(held))))
+
+        for ((asked, held) in listOf(
+            "192.0.2.7" to "::ffff:192.0.2.7",
+            "::ffff:192.0.2.7" to "192.0.2.7",
+            "fe80::1" to "fe80::1%2",
+            "fe80::1%2" to "fe80::1",
+            "fe80::1%eth1" to "fe80::1%2",
+        )) {
+            assertEquals(NetworkVerdict.Allowed, verdict(asked, held), "$asked and $held")
+        }
+        for ((asked, held) in listOf("fe80::1%3" to "fe80::1%2", "fe80::1%eth0" to "fe80::1%2", "192.0.2.8" to "::ffff:192.0.2.7")) {
+            assertEquals(NetworkVerdict.Forbidden, verdict(asked, held), "$asked and $held")
+        }
+    }
+
+    @Test
     fun aNameAndAKindTogetherAllowWhatEitherFits() =
         assertEquals("AFAFFA", AllowedNetworks.only(InterfaceKind.Wifi, InterfaceName("eth1")).verdicts())
 

@@ -3,7 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.quic.trust.ServerRoots
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -44,7 +44,7 @@ import kotlin.concurrent.AtomicInt
 import kotlin.coroutines.resume
 
 /**
- * [AppleTrustSource.SystemTrustStore]: the chain evaluated by Security.framework against the device trust
+ * [ServerRoots.System]: the chain evaluated by Security.framework against the device trust
  * store with an SSL policy for the server name.
  *
  * Evaluated with `SecTrustEvaluateAsyncWithError`, called from the dispatch queue it answers on (its

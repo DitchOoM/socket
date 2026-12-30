@@ -71,6 +71,12 @@ internal sealed interface Several {
     ) : Several
 }
 
+internal fun Several.keepsOneThatWorks(facts: PathFacts): Boolean =
+    when (val now = kept()) {
+        is Spare.None -> false
+        is Spare.Kept -> facts.standing(now.end) == EndStanding.Works
+    }
+
 /** The spare, if it leads where [wanted] says and works: it is the caller's from here. Any other one is let go. */
 internal fun Several.take(wanted: MoveWanted): Spare =
     when (this) {
@@ -170,6 +176,12 @@ internal fun Several.waited(
     when (this) {
         is Several.Off -> Waited.No
         is Several.On -> paths.waited(wanted, home)
+    }
+
+internal fun Several.kept(): Spare =
+    when (this) {
+        is Several.Off -> Spare.None
+        is Several.On -> paths.kept()
     }
 
 /** The end of the spare, or [otherwise]. */
@@ -357,6 +369,8 @@ internal class SeveralPaths(
     }
 
     fun apart(): Boolean = spare is Spare.Kept
+
+    fun kept(): Spare = spare
 
     fun endOr(otherwise: PathEnd): PathEnd =
         when (val now = spare) {

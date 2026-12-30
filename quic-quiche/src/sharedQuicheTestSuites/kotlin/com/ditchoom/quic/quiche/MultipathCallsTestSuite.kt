@@ -68,15 +68,6 @@ abstract class MultipathCallsTestSuite {
         }
 
     @Test
-    fun aRaisedLimitReachesThePeer() =
-        multipath {
-            for (conn in listOf(pair.client, pair.server)) assertEquals(0, on(conn) { connRaiseMaxPathId(conn, MultipathId(6)) })
-            go()
-            assertEquals(PathIdLimit(6L), on(pair.client) { connMaxPathId(pair.client) })
-            assertEquals(ID_LIMIT, on(pair.client) { connRaiseMaxPathId(pair.client, MultipathId(8)) })
-        }
-
-    @Test
     fun idsAreCountedForTheirPath() =
         multipath {
             val (one, two) = listOf(Id(), Id())
@@ -158,17 +149,6 @@ abstract class MultipathCallsTestSuite {
         }
 
     @Test
-    fun aMovedPathKeepsItsId() =
-        twoPaths {
-            assertEquals(QuicheNumber(1L), move(path = 1, endpoint = 7), "the second of the ids for path 1")
-            val asks = pair.sends(pair.client).also { pair.deliver(it, pair.server) }.map { it.clientEndpoint }
-            assertEquals(setOf(0, 7), asks.toSet(), "from its new address, and what is said of its old id on the other path")
-            go()
-            assertEquals(listOf(0, 1), paths(pair.client).map { it.id })
-            assertEquals(QuicheNumber(INVALID_STATE), move(path = 3, endpoint = 8), "path 3 is not open")
-        }
-
-    @Test
     fun anAbandonedPathIsGoneAtBothEnds() =
         twoPaths {
             assertEquals(QUICHE_ERR_INVALID_STATE, on(pair.client) { connAbandonPath(pair.client, MultipathId(1), -1L) }, "no such code")
@@ -189,31 +169,10 @@ abstract class MultipathCallsTestSuite {
         }
 
     @Test
-    fun aStreamGoesWhereItIsPlaced() =
-        twoPaths {
-            fun place(place: StreamPlace) = on(pair.client) { connSetStreamPlace(pair.client, STREAM, place) }
-            assertEquals(INVALID_STREAM_STATE, place(StreamPlace.Carrying), "there is no such stream yet")
-            assertEquals(setOf(0), leavesFrom(STREAM))
-            assertEquals(0, place(StreamPlace.only(MultipathId(1))))
-            assertEquals(setOf(1), leavesFrom(STREAM))
-            assertEquals(0, place(StreamPlace.Carrying))
-            assertEquals(setOf(0), leavesFrom(STREAM))
-            assertEquals(0, place(StreamPlace.prefer(MultipathId(1))))
-            assertEquals(setOf(1), leavesFrom(STREAM))
-            assertEquals(0, place(StreamPlace.Both))
-            assertEquals(setOf(0, 1), leavesFrom(STREAM))
-            // The two that name a path differ once it is gone.
-            assertEquals(0, place(StreamPlace.prefer(MultipathId(3))))
-            assertEquals(setOf(0), leavesFrom(STREAM))
-            assertEquals(0, place(StreamPlace.only(MultipathId(3))))
-            assertEquals(setOf(), leavesFrom(STREAM))
-        }
-
-    @Test
     fun anAnswerLeavesWhereItWasAskedOnceTheServerSaysSo() =
         twoPaths {
             leavesFrom(STREAM)
-            assertEquals(0, on(pair.client) { connSetStreamPlace(pair.client, STREAM, StreamPlace.prefer(MultipathId(1))) })
+            assertEquals(0, on(pair.client) { connCarryOnPath(pair.client, CarryOrder.on(MultipathId(1))) })
             assertEquals(setOf(1), leavesFrom(STREAM), "the question")
             assertEquals(setOf(0), leavesFrom(STREAM, pair.server), "the answer goes with everything else")
             assertEquals(0, on(pair.server) { connAnswerWhereAsked(pair.server) })
@@ -221,22 +180,9 @@ abstract class MultipathCallsTestSuite {
             assertEquals(setOf(1), leavesFrom(STREAM, pair.server), "the answer goes where it was asked")
         }
 
-    @Test
-    fun aHeldPathWritesNothingUntilItMayAgain() =
-        twoPaths {
-            assertEquals(0, on(pair.client) { connHoldPath(pair.client, MultipathId.First, PathWrites.Held) })
-            assertEquals(setOf(), leavesFrom(STREAM))
-            assertEquals(0, on(pair.client) { connHoldPath(pair.client, MultipathId(1), PathWrites.Held) })
-            assertEquals(0, on(pair.client) { connHoldPath(pair.client, MultipathId.First, PathWrites.Go) })
-            assertEquals(setOf(0), leavesFrom(STREAM))
-            assertEquals(QUICHE_ERR_INVALID_STATE, on(pair.client) { connHoldPath(pair.client, MultipathId(2), PathWrites.Held) })
-        }
-
     private companion object {
         val STREAM = QuicStreamId(0L)
         const val LOST_STEPS = 10
-        const val ID_LIMIT = -17
-        const val INVALID_STREAM_STATE = -7
         const val INVALID_STATE = QUICHE_ERR_INVALID_STATE.toLong()
     }
 }

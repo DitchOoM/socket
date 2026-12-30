@@ -2,34 +2,35 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.NegativeByteCountException
 import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 class QuicOptionsTests {
     @Test
     fun validOptions_constructsSuccessfully() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         kotlin.test.assertEquals(listOf(ApplicationProtocol("h3")), options.applicationProtocols)
         kotlin.test.assertEquals(10_485_760.bytes, options.flowControl.initialMaxData)
         kotlin.test.assertEquals(1452.bytes, options.maxUdpPayloadSize)
-        kotlin.test.assertEquals(CertificateCheck.Required(), options.certificateCheck)
+        kotlin.test.assertEquals(QuicCertificateCheck.Required.Default, options.certificateCheck)
     }
 
     @Test
     fun multipleAlpnProtocols() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"), ApplicationProtocol("h3-29")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"), ApplicationProtocol("h3-29")))
         kotlin.test.assertEquals(2, options.applicationProtocols.size)
     }
 
@@ -113,14 +114,14 @@ class QuicOptionsTests {
     }
 
     @Test
-    fun theIdleTimeoutDefaultsToThirtySecondsAndNeverIsItsOwnCase() {
+    fun theIdleTimeoutDefaultsToTwoMinutesAndNeverIsItsOwnCase() {
         assertEquals<IdleTimeout>(
-            (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).idleTimeout,
+            (IdleTimeout.After.of(2.minutes) as IdleTimeout.After.Made.Ok).timeout,
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).idleTimeout,
         )
         assertEquals<IdleTimeout>(
             IdleTimeout.Never,
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
                 .withIdleTimeout(IdleTimeout.Never)
                 .idleTimeout,
@@ -137,7 +138,7 @@ class QuicOptionsTests {
 
     @Test
     fun keepAliveAndIdleTimeoutBuildInEitherOrderToEqualOptionsWhateverTheirValues() {
-        val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val base = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         for (interval in listOf(9.seconds, 10.seconds, 11.seconds)) {
             val keepAliveFirst =
                 base
@@ -160,14 +161,14 @@ class QuicOptionsTests {
     @Test
     fun anyKeepAliveBeatsAnIdleTimeoutThatNeverFires() {
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
                 .withIdleTimeout(IdleTimeout.Never)
                 .withKeepAlive((KeepAlivePolicy.Every.of(1.hours) as KeepAlivePolicy.Every.Made.Ok).policy)
         assertEquals<KeepAlivePolicy>((KeepAlivePolicy.Every.of(1.hours) as KeepAlivePolicy.Every.Made.Ok).policy, options.keepAlive)
         assertEquals<KeepAlivePolicy>(
             KeepAlivePolicy.Off,
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).keepAlive,
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).keepAlive,
         )
     }
 
@@ -179,13 +180,13 @@ class QuicOptionsTests {
         }
         assertEquals<InitialCongestionWindow>(
             InitialCongestionWindow.EngineDefault,
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).initialCongestionWindow,
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).initialCongestionWindow,
         )
     }
 
     @Test
     fun datagramsAndTracingAreOffByDefault() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         assertEquals<DatagramSupport>(DatagramSupport.Disabled, options.datagrams)
         assertEquals<Tracing>(Tracing.Off, options.trace)
         assertEquals<DatagramSupport>(
@@ -196,7 +197,11 @@ class QuicOptionsTests {
 
     @Test
     fun maxUdpPayloadSizeAtMinimum_succeeds() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).withMaxUdpPayloadSize(1200.bytes)
+        val options =
+            QuicClientOptions.Default
+                .withApplicationProtocols(
+                    listOf(ApplicationProtocol("h3")),
+                ).withMaxUdpPayloadSize(1200.bytes)
         kotlin.test.assertEquals(1200.bytes, options.maxUdpPayloadSize)
     }
 
@@ -204,12 +209,12 @@ class QuicOptionsTests {
     fun incomingStreamsAreDecidedByRoleUnlessChosen() {
         kotlin.test.assertEquals<IncomingStreams>(
             IncomingStreams.ByRole,
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).incomingStreams,
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))).incomingStreams,
         )
         val accept = IncomingStreams.Accept(QuicStreamLimit(0u), QuicStreamLimit(3u))
         kotlin.test.assertEquals(
             accept,
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
                 .withIncomingStreams(accept)
                 .incomingStreams,
@@ -220,31 +225,31 @@ class QuicOptionsTests {
     fun abortCodesAreComparedByValue() {
         kotlin.test.assertEquals(QuicAbortCodes.Default, QuicAbortCodes.Default)
         kotlin.test.assertEquals(
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))),
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))),
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))),
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3"))),
         )
     }
 
     @Test
     fun dataCopy_preservesAllFields() {
         val original =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("h3")))
                 .withFlowControl(FlowControl.Default.withInitialMaxData(5_000_000.bytes))
                 .withMaxUdpPayloadSize(1400.bytes)
                 .withMigration(MigrationPolicy.Forbidden)
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
         val copy = original.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
         kotlin.test.assertEquals(5_000_000.bytes, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400.bytes, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
-        kotlin.test.assertEquals(CertificateCheck.Skipped, copy.certificateCheck)
+        kotlin.test.assertEquals(QuicCertificateCheck.Skipped, copy.certificateCheck)
         kotlin.test.assertEquals<IdleTimeout>((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout, copy.idleTimeout)
     }
 
     @Test
     fun migrationDefaultsToAutomatic() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         kotlin.test.assertEquals(MigrationPolicy.Automatic, options.migration)
     }
 
@@ -261,7 +266,7 @@ class QuicOptionsTests {
             val name =
                 when (cc) {
                     is CongestionControl.Reno -> "reno"
-                    is CongestionControl.Cubic -> "cubic(hystart=${cc.enableHystart})"
+                    is CongestionControl.Cubic -> "cubic(slowStart=${cc.slowStart})"
                     is CongestionControl.Bbr2 -> "bbr2"
                 }
             kotlin.test.assertTrue(name.isNotEmpty())
@@ -290,24 +295,24 @@ class QuicOptionsTests {
     @Test
     fun cubicHystart_defaultTrue() {
         val cubic = CongestionControl.Cubic()
-        kotlin.test.assertTrue(cubic.enableHystart)
+        kotlin.test.assertEquals(com.ditchoom.quic.tuning.SlowStart.LeavesEarly, cubic.slowStart)
     }
 
     @Test
     fun cubicHystart_canDisable() {
-        val cubic = CongestionControl.Cubic(enableHystart = false)
-        kotlin.test.assertFalse(cubic.enableHystart)
+        val cubic = CongestionControl.Cubic(com.ditchoom.quic.tuning.SlowStart.UntilLoss)
+        kotlin.test.assertEquals(com.ditchoom.quic.tuning.SlowStart.UntilLoss, cubic.slowStart)
     }
 
     @Test
     fun defaultCongestionControl_isBbr2() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         assertIs<CongestionControl.Bbr2>(options.congestionControl)
     }
 
     @Test
     fun defaultPacing_isUnlimited() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         assertIs<Pacing.Unlimited>(options.pacing)
     }
 }

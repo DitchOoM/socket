@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.quic.quiche.CarryOrder
 import com.ditchoom.quic.quiche.MultipathByHand
 import com.ditchoom.quic.quiche.MultipathId
-import com.ditchoom.quic.quiche.PathWrites
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
@@ -13,8 +12,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The multipath calls a turn or a full socket makes allocate nothing, on whichever binding `-PquicheJvmBackend` chose: the open paths are read,
- * a path is held and let go, the carrying one is named, and a call that is refused says so in the same number as one that is not.
+ * The multipath calls a turn makes allocate nothing, on whichever binding `-PquicheJvmBackend` chose: the open paths are read,
+ * the carrying one is named, and a call that is refused says so in the same number as one that is not.
  */
 class MultipathCallsAllocationTests {
     @Test
@@ -31,8 +30,6 @@ class MultipathCallsAllocationTests {
 
                 fun QuicheApi.turn() {
                     sum += readsPaths(paths, conn)
-                    sum += connHoldPath(conn, one, PathWrites.Held)
-                    sum += connHoldPath(conn, one, PathWrites.Go)
                     sum += connCarryOnPath(conn, CarryOrder.on(one))
                     connMaxPathId(conn).fold({ sum += it.value }, { })
                     // Refused: this path was never opened.

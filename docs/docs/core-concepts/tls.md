@@ -44,6 +44,7 @@ An internationalized name is compared in its ASCII form (`xn--...`). A certifica
 To connect to a server whose certificate has another name, say so for that connection. The chain is still checked:
 
 ```kotlin
+@OptIn(InsecureTlsApi::class) // the name is not checked
 val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
 connectTcp(Dial("printer.local", 8443), tls = anyName) { }
 ```

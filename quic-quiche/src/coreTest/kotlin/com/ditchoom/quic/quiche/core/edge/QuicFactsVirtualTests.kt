@@ -20,9 +20,9 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
@@ -34,12 +34,13 @@ import com.ditchoom.quic.StreamDelivered
 import com.ditchoom.quic.StreamEnd
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -50,7 +51,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -69,9 +69,9 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(InternalSocketApi::class)
 class QuicFactsVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -102,7 +102,7 @@ class QuicFactsVirtualTests {
             val incoming = CompletableDeferred<QuicIncomingStream>()
             val release = CompletableDeferred<Unit>()
             launch {
-                server.handleStreams {
+                server.acceptEachStream {
                     incoming.complete(this)
                     release.await()
                 }
@@ -163,7 +163,7 @@ class QuicFactsVirtualTests {
             val client = pair.client.connection.public()
             var answered = false
             launch {
-                server.handleStreams {
+                server.acceptEachStream {
                     val send = (this as QuicStream).send
                     val more = BufferFactory.deterministic().allocate((4 * 1024 * 1024).bytes)
                     send.seam.write(more, SendEnd.Finish, Deadline.Within(1.seconds))

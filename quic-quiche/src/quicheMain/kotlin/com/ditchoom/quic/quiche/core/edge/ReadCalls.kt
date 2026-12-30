@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.HeldLend
+import com.ditchoom.quic.quiche.core.conn.HeldOver
 import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.InHand
@@ -27,7 +28,7 @@ internal suspend fun CoreConnection.readNext(
     when (lend.now()) {
         // While the ended connection's bytes are put to rest the read waits for them, which is moments.
         is ReadHold.Idle, is ReadHold.BeingRested.Alone -> Unit
-        is ReadHold.BeingRested.For, is ReadHold.BeingRested.LetGo -> return lend.notIdle(want.need)
+        is ReadHold.BeingRested.For, is ReadHold.BeingRested.LetGo, is ReadHold.BeingRested.ToReceiver -> return lend.notIdle(want.need)
         is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept,
         is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent,
         is ReadHold.SpentLent,
@@ -37,8 +38,8 @@ internal suspend fun CoreConnection.readNext(
 }
 
 /**
- * What a read of [stream] after the connection's end gets: the next piece of what the end held for the stream, when it
- * has the [need] bytes; the stream's end, or the close.
+ * What a read of [stream] after the connection's end gets: the next of what the end held for the stream, when that is [need] bytes at least; the
+ * stream's end, or the close.
  */
 internal fun CoreConnection.afterEnd(
     stream: QuicStreamId,
@@ -46,16 +47,21 @@ internal fun CoreConnection.afterEnd(
 ): ReadNext =
     when (val held = edge.lend(stream, need)) {
         is HeldTake.Bytes -> ReadNext.Held(held.buffer)
-        // The pieces the end holds are not joined: this one stays the next, for a read that needs no more.
-        is HeldLend.Short -> unmetAfterEnd()
+        is HeldLend.Short -> unmetAfterEnd(stream)
         is HeldTake.Busy -> ReadNext.Busy
-        is HeldTake.Finished -> ReadNext.Ended(ScopedRead.End.PeerFinished)
-        is HeldTake.Reset -> ReadNext.Ended(ScopedRead.End.PeerReset(held.code))
-        is HeldTake.Closed -> ReadNext.Ended(ScopedRead.End.ConnectionEnded(publicEndNow()))
+        is HeldOver -> ReadNext.Ended(readEnd(held))
     }
 
-/** What a read after the connection's end is answered when fewer bytes are kept in one piece than it needs. */
-internal fun CoreConnection.unmetAfterEnd(): ReadNext = ReadNext.Unmet(ScopedRead.End.ConnectionEnded(publicEndNow()))
+/** What a read of [stream] after the connection's end is answered when all that is left is fewer bytes than it needs. */
+internal fun CoreConnection.unmetAfterEnd(stream: QuicStreamId): ReadNext = ReadNext.Unmet(readEnd(edge.over(stream)))
+
+/** How a stream that was [over] as its connection ended is told: its own end when it had one, else the connection's. */
+internal fun CoreConnection.readEnd(over: HeldOver): ScopedRead.End =
+    when (over) {
+        is HeldOver.Finished -> ScopedRead.End.PeerFinished
+        is HeldOver.Reset -> ScopedRead.End.PeerReset(over.code)
+        is HeldOver.Closed -> ScopedRead.End.ConnectionEnded(publicEndNow())
+    }
 
 /** Whether a read's caller still has to take bytes it was handed. */
 internal fun ReadHoldCell.inHand(): InHand =

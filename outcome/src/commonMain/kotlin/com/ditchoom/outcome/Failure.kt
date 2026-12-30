@@ -39,7 +39,13 @@ public interface Failure {
 @SubclassOptInRequired(ProtocolAuthor::class)
 public interface RefusedDial : Failure
 
-/** A Read bound passed after [bytesTaken] bytes; the stream is still open and can be read again. */
+/**
+ * The bound of a call passed after [bytesTaken] bytes.
+ *
+ * A read: the stream is still open and can be read again. A write: 0 says that none of it left, so it may be made again, on this stream while
+ * it is open; more says that a part of it may be with the peer, and nothing can follow a part, so the stream is over. A write that was whole on the wire
+ * as its bound passed succeeded, and is not answered with this.
+ */
 @OptIn(ProtocolAuthor::class)
 public class DeadlinePassed(
     public val bytesTaken: Long,

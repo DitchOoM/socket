@@ -10,12 +10,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /** Which end of a connection a flight recording was made at. */
+@InternalTraceApi
 enum class FlightSide { Client, Server }
 
 /** What [FlightEvidence] keeps: a connection's recording, a loop's end, a loop still running or blocked, or a socket opened. */
+@InternalTraceApi
 sealed interface KeptRecord
 
 /** One connection's flight recording as it stood when the connection ended, and the name of how it ended. */
+@InternalTraceApi
 @Value
 class EndedFlight(
     val side: FlightSide,
@@ -29,6 +32,7 @@ class EndedFlight(
  * One connection's flight recording, written to [path] when the connection ended: only this line stays in memory. [label]
  * names it in the bundle, [end] how the connection ended, [bytes] its size.
  */
+@InternalTraceApi
 @Value
 class SpilledFlight(
     val side: FlightSide,
@@ -43,6 +47,7 @@ class SpilledFlight(
  * The recordings of ended connections the test did not keep: [count] were dropped, oldest of the ordinary ends first,
  * because the kept ones passed [limitBytes], and [refused] were not written because the writer's queue was full.
  */
+@InternalTraceApi
 @Value
 class FlightsDropped(
     val count: Long,
@@ -55,6 +60,7 @@ class FlightsDropped(
  * from any thread, a connection's loop included, and must not block it on file I/O; [flush] returns once everything handed
  * over so far is on disk (or deleted).
  */
+@InternalTraceApi
 interface FlightSpill {
     /** Hands [text], the recording numbered [seq], to be written. Answers where, or that it was not accepted. */
     fun write(
@@ -72,6 +78,7 @@ interface FlightSpill {
 }
 
 /** What [FlightSpill.write] did. */
+@InternalTraceApi
 sealed interface SpillWrite {
     /** Accepted: the file will be at [path], named [label] in the bundle. */
     @Value
@@ -88,6 +95,7 @@ sealed interface SpillWrite {
  * The files a passed test's connections were written to, kept past its end ([FlightEvidence.park]). [files] are on disk until
  * [drop] deletes them; [drop] is safe to call more than once.
  */
+@InternalTraceApi
 class ParkedFlights internal constructor(
     val files: List<SpilledFlight>,
     private val spill: FlightSpill?,
@@ -100,6 +108,7 @@ class ParkedFlights internal constructor(
 }
 
 /** Why an engine's event loop stopped. */
+@InternalTraceApi
 sealed interface LoopStop {
     /** Its owner closed it. */
     data object Closed : LoopStop
@@ -118,6 +127,7 @@ sealed interface LoopStop {
 }
 
 /** What an event loop counted on its thread, read when it stopped. */
+@InternalTraceApi
 @Value
 class LoopTally(
     val passes: Long,
@@ -141,6 +151,7 @@ class LoopTally(
  * The event loop named [name] stopped, for [end], having counted [tally]; [events] is its own flight recording: each
  * wait's wake, and each datagram it handed its sockets and how they answered.
  */
+@InternalTraceApi
 @Value
 class EndedLoop(
     val name: String,
@@ -154,6 +165,7 @@ class EndedLoop(
  * loop was served meanwhile: [code], a stream's handler or another block, of [connection]. Kept once for each such step,
  * while it still runs or as it returns.
  */
+@InternalTraceApi
 @Value
 class BlockedLoop(
     val loop: String,
@@ -166,6 +178,7 @@ class BlockedLoop(
  * A callback the event loop of [loop] ran for [connection], [code], allocated [bytes] in one call, over the [budget] it was
  * allowed: the loop's thread allocates only what application code asks of it, and this names the code.
  */
+@InternalTraceApi
 @Value
 class CallbackAllocated(
     val loop: String,
@@ -186,6 +199,7 @@ internal sealed interface KeptFlights {
 }
 
 /** Whether connections that end hand their flight recording on. */
+@InternalTraceApi
 sealed interface Evidence {
     /** Nothing is kept: a connection's end costs this one read. */
     data object Off : Evidence
@@ -199,6 +213,7 @@ sealed interface Evidence {
 }
 
 /** What [FlightEvidence.keep] found. */
+@InternalTraceApi
 sealed interface KeepStart {
     /** Nothing was being kept: this caller started it and releases it. */
     data object Started : KeepStart
@@ -212,6 +227,7 @@ sealed interface KeepStart {
  * a failed test can write what every connection it touched saw and why any loop stopped. Off unless [keep] was called;
  * a QUIC engine hands each ending connection's recording, and each stopped loop's end, to [add].
  */
+@InternalTraceApi
 object FlightEvidence {
     private val state = AtomicReference<Evidence>(Evidence.Off)
 

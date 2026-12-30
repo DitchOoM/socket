@@ -2,12 +2,12 @@ package com.ditchoom.testsuite.quic
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.openStream
-import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,8 +42,8 @@ abstract class QuicPassiveMigrationTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private val testQuicOptions =
-        QuicOptions.Default
-            .withCertificateCheck(CertificateCheck.Skipped)
+        QuicClientOptions.Default
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("passive-migration")
 
@@ -54,7 +54,7 @@ abstract class QuicPassiveMigrationTestSuite {
         runQuicTest(timeout = 40.seconds) {
             wrapTestBody {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
-                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { acceptEachStream(::echoStream) } }
                     val proxy = createRebindingProxy(listener.port.number)
                     try {
                         // The client runs inline, so a per-step bound fails the test with its own cause and phase.

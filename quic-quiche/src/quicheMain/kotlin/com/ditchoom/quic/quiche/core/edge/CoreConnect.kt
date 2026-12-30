@@ -16,8 +16,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
@@ -62,7 +62,7 @@ internal suspend fun coreConnect(
     host: Host,
     port: Int,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     factory: BufferFactory,
     api: QuicheApi,
     deadline: ConnectDeadline,

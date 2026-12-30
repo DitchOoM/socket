@@ -2438,6 +2438,67 @@ final class com.ditchoom.testkit/NetworkMonitorRecorder { // com.ditchoom.testki
     final object Companion // com.ditchoom.testkit/NetworkMonitorRecorder.Companion|null[0]
 }
 
+final class com.ditchoom.testkit/NetworkMonitorScript { // com.ditchoom.testkit/NetworkMonitorScript|null[0]
+    constructor <init>(com.ditchoom.network/MonitorCapability, com.ditchoom.network/NetworkState, kotlin.collections/List<com.ditchoom.testkit/NetworkMonitorScript.Transition>) // com.ditchoom.testkit/NetworkMonitorScript.<init>|<init>(com.ditchoom.network.MonitorCapability;com.ditchoom.network.NetworkState;kotlin.collections.List<com.ditchoom.testkit.NetworkMonitorScript.Transition>){}[0]
+
+    final val capability // com.ditchoom.testkit/NetworkMonitorScript.capability|{}capability[0]
+        final fun <get-capability>(): com.ditchoom.network/MonitorCapability // com.ditchoom.testkit/NetworkMonitorScript.capability.<get-capability>|<get-capability>(){}[0]
+    final val duration // com.ditchoom.testkit/NetworkMonitorScript.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration // com.ditchoom.testkit/NetworkMonitorScript.duration.<get-duration>|<get-duration>(){}[0]
+    final val initialState // com.ditchoom.testkit/NetworkMonitorScript.initialState|{}initialState[0]
+        final fun <get-initialState>(): com.ditchoom.network/NetworkState // com.ditchoom.testkit/NetworkMonitorScript.initialState.<get-initialState>|<get-initialState>(){}[0]
+    final val transitions // com.ditchoom.testkit/NetworkMonitorScript.transitions|{}transitions[0]
+        final fun <get-transitions>(): kotlin.collections/List<com.ditchoom.testkit/NetworkMonitorScript.Transition> // com.ditchoom.testkit/NetworkMonitorScript.transitions.<get-transitions>|<get-transitions>(){}[0]
+
+    final class Transition { // com.ditchoom.testkit/NetworkMonitorScript.Transition|null[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.network/NetworkState, kotlin/Long = ...) // com.ditchoom.testkit/NetworkMonitorScript.Transition.<init>|<init>(kotlin.time.Duration;com.ditchoom.network.NetworkState;kotlin.Long){}[0]
+
+        final val at // com.ditchoom.testkit/NetworkMonitorScript.Transition.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.testkit/NetworkMonitorScript.Transition.at.<get-at>|<get-at>(){}[0]
+        final val droppedBefore // com.ditchoom.testkit/NetworkMonitorScript.Transition.droppedBefore|{}droppedBefore[0]
+            final fun <get-droppedBefore>(): kotlin/Long // com.ditchoom.testkit/NetworkMonitorScript.Transition.droppedBefore.<get-droppedBefore>|<get-droppedBefore>(){}[0]
+        final val state // com.ditchoom.testkit/NetworkMonitorScript.Transition.state|{}state[0]
+            final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.testkit/NetworkMonitorScript.Transition.state.<get-state>|<get-state>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit/NetworkMonitorScript.Transition.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit/NetworkMonitorScript.Transition.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit/NetworkMonitorScript.Transition.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.testkit/NetworkMonitorScript.Companion|null[0]
+        final fun steady(com.ditchoom.network/NetworkState = ..., com.ditchoom.network/MonitorCapability = ...): com.ditchoom.testkit/NetworkMonitorScript // com.ditchoom.testkit/NetworkMonitorScript.Companion.steady|steady(com.ditchoom.network.NetworkState;com.ditchoom.network.MonitorCapability){}[0]
+    }
+}
+
+final class com.ditchoom.testkit/NetworkMonitorScriptBuilder { // com.ditchoom.testkit/NetworkMonitorScriptBuilder|null[0]
+    final fun after(kotlin.time/Duration, kotlin/Function1<com.ditchoom.testkit/NetworkMonitorScriptBuilder.TransitionWindow, kotlin/Unit>) // com.ditchoom.testkit/NetworkMonitorScriptBuilder.after|after(kotlin.time.Duration;kotlin.Function1<com.ditchoom.testkit.NetworkMonitorScriptBuilder.TransitionWindow,kotlin.Unit>){}[0]
+    final fun stateAt(kotlin.time/Duration, com.ditchoom.network/NetworkState, kotlin/Long = ...) // com.ditchoom.testkit/NetworkMonitorScriptBuilder.stateAt|stateAt(kotlin.time.Duration;com.ditchoom.network.NetworkState;kotlin.Long){}[0]
+
+    final inner class TransitionWindow { // com.ditchoom.testkit/NetworkMonitorScriptBuilder.TransitionWindow|null[0]
+        final fun state(com.ditchoom.network/NetworkState, kotlin/Long = ...) // com.ditchoom.testkit/NetworkMonitorScriptBuilder.TransitionWindow.state|state(com.ditchoom.network.NetworkState;kotlin.Long){}[0]
+    }
+}
+
+final class com.ditchoom.testkit/ScriptedNetworkMonitor : com.ditchoom.network/NetworkMonitor { // com.ditchoom.testkit/ScriptedNetworkMonitor|null[0]
+    constructor <init>(com.ditchoom.testkit/NetworkMonitorScript) // com.ditchoom.testkit/ScriptedNetworkMonitor.<init>|<init>(com.ditchoom.testkit.NetworkMonitorScript){}[0]
+
+    final val capability // com.ditchoom.testkit/ScriptedNetworkMonitor.capability|{}capability[0]
+        final fun <get-capability>(): com.ditchoom.network/MonitorCapability // com.ditchoom.testkit/ScriptedNetworkMonitor.capability.<get-capability>|<get-capability>(){}[0]
+    final val observationCount // com.ditchoom.testkit/ScriptedNetworkMonitor.observationCount|{}observationCount[0]
+        final fun <get-observationCount>(): kotlinx.coroutines.flow/StateFlow<kotlin/Long> // com.ditchoom.testkit/ScriptedNetworkMonitor.observationCount.<get-observationCount>|<get-observationCount>(){}[0]
+    final val observations // com.ditchoom.testkit/ScriptedNetworkMonitor.observations|{}observations[0]
+        final fun <get-observations>(): kotlinx.coroutines.flow/Flow<com.ditchoom.network/NetworkObservation> // com.ditchoom.testkit/ScriptedNetworkMonitor.observations.<get-observations>|<get-observations>(){}[0]
+    final val script // com.ditchoom.testkit/ScriptedNetworkMonitor.script|{}script[0]
+        final fun <get-script>(): com.ditchoom.testkit/NetworkMonitorScript // com.ditchoom.testkit/ScriptedNetworkMonitor.script.<get-script>|<get-script>(){}[0]
+    final val state // com.ditchoom.testkit/ScriptedNetworkMonitor.state|{}state[0]
+        final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.network/NetworkState> // com.ditchoom.testkit/ScriptedNetworkMonitor.state.<get-state>|<get-state>(){}[0]
+
+    final fun close() // com.ditchoom.testkit/ScriptedNetworkMonitor.close|close(){}[0]
+    final fun playIn(kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.testkit/ScriptedNetworkMonitor.playIn|playIn(kotlinx.coroutines.CoroutineScope){}[0]
+    final fun set(com.ditchoom.network/NetworkState) // com.ditchoom.testkit/ScriptedNetworkMonitor.set|set(com.ditchoom.network.NetworkState){}[0]
+    final suspend fun play() // com.ditchoom.testkit/ScriptedNetworkMonitor.play|play(){}[0]
+}
+
 final class com.ditchoom.testkit/StrictSegmentsError : kotlin/AssertionError { // com.ditchoom.testkit/StrictSegmentsError|null[0]
     final val leaked // com.ditchoom.testkit/StrictSegmentsError.leaked|{}leaked[0]
         final fun <get-leaked>(): kotlin.collections/List<com.ditchoom.buffer/OpenedHere> // com.ditchoom.testkit/StrictSegmentsError.leaked.<get-leaked>|<get-leaked>(){}[0]
@@ -2587,7 +2648,9 @@ final fun com.ditchoom.testkit.flight/noteCase(com.ditchoom.sansio.testkit.confo
 final fun com.ditchoom.testkit.flight/recordingFile(com.ditchoom.file.path/FilePath, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.sansio.testkit/RecordingSource // com.ditchoom.testkit.flight/recordingFile|recordingFile(com.ditchoom.file.path.FilePath;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin/String, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.String;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
-final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.trace/TraceEvent>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.trace.TraceEvent>){}[0]
+final fun com.ditchoom.testkit/forgetInstalledNetworkMonitor() // com.ditchoom.testkit/forgetInstalledNetworkMonitor|forgetInstalledNetworkMonitor(){}[0]
+final fun com.ditchoom.testkit/networkMonitorScript(com.ditchoom.network/MonitorCapability = ..., com.ditchoom.network/NetworkState = ..., kotlin/Function1<com.ditchoom.testkit/NetworkMonitorScriptBuilder, kotlin/Unit>): com.ditchoom.testkit/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScript|networkMonitorScript(com.ditchoom.network.MonitorCapability;com.ditchoom.network.NetworkState;kotlin.Function1<com.ditchoom.testkit.NetworkMonitorScriptBuilder,kotlin.Unit>){}[0]
+final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.trace/TraceEvent>): com.ditchoom.testkit/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.trace.TraceEvent>){}[0]
 final fun com.ditchoom.testkit/testTimeScale(): kotlin/Double // com.ditchoom.testkit/testTimeScale|testTimeScale(){}[0]
 final fun com.ditchoom.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.network/NetworkState>): com.ditchoom.network/MonitorCapability // com.ditchoom.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.network.NetworkState>){}[0]
 final suspend fun (com.ditchoom.io.datagram/DatagramReceiver).com.ditchoom.testkit.udp/receiveCopied(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.testkit.udp/CopiedReceive // com.ditchoom.testkit.udp/receiveCopied|receiveCopied@com.ditchoom.io.datagram.DatagramReceiver(com.ditchoom.buffer.BufferFactory){}[0]

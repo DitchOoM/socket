@@ -1,8 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.QuicOptions
-
 /** The distributions' system bundles, and the hashed directories of a host that keeps no bundle file. */
 private val SYSTEM_ROOTS =
     RootPlaces(
@@ -21,9 +18,5 @@ private val SYSTEM_ROOTS =
     )
 
 /** The system store, and what `SSL_CERT_FILE` and `SSL_CERT_DIR` name ([loadSystemRoots]). */
-internal actual fun loadDefaultTrustAnchors(
-    api: QuicheApi,
-    config: QuicheConfig,
-    quicOptions: QuicOptions,
-    bufferFactory: BufferFactory,
-) = loadSystemRoots(api, config, bufferFactory, SYSTEM_ROOTS)
+internal actual val nativeSystemTrust: NativeSystemTrust =
+    NativeSystemTrust.Roots { api, config, bufferFactory -> loadSystemRoots(api, config, bufferFactory, SYSTEM_ROOTS) }

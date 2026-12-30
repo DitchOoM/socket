@@ -29,12 +29,18 @@ public value class FilePath private constructor(
     /** The last segment: the file's own name; empty for the root. */
     public val name: String get() = segments.lastOrNull().orEmpty()
 
-    /** The directory this path is in, or null for the root and for a path of one relative segment. */
-    public val parent: FilePath?
+    /** The directory this path is in, as far as the path names it. */
+    public val parent: FilePathParent
         get() {
             val parts = segments
-            if (parts.size <= 1) return if (isAbsolute && parts.isNotEmpty()) Root else null
-            return FilePath((if (isAbsolute) SEPARATOR else "") + parts.dropLast(1).joinToString(SEPARATOR))
+            if (parts.size <= 1) {
+                return when {
+                    !isAbsolute -> FilePathParent.Unnamed
+                    parts.isEmpty() -> FilePathParent.NoneAboveRoot
+                    else -> FilePathParent.Directory(Root)
+                }
+            }
+            return FilePathParent.Directory(FilePath((if (isAbsolute) SEPARATOR else "") + parts.dropLast(1).joinToString(SEPARATOR)))
         }
 
     /**
@@ -105,4 +111,19 @@ public enum class PathProblem {
 
     /** A child that started at the root or climbed out of its directory with `..`. */
     EscapesDirectory,
+}
+
+/** The directory a [FilePath] is in: the answer of [FilePath.parent]. */
+public sealed interface FilePathParent {
+    /** The directory [path]. */
+    @Value
+    public class Directory(
+        public val path: FilePath,
+    ) : FilePathParent
+
+    /** The path is relative and one segment long: it is in the directory relative paths are taken from, which it does not name. */
+    public data object Unnamed : FilePathParent
+
+    /** The path is the root, which is in no directory. */
+    public data object NoneAboveRoot : FilePathParent
 }

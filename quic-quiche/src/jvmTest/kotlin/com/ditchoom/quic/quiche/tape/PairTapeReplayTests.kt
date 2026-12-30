@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.writeFully
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.core.edge.TurnOrder
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.acceptStream
@@ -35,7 +35,7 @@ class PairTapeReplayTests {
 
     /** Four streams that echo at once, over a link that loses and reorders: many coroutines, two loops and timers ready together. */
     private fun echoes(order: TurnOrder) {
-        val options: QuicOptions = coreTestOptions
+        val options: QuicClientOptions = coreTestOptions
         VirtualPair.with(options, network = { both { delay(0.milliseconds, jitter = 3.milliseconds) } }, order = order) { pair ->
             val server = pair.accept()
             repeat(STREAMS) {

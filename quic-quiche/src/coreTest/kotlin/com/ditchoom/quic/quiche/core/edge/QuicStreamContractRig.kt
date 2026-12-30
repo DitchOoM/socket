@@ -28,14 +28,16 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -55,6 +57,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.streamTransport
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -62,7 +65,6 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,9 +100,9 @@ internal class QuicStreamContractRig(
     private val clientClosing = ArrayList<suspend () -> Unit>()
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withSessionStore(QuicSessionStore.NotKept)
             .withIncomingStreams(
@@ -121,12 +123,13 @@ internal class QuicStreamContractRig(
         val server: QuicConnection,
     )
 
-    private suspend fun connected(connectionOptions: QuicOptions = options): Connected = connected(connectionOptions, connectionOptions)
+    private suspend fun connected(connectionOptions: QuicClientOptions = options): Connected =
+        connected(connectionOptions, connectionOptions.forServer())
 
     /** A connected pair whose server is made with [serverOptions] and whose client with [clientOptions]. */
     private suspend fun connected(
-        clientOptions: QuicOptions,
-        serverOptions: QuicOptions,
+        clientOptions: QuicClientOptions,
+        serverOptions: QuicServerOptions,
     ): Connected {
         val hold = HandshakeHoldApi(platformQuicheApi())
         val listener = listener(hold, serverOptions)
@@ -137,7 +140,7 @@ internal class QuicStreamContractRig(
 
     private suspend fun listener(
         hold: HandshakeHoldApi,
-        serverOptions: QuicOptions,
+        serverOptions: QuicServerOptions,
     ): CoreListener {
         val listener =
             CoreListener(
@@ -160,7 +163,7 @@ internal class QuicStreamContractRig(
 
     private suspend fun dial(
         port: Int,
-        clientOptions: QuicOptions,
+        clientOptions: QuicClientOptions,
     ): QuicConnection {
         val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
         val transport = dialing()
@@ -263,7 +266,7 @@ internal class QuicStreamContractRig(
             val oneAtATime =
                 com.ditchoom.quic.IncomingStreams
                     .Accept(bidirectional = QuicStreamLimit(1u))
-            val both = connected(options, options.withIncomingStreams(oneAtATime))
+            val both = connected(options, options.withIncomingStreams(oneAtATime).forServer())
             closing += { both.server.close(Shutdown.Graceful()) }
             StreamsTransportRig(through(both.client).streamTransport(), both.server, ::QuicAppErrorCode) {
                 both.server.close(Shutdown.Immediate)
@@ -298,8 +301,8 @@ internal class QuicStreamContractRig(
                         .Enabled(),
                 )
             val plain = options.withDatagrams(com.ditchoom.quic.DatagramSupport.Disabled)
-            val carryingServer = connected(carrying, carrying)
-            val plainServer = connected(carrying, plain)
+            val carryingServer = connected(carrying, carrying.forServer())
+            val plainServer = connected(carrying, plain.forServer())
             closing += { carryingServer.server.close(Shutdown.Graceful()) }
             closing += { plainServer.server.close(Shutdown.Graceful()) }
             carryingServer.client to plainServer.client
@@ -316,7 +319,7 @@ internal class QuicStreamContractRig(
 
     private suspend fun earlyOnTheClock(): Early {
         val hold = HandshakeHoldApi(platformQuicheApi())
-        val serverOptions = options.withEarlyData(ServerEarlyData.Accepted)
+        val serverOptions = options.forServer().withEarlyData(ServerEarlyData.Accepted)
         val listener = listener(hold, serverOptions)
         val cache = FirstTicket()
         val first = dial(listener.port.number, options.withSessionStore(QuicSessionStore.Supplied(cache)))

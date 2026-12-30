@@ -15,6 +15,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.withScope
@@ -22,12 +23,12 @@ import com.ditchoom.quic.quiche.isSameEnd
 import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.quic.quiche.toIpAddress
 import com.ditchoom.quic.quiche.withPort
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +44,7 @@ import kotlin.test.fail
  */
 class ZonedAddressDialTests {
     private val alpn = Alpn("test")
-    private val options = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
+    private val options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Skipped)
 
     /** A link-local address of this host that it reaches itself on: Darwin's loopback has one; elsewhere an interface's own. */
     private suspend fun linkLocal(): Pair<IpAddress.V6, NetworkInterfaceInfo>? =
@@ -68,7 +69,7 @@ class ZonedAddressDialTests {
             for (served in listOf(byName, byIndex)) {
                 connectionScope {
                     val listener =
-                        bindQuic(Quiche, BindTo.at(served, LocalPort.Ephemeral), alpn, platformTlsConfig(), options)
+                        bindQuic(Quiche, BindTo.at(served, LocalPort.Ephemeral), alpn, platformTlsConfig(), options.forServer())
                             .getOrElse { fail("not bound to $served: $it") }
                     val serving = launch { listener.serve { } }
                     try {
@@ -104,7 +105,7 @@ class ZonedAddressDialTests {
             for (elsewhere in listOf(IpAddress("fe80::1%nosuch0"), IpAddress("192.0.2.1"))) {
                 connectionScope {
                     val unbound =
-                        bindQuic(Quiche, BindTo.at(elsewhere, LocalPort.Ephemeral), alpn, platformTlsConfig(), options)
+                        bindQuic(Quiche, BindTo.at(elsewhere, LocalPort.Ephemeral), alpn, platformTlsConfig(), options.forServer())
                             .fold({ fail("bound to $elsewhere") }, { it })
                     assertIs<NotBound>(unbound, "$elsewhere")
                 }

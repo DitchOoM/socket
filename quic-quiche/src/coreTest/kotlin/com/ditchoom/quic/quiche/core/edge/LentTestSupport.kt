@@ -12,7 +12,8 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -63,9 +64,9 @@ internal suspend fun lentClient(
 internal suspend fun CoroutineScope.echoingListener(channel: AnyPeerDatagramChannel): Pair<QuicListener, kotlinx.coroutines.Job> {
     val listener =
         assertIs<QuicServe.Serving<QuicListener>>(
-            serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
+            serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions.forServer(), memory = leakedMemory()),
         ).value
-    return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
+    return listener to launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
 }
 
 /** A listener on its own loopback socket whose connections echo every stream, and the job running its handlers. */
@@ -74,11 +75,11 @@ internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, k
         serveQuicOnCore(
             BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
             platformTlsConfig(),
-            coreTestOptions,
+            coreTestOptions.forServer(),
             memory = leakedMemory(),
         )
     val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
-    return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
+    return listener to launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
 }
 
 /** What [client]'s lent io dropped for [why]. */

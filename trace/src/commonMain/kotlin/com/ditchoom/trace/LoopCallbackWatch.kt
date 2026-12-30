@@ -11,6 +11,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * platform has a per-thread allocation counter (the JVM), once in every [sampleEvery] callbacks: the counter costs a call, and the
  * sampled calls stand for the rest. Process-wide, like [FlightEvidence]; a test sets it for its body (`failOnLoopAllocation` in the published testkit).
  */
+@InternalTraceApi
 @OptIn(ExperimentalAtomicApi::class)
 object LoopCallbackWatch {
     /** A callback is allowed this much before it is reported, unless a test says otherwise. */

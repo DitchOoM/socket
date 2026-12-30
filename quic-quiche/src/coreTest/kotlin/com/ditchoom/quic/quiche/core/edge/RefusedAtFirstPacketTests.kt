@@ -10,8 +10,8 @@ import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAccept
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.LeftUnread
@@ -22,8 +22,8 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -40,19 +40,25 @@ class RefusedAtFirstPacketTests {
     private val one = assertIs<AcceptQueueLength.Made.Ok>(AcceptQueueLength.of(1)).length
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout(assertIs<IdleTimeout.After.Made.Ok>(IdleTimeout.After.of(30.seconds)).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withSessionStore(QuicSessionStore.NotKept)
-            .withAcceptQueue(one)
 
     private fun withPair(
-        options: QuicOptions = this.options,
+        line: AcceptQueueLength = one,
+        earlyData: ServerEarlyData = ServerEarlyData.Refused,
         serverConfig: (Clocks) -> ServerConfig = { ServerConfig(clocks = it) },
         body: suspend CoroutineScope.(VirtualPair) -> Unit,
-    ) = VirtualPair.with(options, tls = platformTlsConfig(), serverConfig = serverConfig, body = body)
+    ) = VirtualPair.with(
+        options,
+        tls = platformTlsConfig(),
+        serverConfig = serverConfig,
+        serverOptions = { it.withAcceptQueue(line).withEarlyData(earlyData) },
+        body = body,
+    )
 
     /** The network drops what the client's present socket sends: its server hears nothing of its end. */
     private fun VirtualPair.vanishClient() {
@@ -124,7 +130,7 @@ class RefusedAtFirstPacketTests {
     /** Those that ended hold as much as they may: no client is let in for more, until an accept takes them. */
     @Test
     fun whileTheEndedOnesHoldAsMuchAsTheyMayANewClientIsRefused() =
-        withPair(options.withAcceptQueue(AcceptQueueLength.Default), { ServerConfig(waitingRoom = 100.bytes, clocks = it) }) { pair ->
+        withPair(AcceptQueueLength.Default, serverConfig = { ServerConfig(waitingRoom = 100.bytes, clocks = it) }) { pair ->
             endWithBytes(pair, 100)
             val refused = pair.reconnect(options)
             pair.runUntil(within = 1.seconds) { refused.connection.end() is EdgeEnd.Ended }
@@ -139,7 +145,7 @@ class RefusedAtFirstPacketTests {
     /** An open one that nobody accepts yet counts with what it received; it is not cut for that. */
     @Test
     fun whileTheOpenOnesHoldAsMuchAsTheyMayANewClientIsRefusedAndTheyGoOn() =
-        withPair(options.withAcceptQueue(AcceptQueueLength.Default), { ServerConfig(waitingRoom = 1_000.bytes, clocks = it) }) { pair ->
+        withPair(AcceptQueueLength.Default, serverConfig = { ServerConfig(waitingRoom = 1_000.bytes, clocks = it) }) { pair ->
             launch {
                 val stream = pair.client.connection.openStream()
                 stream.writeFully(bytes(1_000), 1.hours)
@@ -214,7 +220,7 @@ class RefusedAtFirstPacketTests {
     /** Four came and two of them ended with nothing to read: who asks for four gets the other two, and waits on for the next two that come. */
     @Test
     fun acceptsForAllThatCameGetTheOnesThatStayedAndWaitForMore() =
-        withPair(options.withAcceptQueue(AcceptQueueLength.Default)) { pair ->
+        withPair(AcceptQueueLength.Default) { pair ->
             // The first and the fourth stay: their server hears nothing of the end their clients come to when the next one takes their place.
             pair.vanishClient()
             pair.reconnect(options)
@@ -251,8 +257,7 @@ class RefusedAtFirstPacketTests {
     /** Offered at its 0-RTT, and its client is never heard again: its handshake fails while it waits. */
     @Test
     fun aConnectionWhoseHandshakeFailsAfterItsEarlyDataWasAcceptedIsNeverAccepted() {
-        val early = options.withEarlyData(ServerEarlyData.Accepted)
-        withPair(early) { pair ->
+        withPair(earlyData = ServerEarlyData.Accepted) { pair ->
             pair.accept()
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             val ticket = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
@@ -260,7 +265,7 @@ class RefusedAtFirstPacketTests {
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     open()
                 }
-            val lost = pair.reconnect(early.withResumption(resumption))
+            val lost = pair.reconnect(options.withResumption(resumption))
             val block = launch { lost.connection.runEarlyData(resumption, lost.offer) { lost.connection.established() } }
             pair.runUntil { pair.server.waiting == 1 }
             assertEquals(1L, pair.server.parts.handshakesInProgress(), "it was offered before its handshake completed")
@@ -271,7 +276,7 @@ class RefusedAtFirstPacketTests {
             val next = async { CoreListener(pair.server).accept() }
             pair.runFor(1.seconds)
             assertFalse(next.isCompleted, "a connection that was never established was accepted")
-            pair.reconnect(early)
+            pair.reconnect(options)
             pair.runUntil { next.isCompleted }
             assertIs<QuicAccept.Accepted>(next.await())
         }

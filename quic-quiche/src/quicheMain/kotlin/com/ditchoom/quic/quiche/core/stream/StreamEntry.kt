@@ -130,18 +130,25 @@ internal class StreamEntry(
 
     fun user(): StreamUser = user
 
-    /** The entry, at rest, becomes [stream]'s, of [shape]. */
+    /**
+     * The stream is spent and nothing waits on it: the entry holds nothing of it from here, however long it waits for the next one. A queue whose
+     * FIN went lets its hold go after this, and finds no entry.
+     */
+    fun rests() {
+        noReader()
+        writer = Nobody
+        holder = Nobody
+        user = StreamUser.Nobody
+        stopAfterLooking = NoStop
+    }
+
+    /** The entry, at rest ([rests]), becomes [stream]'s, of [shape]. */
     fun reuse(
         stream: QuicStreamId,
         shape: StreamShape,
     ): StreamEntry {
         id = stream
-        noReader()
         pending = shape.pendingRead()
-        writer = Nobody
-        holder = Nobody
-        user = StreamUser.Nobody
-        stopAfterLooking = NoStop
         received = shape.receiving()
         sent = shape.sending()
         return this

@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.io.ownWork
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 
-/** What [handleStreams] answered. */
+/** What [acceptEachStream] answered. */
 internal sealed interface StreamsHandled {
     /** The connection ended with [end], and every handler it started has returned. */
     class Ended(
@@ -44,7 +44,7 @@ internal sealed interface StreamsHandled {
  * - The caller resumes from a pool thread, or from [ownWork] once the endpoint has stopped: never from a
  *   loop.
  */
-internal suspend fun <S> CoreConnection.handleStreams(
+internal suspend fun <S> CoreConnection.acceptEachStream(
     handled: Handled,
     shape: (IncomingStream) -> S,
     fail: (S) -> Unit,
@@ -59,7 +59,7 @@ internal suspend fun <S> CoreConnection.handleStreams(
                 withContext(claimed.after) {
                     withContext(claimed.lane + HandlerSite.Accepting) {
                         supervisorScope {
-                            val acceptor = Acceptor(this@handleStreams, claimed.lane, handled, fail, handler, this)
+                            val acceptor = Acceptor(this@acceptEachStream, claimed.lane, handled, fail, handler, this)
                             while (acceptor.acceptOne(shape) == Accepting.More) Unit
                         }
                         StreamsHandled.Ended(edge.closed.await().end)

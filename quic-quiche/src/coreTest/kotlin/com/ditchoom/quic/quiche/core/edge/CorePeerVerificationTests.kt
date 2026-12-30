@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.QuicheApi
@@ -16,8 +15,10 @@ import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.platformPeerCertificates
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -41,7 +42,7 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /**
  * A core client checks the server's certificate after the handshake and before the connect returns, as the 4.x engine
- * does: a leaf-hash pin, a [ServerCertVerifier], and RequireBoth. A refused server ends with the typed failure 4.x
+ * does: a leaf-hash pin, a [ServerCertVerifier], and a chain beside a pin. A refused server ends with the typed failure 4.x
  * raises and a CONNECTION_CLOSE carrying the TLS alert; a verifier never runs on the loop thread.
  */
 class CorePeerVerificationTests {
@@ -79,7 +80,10 @@ class CorePeerVerificationTests {
                                         realClock,
                                         port,
                                         loops = loops,
-                                        options = coreTestOptions.withServerCertificateHashes(listOf(pinned.hash)),
+                                        options =
+                                            coreTestOptions.withCertificateCheck(
+                                                QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(pinned.hash)),
+                                            ),
                                     )
                                 },
                             )
@@ -106,7 +110,10 @@ class CorePeerVerificationTests {
                             realClock,
                             port,
                             loops = loops,
-                            options = coreTestOptions.withServerCertificateHashes(listOf(served.hash)),
+                            options =
+                                coreTestOptions.withCertificateCheck(
+                                    QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(served.hash)),
+                                ),
                         )
                     assertIs<EdgeEnd.Open>(client.connection.end(), "a matching pin hands over an open connection")
                     client.connection.close(QuicError.NoError)
@@ -134,7 +141,7 @@ class CorePeerVerificationTests {
                                     realClock,
                                     port,
                                     loops = loops,
-                                    options = coreTestOptions.withServerCertVerifiers(listOf(rejecting)),
+                                    options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(rejecting)),
                                 )
                             },
                         )
@@ -162,7 +169,12 @@ class CorePeerVerificationTests {
                     }
                 withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
                     val client =
-                        connectCore(realClock, port, loops = loops, options = coreTestOptions.withServerCertVerifiers(listOf(trusting)))
+                        connectCore(
+                            realClock,
+                            port,
+                            loops = loops,
+                            options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(trusting)),
+                        )
                     assertEquals(1, consulted, "the verifier is consulted once, before the connect returns")
                     client.connection.close(QuicError.NoError)
                 }
@@ -176,12 +188,11 @@ class CorePeerVerificationTests {
                 withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
                     val requireBoth =
                         coreTestOptions
-                            .withServerCertificateHashes(listOf(served.hash))
-                            .withCertificateHashVerification(CertificateHashVerification.RequireBoth)
+                            .withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(LeafPins.AnyOf.of(served.hash)))
                     val outcome = runCatching { connectCore(realClock, port, loops = loops, options = requireBoth) }
                     outcome.onSuccess {
                         it.connection.close(QuicError.NoError)
-                        fail("RequireBoth accepted a self-signed certificate on a hash match alone")
+                        fail("a chain and a pin accepted a self-signed certificate on a hash match alone")
                     }
                 }
             }

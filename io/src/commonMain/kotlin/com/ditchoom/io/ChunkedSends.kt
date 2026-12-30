@@ -8,6 +8,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
@@ -16,12 +17,14 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 
 /**
  * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.
@@ -35,7 +38,7 @@ import kotlin.coroutines.CoroutineContext
  * Every override here is final: an open override of a suspend member spills `this` into its continuation, which measured
  * +16 B a round trip on the JVM against the same code in a final class.
  */
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class)
 @InternalIoApi
 open class ChunkedSends(
     internal val route: WriteRoute,
@@ -145,14 +148,45 @@ open class ChunkedSends(
             if (now is NowWrite) {
                 now.await()
             } else {
-                pending.load()?.drained(policy)?.let { return it }
-                counted(bytes)
-                route.write(bytes, policy.toDuration())
+                // Nothing is kept across the wait: one more reference is 8 B in the continuation of each send that waits.
+                if (policy is Deadline.Within && isOwing()) {
+                    sendBehind(bytes, policy).let { if (it is Failure) return it }
+                } else {
+                    pending.load()?.drained(policy)?.let { if (it is Failure) return it }
+                    counted(bytes)
+                    route.write(bytes, policy.toDuration())
+                }
             }
             gone(bytes)
         } catch (e: Exception) {
             failures.failure(e)
         }
+
+    private fun isOwing(): Boolean = pending.load()?.owes() == true
+
+    /** A bounded write behind what codec writes owe: one bound for both waits, from here on. [Unit], or the failure of what was ahead of it. */
+    private suspend fun sendBehind(
+        bytes: ReadBuffer,
+        policy: Deadline.Within,
+    ): Any {
+        val bound = CallBound.of(policy.duration, route.clock)
+        pending.load()?.drained(bound)?.let { if (it is Failure) return it }
+        counted(bytes)
+        route.write(bytes, bound.left(route.clock).coerceAtLeast(Duration.ZERO))
+        return Unit
+    }
+
+    /** [sendBehind] for the one message several buffers are. */
+    private suspend fun sendRunsBehind(
+        segments: ByteSegments,
+        policy: Deadline.Within,
+    ): Any {
+        val bound = CallBound.of(policy.duration, route.clock)
+        pending.load()?.drained(bound)?.let { if (it is Failure) return it }
+        counted(segments.size.inWholeBytes)
+        route.writeGroup(segments.runsInPlace(), bound.left(route.clock).coerceAtLeast(Duration.ZERO))
+        return Unit
+    }
 
     final override fun sendRunsNow(
         segments: ByteSegments,
@@ -181,9 +215,13 @@ open class ChunkedSends(
             if (now is NowWrite) {
                 now.await()
             } else {
-                pending.load()?.drained(policy)?.let { return it }
-                counted(segments.size.inWholeBytes)
-                route.writeGroup(segments.runsInPlace(), policy.toDuration())
+                if (policy is Deadline.Within && isOwing()) {
+                    sendRunsBehind(segments, policy).let { if (it is Failure) return it }
+                } else {
+                    pending.load()?.drained(policy)?.let { if (it is Failure) return it }
+                    counted(segments.size.inWholeBytes)
+                    route.writeGroup(segments.runsInPlace(), policy.toDuration())
+                }
             }
             Unit
         } catch (e: Exception) {
@@ -228,7 +266,7 @@ open class ChunkedSends(
             if (now is NowWrite) {
                 now.await()
             } else {
-                pending.load()?.drained(Deadline.UntilClosed)?.let { return it }
+                pending.load()?.drained(Deadline.UntilClosed)?.let { if (it is Failure) return it }
                 counted(portion.size.toLong())
                 route.writePortion(portion)
             }

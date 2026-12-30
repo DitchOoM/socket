@@ -14,6 +14,7 @@ import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -137,6 +138,8 @@ internal class SessionDatagrams(
 
     /** The session ended, or its flow was closed: nothing will be delivered, and what was held is released. */
     fun ended() = ring.close()
+
+    override val inARow = InlineRun()
 
     @InternalIoApi
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {

@@ -96,6 +96,9 @@ class ChosenNetworkTests {
             card("lo", 4, NetworkKind.Ethernet, InterfaceState.Up.Loopback),
         )
 
+    /** The names of those that lead to the host alone. */
+    private var switches = emptySet<String>()
+
     private fun card(
         name: String,
         index: Long,
@@ -109,7 +112,8 @@ class ChosenNetworkTests {
         platform: BindingPlatform,
         source: StandbySource = StandbySource.None,
         around: AroundVpn = AroundVpn.Never,
-    ): NetworkTaken = AllowedRoutes(allowed, around, far, device, platform) { cards }.taken(source) { NetworkLookup.OffChoice }
+    ): NetworkTaken =
+        AllowedRoutes(allowed, around, far, device, platform, { switches }) { cards }.taken(source) { NetworkLookup.OffChoice }
 
     private fun NetworkTaken.held(): NetworkHold = assertIs<NetworkTaken.On>(this).hold
 
@@ -135,6 +139,36 @@ class ChosenNetworkTests {
                 NetworkRefusal.NoneIsHere,
                 taken(device, AllowedNetworks.only(InterfaceName("lo")), BindingPlatform.Posix).whyNot(),
             )
+        }
+
+    /** A bridge of containers is of the Ethernet type and listed first: a dial on it reaches nothing. */
+    @Test
+    fun aChoiceByKindBesideTheDefaultIsACardThatLeadsOffTheHost() =
+        runTest {
+            cards =
+                listOf(
+                    card("docker0", 7, NetworkKind.Ethernet),
+                    card("eth0", 3, NetworkKind.Ethernet),
+                    card("wlan0", 2, NetworkKind.Wifi),
+                )
+            switches = setOf("docker0")
+            val onWifi = Device(NetworkId.Link(NetworkKind.Wifi, 2L))
+            val wired = AllowedNetworks.only(InterfaceKind.Wired)
+            assertEquals<NetworkPin>(NetworkPin.Interface(3), taken(onWifi, wired, BindingPlatform.Posix).held().pin())
+            val named = AllowedNetworks.only(InterfaceName("docker0"))
+            assertEquals<NetworkPin>(
+                NetworkPin.Interface(7),
+                taken(onWifi, named, BindingPlatform.Posix).held().pin(),
+                "asked for by its name",
+            )
+            val inside = Device(NetworkId.Link(NetworkKind.Ethernet, 7L))
+            assertEquals<NetworkPin>(
+                NetworkPin.Interface(7),
+                taken(inside, wired, BindingPlatform.Posix).held().pin(),
+                "a container's own default",
+            )
+            cards = cards.filter { it.name != "eth0" }
+            assertIs<NetworkTaken.Refused>(taken(onWifi, wired, BindingPlatform.Posix))
         }
 
     @Test

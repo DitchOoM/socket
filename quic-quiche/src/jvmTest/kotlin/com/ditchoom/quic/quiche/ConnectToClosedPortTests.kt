@@ -5,7 +5,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.Dial
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.onAPortNoSystemHandsOut
@@ -43,7 +43,7 @@ class ConnectToClosedPortTests {
             val port = portNobodyHolds()
             val failure: Failure? =
                 connectionScope(TransportConfig.Default.withConnectTimeout(3.seconds)) {
-                    connectQuic(Quiche, Dial("127.0.0.1", port), Alpn("h3"), QuicOptions.Default).fold({ null }, { it })
+                    connectQuic(Quiche, Dial("127.0.0.1", port), Alpn("h3"), QuicClientOptions.Default).fold({ null }, { it })
                 }
             val why = assertIs<Unreachable>(assertNotNull(failure, "the connect must fail: nothing listens on port $port")).why
             assertTrue(
