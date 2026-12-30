@@ -85,8 +85,15 @@ class QuicClientOptions
         override val incomingStreams: IncomingStreams get() = shared.incomingStreams
         override val abortCodes: QuicAbortCodes get() = shared.abortCodes
 
-        private fun with(shared: SharedQuicOptions): QuicClientOptions =
-            QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        private fun with(
+            shared: SharedQuicOptions = this.shared,
+            certificateCheck: QuicCertificateCheck = this.certificateCheck,
+            clientIdentity: QuicClientIdentity = this.clientIdentity,
+            resumption: QuicResumption = this.resumption,
+            sessionStore: QuicSessionStore = this.sessionStore,
+            standbyLink: StandbyLink = this.standbyLink,
+            migration: MigrationPolicy = this.migration,
+        ): QuicClientOptions = QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
 
         @InternalQuicApi
         override fun withApplicationProtocols(applicationProtocols: List<ApplicationProtocol>): QuicClientOptions =
@@ -140,8 +147,7 @@ class QuicClientOptions
         override fun withAbortCodes(abortCodes: QuicAbortCodes): QuicClientOptions = with(shared.copy(abortCodes = abortCodes))
 
         /** This value checking the server's certificate as [certificateCheck] says. */
-        fun withCertificateCheck(certificateCheck: QuicCertificateCheck): QuicClientOptions =
-            QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        fun withCertificateCheck(certificateCheck: QuicCertificateCheck): QuicClientOptions = with(certificateCheck = certificateCheck)
 
         /**
          * Present [identity] if the server requests a certificate. The client must verify the server during TLS, before
@@ -152,40 +158,26 @@ class QuicClientOptions
          * Keep the identity's buffers and password intact until all connects using them have returned or been cancelled.
          * Clear them only then and do not reuse the identity afterwards.
          */
-        fun withClientIdentity(identity: TlsIdentity): QuicClientOptions =
-            QuicClientOptions(
-                shared,
-                certificateCheck,
-                QuicClientIdentity.Presents(identity),
-                resumption,
-                sessionStore,
-                standbyLink,
-                migration,
-            )
+        fun withClientIdentity(identity: TlsIdentity): QuicClientOptions = with(clientIdentity = QuicClientIdentity.Presents(identity))
 
         /** This value without a client certificate. */
         fun withoutClientIdentity(): QuicClientOptions =
             when (clientIdentity) {
                 QuicClientIdentity.None -> this
-                is QuicClientIdentity.Presents ->
-                    QuicClientOptions(shared, certificateCheck, QuicClientIdentity.None, resumption, sessionStore, standbyLink, migration)
+                is QuicClientIdentity.Presents -> with(clientIdentity = QuicClientIdentity.None)
             }
 
         /** This value with [resumption]. */
-        fun withResumption(resumption: QuicResumption): QuicClientOptions =
-            QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        fun withResumption(resumption: QuicResumption): QuicClientOptions = with(resumption = resumption)
 
         /** This value with [sessionStore]. */
-        fun withSessionStore(sessionStore: QuicSessionStore): QuicClientOptions =
-            QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        fun withSessionStore(sessionStore: QuicSessionStore): QuicClientOptions = with(sessionStore = sessionStore)
 
         /** This value with [standbyLink]. */
-        fun withStandbyLink(standbyLink: StandbyLink): QuicClientOptions =
-            QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        fun withStandbyLink(standbyLink: StandbyLink): QuicClientOptions = with(standbyLink = standbyLink)
 
         /** This value with [migration]. */
-        fun withMigration(migration: MigrationPolicy): QuicClientOptions =
-            QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        fun withMigration(migration: MigrationPolicy): QuicClientOptions = with(migration = migration)
 
         override fun toString(): String =
             "QuicClientOptions($shared, certificateCheck=$certificateCheck, clientIdentity=$clientIdentity, resumption=$resumption, sessionStore=$sessionStore, standbyLink=$standbyLink, migration=$migration)"

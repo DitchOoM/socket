@@ -56,45 +56,43 @@ internal sealed interface ClientIdentityLoan {
         fun of(
             identity: QuicClientIdentity,
             factory: BufferFactory,
-        ): ClientIdentityLoan =
-            when (identity) {
-                QuicClientIdentity.None -> Anonymous
-                is QuicClientIdentity.Presents ->
-                    when (val input = identity.identity) {
-                        is TlsIdentity.Pem -> {
-                            val chain = input.chain.secureCopy(factory)
-                            val key = input.privateKey.secureCopy(factory) { chain.freeNativeMemory() }
-                            Presenting(TlsIdentity.pem(chain, key)) {
-                                try {
-                                    key.freeNativeMemory()
-                                } finally {
-                                    chain.freeNativeMemory()
-                                }
-                            }
-                        }
-                        is TlsIdentity.Pkcs12 -> {
-                            val password = input.password.copyOf()
-                            val store = input.store.secureCopy(factory) { password.fill('\u0000') }
-                            Presenting(TlsIdentity.pkcs12(store, password)) {
-                                password.fill('\u0000')
-                                store.freeNativeMemory()
-                            }
+        ): ClientIdentityLoan {
+            val input =
+                when (identity) {
+                    QuicClientIdentity.None -> return Anonymous
+                    is QuicClientIdentity.Presents -> identity.identity
+                }
+            return when (input) {
+                is TlsIdentity.Pem -> {
+                    val chain = input.chain.secureCopy(factory)
+                    val key = freedIfThrown({ chain.freeNativeMemory() }) { input.privateKey.secureCopy(factory) }
+                    Presenting(TlsIdentity.pem(chain, key)) {
+                        try {
+                            key.freeNativeMemory()
+                        } finally {
+                            chain.freeNativeMemory()
                         }
                     }
+                }
+                is TlsIdentity.Pkcs12 -> {
+                    val password = input.password.copyOf()
+                    val store = freedIfThrown({ password.fill('\u0000') }) { input.store.secureCopy(factory) }
+                    Presenting(TlsIdentity.pkcs12(store, password)) {
+                        password.fill('\u0000')
+                        store.freeNativeMemory()
+                    }
+                }
             }
+        }
 
-        private inline fun ReadBuffer.secureCopy(
-            factory: BufferFactory,
-            onFailure: () -> Unit = {},
-        ): PlatformBuffer =
-            runCatching {
-                val room = maxOf(remaining(), 1).bytes
-                val buffer = factory.secure(maxAllocationBytes = room).whileOpening().allocate(room)
-                runCatching {
-                    copyRemainingTo(buffer)
-                    buffer.resetForRead()
-                    buffer
-                }.onFailure { buffer.freeNativeMemory() }.getOrThrow()
-            }.onFailure { onFailure() }.getOrThrow()
+        private fun ReadBuffer.secureCopy(factory: BufferFactory): PlatformBuffer {
+            val room = maxOf(remaining(), 1).bytes
+            val buffer = factory.secure(maxAllocationBytes = room).whileOpening().allocate(room)
+            return freedIfThrown({ buffer.freeNativeMemory() }) {
+                copyRemainingTo(buffer)
+                buffer.resetForRead()
+                buffer
+            }
+        }
     }
 }

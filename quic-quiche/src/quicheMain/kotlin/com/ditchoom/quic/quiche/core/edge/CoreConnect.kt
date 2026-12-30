@@ -121,47 +121,46 @@ internal suspend fun coreConnect(
         val credentials = ClientIdentityLoan.of(options.clientIdentity, factory)
         val ready =
             try {
-                when (
-                    val answer =
-                        OnSetupLane.within(deadline.until, UnstartedClient::release) {
-                            connectOnLane(
-                                capture,
-                                radioWait,
-                                ask,
-                                peerIp,
-                                port,
-                                identity,
-                                sized,
-                                credentials,
-                                networks,
-                                around,
-                                into,
-                                datagramSize,
-                                factory,
-                                api,
-                                deadline,
-                                readPolicy,
-                                writePolicy,
-                                wrapIo,
-                                loops,
-                                buffers,
-                                flight,
-                                batching,
-                                ride,
-                                tokens,
-                                mismatch,
-                                access,
-                                radios,
-                                handlers,
-                                maxFrameBytes,
-                                observe,
-                                linkName,
-                                ledgers,
-                                hurry,
-                                reach,
-                            )
-                        }
-                ) {
+                val answer =
+                    OnSetupLane.within(deadline.until, UnstartedClient::release) {
+                        connectOnLane(
+                            capture,
+                            radioWait,
+                            ask,
+                            peerIp,
+                            port,
+                            identity,
+                            sized,
+                            credentials,
+                            networks,
+                            around,
+                            into,
+                            datagramSize,
+                            factory,
+                            api,
+                            deadline,
+                            readPolicy,
+                            writePolicy,
+                            wrapIo,
+                            loops,
+                            buffers,
+                            flight,
+                            batching,
+                            ride,
+                            tokens,
+                            mismatch,
+                            access,
+                            radios,
+                            handlers,
+                            maxFrameBytes,
+                            observe,
+                            linkName,
+                            ledgers,
+                            hurry,
+                            reach,
+                        )
+                    }
+                when (answer) {
                     is LaneAnswer.Done -> answer.value
                     is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
                 }
