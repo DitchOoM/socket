@@ -6,5 +6,5 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:http-quic>
-final fun (com.ditchoom.http.client/HttpSettings).com.ditchoom.http.quic/withHttp3(com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicOptions = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.quic/withHttp3|withHttp3@com.ditchoom.http.client.HttpSettings(com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicOptions){}[0]
-final fun (com.ditchoom.http.client/HttpSettings).com.ditchoom.http.quic/withHttp3Only(com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicOptions = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.quic/withHttp3Only|withHttp3Only@com.ditchoom.http.client.HttpSettings(com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicOptions){}[0]
+final fun (com.ditchoom.http.client/HttpSettings).com.ditchoom.http.quic/withHttp3(com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicClientOptions = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.quic/withHttp3|withHttp3@com.ditchoom.http.client.HttpSettings(com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicClientOptions){}[0]
+final fun (com.ditchoom.http.client/HttpSettings).com.ditchoom.http.quic/withHttp3Only(com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicClientOptions = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.quic/withHttp3Only|withHttp3Only@com.ditchoom.http.client.HttpSettings(com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicClientOptions){}[0]

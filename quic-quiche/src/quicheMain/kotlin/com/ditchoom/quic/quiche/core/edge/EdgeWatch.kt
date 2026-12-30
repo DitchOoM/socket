@@ -10,6 +10,8 @@ import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathChanged
 import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.PeerAnswersAgain
+import com.ditchoom.quic.PeerNotAnswering
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicUnfinishedTold
@@ -32,24 +34,43 @@ import kotlin.time.TimeSource
  */
 @Published
 internal class EdgeWatch(
-    private val marks: TimeSource,
+    marks: TimeSource,
+    /** What is known of a VPN beside the connection. */
+    private val beside: BesideWatch = BesideWatch.None,
 ) {
     private val state = AtomicReference<Watched>(Watched.Off)
     private val born: TimeMark = marks.markNow()
 
+    /** Any thread: whether the connection lies beside a VPN it may not go around, and is not in there yet. */
+    fun isBesideVpn(): Boolean =
+        when (beside) {
+            is BesideWatch.None -> false
+            is VpnBeside -> beside.isThere()
+        }
+
+    /** Tells the observer of a VPN beside the connection that was not told yet: whoever comes second asks for it, the watch of the network or the observer. */
+    fun tellOfVpn() {
+        val now = state.load()
+        when (beside) {
+            is BesideWatch.None -> Unit
+            is VpnBeside -> if (now is Watched.On) beside.tell(now.watch, now.at)
+        }
+    }
+
     /**
      * Any thread, once the connection is handed out: told to [watch]'s observer as about [at] from now on. A connection
      * that ended before it was handed out has its end told here, so a listener's accepted connection, told by its
-     * observer to have begun, is always told to have ended.
+     * observer to have begun, is always told to have ended. [marks] is the clock its lifetime is measured on.
      */
     fun observe(
         watch: Watch.On,
         at: Where.Link,
         memory: BufferFactory,
+        marks: TimeSource,
     ) {
         while (true) {
             when (val now = state.load()) {
-                Watched.Off -> if (state.compareAndSet(now, Watched.On(watch, at, marks.markNow(), Totals.None, memory))) return
+                Watched.Off -> if (state.compareAndSet(now, Watched.On(watch, at, marks.markNow(), Totals.None, memory))) return tellOfVpn()
                 is Watched.EndedUnwatched ->
                     if (state.compareAndSet(now, Watched.Told(watch, at))) {
                         // Its byte totals were not read: nobody watched when it ended, so they are told as none.
@@ -96,6 +117,16 @@ internal class EdgeWatch(
     fun pathFailed(why: PathFailure) {
         val now = state.load()
         if (now is Watched.On) now.watch.offer(PathFailed(why, now.at))
+    }
+
+    fun peerSilent(silentFor: Duration) {
+        val now = state.load()
+        if (now is Watched.On) now.watch.offer(PeerNotAnswering(silentFor, now.at))
+    }
+
+    fun peerAnswers(after: Duration) {
+        val now = state.load()
+        if (now is Watched.On) now.watch.offer(PeerAnswersAgain(after, now.at))
     }
 
     /** Inside: quiche closed the connection itself over the peer, with transport error [code]: told once, as a violation. */

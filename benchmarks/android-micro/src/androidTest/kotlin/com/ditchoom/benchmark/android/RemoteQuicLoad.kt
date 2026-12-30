@@ -13,8 +13,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
@@ -233,7 +233,7 @@ class RemoteQuicLoad {
         private val qlog = File(dir, "$name.sqlog")
         private val keys = File(dir, "$name.keys")
 
-        fun options(base: QuicOptions): QuicOptions =
+        fun options(base: QuicClientOptions): QuicClientOptions =
             base.withTrace(
                 Tracing.Captured(
                     QuicTraceCapture.minting({

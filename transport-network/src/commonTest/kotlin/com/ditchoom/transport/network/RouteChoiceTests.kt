@@ -9,9 +9,13 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,7 +29,8 @@ class RouteChoiceTests {
         turn: Turn = Turn.OnMyOwn,
         spread: Spread = Spread { pause, _ -> pause },
         around: AroundVpn = AroundVpn.Never,
-    ) = RouteChoice(TEST_PAUSES, turn, spread, around, CarryingEnd(0, WIFI, Seat.Platform), up(WIFI))
+        into: IntoVpn = IntoVpn.WhenBetter,
+    ) = RouteChoice(TEST_PAUSES, turn, spread, around, CarryingEnd(0, WIFI, Seat.Platform), up(WIFI), into)
 
     private fun RouteChoice.on(event: RouteEvent) = on(Nanos(clock), event)
 
@@ -92,6 +97,70 @@ class RouteChoiceTests {
         assertEquals(RouteOrder.CarryBeside(OTHER), choice.next())
         assertEquals(listOf(WIFI, OTHER), choice.routes().map { it.network })
         assertEquals(RoutePart.Tested, choice.routes().last().part)
+    }
+
+    /** A VPN beside a way that answers takes the connection only if it is better, and one beside a way that stopped once it answers; it is asked on the schedule. */
+    @Test
+    fun aVpnIsGoneToWhenItIsBetterOrWhatCarriesStopped() {
+        for (turn in listOf(Turn.OnMyOwn, BY_OFFER)) {
+            val choice = choice(turn)
+            choice.carries(WIFI, Seat.Platform, system = up(VPN))
+            assertEquals(RouteOrder.CarryHome(Homeward.IntoBetterVpn), choice.on(RouteEvent.Found(0, RouteLeads.Elsewhere)))
+            choice.carries(WIFI, Seat.Platform, PathAnswers.Late(1), up(VPN))
+            assertEquals(Homeward.IntoVpn, choice.homeward)
+            choice.carries(MOBILE, Seat.Beside, system = up(VPN))
+            assertEquals(Homeward.IntoBetterVpn, choice.homeward)
+        }
+        val choice = choice()
+        choice.carries(WIFI, Seat.Platform, system = up(VPN))
+        choice.on(RouteEvent.Found(0, RouteLeads.Elsewhere)).let { }
+        choice.carries(WIFI, Seat.Platform, system = up(VPN))
+        assertEquals(RouteOrder.CarryHome(Homeward.IntoBetterVpn), choice.wakes())
+        choice.carries(VPN, Seat.Platform, system = up(VPN))
+        assertEquals(Homeward.Named, choice.homeward, "it is in there")
+    }
+
+    @Test
+    fun withTheAppsWordAVpnIsGoneToOnceItAnswers() {
+        val choice = choice(into = IntoVpn.OnceItAnswers)
+        choice.carries(WIFI, Seat.Platform, system = up(VPN))
+        assertEquals(RouteOrder.CarryHome(Homeward.IntoVpn), choice.on(RouteEvent.Found(0, RouteLeads.Elsewhere)))
+    }
+
+    /** No VPN, or one that may be gone around: the platform's route is followed as before. */
+    @Test
+    fun withoutAVpnTheSettingSaysNothing() {
+        for (into in listOf(IntoVpn.WhenBetter, IntoVpn.OnceItAnswers)) {
+            val choice = choice(into = into)
+            choice.carries(WIFI, Seat.Platform, system = up(MOBILE))
+            assertEquals(Homeward.Named, choice.homeward)
+            choice.carries(MOBILE, Seat.Beside, system = up(WIFI))
+            assertEquals(Homeward.WayBack, choice.homeward)
+            val around = choice(around = AroundVpn.Allowed, into = into)
+            around.carries(WIFI, Seat.Platform, system = up(VPN))
+            assertEquals(Homeward.Named, around.homeward)
+        }
+    }
+
+    @Test
+    fun aWayIsBetterByAQuarterAndTenMilliseconds() {
+        assertTrue(IntoVpn.isBetter(75.milliseconds, 100.milliseconds))
+        assertFalse(IntoVpn.isBetter(76.milliseconds, 100.milliseconds))
+        assertFalse(IntoVpn.isBetter(1.milliseconds, 10.milliseconds), "nobody notices nine milliseconds")
+        assertTrue(IntoVpn.isBetter(10.milliseconds, 20.milliseconds))
+        assertFalse(IntoVpn.isBetter(100.milliseconds, 20.milliseconds))
+    }
+
+    @Test
+    fun aConfigSaysWhenItsConnectionsMoveIntoAVpn() {
+        assertEquals<IntoVpn>(IntoVpn.WhenBetter, TransportConfig.Default.intoVpn())
+        assertEquals<IntoVpn>(
+            IntoVpn.OnceItAnswers,
+            TransportConfig.Default
+                .withIntoVpn(IntoVpn.OnceItAnswers)
+                .withSlowStep(TransportConfig.Default.slowStep)
+                .intoVpn(),
+        )
     }
 
     @Test

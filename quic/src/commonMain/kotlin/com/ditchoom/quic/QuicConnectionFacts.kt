@@ -270,7 +270,7 @@ class ServerReceivePaused
 
 /**
  * A connection of the server [at] ended before an accept took it and was let go with [unread] that it had received and nobody read: the ended ones
- * that wait held as much as they may ([QuicOptions.acceptQueue]).
+ * that wait held as much as they may ([QuicServerOptions.acceptQueue]).
  */
 @Value
 class EndedConnectionLetGo

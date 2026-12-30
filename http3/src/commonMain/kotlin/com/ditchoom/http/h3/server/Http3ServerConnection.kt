@@ -77,6 +77,7 @@ import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.http.h3.client.sizeOrMax
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
@@ -98,12 +99,12 @@ import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.tell
-import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicPathUse
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.WaitEnd
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
@@ -294,7 +295,7 @@ public class Http3ServerConnection internal constructor(
             is WebTransportRouting.On -> wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
         }
         link.connection.layerAbove(layer)
-        return link.handleStreams(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(stream) }
+        return link.acceptEachStream(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(stream) }
     }
 
     /**
@@ -321,12 +322,13 @@ public class Http3ServerConnection internal constructor(
         }
     }
 
-    /** Waits the connection's smoothed round trip on the config's clock: the time the RFC asks between the two GOAWAYs. None measured, none waited. */
+    /** Waits one round trip of the path that carries, on the config's clock: the time the RFC asks between the two GOAWAYs. Without such a path none. */
     private suspend fun roundTrip() {
         val read = link.connection.stats()
-        val path = (read as? QuicStatsRead.Read)?.stats?.activePath as? QuicActivePathStats.Measured ?: return
+        if (read !is QuicStatsRead.Read) return
+        val path = read.stats.paths.firstOrNull { it.use is QuicPathUse.Carries } ?: return
         val clock = config.clock
-        clock.sleepUntil(Nanos(clock.now().raw + path.smoothedRtt.inWholeNanoseconds))
+        clock.sleepUntil(Nanos(clock.now().raw + path.roundTrip.expected.inWholeNanoseconds))
     }
 
     /** The role is over, however it ended: a goodbye still waiting for a control stream that never opened has nobody to tell, and ends. */
@@ -596,7 +598,7 @@ public class Http3ServerConnection internal constructor(
                 else -> {
                     // Reject duplicate / reserved-HTTP2 setting ids (H3_SETTINGS_ERROR) before using them.
                     val clientSettings = validatePeerSettings(first.entries)
-                    clientSettings.maxFieldSectionSize?.let { clientFieldSectionLimit = it }
+                    clientFieldSectionLimit = clientSettings.maxFieldSectionSize.sizeOrMax
                     link.watch.tell { SettingsReceived(it, H3Role.Server, clientSettings) }
                     this.clientSettings.complete(clientSettings)
                     if (qpackCapacity > ByteCount.ZERO) {

@@ -8,6 +8,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.writeFully
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -144,7 +145,7 @@ internal class ConditionReplay(
         // A store of this replay's own: the process's would hand it a ticket of an earlier replay whose server had the same port.
         val options = replayOptions(conditions).withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         val link = ConditionLink(conditions, seed, clock, loseToMoved, fates).also { it.strandOnPromote = strandOnPromote }
-        val server = replayServer(api, options, factory, seat.io(link.serverIo), clock, config = serverConfig(clocks))
+        val server = replayServer(api, options.forServer(), factory, seat.io(link.serverIo), clock, config = serverConfig(clocks))
         link.server = InetSocketAddress(LOCALHOST, server.port).toPeerKey()
         val monitor = ScriptMonitor(conditions.start)
         val client =

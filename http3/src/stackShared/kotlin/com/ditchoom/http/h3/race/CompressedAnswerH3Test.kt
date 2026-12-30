@@ -43,12 +43,13 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -84,7 +85,7 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
                     httpClientOn(
                         settings(
                             HttpSettings.Default
-                                .withConnector(Http3Connector(this, server, QuicOptions.Default))
+                                .withConnector(Http3Connector(this, server, QuicClientOptions.Default))
                                 .withVersions(Versions.Only(HttpVersion.Http3))
                                 .withDispatcher(StandardTestDispatcher(testScheduler)),
                         ),
@@ -124,7 +125,7 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
 
         override suspend fun connect(
             to: Dial,
-            options: QuicOptions,
+            options: QuicClientOptions,
             transport: TransportConfig,
             timeout: Duration,
         ): QuicConnect<QuicConnection> =
@@ -146,7 +147,7 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
         override suspend fun serve(
             at: BindTo,
             tls: QuicTlsConfig,
-            options: QuicOptions,
+            options: QuicServerOptions,
             transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not a server")
     }

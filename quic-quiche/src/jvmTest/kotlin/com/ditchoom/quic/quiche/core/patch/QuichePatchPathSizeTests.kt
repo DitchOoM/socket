@@ -1,9 +1,10 @@
 package com.ditchoom.quic.quiche.core.patch
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.ProbeOutcome
@@ -404,7 +405,7 @@ class QuichePatchPathSizeTests {
         clientHost: (Int) -> String = { "127.0.0.${it + 1}" },
         body: (QuichePairByHand, Link) -> Unit,
     ) {
-        val options: QuicOptions =
+        val options: QuicClientOptions =
             migrationSimOptions()
                 .withCongestionControl(recovery)
                 .withPmtuDiscovery(PmtuDiscovery.Probing)

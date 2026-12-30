@@ -7,13 +7,9 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Value
-import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.trust.AppleTrustSource
-import com.ditchoom.quic.trust.ServerCertVerifier
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.CertificateHash
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark
@@ -31,15 +27,15 @@ import kotlin.time.TimeSource
  *
  * ```kotlin
  * // The default: tickets live in this process's memory.
- * QuicOptions.Default
+ * QuicClientOptions.Default
  * // Never resume on its own.
- * QuicOptions.Default.withSessionStore(QuicSessionStore.NotKept)
+ * QuicClientOptions.Default.withSessionStore(QuicSessionStore.NotKept)
  * // A store per signed-in account, so the accounts' connections cannot be linked through a ticket.
- * QuicOptions.Default.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory()))
+ * QuicClientOptions.Default.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory()))
  * ```
  */
 sealed interface QuicSessionStore {
-    /** No ticket is kept: a connection resumes only from a ticket the app offers in [QuicOptions.resumption]. */
+    /** No ticket is kept: a connection resumes only from a ticket the app offers in [QuicClientOptions.resumption]. */
     data object NotKept : QuicSessionStore
 
     /** Tickets are kept in [memory], the library's own store, on the connection's own thread. */
@@ -102,17 +98,8 @@ class QuicSessionKey private constructor(
     val serverName: String,
     val port: Int,
     val applicationProtocols: List<ApplicationProtocol>,
-    private val trust: Trust,
+    private val trust: QuicCertificateCheck,
 ) {
-    private data class Trust(
-        val certificateCheck: CertificateCheck,
-        val anchors: List<String>,
-        val hashes: List<CertificateHash>,
-        val hashVerification: CertificateHashVerification,
-        val verifiers: List<ServerCertVerifier>,
-        val apple: AppleTrustSource,
-    )
-
     override fun equals(other: Any?): Boolean =
         other is QuicSessionKey &&
             serverName == other.serverName &&
@@ -129,20 +116,13 @@ class QuicSessionKey private constructor(
         fun of(
             identity: Host,
             port: Port,
-            options: QuicOptions,
+            options: QuicClientOptions,
         ): QuicSessionKey =
             QuicSessionKey(
                 identity.certificateHost,
                 port.number,
                 options.applicationProtocols,
-                Trust(
-                    options.certificateCheck,
-                    options.trustedCaCertificatesPem,
-                    options.serverCertificateHashes,
-                    options.certificateHashVerification,
-                    options.serverCertVerifiers,
-                    options.appleTrustSource,
-                ),
+                options.certificateCheck,
             )
     }
 }

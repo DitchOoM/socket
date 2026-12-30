@@ -12,6 +12,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -149,6 +150,8 @@ class ImpairedDatagramPipe(
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
         private val lender = DatagramLender()
+
+        override val inARow = InlineRun()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             val result = inbound.receiveCatching()

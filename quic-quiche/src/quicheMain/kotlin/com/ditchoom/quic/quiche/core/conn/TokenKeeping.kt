@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.copyRemainingTo
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -43,7 +43,7 @@ internal sealed interface TokenHome {
             tokens: ClientTokens,
             identity: Host,
             port: Port,
-            options: QuicOptions,
+            options: QuicClientOptions,
         ): TokenHome =
             when (tokens) {
                 is ClientTokens.NotKept -> NotKept

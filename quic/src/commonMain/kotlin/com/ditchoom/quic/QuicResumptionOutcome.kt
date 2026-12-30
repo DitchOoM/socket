@@ -45,7 +45,7 @@ sealed interface QuicFullHandshakeReason {
 
     /**
      * Not reported: on a server with 0-RTT disabled, TLS reports only that, not whether the client
-     * offered a ticket. Enable [QuicOptions.earlyData] on the server to tell the two apart.
+     * offered a ticket. Enable [QuicServerOptions.earlyData] on the server to tell the two apart.
      */
     data object NotReported : QuicFullHandshakeReason
 }

@@ -161,6 +161,152 @@ id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * 
     return made;
 }
 
+// Public since SDKs newer than some that build this, exported by every system this library runs on; asked for before it is called.
+extern SecIdentityRef _Nullable SecIdentityCreate(
+    CFAllocatorRef _Nullable allocator, SecCertificateRef _Nonnull certificate, SecKeyRef _Nonnull private_key)
+    CF_RETURNS_RETAINED __attribute__((weak_import));
+
+// One DER value with [tag] at [*at], before [end]: its content in [body] and [length], and [*at] behind it. NO when it is not there whole.
+static BOOL der_value(const uint8_t **at, const uint8_t *end, uint8_t tag, const uint8_t **body, size_t *length)
+{
+    const uint8_t *p = *at;
+    if (end - p < 2 || p[0] != tag) return NO;
+    size_t n = p[1];
+    p += 2;
+    if (n & 0x80) {
+        size_t bytes = n & 0x7F;
+        if (bytes == 0 || bytes > 4 || (size_t)(end - p) < bytes) return NO;
+        n = 0;
+        while (bytes-- > 0) n = (n << 8) | *p++;
+    }
+    if ((size_t)(end - p) < n) return NO;
+    *body = p;
+    *length = n;
+    *at = p + n;
+    return YES;
+}
+
+// The algorithm (its OID's content) and the key inside a PKCS#8 PrivateKeyInfo (RFC 5208 section 5).
+static BOOL pkcs8_parts(NSData *der, const uint8_t **oid, size_t *oid_length, const uint8_t **key, size_t *key_length)
+{
+    const uint8_t *at = der.bytes, *body, *algorithm;
+    size_t length;
+    if (!der_value(&at, at + der.length, 0x30, &body, &length)) return NO;
+    const uint8_t *end = body + length;
+    at = body;
+    if (!der_value(&at, end, 0x02, &body, &length)) return NO;
+    if (!der_value(&at, end, 0x30, &algorithm, &length)) return NO;
+    if (!der_value(&algorithm, algorithm + length, 0x06, oid, oid_length)) return NO;
+    return der_value(&at, end, 0x04, key, key_length);
+}
+
+// The EC private key of an ECPrivateKey (RFC 5915) as SecKeyCreateWithData takes it, 04 X Y K, with X and Y from the leaf: the structure may
+// leave them out. That K belongs to them is not checked here.
+static NSData *ec_private_key(const uint8_t *key, size_t key_length, SecKeyRef leaf_key)
+{
+    const uint8_t *at = key, *body, *end;
+    size_t length;
+    if (!der_value(&at, key + key_length, 0x30, &body, &length)) return nil;
+    end = body + length;
+    at = body;
+    if (!der_value(&at, end, 0x02, &body, &length) || !der_value(&at, end, 0x04, &body, &length)) return nil;
+    NSData *point = (__bridge_transfer NSData *)SecKeyCopyExternalRepresentation(leaf_key, NULL);
+    if (point.length < 3 || ((const uint8_t *)point.bytes)[0] != 0x04) return nil;
+    size_t field = (point.length - 1) / 2;
+    while (length > field && *body == 0) {
+        body++;
+        length--;
+    }
+    if (length > field) return nil;
+    NSMutableData *made = [point mutableCopy];
+    [made increaseLengthBy:field - length];
+    [made appendBytes:body length:length];
+    return made;
+}
+
+// Whether what [private_key] signs is verified by [leaf_key]: a key that is not the leaf's fails here, and not every handshake.
+static BOOL is_the_pair(SecKeyRef private_key, SecKeyRef leaf_key, SecKeyAlgorithm algorithm)
+{
+    static const uint8_t probe[16];
+    NSData *message = [NSData dataWithBytes:probe length:sizeof probe];
+    NSData *signature = (__bridge_transfer NSData *)SecKeyCreateSignature(private_key, algorithm, (__bridge CFDataRef)message, NULL);
+    if (signature == nil) return NO;
+    return SecKeyVerifySignature(leaf_key, algorithm, (__bridge CFDataRef)message, (__bridge CFDataRef)signature, NULL);
+}
+
+// The private key of the PKCS#8 [der] for [leaf]; NULL with the [fault].
+static SecKeyRef private_key_for(SecCertificateRef leaf, NSData *der, int32_t *fault) CF_RETURNS_RETAINED
+{
+    static const uint8_t rsa_oid[] = {0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01};
+    static const uint8_t ec_oid[] = {0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01};
+    const uint8_t *oid, *key;
+    size_t oid_length, key_length;
+    *fault = IdentityFaultUnreadable;
+    if (!pkcs8_parts(der, &oid, &oid_length, &key, &key_length)) return NULL;
+    BOOL rsa = oid_length == sizeof rsa_oid && memcmp(oid, rsa_oid, oid_length) == 0;
+    BOOL ec = oid_length == sizeof ec_oid && memcmp(oid, ec_oid, oid_length) == 0;
+    *fault = IdentityFaultUnsupportedKey;
+    if (!rsa && !ec) return NULL;
+    SecKeyRef leaf_key = SecCertificateCopyKey(leaf);
+    if (leaf_key == NULL) return NULL;
+    NSDictionary *about = (__bridge_transfer NSDictionary *)SecKeyCopyAttributes(leaf_key);
+    BOOL same_kind = [about[(__bridge id)kSecAttrKeyType] isEqual:(__bridge id)(rsa ? kSecAttrKeyTypeRSA : kSecAttrKeyTypeECSECPrimeRandom)];
+    SecKeyRef made = NULL;
+    *fault = IdentityFaultKeyDoesNotMatch;
+    if (same_kind) {
+        NSData *raw = rsa ? [NSData dataWithBytes:key length:key_length] : ec_private_key(key, key_length, leaf_key);
+        NSDictionary *attributes = @{
+            (__bridge id)kSecAttrKeyType: (__bridge id)(rsa ? kSecAttrKeyTypeRSA : kSecAttrKeyTypeECSECPrimeRandom),
+            (__bridge id)kSecAttrKeyClass: (__bridge id)kSecAttrKeyClassPrivate,
+        };
+        if (raw != nil) made = SecKeyCreateWithData((__bridge CFDataRef)raw, (__bridge CFDictionaryRef)attributes, NULL);
+        if (made == NULL) {
+            *fault = IdentityFaultUnreadable;
+        } else if (!is_the_pair(
+                made, leaf_key,
+                rsa ? kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256 : kSecKeyAlgorithmECDSASignatureMessageX962SHA256)) {
+            CFRelease(made);
+            made = NULL;
+        }
+    }
+    CFRelease(leaf_key);
+    return made;
+}
+
+id _Nullable nw_helper_identity_from_pem(NSData * _Nonnull chain, NSData * _Nonnull key, int32_t * _Nonnull fault)
+{
+    *fault = IdentityFaultNoPem;
+    if (SecIdentityCreate == NULL) return nil;
+    NSMutableArray<NSData *> *certificates = [NSMutableArray array];
+    NSMutableArray<NSData *> *keys = [NSMutableArray array];
+    *fault = IdentityFaultUnreadable;
+    if (!pem_blocks(chain, @"CERTIFICATE", certificates) || !pem_blocks(key, @"PRIVATE KEY", keys)) return nil;
+    // Text with no certificate in it is no chain; nothing at all is one that lacks its certificate.
+    if (certificates.count == 0 && chain.length > 0) return nil;
+    *fault = IdentityFaultIncomplete;
+    if (certificates.count == 0 || keys.count == 0) return nil;
+    NSMutableArray *made = [NSMutableArray arrayWithCapacity:certificates.count];
+    for (NSData *der in certificates) {
+        id certificate = (__bridge_transfer id)SecCertificateCreateWithData(NULL, (__bridge CFDataRef)der);
+        *fault = IdentityFaultUnreadable;
+        if (certificate == nil) return nil;
+        [made addObject:certificate];
+    }
+    SecCertificateRef leaf = (__bridge SecCertificateRef)made.firstObject;
+    SecKeyRef private_key = private_key_for(leaf, keys.firstObject, fault);
+    if (private_key == NULL) return nil;
+    *fault = IdentityFaultSystem;
+    SecIdentityRef sec_identity = SecIdentityCreate(NULL, leaf, private_key);
+    CFRelease(private_key);
+    if (sec_identity == NULL) return nil;
+    NSArray *after_leaf = [made subarrayWithRange:NSMakeRange(1, made.count - 1)];
+    sec_identity_t identity = after_leaf.count == 0
+        ? sec_identity_create(sec_identity)
+        : sec_identity_create_with_certificates(sec_identity, (__bridge CFArrayRef)after_leaf);
+    CFRelease(sec_identity);
+    return identity;
+}
+
 // ============================================================
 // TLS configuration helper (internal)
 // ============================================================

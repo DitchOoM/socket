@@ -8,19 +8,19 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.search.SearchBreadth
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -73,7 +73,7 @@ class LateWakeUploadVirtualTests {
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             var got = 0L
-            val serving = launch { server.handleStreams { (this as QuicStream).countInto(HELD_TOTAL) { got += it } } }
+            val serving = launch { server.acceptEachStream { (this as QuicStream).countInto(HELD_TOTAL) { got += it } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             val writing = launch { stream.send.seam.writeAndFree(payload(HELD_TOTAL), SendEnd.Finish, Deadline.Within(5.minutes)) }
             pair.runUntil(within = 5.minutes) { got >= HELD_TOTAL / 4 }
@@ -107,7 +107,7 @@ class LateWakeUploadVirtualTests {
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             var got = 0L
-            val serving = launch { server.handleStreams { (this as QuicStream).countInto(HELD_TOTAL) { got += it } } }
+            val serving = launch { server.acceptEachStream { (this as QuicStream).countInto(HELD_TOTAL) { got += it } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             val writing = launch { stream.send.seam.writeAndFree(payload(HELD_TOTAL), SendEnd.Finish, Deadline.Within(5.minutes)) }
             pair.runUntil(within = 10.seconds) { pair.clientFirstPath().pmtu == JUMBO.toLong() }
@@ -142,7 +142,7 @@ class LateWakeUploadVirtualTests {
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             var got = 0L
-            val serving = launch { server.handleStreams { (this as QuicStream).countInto(TOTAL) { got += it } } }
+            val serving = launch { server.acceptEachStream { (this as QuicStream).countInto(TOTAL) { got += it } } }
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             val began = pair.now()
             launch { stream.send.seam.writeAndFree(payload(), SendEnd.Finish, Deadline.Within(5.minutes)) }
@@ -179,9 +179,9 @@ class LateWakeUploadVirtualTests {
     )
 
     private fun options(congestion: CongestionControl) =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())

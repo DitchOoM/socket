@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche.natives
 
 import com.ditchoom.address.Dial
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.fixtures.emptyIdentity
@@ -20,7 +21,7 @@ internal object NoNativesChild {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         // Never read: a serve without natives is refused before it looks at its certificate.
         val tls = QuicTlsConfig.of(emptyIdentity())
         recordedBlocking {
@@ -32,7 +33,7 @@ internal object NoNativesChild {
                     }
                 }
                 report {
-                    when (val serve = serveQuic(tls, options)) {
+                    when (val serve = serveQuic(tls, options.forServer())) {
                         is QuicServe.Refused -> serve.refusal
                         else -> serve
                     }

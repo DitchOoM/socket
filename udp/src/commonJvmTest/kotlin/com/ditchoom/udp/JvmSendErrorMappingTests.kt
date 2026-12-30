@@ -6,11 +6,14 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -34,6 +37,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import java.nio.channels.DatagramChannel as NioChannel
 
 /**
@@ -240,14 +244,10 @@ class JvmSendErrorRealSocketTests {
             try {
                 withTimeout(10_000) {
                     repeat(10) {
-                        try {
-                            sender.send(payload())
-                        } catch (e: DatagramSendException) {
-                            assertIs<DatagramSendError.PortUnreachable>(
-                                e.error,
-                                "the JDK's PortUnreachableException must reach a consumer as the member, not as Transport",
-                            )
-                            return@withTimeout
+                        when (val answer = sender.send(payload())) {
+                            DatagramSend.Dropped.PathGone -> return@withTimeout
+                            DatagramSend.Sent -> Unit
+                            else -> fail("the JDK's PortUnreachableException must reach a consumer as a path that is gone, not as $answer")
                         }
                         delay(100)
                     }
@@ -284,6 +284,31 @@ class JvmSendErrorRealSocketTests {
         }
 
     /**
+     * A broadcast from a socket that was not allowed one is refused (EACCES): the answer is a failure that says so, and the socket stays open.
+     * Not on Windows, which sends it: its half of the mapping is pinned by [JvmSendErrorMappingTests].
+     */
+    @Test
+    fun aBroadcastTheSystemRefuses_isAnsweredAsAFailure() =
+        runBlocking(Dispatchers.IO) {
+            if (isWindows) {
+                return@runBlocking recordSkip(
+                    JvmSendErrorRealSocketTests::class,
+                    SkipReason.HostBehaviourDiffers("Windows sends a broadcast from a socket that did not ask for the right"),
+                    gate = SkipGate.HostCannotProvideIt("a refused broadcast"),
+                )
+            }
+            // Linux has a broadcast address on the loopback too, which needs no route off the host: without one it answers "unreachable" to the general one.
+            val broadcast = if (System.getProperty("os.name") == "Linux") "127.255.255.255" else "255.255.255.255"
+            val channel = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
+            try {
+                assertIs<DatagramSendError.NotPermitted>(failed { channel.send(SocketAddress(IpAddress(broadcast), Port(9)), payload()) })
+                assertTrue(channel.isOpen, "a refused send ends no socket")
+            } finally {
+                channel.close()
+            }
+        }
+
+    /**
      * A socket bound to the **v6 loopback** has no route to a global v6 address, and no default route
      * can supply one: `::1` is not a source address any off-link path will accept. That makes the
      * unreachable case reproducible on a desk, which reserved and TEST-NET destinations are not —
@@ -304,7 +329,7 @@ class JvmSendErrorRealSocketTests {
         runBlocking(Dispatchers.IO) {
             withTimeout(30_000) {
                 val rungs =
-                    listOf<Pair<String, suspend () -> Unit>>(
+                    listOf<Pair<String, suspend () -> DatagramSend>>(
                         "send0: bound ::1, addressed send to 2001:db8::1" to {
                             val s =
                                 v6LoopbackChannel { nio ->
@@ -354,16 +379,19 @@ class JvmSendErrorRealSocketTests {
                 var reached = 0
                 for ((name, rung) in rungs) {
                     try {
-                        rung()
-                        outcomes += "$name: accepted"
-                    } catch (e: DatagramSendException) {
-                        if (onAndroidRuntime && e.error is DatagramSendError.NotPermitted) {
+                        val answer = rung()
+                        if (answer == DatagramSend.Sent) {
+                            outcomes += "$name: accepted"
+                            continue
+                        }
+                        val error = (answer as? DatagramSend.Failed)?.error
+                        if (onAndroidRuntime && error is DatagramSendError.NotPermitted) {
                             // Android's per-network routing answers a destination with no route with EPERM (the `prohibit` rules
                             // netd installs), which is NotPermitted by the mapping's own rule, not Unreachable. Seen on a device.
                             outcomes += "$name: ART answered NotPermitted (EPERM) where a JDK host says no route"
                             continue
                         }
-                        val cause = (e.error as? DatagramSendError.Transport)?.cause
+                        val cause = (error as? DatagramSendError.Transport)?.cause
                         if (isWindows && cause is BindException && cause.message == "Cannot assign requested address: sendto") {
                             // Windows answers a send from a socket bound to ::1 to a global v6 address with WSAEADDRNOTAVAIL (10049), not a
                             // route error (seen on a GitHub Windows runner, 2026-12-22). The mapping files EADDRNOTAVAIL on a send as Transport
@@ -372,10 +400,10 @@ class JvmSendErrorRealSocketTests {
                             if (++reached == 2) return@withTimeout
                             continue
                         }
-                        assertIs<DatagramSendError.Unreachable>(
-                            e.error,
-                            "$name: the host refused the route, and that must reach a consumer as Unreachable " +
-                                "(was ${e.error}, cause ${(e.error as? DatagramSendError.Transport)?.cause})",
+                        assertEquals<DatagramSend>(
+                            DatagramSend.Dropped.PathGone,
+                            answer,
+                            "$name: the host refused the route (cause $cause)",
                         )
                         // Both v6-loopback rungs are driven so the two native paths are each proven; the
                         // 240.0.0.1 fallbacks only have to work if neither of them could run.

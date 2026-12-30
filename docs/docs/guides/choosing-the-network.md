@@ -57,9 +57,23 @@ val config =
 | a dial that may use only a network beside the VPN | fails at once with `NetworkRefusal.BesideVpn` | goes over that network |
 | a TCP connection or UDP channel beside it when the VPN comes up | finishes where it is: `Never` decides where a connection starts and may move, and a VPN ends none that runs. Only its network going ends it (`NetworkLost`, `Gone`) | goes on over its network |
 | a QUIC connection in the VPN that gets no answer | stays in the VPN | may go on over mobile, with the migration policy and `StandbyLink` you set |
-| a QUIC connection on mobile when the VPN comes up | sends nothing there any more: it goes on in the VPN where it may move, else it waits, and goes on when the VPN is gone. The idle timeout ends it | goes on over mobile |
+| a QUIC connection beside it when the VPN comes up | goes on where it is while that path answers, and moves into the VPN when a path there is better or its own answers no more | goes on over its network |
+| an HTTP connection beside it when the VPN comes up | finishes the calls it carries and closes; every new call dials, and so follows the rule | is used on |
 
 - **It is for one config**: give the config to one dial, and only that connection has it; give it to a client, and all its connections have it.
+- **A path in the VPN is better** when its round trip is at least a quarter shorter than the present one and at least 10 ms shorter. The connection asks again after one second, then after twice as
+  long each time, up to once a minute. Once in the VPN, it does not go back beside it. An app that wants its traffic in the VPN as soon as one works there says so:
+
+  ```kotlin
+  import com.ditchoom.transport.TransportConfig
+  import com.ditchoom.transport.network.IntoVpn
+  import com.ditchoom.transport.network.withIntoVpn
+
+  val config = TransportConfig.Default.withIntoVpn(IntoVpn.OnceItAnswers)
+  ```
+
+- **An observer hears it once for each connection and VPN**: `RunsBesideVpn`, with the network the connection is on (`BesideVpn` of TCP, `LinkBesideVpn` of UDP, `QuicBesideVpn` of QUIC).
+- **HTTP asks where the config chooses networks** (`withNetworks`). A client without a choice is not told of a VPN over HTTP/1.1 and HTTP/2: its idle connections stay in the pool.
 - **On Apple it needs mobile or Wi-Fi by kind**: a choice that the VPN itself fulfils cannot be told apart there (`KindUntold`).
 - **A VPN that carries only some addresses is not always seen.** While the system's default network is no VPN, there is none to go around for this library.
 - **Multicast on an interface you name, and `UdpSocket.connect(requiredInterface = …)`,** take `AroundVpn.Allowed` as an argument: they may leave beside a VPN, and nothing

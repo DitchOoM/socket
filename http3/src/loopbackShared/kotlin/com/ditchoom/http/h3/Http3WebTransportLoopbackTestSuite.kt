@@ -58,21 +58,22 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
@@ -660,8 +661,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val events = Channel<String>(Channel.UNLIMITED)
                 val serverOptions =
-                    QuicOptions.Default
-                        .withCertificateCheck(CertificateCheck.Skipped)
+                    QuicServerOptions.Default
                         .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         .forHttp3Server(WebTransportTransport.On)
                 withLoopbackQuicServer(
@@ -698,7 +698,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                     }
                                     else -> {
                                         events.send("raw-connection")
-                                        handleStreams {
+                                        acceptEachStream {
                                             val (send, receive) = this as QuicStream
                                             val text = StringBuilder()
                                             receive.seam.readEach { text.append(it.readText(it.remaining())) }
@@ -757,8 +757,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         assertEquals("echo:hello", h3.second, "WebTransport served on the same connection")
 
                         val rawOptions =
-                            QuicOptions.Default
-                                .withCertificateCheck(CertificateCheck.Skipped)
+                            QuicClientOptions.Default
+                                .withCertificateCheck(QuicCertificateCheck.Skipped)
                                 .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         val raw =
                             connectQuic(

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
@@ -208,6 +209,15 @@ internal sealed interface PathCommand {
 
     /** The application's observer hears that another path carries. */
     data object TellMoved : OfConnection
+
+    /** The application hears that the peer has not answered for [silentFor] on the path from [local]. */
+    class TellSilent(
+        val local: PeerKey,
+        val silentFor: Span,
+    ) : OfConnection
+
+    /** The application hears that the peer answers again. */
+    data object TellAnswering : OfConnection
 }
 
 /**

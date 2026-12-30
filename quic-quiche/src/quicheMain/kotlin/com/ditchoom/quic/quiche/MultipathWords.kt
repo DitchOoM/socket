@@ -71,38 +71,6 @@ internal value class CarryOrder private constructor(
     }
 }
 
-/** Where the data of one stream is sent: a kind and, for two of them, a path. */
-@JvmInline
-internal value class StreamPlace private constructor(
-    val raw: Long,
-) {
-    val kind: Int get() = (raw ushr KIND_SHIFT).toInt()
-
-    val path: MultipathId get() = MultipathId(raw.toInt())
-
-    companion object {
-        private const val KIND_SHIFT = 32
-        private const val PREFER = 1L
-        private const val ONLY = 2L
-        private const val BOTH = 3L
-
-        /** On the path that carries. */
-        val Carrying = StreamPlace(0L)
-
-        /** On the path that carries, and a copy on the next best: for little data that is urgent. */
-        val Both = StreamPlace(BOTH shl KIND_SHIFT)
-
-        /** On [path] while it answers, else on the one that carries. */
-        fun prefer(path: MultipathId) = StreamPlace((PREFER shl KIND_SHIFT) or path.value.toLong())
-
-        /** On [path] and no other: without it the data waits. */
-        fun only(path: MultipathId) = StreamPlace((ONLY shl KIND_SHIFT) or path.value.toLong())
-    }
-}
-
-/** Whether quiche may write packets for a path: not while the path's socket is full. */
-internal enum class PathWrites { Go, Held }
-
 /** What this end asks its peer to use a path for (RFC 10069 section 3.3). */
 internal enum class PathWish {
     /** As any other. */

@@ -50,7 +50,7 @@ internal object TwoCardsChild {
         runBlocking {
             when (System.getenv("TWO_CARDS")) {
                 "serves" -> TwoCards.serves()
-                "dials" -> TwoCards.dials(kindsTold = false) { check(File(System.getenv("TWO_CARDS_PULL")).createNewFile()) }
+                "dials" -> TwoCards.dials { check(File(System.getenv("TWO_CARDS_PULL")).createNewFile()) }
                 else -> error("run by TwoCardsNetnsTest")
             }
         }

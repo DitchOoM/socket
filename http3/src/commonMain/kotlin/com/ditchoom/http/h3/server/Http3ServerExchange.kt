@@ -31,6 +31,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.time.Duration
@@ -170,6 +171,8 @@ internal class H3ResponseBody(
         private val response: Http3ServerResponse,
     ) : WriteRoute,
         ThrownFailures {
+        override val clock: Clock get() = response.clock
+
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,

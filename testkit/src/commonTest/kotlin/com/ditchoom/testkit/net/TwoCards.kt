@@ -104,22 +104,15 @@ internal object TwoCards {
         }
     }
 
-    /** [kindsTold]: whether this host says what its cards are, so that a default network is known for no VPN. [pull] takes `card1` out. */
-    suspend fun dials(
-        kindsTold: Boolean,
-        pull: () -> Unit,
-    ) {
+    /** [pull] takes `card1` out. The host says what its cards are, so that the default network is known for no VPN. */
+    suspend fun dials(pull: () -> Unit) {
         val named = { name: String -> AllowedNetworks.only(InterfaceName(name)) }
         notServed(dial(TransportConfig.Default), "the default route leads to the host that does not serve")
         notServed(dial(may(named("card0"))), "card0 leads there too")
         assertEquals(NetworkRefusal.NoneIsHere, whyNot(dial(may(named("card7")))))
         assertEquals(NetworkRefusal.NoneIsHere, whyNot(dial(may(named("lo")))))
-        if (kindsTold) {
-            connected(may(named("card1"))).close()
-            notServed(dial(may(AllowedNetworks.only(InterfaceKind.Wired))), "the first cable is the default one")
-        } else {
-            assertEquals(NetworkRefusal.BesideVpn, whyNot(dial(may(named("card1")))), "the default network may be a VPN")
-        }
+        connected(may(named("card1"))).close()
+        notServed(dial(may(AllowedNetworks.only(InterfaceKind.Wired))), "the first cable is the default one")
         connected(may(AllowedNetworks.only(InterfaceHolding(IpAddress("10.1.0.1")))).withAroundVpn(AroundVpn.Allowed)).close()
 
         datagrams(may(named("card1")).withAroundVpn(AroundVpn.Allowed), echoed = true)

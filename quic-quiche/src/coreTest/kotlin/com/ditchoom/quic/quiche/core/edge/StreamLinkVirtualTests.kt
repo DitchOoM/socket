@@ -11,6 +11,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LentWrites
+import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.loop.Nanos
@@ -25,16 +27,16 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicLinkedStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
@@ -42,10 +44,10 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -66,9 +68,9 @@ import kotlin.time.Duration.Companion.seconds
 /** A stream's link inside its connection, its peer's moves and the connection's end put in a chosen order on the virtual pair. */
 class StreamLinkVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -198,6 +200,45 @@ class StreamLinkVirtualTests {
             pair.runUntil { read == WINDOW * 3 }
         }
 
+    /**
+     * The owner of the memory gives the write up while the peer's window is full. The link says at once that it reads none of it any more, the owner
+     * writes other bytes there, and the peer reads what was written first: in the middle of a segment, and with one not begun behind it.
+     */
+    @Test
+    fun aWriteThatWaitsForThePeerLetsGoOfItsMemoryAtOnce() =
+        linked { link, peer ->
+            val first = bytes(WINDOW + 100) as PlatformBuffer
+            val second = bytes(WINDOW) as PlatformBuffer
+            val wrote = Writes()
+            val writes = LentWrites(link, BufferFactory.deterministic())
+            pump { writes.writeAll(listOf(first, second), wrote) }
+            pair.runFor(pair.oneWay * 8)
+            assertEquals(null, wrote.told, "the window holds a part of it")
+            val answers = ArrayList<LetGo>()
+            pump {
+                answers += writes.letGo(first)
+                answers += writes.letGo(second)
+            }
+            pair.runFor(pair.oneWay)
+            assertEquals(listOf(LetGo.Now, LetGo.Now), answers)
+            for (lent in listOf(first, second)) {
+                lent.resetForWrite()
+                repeat(lent.remaining()) { lent.writeByte(OTHER) }
+            }
+            val read = ArrayList<Byte>()
+            launch {
+                while (read.size < WINDOW * 2 + 100) {
+                    peer.stream.receive.seam
+                        .read { while (it.hasRemaining()) read += it.readByte() }
+                }
+            }
+            pair.runUntil { wrote.told != null && read.size == WINDOW * 2 + 100 }
+            assertEquals(WRITTEN, wrote.told)
+            assertEquals(List(WINDOW + 100) { it.toByte() } + List(WINDOW) { it.toByte() }, read)
+            first.freeIfNeeded()
+            second.freeIfNeeded()
+        }
+
     @Test
     fun aWriteOfMemoryWithoutAnAddressArrives() =
         linked { link, peer ->
@@ -304,7 +345,7 @@ class StreamLinkVirtualTests {
         VirtualPair.with(options) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
-            val serving = launch { server.handleStreams { seamOf(this).read { it.remaining() } } }
+            val serving = launch { server.acceptEachStream { seamOf(this).read { it.remaining() } } }
             var ran = false
             val running =
                 launch {
@@ -562,7 +603,7 @@ class StreamLinkVirtualTests {
             var peerSend: StreamWrite? = null
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         val stream = this as QuicStream
                         while (peerEnd == null) {
                             stream.receive.seam
@@ -667,7 +708,7 @@ class StreamLinkVirtualTests {
 
     /** Runs [body] with a stream's link the client pumps and the server's end of it, whose first byte opened it there. */
     private fun linked(
-        options: QuicOptions = this.options,
+        options: QuicClientOptions = this.options,
         clientApi: (QuicheApi) -> QuicheApi = { it },
         body: suspend Rig.(ByteLink, Peer) -> Unit,
     ) = VirtualPair.with(options, clientApi = clientApi) { pair ->
@@ -676,7 +717,7 @@ class StreamLinkVirtualTests {
         val core = pair.client.connection
         val client = core.public()
         val arrived = CompletableDeferred<QuicStream>()
-        val serving = launch { server.handleStreams { arrived.complete(this as QuicStream).also { awaitCancellation() } } }
+        val serving = launch { server.acceptEachStream { arrived.complete(this as QuicStream).also { awaitCancellation() } } }
         val linked = CompletableDeferred<Pair<ByteLink, CoroutineScope>>()
         val done = CompletableDeferred<Unit>()
         val pumping =
@@ -823,6 +864,9 @@ class StreamLinkVirtualTests {
     private companion object {
         const val WINDOW = 4096
         const val SMALL = 100
+
+        /** No byte of [bytes]' that stands at the end of a window: it counts up. */
+        const val OTHER: Byte = -86
         const val ROOMY = 4 * 1024 * 1024
         const val FINISHED = "finished"
         const val WRITTEN = "written"

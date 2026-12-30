@@ -151,6 +151,9 @@ public final class com/ditchoom/trace/HandOffTag$Unknown : com/ditchoom/trace/Ha
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class com/ditchoom/trace/InternalTraceApi : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/trace/KeepStart {
 }
 

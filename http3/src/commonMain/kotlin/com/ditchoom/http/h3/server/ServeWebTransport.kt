@@ -13,7 +13,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
@@ -24,7 +24,7 @@ import com.ditchoom.webtransport.WebTransportOffer
  * reset codes), for the listener [serveWebTransport] is called on. What the caller chose itself is kept.
  */
 @ExperimentalIoApi
-public fun QuicOptions.forWebTransportServer(): QuicOptions = forHttp3Server(WebTransportTransport.On)
+public fun QuicServerOptions.forWebTransportServer(): QuicServerOptions = forHttp3Server(WebTransportTransport.On)
 
 /**
  * Serves WebTransport on every connection of this listener: each session a client, a browser's page included, asks for comes to [onOffer], which
@@ -35,7 +35,7 @@ public fun QuicOptions.forWebTransportServer(): QuicOptions = forHttp3Server(Web
  * listener offers [Http3Alpn] and gives it [forWebTransportServer]:
  *
  * ```
- * bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn(Http3Alpn), tls, QuicOptions.Default.forWebTransportServer()) {
+ * bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn(Http3Alpn), tls, QuicServerOptions.Default.forWebTransportServer()) {
  *     serveWebTransport { offer -> offer.accept { acceptEach { … } } }
  * }
  * ```

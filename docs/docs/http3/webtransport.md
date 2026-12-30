@@ -79,7 +79,7 @@ bindQuic(
     at = BindTo.Ephemeral,
     alpn = Alpn(Http3Alpn),
     tls = QuicTlsConfig.of(identity),
-    options = QuicOptions.Default.forWebTransportServer(),
+    options = QuicServerOptions.Default.forWebTransportServer(),
 ) {
     serveWebTransport { offer ->
         val ours = offer.origin == WebTransportOrigin.Present("https://example.com")
@@ -247,6 +247,9 @@ or a server's `stopAccepting()`), every session on it is asked to wind down with
 session. The sessions go on until the app ends them, within the limit; the end waits for them. A session still open at the limit, or
 cut by an immediate end, is listed in the `ShutdownReport` as a `WebTransportUnfinished`: the sessions (by their CONNECT stream) with
 the streams that still owed the peer bytes, and the datagrams that never left. A connection whose sessions all ended is not listed.
+
+A session on a connection that somebody else owns (the connection's own engine below, or a browser) is listed by its owner as a
+`WebTransportSessionCut`, with the reason, when it was cut, reset by the peer or lost. One that a side closed is clean.
 
 ## Several sessions on one connection
 

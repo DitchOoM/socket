@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.transport.NetworkAccess
-import com.ditchoom.udp.DatagramSendError
 
 /** Whether a failed send means the system withholds a kind of network access from this app. */
 internal sealed interface WithheldAccess {

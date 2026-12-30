@@ -15,21 +15,22 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicErrorCode
 import com.ditchoom.quic.QuicHandshakeFacts
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRejected
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.session.QuicResumption
@@ -39,6 +40,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -51,7 +54,6 @@ import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsLoss
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
@@ -95,7 +97,7 @@ class QuicMutualTlsTests {
     private val first = Identity("client-a")
     private val second = Identity("client-b")
     private val server = QuicTlsConfig.of(host.credentials)
-    private val options = QuicOptions.Default.withTrust(host.anchors)
+    private val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(host.anchors))
 
     private fun secondStore(password: String): TlsIdentity {
         val store = File(coreCertPath("client-b.p12")).readBytes()
@@ -144,7 +146,8 @@ class QuicMutualTlsTests {
                     assertEquals(TlsIdentityFault.KeyDoesNotMatch, assertIs<QuicRefusal.Identity>(refusal).fault)
                     val badPassword = rejected(exchange(port, options.withClientIdentity(secondStore("wrong"))))
                     assertEquals(TlsIdentityFault.WrongPassword, assertIs<QuicRefusal.Identity>(badPassword).fault)
-                    exchange(port, options.withClientIdentity(first.credentials).withTrust(first.anchors))
+                    val wrongRoots = QuicCertificateCheck.Required.Default.withRoots(first.anchors)
+                    exchange(port, options.withClientIdentity(first.credentials).withCertificateCheck(wrongRoots))
                         .fold({ fail("client trusted the wrong server") }, { assertIs<Untrusted>(it) })
                 }
             assertTrue(calls.isEmpty())
@@ -165,7 +168,7 @@ class QuicMutualTlsTests {
             val cached = options.withSessionStore(QuicSessionStore.Supplied(cache))
             val optional = ClientAuth.Optional(anchors)
             val issued =
-                serving(optional, QuicOptions.Default.withEarlyData(ServerEarlyData.Accepted)) { port ->
+                serving(optional, QuicServerOptions.Default.withEarlyData(ServerEarlyData.Accepted)) { port ->
                     verifiedExchange(port, cached)
                     val ticket = cache.issued.await()
                     val presenting = cached.withClientIdentity(first.credentials)
@@ -201,7 +204,7 @@ class QuicMutualTlsTests {
     fun aRequiredListenerRefusesEarlyHandlersAndSharedTicketKeys() =
         recordedBlocking<Unit> {
             val required = server.withClientAuth(ClientAuth.Required(first.anchors))
-            val early = QuicOptions.Default.withEarlyData(ServerEarlyData.Accepted)
+            val early = QuicServerOptions.Default.withEarlyData(ServerEarlyData.Accepted)
             val keys = QuicSessionTicketKeys.Shared(BufferFactory.Default.wrap(ByteArray(QuicSessionTicketKeys.Shared.KEY_BYTES)))
             val listening = bindQuic(Quiche, at, protocol, required, early) { fail("required mode allowed early handlers") }
             val sharing = bindQuic(Quiche, at, protocol, required.withSessionTicketKeys(keys)) { fail("required mode shared tickets") }
@@ -212,22 +215,22 @@ class QuicMutualTlsTests {
     @Test
     fun aClientIdentityRequiresServerVerificationBeforeDisclosure() =
         recordedBlocking<Unit> {
-            val client = QuicOptions.Default.withClientIdentity(first.credentials)
+            val client = options.withClientIdentity(first.credentials)
             val verifier = ServerCertVerifier { fail("the client certificate must not be sent before a verifier runs") }
+            val pins = LeafPins.AnyOf.of(host.hash)
+            val checked = QuicCertificateCheck.Required.Default.withRoots(host.anchors)
             val lateChecks =
                 listOf(
-                    client.withCertificateCheck(CertificateCheck.Skipped),
-                    client.withServerCertificateHashes(listOf(host.hash)),
-                    client.withServerCertVerifiers(listOf(verifier)),
+                    QuicCertificateCheck.Skipped,
+                    QuicCertificateCheck.PinnedOnly.of(pins),
+                    QuicCertificateCheck.VerifiersOnly.of(verifier),
+                    checked.withPins(pins),
+                    checked.withVerifiers(listOf(verifier)),
                 )
-            for (late in lateChecks) {
-                assertIs<QuicRefusal.Option.ClientAuth.ServerVerificationRequired>(rejected(exchange(9, late)))
+            for (check in lateChecks) {
+                val refused = rejected(exchange(9, client.withCertificateCheck(check)))
+                assertIs<QuicRefusal.Option.ClientAuth.ServerVerificationRequired>(refused)
             }
-            val listener =
-                bindQuic(Quiche, at, protocol, server, options.withClientIdentity(first.credentials)) {
-                    fail("a server bound with a client identity")
-                }
-            assertIs<QuicRefusal.Option.ClientAuth.ClientIdentityOnServer>(rejected(listener))
         }
 
     private class Tickets : QuicSessionCache {
@@ -257,7 +260,7 @@ class QuicMutualTlsTests {
 
     private suspend fun assertRefusal(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
         expected: TlsAlert,
     ) {
         val result = connectQuic(Quiche, Dial("127.0.0.1", port), protocol, options) { awaitEnd() }
@@ -275,14 +278,14 @@ class QuicMutualTlsTests {
 
     private suspend fun verifiedExchange(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ) {
         assertTrue(exchange(port, options).getOrElse { fail("connect failed: $it") })
     }
 
     private suspend fun exchange(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
     ): Outcome<Boolean> =
         connectQuic(Quiche, Dial("127.0.0.1", port), protocol, options) {
             assertEquals(host.hash, assertIs<QuicPeerLeaf.Presented>(handshake.peerLeaf).sha256)
@@ -295,7 +298,7 @@ class QuicMutualTlsTests {
     /** Count handler entries before any stream operation and inspect the count only after every handler has ended. */
     private suspend fun serving(
         auth: ClientAuth,
-        serverOptions: QuicOptions = QuicOptions.Default,
+        serverOptions: QuicServerOptions = QuicServerOptions.Default,
         exercise: suspend (Int) -> Unit,
     ): List<QuicHandshakeFacts> =
         withTimeout(30.seconds) {
@@ -307,7 +310,7 @@ class QuicMutualTlsTests {
                         launch {
                             listener.serve {
                                 calls.add(handshake)
-                                handleStreams {
+                                acceptEachStream {
                                     check(this is QuicStream)
                                     check(read(atLeast = 4) { readInt() }.getOrElse { error("$it") } == REQUEST)
                                     write { writeInt(RESPONSE) }.getOrElse { error("$it") }

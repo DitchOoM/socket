@@ -97,12 +97,13 @@ internal class MemoryWire(
     override suspend fun send(
         sealed: PlatformBuffer,
         within: Duration,
-    ): Boolean {
+    ): Written {
         sendsWithin += within
-        if (!beforeSend()) return false
+        if (!beforeSend()) return Written.passed(left = 1)
+        val count = sealed.remaining()
         val all = changed(ByteArray(sealed.remaining()) { sealed.readByte() })
         for (at in all.indices step cutAt) other.arriving.send(all.copyOfRange(at, minOf(at + cutAt, all.size)))
-        return true
+        return Written.whole(count)
     }
 
     override fun stall(): LocalStall = LocalStall.Unsupported

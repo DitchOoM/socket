@@ -2,6 +2,7 @@
     com.ditchoom.io.InternalIoApi::class,
     ExperimentalSansIoApi::class,
     InternalHttpApi::class,
+    InternalSocketApi::class,
     com.ditchoom.sansio.InternalSansIoApi::class,
 )
 
@@ -70,6 +71,8 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.after
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LastSaid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -142,6 +145,8 @@ internal class Http2Shared(
         // The response side is told by the frames of each stream; other calls' bytes are nobody's sign of life.
         override fun arrived() = Unit
 
+        override fun outlived() = last.say(Unit)
+
         override fun left(
             written: Long,
             taken: Long,
@@ -170,6 +175,11 @@ internal class Http2Shared(
     override val standing: ConnectionStanding get() = now.load()
 
     override suspend fun awaitSign() = sign.load().join()
+
+    /** Said when nothing new is to begin here any more. */
+    private val last = LastSaid<Unit>()
+
+    override fun whenOutlived(then: () -> Unit) = last.whenSaid { then() }
 
     private val room = ServersRoom()
 

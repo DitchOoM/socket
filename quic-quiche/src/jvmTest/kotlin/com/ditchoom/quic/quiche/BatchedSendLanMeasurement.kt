@@ -11,25 +11,26 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,7 +100,7 @@ class BatchedSendLanMeasurement {
                         val served =
                             serveQuic(
                                 platformTlsConfig(),
-                                options.withUdpBatching(mode),
+                                options.withUdpBatching(mode).forServer(),
                                 BindTo.at(
                                     IpAddress(bind),
                                     LocalPort.At(
@@ -119,7 +120,7 @@ class BatchedSendLanMeasurement {
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams { answer(connection, this, stopped) }
+                            connection.acceptEachStream { answer(connection, this, stopped) }
                         }
                     }
                 }
@@ -356,9 +357,9 @@ class BatchedSendLanMeasurement {
         val batched = UdpBatching.valueOf(System.getenv("MEASURE_LAN_BATCHED") ?: UdpBatching.Newest.name)
 
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(

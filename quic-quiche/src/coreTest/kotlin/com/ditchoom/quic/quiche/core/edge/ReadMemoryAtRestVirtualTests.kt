@@ -18,18 +18,18 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -110,7 +110,7 @@ class ReadMemoryAtRestVirtualTests {
         val client = pair.client.connection.public()
         val serving =
             launch {
-                server.handleStreams {
+                server.acceptEachStream {
                     val stream = this as QuicStream
                     var sending = 0
                     val got = Got()
@@ -149,7 +149,7 @@ class ReadMemoryAtRestVirtualTests {
             val finish = CompletableDeferred<Unit>()
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         val stream = this as QuicStream
                         stream.eachRead { it.position(it.limit()) }
                         stream.send.seam.write(someBytes(), SendEnd.More)
@@ -210,7 +210,7 @@ class ReadMemoryAtRestVirtualTests {
             var peer: QuicStream? = null
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         peer = this as QuicStream
                         this.eachRead { it.position(it.limit()) }
                     }
@@ -294,9 +294,9 @@ class ReadMemoryAtRestVirtualTests {
         const val BURST = 20
         val KEPT = IdleMemory.KEPT_NANOS.nanoseconds
         val OPTIONS =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
                 .withIncomingStreams(IncomingStreams.Accept())
 

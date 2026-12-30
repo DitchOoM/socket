@@ -12,12 +12,13 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
@@ -27,11 +28,11 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.time.Duration.Companion.minutes
@@ -81,15 +82,15 @@ internal object QuicRetainedPeer {
             Runtime.getRuntime().halt(0)
         }.also { it.isDaemon = true }.start()
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .let { if (mode == SEVERAL) it.withMultipath(QuicMultipath.OneSpare) else it }
         recordedBlocking {
             serveQuic(
                 QuicTlsConfig.of(pemIdentity(pathOf(certificate), pathOf(key))),
-                options,
+                options.forServer(),
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             ) { listener ->
                 println("READY port=${listener.port.number}")
@@ -142,9 +143,9 @@ internal object QuicRetainedPeer {
 }
 
 internal val retainedClientOptions =
-    QuicOptions.Default
+    QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
 internal val retainedSeveralOptions = retainedClientOptions.withMultipath(QuicMultipath.OneSpare)
@@ -153,7 +154,7 @@ internal val retainedSeveralOptions = retainedClientOptions.withMultipath(QuicMu
 internal suspend fun connectEchoed(
     port: Int,
     echoed: Boolean = true,
-    options: QuicOptions = retainedClientOptions,
+    options: QuicClientOptions = retainedClientOptions,
 ): QuicConnection =
     connectEchoedWith(
         port,
@@ -170,7 +171,7 @@ internal suspend fun connectEchoedWith(
     phase: (String) -> Unit,
     echoed: Boolean = true,
     factory: com.ditchoom.buffer.BufferFactory? = null,
-    options: QuicOptions = retainedClientOptions,
+    options: QuicClientOptions = retainedClientOptions,
 ): QuicConnection {
     val connection: QuicConnection =
         if (factory == null) {

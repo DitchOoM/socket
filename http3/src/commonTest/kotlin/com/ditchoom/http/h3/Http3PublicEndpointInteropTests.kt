@@ -16,7 +16,7 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedTest
@@ -72,7 +72,7 @@ class Http3PublicEndpointInteropTests {
                             connectHttp3(
                                 Quiche,
                                 Origin.Https(host, port),
-                                observing(QuicOptions.Default),
+                                observing(QuicClientOptions.Default),
                                 config = connectionOptions.withConnectTimeout(8.seconds),
                             ) {
                                 enter("request")

@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.PairOpening
@@ -225,7 +227,10 @@ private suspend fun pairOf(
     QuichePairByHand.open(
         env,
         options = run.client.transport.toOptions(run.alpn),
-        serverOptions = run.server.transport.toOptions(run.alpn),
+        serverOptions =
+            run.server.transport
+                .toOptions(run.alpn)
+                .forServer(),
         ceilings = listOf(QuicRole.Client, QuicRole.Server).associateWith { run.ceiling() },
         opening = opening,
     )

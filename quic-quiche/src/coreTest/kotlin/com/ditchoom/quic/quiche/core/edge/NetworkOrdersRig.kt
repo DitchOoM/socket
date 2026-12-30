@@ -77,6 +77,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.withPort
+import com.ditchoom.transport.network.IntoVpn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -160,6 +161,9 @@ internal class NetworkOrdersRig(
                 Runnable { left = true },
             )
         private lateinit var feed: Job
+
+        /** What the feed waits by: the way into a VPN is asked again at a time of its own. */
+        private val timer = PairTimer { clock.at }
         private var questions = 0
 
         private fun ask(asked: SocketAsk) =
@@ -183,7 +187,7 @@ internal class NetworkOrdersRig(
                     OnMove.Migrate,
                     opened.before,
                     turns,
-                    FeedTimer.OnClock(clock),
+                    timer,
                 ) { host -> peerKeyOf(host, 0) }
         }
 
@@ -201,7 +205,8 @@ internal class NetworkOrdersRig(
                 val due = settle()
                 if (clock.at.value >= until) return
                 val answer = api.nextEvent()
-                clock.at = Nanos(minOf(until, due, answer).coerceAtLeast(clock.at.value + 1))
+                clock.at = Nanos(minOf(until, due, minOf(answer, timer.due())).coerceAtLeast(clock.at.value + 1))
+                timer.wake(clock.at)
                 if (answer <= clock.at.value) conn.submit(Arrival())
             }
         }
@@ -237,6 +242,7 @@ internal class NetworkOrdersRig(
         private inner class Target : FeedTarget {
             override val spread = AS_MEANT
             override val around = QUIC_AROUND_VPN
+            override val into = IntoVpn.OnceItAnswers
             override val news get() = this@Run.news
             override val carried get() = cell
 

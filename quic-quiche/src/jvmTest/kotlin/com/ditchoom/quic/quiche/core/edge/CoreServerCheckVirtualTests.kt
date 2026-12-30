@@ -11,10 +11,10 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
@@ -29,10 +29,10 @@ import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -53,18 +53,17 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreServerCheckVirtualTests {
     private fun options(verdict: ServerCertVerdict) =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withEarlyData(ServerEarlyData.Accepted)
             .withSessionStore(QuicSessionStore.NotKept)
-            .withServerCertVerifiers(listOf(RecordingVerifier(verdict)))
+            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(RecordingVerifier(verdict)))
 
     @Test
     fun anEarlyDataBlockThatRunsAfterTheHandshakeNeverRunsForAServerThatFailsItsCheck() =
-        VirtualPair.with(options(TRUSTED)) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             var ran = false
@@ -92,13 +91,16 @@ class CoreServerCheckVirtualTests {
     @Test
     fun zeroRttAFullHandshakeDeclinedWaitsForTheCheckAndNeverReachesAServerThatFailsIt() {
         val ticket = ticketFromAnotherServer()
-        VirtualPair.with(options(TRUSTED)) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             // The check takes long enough for anything the client sent at completion to reach the server first.
             val answer = CompletableDeferred<Unit>()
             val slow = ServerCertVerifier { answer.await().let { REJECTED } }
-            val refusing = options(REJECTED).withServerCertVerifiers(listOf(slow)).withResumption(early(ticket) {})
+            val refusing =
+                options(
+                    REJECTED,
+                ).withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(slow)).withResumption(early(ticket) {})
             val client = pair.reconnect(refusing)
             assertIs<Offer.Offered>(client.offer, "quiche took the ticket: the request goes as 0-RTT")
             val connect = connectOf(client, refusing)
@@ -120,7 +122,7 @@ class CoreServerCheckVirtualTests {
     @Test
     fun zeroRttAFullHandshakeDeclinedReachesATrustedServerOnceTheCheckPassed() {
         val ticket = ticketFromAnotherServer()
-        VirtualPair.with(options(TRUSTED)) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             val trusting = options(TRUSTED).withResumption(early(ticket) {})
@@ -135,10 +137,13 @@ class CoreServerCheckVirtualTests {
 
     @Test
     fun aResumedConnectionIsCheckedAgainstItsChainAndFailsClosedWhenItCannotBeCopied() =
-        VirtualPair.with(options(TRUSTED)) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val ticket = ticketOf(pair)
             val verifier = RecordingVerifier(TRUSTED)
-            val resumed = options(TRUSTED).withServerCertVerifiers(listOf(verifier)).withResumption(QuicResumption.Resume(ticket))
+            val resumed =
+                options(
+                    TRUSTED,
+                ).withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(verifier)).withResumption(QuicResumption.Resume(ticket))
             val client = pair.reconnect(resumed)
             val connect = connectOf(client, resumed)
             pair.runUntil { connect.done() }
@@ -179,7 +184,7 @@ class CoreServerCheckVirtualTests {
      */
     private fun blockAgainstAClosingServer(order: CloseOrder): Pair<String, QuicConnectionEnd> {
         var seen: Pair<String, QuicConnectionEnd>? = null
-        VirtualPair.with(options(TRUSTED)) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val writing = options(TRUSTED).withResumption(early(unusableTicket()) {})
             val client = pair.reconnect(writing)
@@ -212,7 +217,10 @@ class CoreServerCheckVirtualTests {
     /** A ticket issued by a server of other ticket keys: quiche takes it, the server here cannot resume it. */
     private fun ticketFromAnotherServer(): QuicSessionTicket {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options(TRUSTED)) { pair -> issued = ticketOf(pair) }
+        VirtualPair.with(
+            options(TRUSTED),
+            serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) },
+        ) { pair -> issued = ticketOf(pair) }
         return checkNotNull(issued)
     }
 

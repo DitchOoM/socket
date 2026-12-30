@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.Host
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreClient
@@ -36,7 +36,7 @@ internal suspend fun connectCoreClient(
     host: String,
     port: Int,
     serverName: String,
-    options: QuicOptions,
+    options: QuicClientOptions,
     timeout: Duration,
 ): CoreClient =
     coreConnect(

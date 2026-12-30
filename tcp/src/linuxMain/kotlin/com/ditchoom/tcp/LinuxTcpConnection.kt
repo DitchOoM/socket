@@ -79,7 +79,7 @@ import kotlin.time.Duration
  * Uses IoUringManager for proper completion dispatch.
  */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
-class LinuxTcpConnection internal constructor(
+internal class LinuxTcpConnection(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TcpConfig,
     private val tlsContexts: LinuxTlsContexts,
@@ -422,7 +422,7 @@ class LinuxTcpConnection internal constructor(
     @InternalSocketApi
     override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeWhole, ::gathered, ::packerNow, PortionSealing.By(::sealPortion)),
+            OrderedWrites(config.clocks.monotonic, ::writeWhole, ::gathered, ::packerNow, PortionSealing.By(::sealPortion)),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -605,11 +605,7 @@ class LinuxTcpConnection internal constructor(
         }
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) cutLink()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        written.orPassed { throw passed(deadline, it) }.let { }
         buffers.movedPastWritten()
     }
 
@@ -633,6 +629,15 @@ class LinuxTcpConnection internal constructor(
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 
+    /** The timeout of a write of which [left] bytes may be out: nothing can follow a part, so with one the link ends. */
+    private fun passed(
+        deadline: Duration,
+        left: Int,
+    ): TransportException {
+        if (left > 0) cutLink()
+        return TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, left.toLong()))
+    }
+
     private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
@@ -641,13 +646,9 @@ class LinuxTcpConnection internal constructor(
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
         val written = packer.value.writeWithin(buffer, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) cutLink()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        val count = written.orPassed { throw passed(deadline, it) }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
-        buffer.position(buffer.position() + written)
+        buffer.position(buffer.position() + count)
     }
 
     private suspend fun writeOpen(
@@ -679,7 +680,7 @@ class LinuxTcpConnection internal constructor(
             return sent
         } catch (e: Throwable) {
             if (sent > 0) cutLink()
-            throw e
+            throw e.afterSending(sent.toLong())
         } finally {
             tlsWrites.give()
         }
@@ -753,7 +754,9 @@ class LinuxTcpConnection internal constructor(
 
     /** Waits for the writes ahead no longer than [deadline]: past it nothing of this write went, and the link goes on. */
     private suspend fun takeTlsTurn(deadline: Duration) {
-        if (!tlsWrites.tryTake() && tlsWrites.take(deadline, config.clocks.monotonic) == MessageTurn.PASSED) throw writeTimeout(deadline)
+        if (!tlsWrites.tryTake() && tlsWrites.take(deadline, config.clocks.monotonic) == MessageTurn.PASSED) {
+            throw writeTimeout(deadline, left = 0)
+        }
     }
 
     /** All of [buffer], with the turn. */
@@ -801,9 +804,11 @@ class LinuxTcpConnection internal constructor(
                         turns = turns.again(ssl_socket_moved() != 0)
                         waitsFor(SSL_get_error(ssl, result), failure).toShort()
                     }
+                // How much of it OpenSSL handed the socket it does not say: a record is begun, so all of the write counts as out.
                 recordHalfSent = true
-                if (until.hasPassed()) throw writeTimeout(timeout)
-                if (waitForPoll(fd, SocketDescriptor.Lane.Write, events, until, turns) == Waited.TimedOut) throw writeTimeout(timeout)
+                if (until.hasPassed()) throw writeTimeout(timeout, left = size)
+                val waited = waitForPoll(fd, SocketDescriptor.Lane.Write, events, until, turns)
+                if (waited == Waited.TimedOut) throw writeTimeout(timeout, left = size)
             }
         } catch (e: Throwable) {
             if (recordHalfSent) cutLink()
@@ -811,7 +816,10 @@ class LinuxTcpConnection internal constructor(
         }
     }
 
-    private fun writeTimeout(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
+    private fun writeTimeout(
+        deadline: Duration,
+        left: Int,
+    ) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, left.toLong()))
 
     /** One message at a time, from its first record to its last: another write, or our close_notify, waits until it is over. */
     private val tlsWrites = MessageTurn()
@@ -841,7 +849,7 @@ class LinuxTcpConnection internal constructor(
                                 begins()
                                 sslSendCloseNotify(fd, expiryAfter(limit, config.clocks.marks))
                             }
-                        if (sent == AlertOutcome.GaveUp) throw writeTimeout(limit)
+                        if (sent == AlertOutcome.GaveUp) throw writeTimeout(limit, left = 0)
                     }
                     begins()
                     if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) {

@@ -366,6 +366,16 @@ public final class com/ditchoom/webtransport/WebTransportSession$DefaultImpls {
 	public static synthetic fun close-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/webtransport/WebTransportSessionCut : com/ditchoom/sansio/Unfinished {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/UnfinishedWhy;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/webtransport/WebTransportStream : com/ditchoom/io/BidiStream, com/ditchoom/io/ResettableSendStream, com/ditchoom/io/StoppableReceiveStream {
 	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMaxFrameBytes-6dmygjs ()J

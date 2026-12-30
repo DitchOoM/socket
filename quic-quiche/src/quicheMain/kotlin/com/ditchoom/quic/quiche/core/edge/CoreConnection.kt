@@ -35,11 +35,13 @@ import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.conn.HeldOver
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.LeftUnread
 import com.ditchoom.quic.quiche.core.conn.OpLog
 import com.ditchoom.quic.quiche.core.conn.PathWork
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.Life
@@ -333,7 +335,17 @@ internal class CoreConnection(
 
     override fun letWaitAbandon(lease: Lease): Lease = deadlines.abandon(lease)
 
-    override fun receiverLeft() = handlers.left()
+    override fun receiverLeft(stream: QuicStreamId) {
+        edge.letGo(stream)
+        handlers.left()
+    }
+
+    override fun behind(
+        stream: QuicStreamId,
+        kept: RestedRun,
+    ) = edge.behind(stream, kept)
+
+    override fun over(stream: QuicStreamId): HeldOver = edge.over(stream)
 
     /** Hands [work] to the connection from a caller at [place]: run in place when the caller may enter. */
     internal fun submit(
@@ -420,7 +432,7 @@ internal class CoreConnection(
 
     /** Read inside the connection when asked; nothing is counted for it otherwise. */
     suspend fun stats(): QuicStatsRead =
-        suspendCancellableCoroutine { cont -> conn.submit(StatsWork(cont), CallerPlace.HandToLoop) }
+        suspendCancellableCoroutine { cont -> conn.submit(StatsWork(edge.answers, cont), CallerPlace.HandToLoop) }
             .withDatagramCounts(conn.counts)
             .withSocketDrops(hold)
 

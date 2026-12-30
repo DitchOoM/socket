@@ -122,53 +122,49 @@ internal object TapeOp {
     const val connReadSourceIds = 116
     const val connPathEventNext = 117
     const val connMaxPathId = 118
-    const val connRaiseMaxPathId = 119
-    const val connScidsLeftOnPath = 120
-    const val connNewScidOnPath = 121
-    const val connOpenPath = 122
-    const val connCarryOnPath = 123
-    const val connMovePath = 124
-    const val connAbandonPath = 125
-    const val connSetPathWish = 126
-    const val connSetStreamPlace = 127
-    const val connHoldPath = 128
-    const val connAnswerWhereAsked = 129
-    const val connPaths = 130
-    const val configLoadCertChainFromPemFile = 131
-    const val configLoadPrivKeyFromPemFile = 132
-    const val configUsePemIdentity = 133
-    const val configUsePkcs12Identity = 134
-    const val configLoadVerifyLocationsFromFile = 135
-    const val configLoadVerifyLocationsFromDirectory = 136
-    const val headerInfo = 137
-    const val accept = 138
-    const val negotiateVersion = 139
-    const val retry = 140
-    const val refuse = 141
-    const val connReadable = 142
-    const val connWritable = 143
-    const val connStreamWritableNext = 144
-    const val streamIterNext = 145
-    const val streamIterNextId = 146
-    const val streamIterFree = 147
-    const val recvInfoNew = 148
-    const val recvInfoFree = 149
-    const val sendInfoNew = 150
-    const val sendInfoFree = 151
-    const val sendInfoToAddr = 152
-    const val sendInfoToAddrLen = 153
-    const val sendInfoFromAddr = 154
-    const val sendInfoFromAddrLen = 155
-    const val sendInfoAtNanos = 156
-    const val sockAddrFamily = 157
-    const val sockAddrPort = 158
-    const val sockAddrV4 = 159
-    const val sockAddrV6Hi = 160
-    const val sockAddrV6Lo = 161
-    const val connActivePathRttNanos = 162
-    const val connActivePathProbes = 163
-    const val configRequireClientCert = 164
-    const val COUNT = 165
+    const val connScidsLeftOnPath = 119
+    const val connNewScidOnPath = 120
+    const val connOpenPath = 121
+    const val connCarryOnPath = 122
+    const val connAbandonPath = 123
+    const val connSetPathWish = 124
+    const val connAnswerWhereAsked = 125
+    const val connPaths = 126
+    const val configLoadCertChainFromPemFile = 127
+    const val configLoadPrivKeyFromPemFile = 128
+    const val configUsePemIdentity = 129
+    const val configUsePkcs12Identity = 130
+    const val configLoadVerifyLocationsFromFile = 131
+    const val configLoadVerifyLocationsFromDirectory = 132
+    const val headerInfo = 133
+    const val accept = 134
+    const val negotiateVersion = 135
+    const val retry = 136
+    const val refuse = 137
+    const val connReadable = 138
+    const val connWritable = 139
+    const val connStreamWritableNext = 140
+    const val streamIterNext = 141
+    const val streamIterNextId = 142
+    const val streamIterFree = 143
+    const val recvInfoNew = 144
+    const val recvInfoFree = 145
+    const val sendInfoNew = 146
+    const val sendInfoFree = 147
+    const val sendInfoToAddr = 148
+    const val sendInfoToAddrLen = 149
+    const val sendInfoFromAddr = 150
+    const val sendInfoFromAddrLen = 151
+    const val sendInfoAtNanos = 152
+    const val sockAddrFamily = 153
+    const val sockAddrPort = 154
+    const val sockAddrV4 = 155
+    const val sockAddrV6Hi = 156
+    const val sockAddrV6Lo = 157
+    const val connActivePathRttNanos = 158
+    const val connActivePathProbes = 159
+    const val configRequireClientCert = 160
+    const val COUNT = 161
 
     val NAMES: Array<String> =
         arrayOf(
@@ -291,16 +287,12 @@ internal object TapeOp {
             "connReadSourceIds",
             "connPathEventNext",
             "connMaxPathId",
-            "connRaiseMaxPathId",
             "connScidsLeftOnPath",
             "connNewScidOnPath",
             "connOpenPath",
             "connCarryOnPath",
-            "connMovePath",
             "connAbandonPath",
             "connSetPathWish",
-            "connSetStreamPlace",
-            "connHoldPath",
             "connAnswerWhereAsked",
             "connPaths",
             "configLoadCertChainFromPemFile",
@@ -461,16 +453,12 @@ internal object TapeOp {
             "conn:1,out:0,maxIds:1",
             "conn:1,localOut:0,localLenOut:0,peerOut:0,peerLenOut:0",
             "conn:1",
-            "conn:1,largest:1",
             "conn:1,path:1",
             "conn:1,path:1,scidAddr:0,scidLen:1,resetTokenAddr:0",
             "conn:1,localAddr:0,localLen:1,peerAddr:0,peerLen:1,initialRttNanos:1",
             "conn:1,order:1",
-            "conn:1,path:1,localAddr:0,localLen:1,peerAddr:0,peerLen:1",
             "conn:1,path:1,errorCode:1",
             "conn:1,path:1,wish:1",
-            "conn:1,streamId:1,place:1",
-            "conn:1,path:1,writes:1",
             "conn:1",
             "conn:1,out:0,maxPaths:1",
             "config:1,pathAddr:0",
@@ -631,13 +619,9 @@ internal object TapeOp {
             "Int",
             "QuichePathEventType?",
             "PathIdLimit",
-            "Int",
             "Long",
             "QuicheNumber",
             "PathOpening",
-            "Int",
-            "QuicheNumber",
-            "Int",
             "Int",
             "Int",
             "Int",

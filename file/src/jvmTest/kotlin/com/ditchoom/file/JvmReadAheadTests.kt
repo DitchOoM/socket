@@ -106,6 +106,57 @@ class JvmReadAheadTests {
             assertEquals(8192 + 6, total)
         }
 
+    /** The bytes at [at], as text of one letter: what a block filled with one letter holds. */
+    private suspend fun ReadScope.letterAt(at: Long): Char {
+        val b = readChunk(pos(at), 4096, BufferFactory.Default).fold({ it }, { error("$it") })
+        val letters = (b.position() until b.limit()).map { b[it].toInt().toChar() }.toSet()
+        b.freeIfNeeded()
+        return letters.single()
+    }
+
+    /** Two reads in sequence, and the block after them is read ahead and in memory: nothing is left on the lane. */
+    private suspend fun WriteScope.readUntilOneIsAhead() {
+        letterAt(0)
+        letterAt(4096)
+        val lane = ((this as BlockWrites).file as JvmWriteScope).lane
+        awaitTrue { lane.busy == 0 }
+    }
+
+    private fun threeBlocksOfA(): FilePath {
+        val path = file(0)
+        Files.write(
+            java.nio.file.Paths
+                .get(path.text),
+            ByteArray(3 * 4096) { 'a'.code.toByte() },
+        )
+        return path
+    }
+
+    @Test
+    fun aBlockThatIsWrittenAfterItWasReadAheadIsReadAsItWasWritten() =
+        runBlocking {
+            fs
+                .write(threeBlocksOfA()) {
+                    readUntilOneIsAhead()
+                    write(pos(8192), "b".repeat(4096).toReadBuffer()).fold({ }, { error("$it") })
+                    assertEquals('b', letterAt(8192), "a write that was answered is what the next read finds")
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+        }
+
+    @Test
+    fun aBlockThatIsCutOffAfterItWasReadAheadIsNotRead() =
+        runBlocking {
+            fs
+                .write(threeBlocksOfA()) {
+                    readUntilOneIsAhead()
+                    truncate(8192.bytes).fold({ }, { error("$it") })
+                    val end = readChunk(pos(8192), 4096, BufferFactory.Default)
+                    assertTrue(end.fold({ false }, { it === End.PeerFinished }), "the file ends where it was cut")
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
+        }
+
     @Test
     fun theEndIsAnEndWhenTheFileDidNotGrow() =
         runBlocking {

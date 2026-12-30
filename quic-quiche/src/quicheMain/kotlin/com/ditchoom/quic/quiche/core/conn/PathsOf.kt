@@ -2,8 +2,10 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.quiche.QuicConnStats
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
@@ -121,11 +123,18 @@ internal fun Paths.read(): PathRead =
         is Paths.Server -> paths.read()
     }
 
-/** The connection's statistics, read now. */
-internal fun Paths.stats(): QuicStatsRead =
+/** The connection's statistics, read now; a client's socket that carries is on [network]. */
+internal fun Paths.stats(network: NetworkId): QuicStatsRead =
     when (this) {
-        is Paths.Client -> paths.opened.stats()
+        is Paths.Client -> paths.stats(network)
         is Paths.Server -> paths.stats()
+    }
+
+/** The connection's counters, read now. */
+internal fun Paths.counters(): QuicConnStats =
+    when (this) {
+        is Paths.Client -> paths.opened.counters()
+        is Paths.Server -> paths.counters()
     }
 
 /** What happened at [now] to the connection's paths: a client's machine decides, a server's paths follow the peer. */
@@ -195,6 +204,12 @@ internal fun ConnParts.does(
     is PathCommand.MarkReport -> flight.network(now, command.change)
     is PathCommand.TellFailed -> sink.pathFailed(command.why)
     is PathCommand.TellMoved -> sink.pathChanged(PathChange.NetworkSwitched)
+    is PathCommand.TellSilent ->
+        when (val paths = slots.paths) {
+            is Paths.Client -> sink.peerSilent(command.local, paths.paths.remote(), command.silentFor)
+            is Paths.Server -> Unit
+        }
+    is PathCommand.TellAnswering -> sink.peerAnswers()
 }
 
 /** Any thread: how many new ids the loop should route to a server connection; taken once. */

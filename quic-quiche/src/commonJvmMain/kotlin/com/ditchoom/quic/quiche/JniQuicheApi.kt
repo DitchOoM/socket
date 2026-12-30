@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicError
@@ -558,7 +559,7 @@ internal object JniQuicheApi : QuicheApi {
 
     /**
      * [connPathStats]'s out-array, one per thread. An anonymous subclass rather than
-     * `ThreadLocal.withInitial`, which needs Android API 26 (minSdk is 24). The shim writes all 18 slots on
+     * `ThreadLocal.withInitial`, which needs Android API 26 (minSdk is 24). The shim writes all of them on
      * success and the result is read only on success, so a stale value from an earlier call is never read.
      */
     private val pathStatsScratch: ThreadLocal<LongArray> =
@@ -570,12 +571,14 @@ internal object JniQuicheApi : QuicheApi {
         conn: QuicheConn,
         pathIdx: Long,
     ): QuicPathStats? {
-        // 18-slot layout contract with quiche_jni.c nConnPathStats — see the shim comment there. The
+        // Layout contract with quiche_jni.c nConnPathStats — see the shim comment there. The
         // array is this thread's own, refilled by every call and read back before anything else can run
         // on the thread, so the per-flush path-validation poll allocates none.
         val out = pathStatsScratch.get()
         if (nConnPathStats(conn.handle, pathIdx, out) < 0) return null
         return QuicPathStats(
+            local = keyAt(out, PATH_STATS_LOCAL_SLOT),
+            remote = keyAt(out, PATH_STATS_PEER_SLOT),
             validationState = out[0],
             active = out[1] != 0L,
             recv = out[2],
@@ -731,11 +734,6 @@ internal object JniQuicheApi : QuicheApi {
 
     override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit(nConnMaxPathId(conn.handle))
 
-    override fun connRaiseMaxPathId(
-        conn: QuicheConn,
-        largest: MultipathId,
-    ): Int = nConnRaiseMaxPathId(conn.handle, largest.value)
-
     override fun connScidsLeftOnPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -763,15 +761,6 @@ internal object JniQuicheApi : QuicheApi {
         order: CarryOrder,
     ): Int = nConnCarryOnPath(conn.handle, order.raw)
 
-    override fun connMovePath(
-        conn: QuicheConn,
-        path: MultipathId,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): QuicheNumber = QuicheNumber(nConnMovePath(conn.handle, path.value, localAddr, localLen, peerAddr, peerLen))
-
     override fun connAbandonPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -783,18 +772,6 @@ internal object JniQuicheApi : QuicheApi {
         path: MultipathId,
         wish: PathWish,
     ): Int = nConnSetPathWish(conn.handle, path.value, wish == PathWish.Backup)
-
-    override fun connSetStreamPlace(
-        conn: QuicheConn,
-        streamId: QuicStreamId,
-        place: StreamPlace,
-    ): Int = nConnSetStreamPlace(conn.handle, streamId.id, place.kind, place.path.value)
-
-    override fun connHoldPath(
-        conn: QuicheConn,
-        path: MultipathId,
-        writes: PathWrites,
-    ): Int = nConnHoldPath(conn.handle, path.value, writes == PathWrites.Held)
 
     override fun connAnswerWhereAsked(conn: QuicheConn): Int = nConnAnswerWhereAsked(conn.handle)
 
@@ -1096,8 +1073,22 @@ internal object JniQuicheApi : QuicheApi {
     private const val CONN_STATS_LOST_SLOT = 2
     private const val CONN_STATS_RETRANS_SLOT = 4
     private const val CONN_STATS_ACKED_BYTES_SLOT = 7
-    private const val PATH_STATS_SLOTS = 18 // quiche_jni.c nConnPathStats slot count
+    private const val PATH_STATS_SLOTS = 26 // quiche_jni.c nConnPathStats slot count
     private const val PATH_STATS_ACTIVE_SLOT = 1
+    private const val PATH_STATS_LOCAL_SLOT = 18
+    private const val PATH_STATS_PEER_SLOT = 22
+
+    /** The address the shim's put_sockaddr wrote at [slot]. */
+    private fun keyAt(
+        out: LongArray,
+        slot: Int,
+    ): PeerKey =
+        when (out[slot]) {
+            4L -> PeerKey.v4(out[slot + 1].toInt(), out[slot + 3])
+            6L -> PeerKey.v6(out[slot + 1].toInt(), out[slot + 2], out[slot + 3])
+            else -> PeerKey.Unknown
+        }
+
     private const val PATH_STATS_RTT_SLOT = 7
 
     // --- JNI externals (raw Long — JNI doesn't understand inline classes) ---
@@ -1607,11 +1598,6 @@ internal object JniQuicheApi : QuicheApi {
 
     @JvmStatic private external fun nConnMaxPathId(conn: Long): Long
 
-    @JvmStatic private external fun nConnRaiseMaxPathId(
-        conn: Long,
-        largest: Int,
-    ): Int
-
     @JvmStatic private external fun nConnScidsLeftOnPath(
         conn: Long,
         path: Int,
@@ -1639,15 +1625,6 @@ internal object JniQuicheApi : QuicheApi {
         path: Long,
     ): Int
 
-    @JvmStatic private external fun nConnMovePath(
-        conn: Long,
-        path: Int,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): Long
-
     @JvmStatic private external fun nConnAbandonPath(
         conn: Long,
         path: Int,
@@ -1658,19 +1635,6 @@ internal object JniQuicheApi : QuicheApi {
         conn: Long,
         path: Int,
         backup: Boolean,
-    ): Int
-
-    @JvmStatic private external fun nConnSetStreamPlace(
-        conn: Long,
-        streamId: Long,
-        kind: Int,
-        path: Int,
-    ): Int
-
-    @JvmStatic private external fun nConnHoldPath(
-        conn: Long,
-        path: Int,
-        held: Boolean,
     ): Int
 
     @JvmStatic private external fun nConnAnswerWhereAsked(conn: Long): Int

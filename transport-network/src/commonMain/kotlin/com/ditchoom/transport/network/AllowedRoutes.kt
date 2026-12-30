@@ -30,8 +30,10 @@ import com.ditchoom.network.NetworkUse
 import com.ditchoom.network.asLinkAddress
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.networkId
+import com.ditchoom.network.switchesOfThisHost
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.BesideDefault
+import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.DefaultIs
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
@@ -39,12 +41,15 @@ import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkHere
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.asConnectionNetwork
 import com.ditchoom.transport.beside
 import com.ditchoom.transport.firstOf
 import com.ditchoom.transport.refusalOf
+import com.ditchoom.transport.standsBeside
 import com.ditchoom.transport.toward
 import com.ditchoom.transport.wayOver
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
@@ -69,8 +74,8 @@ import kotlin.concurrent.Volatile
  *
  * With every network allowed each of them is the device's own.
  *
- * Whether a socket may be on a network beside a VPN is asked here too, of [around]: [on] as a socket is opened, [sendsOn] at each send
- * after that, [first] and [standby] before a radio is asked for.
+ * Whether a socket may be on a network beside a VPN is asked here too, of [around]: [on] as a socket is opened, [first] and [standby] before a
+ * radio is asked for. What runs when a VPN comes up is ended and silenced by nothing; [standsOver] says that nothing new is to begin there.
  */
 @InternalSocketApi
 class AllowedRoutes(
@@ -81,11 +86,16 @@ class AllowedRoutes(
     private val dialed: Dialed,
     private val device: NetworkMonitor,
     private val platform: BindingPlatform,
+    private val switches: suspend (List<NetworkInterfaceInfo>) -> Set<String> = ::switchesOfThisHost,
     private val interfaces: suspend () -> List<NetworkInterfaceInfo> = ::listNetworkInterfaces,
 ) {
     /** The interfaces of a host that puts a socket on one of them, as [readCards] found them. */
     @Volatile
     private var read: List<NetworkInterfaceInfo> = emptyList()
+
+    /** The names of those of [read] that lead to this host alone: a choice by kind finds no network in one beside the default. */
+    @Volatile
+    private var hostsOwn: Set<String> = emptySet()
 
     constructor(
         allowed: AllowedNetworks,
@@ -105,7 +115,11 @@ class AllowedRoutes(
 
     /** Reads the interfaces of a host that has several, off the caller's thread; [system] finds one among them that the choice names. */
     suspend fun readCards() {
-        if (allowed != AllowedNetworks.All && platform == BindingPlatform.Posix) read = interfaces()
+        if (allowed != AllowedNetworks.All && platform == BindingPlatform.Posix) {
+            val found = interfaces()
+            hostsOwn = switches(found)
+            read = found
+        }
     }
 
     /** Whether the network [id] is still there, by the last [readCards] or the monitor's last word; what neither tells of is. */
@@ -169,7 +183,7 @@ class AllowedRoutes(
         var refusal = why
         for (id in others(state.networkId)) {
             val traits = traits(id)
-            when (val verdict = allowed.verdictOn(traits)) {
+            when (val verdict = allowed.verdictOn(if (isHostsOwn(id)) traits.ofNoToldKind() else traits)) {
                 NetworkVerdict.Allowed -> {
                     val bindable = id.pinOn(platform)
                     if (bindable is Bindable.To) {
@@ -198,6 +212,11 @@ class AllowedRoutes(
                 }
         }
 
+    private fun isHostsOwn(id: NetworkId): Boolean = hostsOwn.isNotEmpty() && read.any { it.name in hostsOwn && it.id().isOnThe(id) }
+
+    /** These traits without the kind: what is left to choose the network by is its name and its addresses. */
+    private fun NetworkTraits.ofNoToldKind() = NetworkTraits(CarriedBy.Untold, named, addresses)
+
     /** What is known of the network [id]: what the monitor says, and on a host with several cards what the interface itself says. */
     internal fun traits(id: NetworkId): NetworkTraits {
         val told = traitsOf(id, device.linkAddresses.value)
@@ -213,28 +232,38 @@ class AllowedRoutes(
             is BesideDefault.No -> BindAnswer.Refused(refused(beside.why))
         }
 
-    /** Whether a socket opened with [binding] goes on sending, now and whenever the device's networks change. */
-    fun sendsOn(binding: NetworkBinding): SendRule =
-        when (binding) {
-            is NetworkBinding.DefaultRoute -> SendRule.Always
-            is NetworkBinding.To ->
-                when (around) {
-                    AroundVpn.Allowed -> SendRule.Always
-                    AroundVpn.Never -> SendRule.BesideNoVpn(device.state) { sendsAt(it, binding.pin) }
-                }
-        }
+    /** How the network [pin] names stands for a connection on it: beside a VPN that came up it carries what runs, and nothing new ([NetworkStands.BesideVpn]). */
+    internal fun standsOver(pin: NetworkPin): NetworkStands {
+        val state = device.state.value
+        return standing(defaultIs(state, pin), state)
+    }
 
-    /** Whether a socket on the network [pin] names may send, now and at each change. */
-    fun sendsOver(pin: NetworkPin): Flow<Sends> = device.state.map { sendsAt(it, pin) }.distinctUntilChanged()
+    /** [standsOver], now and each time it changes. */
+    fun standing(pin: NetworkPin): Flow<NetworkStands> = device.state.map { standsOver(pin) }.distinctUntilChanged()
 
-    internal fun sendsAt(
+    /** The network [id], in the words a choice of networks is written in. */
+    fun named(id: NetworkId): ConnectionNetwork = traits(id).asConnectionNetwork()
+
+    /**
+     * As [standsOver], of a connection that finds its way by itself and is on [on] now, the platform's route to its peer leading [leads]. Where
+     * the system routes it, a route that leads here is no VPN's, and [isOvertaken] says what may be one.
+     */
+    fun standsOver(
+        on: NetworkId,
+        leads: RouteLeads,
+    ): NetworkStands {
+        val state = device.state.value
+        if (on.isIn(state)) return NetworkStands.Yet
+        val isRouted = allowed == AllowedNetworks.All
+        if (isRouted && (leads == RouteLeads.Here || !around.isOvertaken(on, state))) return NetworkStands.Yet
+        return standing(defaultIs(state), state)
+    }
+
+    // The monitor not having said anything is no VPN that came up.
+    private fun standing(
+        default: DefaultIs,
         state: NetworkState,
-        pin: NetworkPin,
-    ): Sends =
-        when (around.beside(defaultIs(state, pin))) {
-            is BesideDefault.May -> Sends.Go
-            is BesideDefault.No -> Sends.Held
-        }
+    ): NetworkStands = if (state is NetworkState.Unknown) NetworkStands.Yet else around.standsBeside(default, state.networkId.number())
 
     /**
      * Whether a socket may be bound to [address], one of this device's, and so whether a peer may be told of it: a candidate of ICE, an address
@@ -490,7 +519,32 @@ private fun NetworkId.kindOrNone(): NetworkKind =
 
 private val NONE = NetworkKind.Other("unidentified")
 
+/** What tells this network from the next one of its kind, where the system numbers them. */
+private fun NetworkId.number(): Long =
+    when (this) {
+        is NetworkId.Link -> handle
+        is NetworkId.KindOnly, is NetworkId.Unidentified -> 0L
+    }
+
+/**
+ * Whether [state] names a VPN that came up beside [on], the network of a connection the platform routes, which that may not go around. A network
+ * of no name counts as one after a named one only: a desktop's JVM names none.
+ */
+@InternalSocketApi
+fun AroundVpn.isOvertaken(
+    on: NetworkId,
+    state: NetworkState,
+): Boolean {
+    if (state is NetworkState.Unknown || on.isIn(state)) return false
+    val route = defaultRouteOf(state)
+    val isNews = route is DefaultRoute.Tunnel || defaultRouteOf(NetworkState.LinkLocal(on)) is DefaultRoute.Bare
+    return isNews && beside(route) is BesideDefault.No
+}
+
 private fun NetworkInterfaceInfo.id(): NetworkId.Link = NetworkId.Link(kind, index.value)
+
+/** Whether this is the network [state] names. */
+private fun NetworkId.isIn(state: NetworkState): Boolean = this == state.networkId || isOnThe(state.networkId)
 
 /** The same interface, whatever kind each side took it for. */
 private fun NetworkId.isOnThe(other: NetworkId): Boolean = this is NetworkId.Link && other is NetworkId.Link && handle == other.handle

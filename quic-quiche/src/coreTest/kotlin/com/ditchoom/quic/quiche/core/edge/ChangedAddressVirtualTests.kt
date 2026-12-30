@@ -7,7 +7,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -177,7 +177,7 @@ internal enum class Client {
 internal fun changedAddress(
     client: Client,
     server: ServerConn = ServerConn(),
-    options: QuicOptions = STANDBY_OPTIONS,
+    options: QuicClientOptions = STANDBY_OPTIONS,
     clientApi: (QuicheApi) -> QuicheApi = { it },
     body: suspend CoroutineScope.(VirtualPair, HeldEchoes) -> Unit,
 ) = VirtualPair.with(options, clientApi = clientApi, serverApi = { server.over(it) }) { pair ->

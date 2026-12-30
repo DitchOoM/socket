@@ -92,7 +92,7 @@ reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicReject
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener). `identity` is the TlsIdentity a TCP server takes.
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(identity)) {
     serve {                                   // this: QuicConnection, one per connection
-        handleStreams {
+        acceptEachStream {
             if (this is QuicStream) readEach { write(this) } // echo
         }
     }
@@ -109,7 +109,7 @@ Allocate send buffers from the connection's `bufferFactory` (defaults to `Buffer
 
 #### Trace capture & retrace
 
-A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `QuicOptions.trace` to `Tracing.Captured` (marked `@ExperimentalSansIoApi`: opt in to use it). It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
+A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `trace` of the QUIC options to `Tracing.Captured` (marked `@ExperimentalSansIoApi`: opt in to use it). It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
 
 ```kotlin
 import com.ditchoom.quic.Tracing
@@ -118,7 +118,7 @@ import com.ditchoom.trace.TraceSink
 import java.io.File
 
 val out = File("captured.trace").bufferedWriter()
-val opts = QuicOptions.Default.withTrace(
+val opts = QuicClientOptions.Default.withTrace(
     Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> out.write(event.toString() + "\n") })),
 )
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) { /* … every packet is recorded … */ }

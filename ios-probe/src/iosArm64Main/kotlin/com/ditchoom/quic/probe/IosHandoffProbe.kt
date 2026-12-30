@@ -1,4 +1,10 @@
-@file:OptIn(InternalQuicApi::class, ExperimentalForeignApi::class, DelicateCoroutinesApi::class, ExperimentalStdlibApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(
+    InternalQuicApi::class,
+    ExperimentalForeignApi::class,
+    DelicateCoroutinesApi::class,
+    ExperimentalStdlibApi::class,
+    ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.quic.probe
 
@@ -6,7 +12,6 @@ import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.Dial
 import com.ditchoom.address.InterfaceKind
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -43,9 +48,8 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
-import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRejected
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
@@ -63,6 +67,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.forConnection
@@ -91,19 +96,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.network.withNetworks
-import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
-import kotlin.concurrent.AtomicArray
-import kotlin.concurrent.AtomicInt
-import kotlin.concurrent.AtomicLong
-import kotlin.concurrent.AtomicReference
-import kotlin.concurrent.Volatile
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -144,6 +136,17 @@ import platform.darwin.task_info
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fputs
+import kotlin.concurrent.AtomicArray
+import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.
@@ -583,32 +586,42 @@ object IosHandoffProbe {
         val target = lane.target
         val emit = probe.emit
         val options =
-            QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withTrace(Tracing.Captured(
+            QuicClientOptions.Default
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withTrace(
+                    Tracing.Captured(
                         QuicTraceCapture.minting({
-                                val connection = traceFiles.next(lane)
-                                // The network the phone is already on, so a fixture cut from this connection
-                                // starts from it rather than from whatever changed later.
-                                osNet.seed(connection.sink)
-                                probe.trace.value = connection.sink
-                                // Tee: the lane's ring keeps the cross-connection tail its watchdog needs, the
-                                // file keeps this connection's own replayable trace. The qlog rides along.
-                                QuicConnectionCapture(
-                                    qlog = connection.qlog,
-                                    trafficSecrets = connection.trafficSecrets,
-                                    sink =
-                                        TraceSink { event ->
-                                            probe.ring.emit(event)
-                                            connection.sink.emit(event)
-                                            // The qlog directory reports its own events; a key log has only this one.
-                                            if (event is TraceEvent.TrafficSecretsRefused) emit("TRAFFIC-SECRETS-REFUSED path=${event.path}")
-                                            // The core's own path marks, read as the earlier walks' PATH states.
-                                            if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
-                                        },
-                                )
-                            }, QlogDeclaration.NotBudgeted),
-                    ))
+                            val connection = traceFiles.next(lane)
+                            // The network the phone is already on, so a fixture cut from this connection
+                            // starts from it rather than from whatever changed later.
+                            osNet.seed(connection.sink)
+                            probe.trace.value = connection.sink
+                            // Tee: the lane's ring keeps the cross-connection tail its watchdog needs, the
+                            // file keeps this connection's own replayable trace. The qlog rides along.
+                            QuicConnectionCapture(
+                                qlog = connection.qlog,
+                                trafficSecrets = connection.trafficSecrets,
+                                sink =
+                                    TraceSink { event ->
+                                        probe.ring.emit(event)
+                                        connection.sink.emit(event)
+                                        // The qlog directory reports its own events; a key log has only this one.
+                                        if (event is TraceEvent.TrafficSecretsRefused) {
+                                            emit(
+                                                "TRAFFIC-SECRETS-REFUSED path=${event.path}",
+                                            )
+                                        }
+                                        // The core's own path marks, read as the earlier walks' PATH states.
+                                        if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
+                                    },
+                            )
+                        }, QlogDeclaration.NotBudgeted),
+                    ),
+                )
 // Keepalive keeps an idle connection honest.
-.withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
+                .withIdleTimeout(
+                    (IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout,
+                ).withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
         val reconnect = ReconnectBackoff(signals, ::now)
         while (NSDate().timeIntervalSince1970 < deadline) {
             val attempt = probe.watch.nextAttempt()
@@ -680,7 +693,9 @@ object IosHandoffProbe {
                                                 // scheduling, and every gap in the log below is an artefact rather
                                                 // than a network event.
                                                 if (event.seq % 600 == 0) {
-                                                    emit("KEEPALIVE-STATUS echoes=${event.seq} locUpdates=$locUpdates migrations=${ledger.succeeded}")
+                                                    emit(
+                                                        "KEEPALIVE-STATUS echoes=${event.seq} locUpdates=$locUpdates migrations=${ledger.succeeded}",
+                                                    )
                                                 }
                                             }
                                             is EchoLoopEvent.IntegrityBroken -> {
@@ -775,7 +790,9 @@ private class ProbeLane(
     // The in-memory tail the lane's stall watchdog dumps inline. It is NOT the record of the walk: it
     // holds about a minute and is drained only when the echo loop stops.
     val ring =
-        RingTraceSink(RING_CAPACITY) { emit("SEND-STALLED $it — the driver bounded a wedged send and closed the path; a reconnect should follow") }
+        RingTraceSink(
+            RING_CAPACITY,
+        ) { emit("SEND-STALLED $it — the driver bounded a wedged send and closed the path; a reconnect should follow") }
 
     // Per-handoff migration capture, rolled up per lane: a walk in which every probe is answered
     // proves #445 and says nothing about #447. See [MigrationLedger].
@@ -1114,8 +1131,7 @@ private class ExchangeFailed(
 ) : Exception(detail)
 
 /** The connection's own account of how it ended: the typed close reason when it has one, else the end itself. */
-private fun endText(end: QuicConnectionEnd): String =
-    end.describe()
+private fun endText(end: QuicConnectionEnd): String = end.describe()
 
 /** A [ConnectionEndedUnderStream] is the connection closing under the stream; anything else fails one exchange. */
 private fun connectionClosedBy(e: Throwable): EchoFailure =
@@ -1145,7 +1161,13 @@ private class QuicEchoStream(
             return when (val written = stream.send.seam.write(out, policy = Deadline.Within(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is Gone.DeadlinePassed ->
-                    if (written.bytesTaken == 0L) EchoWrite.TimedOut else EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
+                    if (written.bytesTaken ==
+                        0L
+                    ) {
+                        EchoWrite.TimedOut
+                    } else {
+                        EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
+                    }
                 is Gone.ConnectionEnded -> throw ConnectionEndedUnderStream(written.end)
                 is Gone.PeerStopped -> throw ExchangeFailed("the peer stopped the stream: $written")
                 Gone.Finished -> throw ExchangeFailed("the probe wrote after it finished the stream")
@@ -1303,7 +1325,13 @@ private fun residentMemory(): String =
             val count = alloc<mach_msg_type_number_tVar>()
             count.value = (sizeOf<mach_task_basic_info>() / sizeOf<IntVar>()).toUInt()
             val rc = task_info(mach_task_self_, MACH_TASK_BASIC_INFO.toUInt(), info.ptr.reinterpret(), count.ptr)
-            if (rc == KERN_SUCCESS) "rss=${info.resident_size / 1024u}kB vsz=${info.virtual_size / (1024u * 1024u)}MB" else "rss=unreadable(kern=$rc)"
+            if (rc ==
+                KERN_SUCCESS
+            ) {
+                "rss=${info.resident_size / 1024u}kB vsz=${info.virtual_size / (1024u * 1024u)}MB"
+            } else {
+                "rss=unreadable(kern=$rc)"
+            }
         }
     }.getOrElse { "rss=unreadable(${it::class.simpleName})" }
 
@@ -1333,7 +1361,9 @@ private fun battery(): String =
  */
 private sealed interface TraceSpend {
     /** Room left, [written] bytes used so far. */
-    data class Live(val written: Long) : TraceSpend
+    data class Live(
+        val written: Long,
+    ) : TraceSpend
 
     /** The ceiling was reached, and reaching it is what reported it. */
     data object Spent : TraceSpend

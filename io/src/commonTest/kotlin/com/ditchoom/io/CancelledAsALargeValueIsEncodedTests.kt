@@ -13,6 +13,8 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -26,6 +28,9 @@ import kotlin.time.Duration
 /** A value too large for a run is encoded on a worker. A writer cancelled as that worker is done never gets it, and it goes back. */
 class CancelledAsALargeValueIsEncodedTests {
     private object Takes : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         override suspend fun writeGroup(
             buffers: List<ReadBuffer>,
             deadline: Duration,

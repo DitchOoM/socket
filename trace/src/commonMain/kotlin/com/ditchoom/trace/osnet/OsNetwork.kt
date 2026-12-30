@@ -1,6 +1,7 @@
 package com.ditchoom.trace.osnet
 
 import com.ditchoom.outcome.Value
+import com.ditchoom.trace.InternalTraceApi
 import com.ditchoom.trace.net.TracedNetworkState
 
 /**
@@ -217,6 +218,7 @@ public sealed interface CellularBearer {
 }
 
 /** Everything the OS will say beyond the ladder — what an [OsNetworkSource] reads. */
+@InternalTraceApi
 @Value
 public class OsNetworkReading(
     val cellular: CellularStatus,
@@ -252,6 +254,7 @@ public sealed interface CellularSignal {
  *
  * Never throws: a platform that refuses a value returns that value's typed absence.
  */
+@InternalTraceApi
 public interface OsNetworkSource {
     /** How this source learns of a change — declared once, never per reading. */
     public val cellularSignal: CellularSignal

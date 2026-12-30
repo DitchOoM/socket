@@ -11,8 +11,8 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
 import com.ditchoom.quic.quiche.QuicheApi
@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.inject.PacketInjector
 import com.ditchoom.quic.quiche.core.inject.QuicWire
 import com.ditchoom.quic.quiche.core.testing.filesByName
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
@@ -30,7 +31,6 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -39,6 +39,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** The client's quiche writes its TLS secrets to [path], which the injector reads. */
 internal class KeyLogging(
@@ -71,9 +72,9 @@ internal class KeyLogging(
  */
 class QuicViolationEndToEndTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
@@ -89,7 +90,7 @@ class QuicViolationEndToEndTests {
             val served = pair.accept()
             val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
             assertIs<Watch.On>(on)
-            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
             val first =
                 pair.sent
                     .first { it.from == End.Client }
@@ -157,7 +158,7 @@ class QuicViolationEndToEndTests {
             val served = pair.accept()
             val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
             assertIs<Watch.On>(on)
-            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
             val first = pair.sent.first { it.from == End.Client }.bytes
             val injector = PacketInjector(listOf(first), QUIC_ISSUED_CONN_ID_LEN) { filesByName(dir)[keyLog].orEmpty() }
 

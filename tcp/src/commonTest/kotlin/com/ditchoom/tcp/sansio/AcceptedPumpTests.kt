@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.tcp.MockTcpClientConnection
 import com.ditchoom.tcp.OrderedWrites
 import com.ditchoom.tcp.PlatformTcpListener
@@ -222,7 +223,7 @@ class AcceptedPumpTests {
             )
 
         override val scopedSends: ChunkedSends =
-            ScopedSends(OrderedWrites({ bytes, _ -> take(listOf(bytes)) }, { buffers, _ -> take(buffers) }), scopedReads)
+            ScopedSends(OrderedWrites(VirtualClock(), { bytes, _ -> take(listOf(bytes)) }, { buffers, _ -> take(buffers) }), scopedReads)
 
         private suspend fun take(buffers: List<ReadBuffer>) {
             steps.writer.store(currentCoroutineContext()[ContinuationInterceptor])

@@ -14,10 +14,12 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HostResolver
@@ -48,14 +50,17 @@ class CoreConnectDeadlineTests {
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                     platformTlsConfig(),
-                    coreTestOptions,
+                    coreTestOptions.forServer(),
                     memory = leakedMemory(),
                 )
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
             val serving = launch { listener.serve { awaitEnd() } }
             try {
-                val silent = coreTestOptions.withServerCertVerifiers(listOf(ServerCertVerifier { awaitCancellation() }))
+                val silent =
+                    coreTestOptions.withCertificateCheck(
+                        QuicCertificateCheck.VerifiersOnly.of(ServerCertVerifier { awaitCancellation() }),
+                    )
                 val connect =
                     withTimeout(
                         HANG_GUARD,

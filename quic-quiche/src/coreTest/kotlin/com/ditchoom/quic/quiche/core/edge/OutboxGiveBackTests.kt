@@ -11,8 +11,8 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
@@ -103,7 +103,7 @@ class OutboxGiveBackTests {
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
             onConnection = { core ->
                 launch { if (clientPort.await() == core.remoteAddress.port.number) serverSide.complete(core) }
-                core.public().handleStreams { awaitCancellation() }
+                core.public().acceptEachStream { awaitCancellation() }
             },
         ) { server ->
             withTimeout(60.seconds) {
@@ -142,7 +142,7 @@ class OutboxGiveBackTests {
                 realClock,
                 config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
                 onConnection = { core ->
-                    core.public().handleStreams {
+                    core.public().acceptEachStream {
                         open.await()
                         val stream = this as QuicStream
                         while (stream.receive.seam

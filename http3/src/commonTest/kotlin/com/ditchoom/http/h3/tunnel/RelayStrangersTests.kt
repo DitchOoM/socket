@@ -199,7 +199,7 @@ class RelayStrangersTests {
         val socket = socket(UdpRelayLimits.Default)
         val contexts = RelayContexts<RelaySender>(H3Role.Server, 0, 8)
         val gate = TunnelRateGate(UdpTunnelRate.Unlimited)
-        val rates = TunnelRates(gate, gate, gate, clock).OfRelay(UdpTunnelRate.Unlimited)
+        val rates = ratesOf(gate, gate, gate, clock).OfRelay(UdpTunnelRate.Unlimited)
         val toSenders = UdpRelayServing.ToSenders(socket, contexts, rates, TunnelActivity(clock))
         socket.knock(BEN, listOf(1))
         val old = socket.known().single()

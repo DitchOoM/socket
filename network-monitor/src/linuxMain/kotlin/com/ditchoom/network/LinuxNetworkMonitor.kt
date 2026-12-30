@@ -422,8 +422,9 @@ class LinuxNetworkMonitor : NetworkMonitor {
          *    new connections, so with bridges/containers up (`docker0`, `br-*`) it still picks the real
          *    uplink.
          * 2. **What kind** = classified from `/sys/class/net/<iface>/`: a `wireless`/`phy80211` entry ⇒
-         *    [NetworkKind.Wifi]; a `tun_flags` entry ⇒ [NetworkKind.Vpn]; a `wwan`/`rmnet`/`ppp` name ⇒
-         *    [NetworkKind.Cellular]; ARPHRD type 1 ⇒ [NetworkKind.Ethernet]; else [NetworkKind.Other].
+         *    [NetworkKind.Wifi]; a `tun_flags` entry ⇒ [NetworkKind.Vpn]; a `ww*`/`rmnet*` name ⇒
+         *    [NetworkKind.Cellular]; ARPHRD type 1 ⇒ [NetworkKind.Ethernet]; else [NetworkKind.Other]
+         *    (`ppp*` too: a modem's, a DSL line's or a VPN's).
          * 3. **Which handle** = the OS interface index — the stable per-link discriminator QUIC
          *    auto-migration reacts to (the netlink path already yields the index; the text/scan fallbacks
          *    resolve it with `if_nametoindex`).

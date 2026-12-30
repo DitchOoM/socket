@@ -9,21 +9,22 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseNotice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
@@ -40,10 +41,10 @@ import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -330,9 +331,9 @@ class LeverMeasurement {
             withCoreServer(
                 realClock,
                 bind = bind,
-                options = options,
+                options = options.forServer().withEarlyData(ServerEarlyData.Accepted),
                 stack = stack,
-                onConnection = { core -> core.public().run { handleStreams { answer(this) }.let { reportEnd(awaitConnectionEnd()) } } },
+                onConnection = { core -> core.public().run { acceptEachStream { answer(this) }.let { reportEnd(awaitQuicEnd()) } } },
             ) { server ->
                 ports[spec] = server.port
                 from(index + 1)
@@ -784,11 +785,10 @@ class LeverMeasurement {
         val TICKET_WAIT = 2.seconds
 
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
-                .withEarlyData(ServerEarlyData.Accepted)
                 .withFlowControl(
                     FlowControl.Default
                         .withInitialMaxData((64L * MIB).bytes)

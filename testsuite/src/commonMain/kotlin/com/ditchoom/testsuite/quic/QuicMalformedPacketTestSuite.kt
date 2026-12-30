@@ -1,12 +1,12 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.openStream
-import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,9 +38,9 @@ abstract class QuicMalformedPacketTestSuite {
     )
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // ---- tests -------------------------------------------------------------------------------------
@@ -54,7 +54,7 @@ abstract class QuicMalformedPacketTestSuite {
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
                 withListener(testTlsConfig(), options) { listener ->
-                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { acceptEachStream(::echoStream) } }
                     try {
                         for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port.number, datagram)
 
@@ -87,7 +87,7 @@ abstract class QuicMalformedPacketTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), options) { listener ->
-                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { acceptEachStream(::echoStream) } }
                     try {
                         // Trace-capturing + scaled establishment: a failed connect carries its packet trace.
                         withTracedQuicConnection(

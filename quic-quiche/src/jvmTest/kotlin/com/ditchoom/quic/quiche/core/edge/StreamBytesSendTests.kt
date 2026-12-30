@@ -7,8 +7,8 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -72,7 +72,7 @@ class StreamBytesSendTests {
         recordedBlocking {
             val got = CompletableDeferred<ByteArray>()
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val kept = ByteArrayOutputStream()
                     ValueSendTests.receiveOf(this).seam.readEach { kept.write(it.readByteArray(it.remaining())) }
                     got.complete(kept.toByteArray())
@@ -89,7 +89,7 @@ class StreamBytesSendTests {
     private fun withDrainedStream(body: suspend (QuicSendStream) -> Unit) =
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     ValueSendTests.receiveOf(this).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->
@@ -104,7 +104,7 @@ class StreamBytesSendTests {
     private fun withHeldStream(body: suspend (QuicSendStream) -> Unit) =
         recordedBlocking {
             val done = CompletableDeferred<Unit>()
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams { done.await() } }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().acceptEachStream { done.await() } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().getOrElse { fail("no stream was opened: $it") }
                 body(send)

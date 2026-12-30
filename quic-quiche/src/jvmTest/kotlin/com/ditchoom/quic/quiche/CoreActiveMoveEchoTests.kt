@@ -6,16 +6,17 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue
@@ -35,15 +36,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreActiveMoveEchoTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
     fun aStreamEchoesAcrossAMoveToAFreshPort() =
         recordedBlocking(Dispatchers.IO) {
-            withEchoListener(LOOPBACK, platformTlsConfig(), options) { port ->
+            withEchoListener(LOOPBACK, platformTlsConfig(), options.forServer()) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options, ::wildcardOf))
             }
         }
@@ -53,7 +54,7 @@ class CoreActiveMoveEchoTests {
         recordedBlocking(Dispatchers.IO) {
             if (!aliasBindable()) return@recordedBlocking aliasMissing()
             val alias = aliasKey()
-            withEchoListener(ANY, platformTlsConfig(), options) { port ->
+            withEchoListener(ANY, platformTlsConfig(), options.forServer()) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, options) { alias })
             }
         }
@@ -64,7 +65,7 @@ class CoreActiveMoveEchoTests {
     fun aStreamEchoesAcrossAMoveToAnotherPathOfTheConnection() =
         recordedBlocking(Dispatchers.IO) {
             val several = options.withMultipath(QuicMultipath.OneSpare)
-            withEchoListener(LOOPBACK, platformTlsConfig(), several) { port ->
+            withEchoListener(LOOPBACK, platformTlsConfig(), several.forServer()) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, several, ::wildcardOf))
             }
         }
@@ -77,7 +78,7 @@ class CoreActiveMoveEchoTests {
             if (!aliasBindable()) return@recordedBlocking aliasMissing()
             val several = options.withMultipath(QuicMultipath.OneSpare)
             val alias = aliasKey()
-            withEchoListener(ANY, platformTlsConfig(), several) { port ->
+            withEchoListener(ANY, platformTlsConfig(), several.forServer()) { port ->
                 assertMovedAndEchoed(echoAcrossAMove(LOOPBACK, port, several) { alias })
             }
         }

@@ -6,6 +6,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -17,10 +18,10 @@ import com.ditchoom.quic.HandshakeMilestone
 import com.ditchoom.quic.HandshakeStepTaken
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.Quic
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnected
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPhaseEnded
 import com.ditchoom.quic.QuicPhaseStarted
 import com.ditchoom.quic.QuicReceiveStream
@@ -31,12 +32,14 @@ import com.ditchoom.quic.StreamEnd
 import com.ditchoom.quic.StreamOpened
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWritten
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -49,7 +52,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -105,13 +107,13 @@ class QuicFactsTests {
                 BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 ALPN,
                 platformTlsConfig(),
-                options,
+                options.forServer(),
                 config = TransportConfig.Default.observe(AllLayers.Debug, serverTap.observer),
             ) {
                 val serving =
                     launch {
                         serve {
-                            handleStreams {
+                            acceptEachStream {
                                 val receive =
                                     when (val incoming: QuicIncomingStream = this) {
                                         is QuicStream -> incoming.receive
@@ -216,9 +218,9 @@ class QuicFactsTests {
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withCertificateCheck(
-                    CertificateCheck.Skipped,
+                    QuicCertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

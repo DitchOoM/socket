@@ -15,8 +15,8 @@ import kotlin.time.Instant
  *
  * The walk's correctness evidence is differential, the same standard this repo requires of its
  * hand-rolled HTTP/3 + QPACK codec: `PinnedLeafFieldsDerDifferentialTest` asserts field-for-field
- * agreement with `java.security` over 127 real certificates. Note that corpus's actual scope: 121
- * self-signed Mozilla NSS roots plus 6 OpenSSL-generated fixtures, every one of which encodes its
+ * agreement with `java.security` over the roots of the JDK's own trust store and 6
+ * OpenSSL-generated fixtures. Note that corpus's actual scope: every one of which encodes its
  * validity as a seconds-precision, `Z`-terminated UTCTime or GeneralizedTime and its key as a
  * namedCurve EC or an RSA key. It therefore contains **none** of the three shapes on which the walk is
  * known to differ from `java.security`: an EC key with explicit (`specifiedCurve`) domain parameters, a

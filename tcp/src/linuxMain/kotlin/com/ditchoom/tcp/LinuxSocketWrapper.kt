@@ -116,7 +116,7 @@ internal class LinuxSocketWrapper(
     @InternalSocketApi
     override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writePacked, ::gathered, ::packerNow),
+            OrderedWrites(config.clocks.monotonic, ::writePacked, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -226,11 +226,7 @@ internal class LinuxSocketWrapper(
     ) {
         if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)
         val written = packer.value.writeGroupWithin(buffers, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) cutLink()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        written.orPassed { throw passed(deadline, it) }.let { }
         buffers.movedPastWritten()
     }
 
@@ -254,6 +250,15 @@ internal class LinuxSocketWrapper(
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 
+    /** The timeout of a write of which [left] bytes may be out: nothing can follow a part, so with one the link ends. */
+    private fun passed(
+        deadline: Duration,
+        left: Int,
+    ): TransportException {
+        if (left > 0) cutLink()
+        return TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, left.toLong()))
+    }
+
     private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
@@ -262,13 +267,9 @@ internal class LinuxSocketWrapper(
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
         val written = packer.value.writeWithin(buffer, deadline, config.clocks.monotonic)
-        if (written < 0) {
-            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
-            if (written == WRITE_EXPIRED) cutLink()
-            throw TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
-        }
+        val count = written.orPassed { throw passed(deadline, it) }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
-        buffer.position(buffer.position() + written)
+        buffer.position(buffer.position() + count)
     }
 
     /** Ends our direction with a FIN after every byte written; reads go on. */

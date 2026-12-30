@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.CheckClose
 import com.ditchoom.quic.quiche.HandshakeBudget
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -40,7 +40,7 @@ internal class ServerCheck(
         resumption: QuicResumption,
         offer: Offer,
         serverName: String,
-        options: QuicOptions,
+        options: QuicClientOptions,
         budget: HandshakeBudget,
     ) {
         try {
@@ -59,7 +59,7 @@ internal class ServerCheck(
      */
     suspend fun verify(
         serverName: String,
-        options: QuicOptions,
+        options: QuicClientOptions,
         budget: HandshakeBudget,
     ) {
         verifyServerAfterHandshake(

@@ -134,6 +134,8 @@ internal class Cadence(
     val pace: Pace,
     val abandonAt: Nanos,
     private val newRttNanos: Long,
+    /** When its first question left: an answer took no longer than since then. */
+    val begunAt: Nanos,
 ) {
     val challengeDue: Nanos =
         when (pace.turn) {
@@ -142,13 +144,13 @@ internal class Cadence(
         }
 
     /** The same validation, its path asked at [pace]. */
-    fun at(pace: Pace): Cadence = Cadence(pace, abandonAt, newRttNanos)
+    fun at(pace: Pace): Cadence = Cadence(pace, abandonAt, newRttNanos, begunAt)
 
     /** The same validation, begun at [now], abandoned [limit] later if that is sooner. */
     fun within(
         now: Nanos,
         limit: Span,
-    ): Cadence = Cadence(pace, if (now + limit.nanos < abandonAt) now + limit.nanos else abandonAt, newRttNanos)
+    ): Cadence = Cadence(pace, if (now + limit.nanos < abandonAt) now + limit.nanos else abandonAt, newRttNanos, begunAt)
 }
 
 /**

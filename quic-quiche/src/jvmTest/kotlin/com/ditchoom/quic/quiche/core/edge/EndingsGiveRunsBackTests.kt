@@ -24,18 +24,20 @@ import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.Ledgers
@@ -55,6 +57,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -62,7 +65,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -370,8 +372,8 @@ class EndingsGiveRunsBackTests {
 
         fun options(
             idle: Duration = 30.seconds,
-            tweak: (QuicOptions) -> QuicOptions = { it },
-        ): QuicOptions =
+            tweak: (QuicClientOptions) -> QuicClientOptions = { it },
+        ): QuicClientOptions =
             tweak(
                 coreTestOptions
                     .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
@@ -379,7 +381,7 @@ class EndingsGiveRunsBackTests {
             )
 
         suspend fun <R> serving(
-            options: QuicOptions,
+            options: QuicServerOptions,
             handler: suspend QuicConnection.() -> Unit,
             host: String = LOOPBACK,
             tls: QuicTlsConfig = platformTlsConfig(),
@@ -414,7 +416,7 @@ class EndingsGiveRunsBackTests {
 
         suspend fun dial(
             port: Int,
-            options: QuicOptions = options(),
+            options: QuicClientOptions = options(),
         ): QuicConnection =
             dialOwner
                 .await()
@@ -503,7 +505,7 @@ class EndingsGiveRunsBackTests {
         class OnServer(
             name: String,
             val env: Env,
-            val serverOptions: QuicOptions,
+            val serverOptions: QuicServerOptions,
             val handler: suspend QuicConnection.() -> Unit,
             width: Int = WIDTH,
             val round: suspend CoroutineScope.(port: Int, i: Int) -> Unit,
@@ -519,13 +521,13 @@ class EndingsGiveRunsBackTests {
     }
 
     private fun endings(env: Env): List<Ending> {
-        val serverOptions = env.options()
+        val serverOptions = env.options().forServer()
         val shortIdle = env.options(idle = 1.seconds)
 
         fun onServer(
             name: String,
             handler: suspend QuicConnection.() -> Unit = env.echo,
-            options: QuicOptions = serverOptions,
+            options: QuicServerOptions = serverOptions,
             round: suspend CoroutineScope.(Int, Int) -> Unit,
         ) = Ending.OnServer(name, env, options, handler, round = round)
 
@@ -547,7 +549,7 @@ class EndingsGiveRunsBackTests {
                 handler = {
                     env.unread(this)
                     val connection = this
-                    handleStreams {
+                    acceptEachStream {
                         val s = this
                         if (s is QuicStream) {
                             s.read { s.write(this).let { } }.let { }
@@ -624,7 +626,7 @@ class EndingsGiveRunsBackTests {
             Ending.OnServer(
                 "caller cancelled while opening",
                 env,
-                env.options { it.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u))) },
+                env.options { it.withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u))) }.forServer(),
                 env.holds,
             ) { port, _ ->
                 val held = CompletableDeferred<Unit>()
@@ -664,7 +666,7 @@ class EndingsGiveRunsBackTests {
                         Quiche,
                         Dial(LOOPBACK, port),
                         ALPN,
-                        env.options { it.withCertificateCheck(CertificateCheck.Required()) },
+                        env.options { it.withCertificateCheck(QuicCertificateCheck.Required.Default) },
                         env.config("client"),
                     ).fold({ fail("connected past a failing check") }, { })
                 }
@@ -675,7 +677,7 @@ class EndingsGiveRunsBackTests {
                         .fold({ fail("connected with no common protocol") }, { })
                 }
             },
-            Ending.OnServer("peer goes silent, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
+            Ending.OnServer("peer goes silent, idle timeout ends it", env, shortIdle.forServer(), env.echo) { port, _ ->
                 UdpProxy(port).use { proxy ->
                     val c = env.dial(proxy.port, shortIdle)
                     env.unread(c)
@@ -684,7 +686,7 @@ class EndingsGiveRunsBackTests {
                     c.endsAndCloses()
                 }
             },
-            Ending.OnServer("peer's socket closes, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
+            Ending.OnServer("peer's socket closes, idle timeout ends it", env, shortIdle.forServer(), env.echo) { port, _ ->
                 val proxy = UdpProxy(port)
                 val c = env.dial(proxy.port, shortIdle)
                 env.unread(c)
@@ -711,7 +713,7 @@ class EndingsGiveRunsBackTests {
                     env.options(idle = 1.seconds) {
                         it.withCloseLinger((QuicCloseLinger.UntilPeerDone.of(60.seconds) as QuicCloseLinger.UntilPeerDone.Made.Ok).linger)
                     }
-                env.serving(lingering, {
+                env.serving(lingering.forServer(), {
                     env.unread(this)
                     released.await()
                 }) { listener ->
@@ -734,7 +736,7 @@ class EndingsGiveRunsBackTests {
             Ending.Alone("0-RTT accepted", env) { _ -> zeroRtt(env, ServerEarlyData.Accepted) },
             Ending.Alone("0-RTT rejected", env) { _ -> zeroRtt(env, ServerEarlyData.Refused) },
             // Short idle timeout: with the default one the server's connection stays up until it fires (another agent looks into why).
-            onServer("bulk transfer cut off in the middle", options = shortIdle) { port, _ ->
+            onServer("bulk transfer cut off in the middle", options = shortIdle.forServer()) { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
                 val s = c.open().opened()
@@ -769,7 +771,7 @@ class EndingsGiveRunsBackTests {
                 coroutineScope {
                     val restarted =
                         launch {
-                            env.serving(env.options(), env.echo) { listener ->
+                            env.serving(env.options().forServer(), env.echo) { listener ->
                                 first.complete(listener.port.number)
                                 gone.await()
                             }
@@ -780,7 +782,7 @@ class EndingsGiveRunsBackTests {
                         c.echoOnce()
                         gone.complete(Unit)
                         restarted.join()
-                        env.serving(env.options(), env.echo) { back ->
+                        env.serving(env.options().forServer(), env.echo) { back ->
                             proxy.serverIs(back.port.number)
                             c.openStream { sayAnyway(PAYLOAD) }.let { }
                             c.endsAndCloses()
@@ -792,8 +794,8 @@ class EndingsGiveRunsBackTests {
                 withCoreServer(
                     realClock,
                     config = ServerConfig(admission = AdmissionBounds(perPass = 1, inProgress = 1), clocks = realClock.clocks),
-                    options = env.options(),
-                    onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
+                    options = env.options().forServer(),
+                    onConnection = { core -> core.public().acceptEachStream { if (this is QuicStream) readEach { write(this).let { } } } },
                 ) { server ->
                     coroutineScope {
                         List(ADMISSION_CLIENTS) {
@@ -829,8 +831,8 @@ class EndingsGiveRunsBackTests {
         withCoreServer(
             realClock,
             config = ServerConfig(addressValidation = validation, futureTokens = tokens, clocks = realClock.clocks),
-            options = env.options { it.withDatagrams(if (serverDatagrams) dg else DatagramSupport.Disabled) },
-            onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
+            options = env.options { it.withDatagrams(if (serverDatagrams) dg else DatagramSupport.Disabled) }.forServer(),
+            onConnection = { core -> core.public().acceptEachStream { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->
             repeat(2) {
                 val c = env.dial(server.port, env.options { it.withDatagrams(if (clientDatagrams) dg else DatagramSupport.Disabled) })
@@ -846,7 +848,7 @@ class EndingsGiveRunsBackTests {
     ) {
         val serverReady = CompletableDeferred<Unit>()
         val clientReady = CompletableDeferred<Unit>()
-        env.serving(env.options(), {
+        env.serving(env.options().forServer(), {
             env.unread(this)
             serverReady.complete(Unit)
             clientReady.await()
@@ -872,7 +874,7 @@ class EndingsGiveRunsBackTests {
         val serverHas = CompletableDeferred<Unit>()
         val handler: suspend QuicConnection.() -> Unit = {
             env.unread(this)
-            handleStreams {
+            acceptEachStream {
                 val s = this
                 if (s is QuicStream) {
                     s.read { skip() }.let { }
@@ -885,7 +887,7 @@ class EndingsGiveRunsBackTests {
                 }
             }.let { }
         }
-        env.serving(env.options(), handler) { listener ->
+        env.serving(env.options().forServer(), handler) { listener ->
             val c = env.dial(listener.port.number)
             env.unread(c)
             val s = c.open().opened()
@@ -926,13 +928,13 @@ class EndingsGiveRunsBackTests {
         val keys = QuicSessionTicketKeys.Shared(ticketKeyMaterial())
         val tls = coreTlsConfig().withSessionTicketKeys(keys)
         val cache = OneTicket()
-        val firstOptions = env.options { it.withEarlyData(ServerEarlyData.Accepted) }
+        val firstOptions = env.options().forServer().withEarlyData(ServerEarlyData.Accepted)
         env.serving(firstOptions, env.echo, tls = tls) { listener ->
             val c = env.dial(listener.port.number, env.options { it.withSessionStore(QuicSessionStore.Supplied(cache)) })
             withTimeout(WAIT) { cache.kept.await() }
             c.close()
         }
-        env.serving(env.options { it.withEarlyData(second) }, env.echo, tls = tls) { listener ->
+        env.serving(env.options().forServer().withEarlyData(second), env.echo, tls = tls) { listener ->
             val ticket = withTimeout(WAIT) { cache.kept.await() }
             val resume =
                 QuicResumption.ResumeWithEarlyData(ticket) {

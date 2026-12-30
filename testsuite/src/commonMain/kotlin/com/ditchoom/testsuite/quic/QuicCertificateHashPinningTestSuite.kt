@@ -6,21 +6,21 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.serverCertificateConstraintSupport
+import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.trust.PeerCertificateValidity
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Shared **W3C `serverCertificateHashes` leaf-hash pinning + certificate-constraint** test suite. Exercises the full
  * quiche-backend verifier end-to-end against a real loopback server: handshake (with `verify_peer` off under the
- * default [CertificateHashVerification.HashOnly]), then the post-handshake `quiche_conn_peer_cert` read → SHA-256 →
+ * with [QuicCertificateCheck.PinnedOnly]), then the post-handshake `quiche_conn_peer_cert` read → SHA-256 →
  * compare → (once matched) the W3C constraint check (validity ≤ 14 days, currently valid, ECDSA P-256). A refused
  * server is [Untrusted] with [TrustFailure.Pin] naming the pin's own reason.
  *
@@ -93,9 +93,9 @@ abstract class QuicCertificateHashPinningTestSuite {
         get() = this::class.simpleName
 
     private fun options() =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
@@ -116,7 +116,10 @@ abstract class QuicCertificateHashPinningTestSuite {
                     val handlerRan = CompletableDeferred<Unit>()
                     val serving = launch { listener.serve { handlerRan.complete(Unit) } }
                     try {
-                        val pinned = opts.withServerCertificateHashes(listOf(fixtureLeafHash("pinned")))
+                        val pinned =
+                            opts.withCertificateCheck(
+                                QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(fixtureLeafHash("pinned"))),
+                            )
                         // Connected == the leaf-hash pin verified AND the W3C constraints passed.
                         // The client holds its connection until the server's handler ran with it.
                         assertNull(
@@ -151,7 +154,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                         assertRefused(
                             "a wrong pin",
                             listener.port.number,
-                            opts.withServerCertificateHashes(listOf(wrongHash())),
+                            opts.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(wrongHash()))),
                         ) { failure ->
                             val mismatch =
                                 assertIs<CertificateHashPinningFailure.HashMismatch>(failure, "expected HashMismatch, got: $failure")
@@ -184,7 +187,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                             val handlerRan = CompletableDeferred<Unit>()
                             val serving = launch { listener.serve { handlerRan.complete(Unit) } }
                             try {
-                                val pinned = opts.withServerCertificateHashes(listOf(cert.hash))
+                                val pinned = opts.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(cert.hash)))
                                 // The client holds its connection until the server's handler ran with it.
                                 val connect =
                                     connectQuic(
@@ -224,7 +227,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                                 assertRefused(
                                     "$memberName: expired $cert",
                                     listener.port.number,
-                                    opts.withServerCertificateHashes(listOf(cert.hash)),
+                                    opts.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(cert.hash))),
                                 ) {
                                     assertIs<CertificateHashPinningFailure.NotTemporallyValid>(
                                         it,
@@ -247,7 +250,7 @@ abstract class QuicCertificateHashPinningTestSuite {
     private suspend fun assertRefused(
         case: String,
         port: Int,
-        pinned: QuicOptions,
+        pinned: QuicClientOptions,
         expected: (CertificateHashPinningFailure) -> Unit,
     ) {
         var blockRan = false
@@ -333,7 +336,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                     assertRefused(
                         fixture,
                         listener.port.number,
-                        opts.withServerCertificateHashes(listOf(fixtureLeafHash(fixture))),
+                        opts.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(fixtureLeafHash(fixture)))),
                         expected,
                     )
                 } finally {

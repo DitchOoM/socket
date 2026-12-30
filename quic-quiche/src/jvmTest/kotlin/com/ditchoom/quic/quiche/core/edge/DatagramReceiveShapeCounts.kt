@@ -16,6 +16,7 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -114,7 +115,11 @@ class DatagramReceiveShapeCounts {
         recordedBlocking {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
-                    withCoreServer(realClock, options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
+                    withCoreServer(
+                        realClock,
+                        options = ON.forServer(),
+                        onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) },
+                    ) { server ->
                         val payload = payloadOf(ECHO_BYTES)
                         for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Stepping(it.coreDatagrams) })) {
                             val client = connectCore(realClock, server.port, loops = loops, factory = leakedMemory(), options = ON)
@@ -159,7 +164,7 @@ class DatagramReceiveShapeCounts {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(DatagramReceiveShapeCounts::class) {
                     val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-                    withCoreServer(realClock, options = ON, onConnection = { accepted.send(it) }) { server ->
+                    withCoreServer(realClock, options = ON.forServer(), onConnection = { accepted.send(it) }) { server ->
                         val payload = payloadOf(FLOOD_BYTES)
                         for ((make, placement) in listOf<Pair<(CoreConnection) -> Shape, Placement>>(
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.OwnThread,

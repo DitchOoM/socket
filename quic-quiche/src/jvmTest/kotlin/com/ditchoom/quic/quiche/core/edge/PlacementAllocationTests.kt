@@ -7,7 +7,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -78,7 +78,7 @@ class PlacementAllocationTests {
                 withDescriptorsAbove127 {
                     val config = ServerConfig(handlers = choice, clocks = realClock.clocks)
                     withCoreServer(realClock, config, onConnection = { connection ->
-                        connection.handleStreams { stream ->
+                        connection.acceptEachStream { stream ->
                             while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
                             stream.close()
                         }
@@ -127,7 +127,7 @@ class PlacementAllocationTests {
                 withDescriptorsAbove127 {
                     val config = ServerConfig(handlers = choice, clocks = realClock.clocks)
                     withCoreServer(realClock, config, onConnection = { connection ->
-                        connection.handleStreams { stream ->
+                        connection.acceptEachStream { stream ->
                             when (val read = stream.read(10.seconds).bufferOrNull()) {
                                 is ReadBuffer -> read.freeIfNeeded()
                                 null -> Unit

@@ -7,10 +7,10 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicUnreadAtClose
@@ -22,10 +22,10 @@ import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -46,12 +46,12 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreEndedAtConnectVirtualTests {
     private fun options(verifier: ServerCertVerifier) =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withServerCertVerifiers(listOf(verifier))
+            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(verifier))
 
     /** Whether the peer's close is served before the caller's connect returns, or after. */
     private enum class Order { CloseFirst, ConnectFirst }

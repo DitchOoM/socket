@@ -52,7 +52,7 @@ class WebTransportClientRoutingTests {
             advanceTimeBy(16.seconds)
 
             assertEquals(Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED), stalled.disposition)
-            assertNull(client.connectionError, "one stalled stream is not the connection's error")
+            assertNull(client.connectionErrorOrNull, "one stalled stream is not the connection's error")
             val got = CompletableDeferred<List<Int>>()
             val session = open(rig.admitted(0), Handles(uni = { it.read { got.complete(taken(this)) } }))
             rig.arrive(peerStream(3, ConnectStreamPeer().apply { send(uniHeader(0) + listOf(4)) }))
@@ -74,7 +74,7 @@ class WebTransportClientRoutingTests {
 
             assertEquals(0, chunks.outstanding())
             assertEquals(Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED), stalled.disposition)
-            assertNull(client.connectionError)
+            assertNull(client.connectionErrorOrNull)
             rig.end()
         }
 
@@ -90,7 +90,7 @@ class WebTransportClientRoutingTests {
 
             assertEquals(0, chunks.outstanding())
             assertEquals(Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED), reset.disposition)
-            assertNull(client.connectionError)
+            assertNull(client.connectionErrorOrNull)
             rig.end()
         }
 
@@ -178,7 +178,7 @@ class WebTransportClientRoutingTests {
             rig.arrive(peerStream(7, late))
             runCurrent()
             assertEquals(Disposition.Reset(buffered), late.disposition, "session 0 never was: its id is refused at once")
-            assertNull(client.connectionError)
+            assertNull(client.connectionErrorOrNull)
             rig.end()
         }
 

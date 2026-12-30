@@ -16,11 +16,11 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ScriptedNetworkMonitor
-import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.testkit.ScriptedNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.networkMonitorScript
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportConfig

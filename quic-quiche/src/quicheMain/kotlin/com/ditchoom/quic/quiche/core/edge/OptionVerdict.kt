@@ -13,21 +13,24 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicClientIdentity
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.RootsHere
+import com.ditchoom.quic.quiche.RootsAsked
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
 import com.ditchoom.quic.quiche.resolveVerifyPeer
-import com.ditchoom.quic.quiche.rootsHere
+import com.ditchoom.quic.quiche.rootsAsked
+import com.ditchoom.quic.quiche.rootsOf
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.trace.QlogDeclaration
-import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.quic.trust.ServerRoots
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.Pacing
@@ -37,10 +40,8 @@ import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.network.grants
 import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
-import com.ditchoom.transport.tls.HostnameCheck
 
 /** What the core does with a connect's or serve's options: honours all of them, or refuses the first it cannot honour. */
 internal sealed interface OptionVerdict {
@@ -59,30 +60,31 @@ internal sealed interface OptionVerdict {
  * until it is decided here: honoured, or refused with the [QuicRefusal] of that value.
  */
 internal fun verdictOn(
-    options: QuicOptions,
+    options: QuicClientOptions,
     standby: StandbySource = standbySourceOfThisDevice,
-): OptionVerdict =
-    firstRefused(
+): OptionVerdict {
+    when (options.sessionStore) {
+        is QuicSessionStore.NotKept, is QuicSessionStore.InMemory, is QuicSessionStore.Supplied -> Unit
+    }
+    return firstRefused(
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
         trustVerdict(options),
+        identityVerdict(options),
         transportVerdict(options),
     )
-
-/** [verdictOn] for a serve: the authorities of its clients are in [tls], never in the options. */
-internal fun serverVerdictOn(
-    options: QuicOptions,
-    tls: QuicTlsConfig,
-): OptionVerdict {
-    if (options.clientIdentity is QuicClientIdentity.Presents) return refused(QuicRefusal.Option.ClientAuth.ClientIdentityOnServer)
-    val placed = if (options.trust == ClientTrust.System) OptionVerdict.Honoured else refused(QuicRefusal.Option.Trust.SetOnAServer)
-    return firstRefused(placed, clientAuthVerdict(tls, options), verdictOn(options))
 }
+
+/** The verdict on what a serve asks for: its options, and what [tls] asks of its clients. */
+internal fun serverVerdictOn(
+    options: QuicServerOptions,
+    tls: QuicTlsConfig,
+): OptionVerdict = firstRefused(clientAuthVerdict(tls, options), transportVerdict(options))
 
 /** Required authentication always checks a new certificate against this listener's own anchors. */
 internal fun clientAuthVerdict(
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
 ): OptionVerdict {
     val trust =
         when (val auth = tls.clientAuth) {
@@ -97,65 +99,12 @@ internal fun clientAuthVerdict(
         }
     return when (trust) {
         is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
-        is ClientTrust.Anchors -> anchorsVerdict(QuicOptions.Default.withTrust(trust))
+        is ClientTrust.Anchors -> rootsVerdict(rootsOf(trust))
     }
 }
 
-/** The chain and the name are checked together, against roots there are; a source of roots this platform has not is refused. */
-private fun trustVerdict(options: QuicOptions): OptionVerdict {
-    val name =
-        when (val check = options.certificateCheck) {
-            CertificateCheck.Skipped -> OptionVerdict.Honoured
-            is CertificateCheck.Required ->
-                when (check.hostname) {
-                    HostnameCheck.Required -> OptionVerdict.Honoured
-                    HostnameCheck.Skipped -> refused(QuicRefusal.Option.Trust.NameAlwaysChecked)
-                }
-        }
-    val source =
-        when (options.appleTrustSource) {
-            is AppleTrustSource.SystemTrustStore -> OptionVerdict.Honoured
-            is AppleTrustSource.BundledMozillaRoots ->
-                if (rootsHere == RootsHere.SystemOrBundled && options.trust == ClientTrust.System && !options.pinsAlone()) {
-                    OptionVerdict.Honoured
-                } else {
-                    refused(QuicRefusal.Option.Trust.BundledRootsNotUsed)
-                }
-        }
-    return firstRefused(name, anchorsVerdict(options), source)
-}
-
-/** Whether a pinned hash is all that is checked, so that no root is asked for. */
-private fun QuicOptions.pinsAlone(): Boolean = serverCertificateHashes.isNotEmpty() && !resolveVerifyPeer(this)
-
-/** Anchors with no certificate among them would leave the system's roots in their place, and beside a pinned hash alone nothing reads them. */
-private fun anchorsVerdict(options: QuicOptions): OptionVerdict =
-    when (options.trust) {
-        is ClientTrust.System -> OptionVerdict.Honoured
-        is ClientTrust.Anchors ->
-            when {
-                options.trustedCaCertificatesPem.isEmpty() -> refused(QuicRefusal.Option.Trust.NoCertificate)
-                resolveVerifyPeer(options) -> OptionVerdict.Honoured
-                else -> refused(QuicRefusal.Option.Trust.AnchorsNotUsed)
-            }
-    }
-
-/**
- * [verdictOn] for a client connect: a handshake it starts offers at least one application protocol (the connect sets it from its
- * `Alpn`; an engine called with options that never went through one is refused here).
- */
-internal fun clientVerdictOn(
-    options: QuicOptions,
-    standby: StandbySource = standbySourceOfThisDevice,
-): OptionVerdict =
-    firstRefused(
-        protocolVerdict(options.applicationProtocols),
-        verdictOn(options, standby),
-        identityVerdict(options),
-    )
-
-/** A check made after the handshake would disclose the client's certificate before it could reject the server. */
-private fun identityVerdict(options: QuicOptions): OptionVerdict {
+/** A check after the handshake would disclose the client's certificate before it could reject the server. */
+private fun identityVerdict(options: QuicClientOptions): OptionVerdict {
     if (options.clientIdentity is QuicClientIdentity.None) return OptionVerdict.Honoured
     if (options.resumption !is QuicResumption.None) return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
     if (!resolveVerifyPeer(options) || options.checksServerAfterHandshake()) {
@@ -163,6 +112,30 @@ private fun identityVerdict(options: QuicOptions): OptionVerdict {
     }
     return OptionVerdict.Honoured
 }
+
+/** A check of a chain is made against roots there are. */
+private fun trustVerdict(options: QuicClientOptions): OptionVerdict =
+    when (val asked = rootsAsked(options)) {
+        is RootsAsked.NoChain -> OptionVerdict.Honoured
+        is RootsAsked.Checked -> rootsVerdict(asked.roots)
+    }
+
+/** Anchors with no certificate among them would trust nothing. */
+private fun rootsVerdict(roots: ServerRoots): OptionVerdict =
+    when (roots) {
+        is ServerRoots.System -> OptionVerdict.Honoured
+        is ServerRoots.Anchors ->
+            if (roots.certificates.isEmpty()) refused(QuicRefusal.Option.Trust.NoCertificate) else OptionVerdict.Honoured
+    }
+
+/**
+ * [verdictOn] for a client connect: a handshake it starts offers at least one application protocol (the connect sets it from its
+ * `Alpn`; an engine called with options that never went through one is refused here).
+ */
+internal fun clientVerdictOn(
+    options: QuicClientOptions,
+    standby: StandbySource = standbySourceOfThisDevice,
+): OptionVerdict = firstRefused(protocolVerdict(options.applicationProtocols), verdictOn(options, standby))
 
 /** A handshake offers at least one application protocol. */
 private fun protocolVerdict(applicationProtocols: List<ApplicationProtocol>): OptionVerdict =
@@ -234,9 +207,6 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
             when (trace.capture.qlog) {
                 is QlogDeclaration.NotBudgeted, is QlogDeclaration.Budgeted -> Unit
             }
-    }
-    when (options.sessionStore) {
-        is QuicSessionStore.NotKept, is QuicSessionStore.InMemory, is QuicSessionStore.Supplied -> Unit
     }
     when (options.handshakePacing) {
         is HandshakePacing.Rfc9002, is HandshakePacing.Adaptive -> Unit

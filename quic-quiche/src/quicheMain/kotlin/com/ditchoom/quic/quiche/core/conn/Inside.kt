@@ -5,6 +5,7 @@ import com.ditchoom.io.loop.DeadlineFired
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Rearmable
+import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -133,10 +134,10 @@ internal class Inside(
         end(overdue)
     }
 
-    /** The connection's statistics, read now. */
-    fun stats(): QuicStatsRead =
+    /** The connection's statistics, read now, the socket that carries it being on [network]. */
+    fun stats(network: NetworkId): QuicStatsRead =
         c.slots.paths
-            .stats()
+            .stats(network)
             .also { c.slots.datagrams.counted(it) }
 
     /** What the connection waits on, seen now. */
@@ -147,7 +148,7 @@ internal class Inside(
             deadline = c.timer.armed(now),
             liveStreams = c.streams.liveStreams(),
             opensWaiting = c.streams.opensWaiting(),
-            stats = stats(),
+            stats = stats(NetworkId.Unidentified),
             flight = c.flight.tail(now),
         )
     }

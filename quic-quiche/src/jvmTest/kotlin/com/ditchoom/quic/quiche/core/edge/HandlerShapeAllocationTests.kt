@@ -17,8 +17,8 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -69,7 +69,7 @@ private val realClock = RealClock(RealTime.Cost)
 /**
  * The tier-2 read shapes compared by counts, per operation: the bytes each thread allocates, coroutine resumes,
  * hand-offs to another thread, hand-backs to the loop, and packets on the wire. Rows: (a) the public suspend read;
- * (b) the `handleStreams` suspend block; (c) a handler registered once per stream, called off the loop on the
+ * (b) the `acceptEachStream` suspend block; (c) a handler registered once per stream, called off the loop on the
  * connection's handler lane for each read; (d) the same with everything read since its last run delivered at once, each
  * read in a buffer of its own; (e) the same batch lent as windows into one receive buffer the stream keeps; (f) the
  * handler called on the loop, for reference. Reported, not gated. Rows (c)-(f) are test-only: a waiter parked in the
@@ -111,8 +111,8 @@ class HandlerShapeAllocationTests {
                         clientRows("(e) handler on the lane, batched, lent buffer", server.port, Shape.Registered(Delivery.BatchLent))
                         clientRows("(f) handler on the loop (reference)", server.port, Shape.Registered(Delivery.OnLoop))
                     }
-                    handleStreamsRows("(b) handleStreams block (server)", CountResumes.No)
-                    handleStreamsRows("(b) handleStreams block (server), resumes pass", CountResumes.Yes)
+                    handleStreamsRows("(b) acceptEachStream block (server)", CountResumes.No)
+                    handleStreamsRows("(b) acceptEachStream block (server), resumes pass", CountResumes.Yes)
                     println(
                         rows.joinToString(
                             "\n",
@@ -131,7 +131,7 @@ class HandlerShapeAllocationTests {
     /** A stream whose first read is the single byte [DOWNLOAD] gets [CHUNKS] KiB back; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
-        connection.handleStreams { stream ->
+        connection.acceptEachStream { stream ->
             when (val first = stream.read(10.seconds).bufferOrNull()) {
                 is ReadBuffer -> {
                     val buffer = first
@@ -541,7 +541,7 @@ class HandlerShapeAllocationTests {
         }
     }
 
-    // ---- row (b): handleStreams on the server -----------------------------------------------------------------------
+    // ---- row (b): acceptEachStream on the server -----------------------------------------------------------------------
 
     private enum class CountResumes { No, Yes }
 
@@ -552,7 +552,7 @@ class HandlerShapeAllocationTests {
         val resumes = AtomicLong()
         val reads = AtomicLong()
         withCoreServer(realClock, onConnection = { core ->
-            core.public().handleStreams {
+            core.public().acceptEachStream {
                 val incoming = this
 
                 suspend fun serve() {

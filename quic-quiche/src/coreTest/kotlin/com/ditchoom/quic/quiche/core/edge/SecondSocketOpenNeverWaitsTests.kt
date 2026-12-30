@@ -99,7 +99,6 @@ open class SecondSocketOpenNeverWaitsTests {
                     buffers,
                     UdpBatching.Newest,
                     links.clients,
-                    NetworkBinding.DefaultRoute,
                     SocketRoutes.OfTheSystem,
                 ).io(LinkLedger()) { wakes.trySend(Unit) }
             try {

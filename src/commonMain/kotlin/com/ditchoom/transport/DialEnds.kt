@@ -97,6 +97,7 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TlsFault.HandshakeFailed,
         is TlsFault.CertificateInvalid,
         is TlsFault.Platform,
+        is TlsFault.IdentityNotMade,
         is TlsFault.IoFailed,
         is TlsFault.HandshakeTimedOut,
         is TlsFault.SetupFailed,

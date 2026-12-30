@@ -7,6 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.PathDelayRelay
 import com.ditchoom.quic.quiche.QuicDatagramTooLarge
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -45,7 +46,7 @@ class CoreDatagramRoomTests {
         recordedBlocking {
             withCoreServer(
                 realClock,
-                options = on,
+                options = on.forServer(),
                 tls = coreTlsConfig(TestCertificate.Rsa2048),
                 onConnection = { delay(HOLD) },
             ) { server ->

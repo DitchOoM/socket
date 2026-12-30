@@ -9,9 +9,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.nwhelpers.IdentityFaultSystem
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
@@ -102,7 +104,7 @@ class AppleServerTlsTests {
             if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(AppleServerTlsTests::class, mutual(), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port ->
                 connectsWith(p12(), port)
@@ -212,7 +214,7 @@ class AppleServerTlsTests {
         for (whole in listOf(MtlsTestMaterial.CLIENT_P12_BASE64, MtlsTestMaterial.RSA_CLIENT_P12_BASE64, CompliantTestCertificatePem.P12)) {
             // errSecSuccess, errSecInternalComponent, errSecInteractionNotAllowed, errSecNotAvailable, errSecInternal, errSecAllocate
             for (status in listOf(0, -2070, -25308, -25291, -26276, -108)) {
-                val said = assertIs<TlsFault.Platform>(why(whole, status))
+                val said = assertIs<TlsFault.IdentityNotMade>(why(whole, status))
                 assertTrue("OSStatus $status" in said.description, said.description)
             }
             assertEquals<TransportFailure>(unusable(TlsIdentityFault.WrongPassword), why(whole, -25293))
@@ -222,31 +224,67 @@ class AppleServerTlsTests {
         assertEquals<TransportFailure>(unusable(TlsIdentityFault.Incomplete), why(KEY_ONLY_P12_BASE64, 0))
     }
 
+    /** The server's identity and the client's are PEM, EC and RSA; a client that presented nothing would be refused. */
     @Test
-    fun aPemServerIdentityFailsTheBindWithATypedFaultNeverSilently() =
+    fun aPemIdentityIsPresentedByAServerAndByAClient() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val bound =
-                TcpListener.bindLoopback(
-                    0,
-                    TransportConfig.Default.leaked(),
-                    tls = TlsServerConfig.of(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)),
-                )
-            val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
-            assertEquals(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform), why)
+            withTlsServer(AppleServerTlsTests::class, TlsServerConfig.of(pem(MtlsTestMaterial.CLIENT_CERT, EC_KEY_WITH_NO_PUBLIC_PART))) {
+                connectsWith(null, it)
+            }
+            withTlsServer(
+                AppleServerTlsTests::class,
+                TlsServerConfig.of(pem(MtlsTestMaterial.RSA_CLIENT_CERT, MtlsTestMaterial.RSA_CLIENT_KEY)),
+            ) {
+                connectsWith(null, it)
+            }
+            if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
+            withTlsServer(AppleServerTlsTests::class, mutual()) { port ->
+                connectsWith(pem(MtlsTestMaterial.CLIENT_CERT + "\n" + MtlsTestMaterial.CA_CERT, MtlsTestMaterial.CLIENT_KEY), port)
+                connectsWith(pem(MtlsTestMaterial.RSA_CLIENT_CERT, MtlsTestMaterial.RSA_CLIENT_KEY), port)
+            }
         }
 
     @Test
-    fun aPemClientIdentityFailsTheConnectWithATypedReasonNeverSilently() =
+    fun aPemIdentityThatCannotBeUsedSaysWhy() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val failure =
-                TcpConnection
-                    .connect(Dial(LOOPBACK, 1), client(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)))
-                    .fold({ null }, { it })
-            assertEquals(
-                TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform),
-                assertIs<Unreachable>(failure).why,
-            )
+            suspend fun faultOf(
+                cert: String,
+                key: String,
+            ): TlsIdentityFault {
+                val failure = TcpConnection.connect(Dial(LOOPBACK, 1), client(pem(cert, key))).fold({ null }, { it })
+                return assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<Unreachable>(failure).why).fault
+            }
+            val cert = MtlsTestMaterial.CLIENT_CERT
+            val rsa = MtlsTestMaterial.RSA_CLIENT_CERT
+            assertEquals(TlsIdentityFault.KeyDoesNotMatch, faultOf(cert, MtlsTestMaterial.STRANGER_KEY))
+            assertEquals(TlsIdentityFault.KeyDoesNotMatch, faultOf(cert, MtlsTestMaterial.RSA_CLIENT_KEY))
+            assertEquals(TlsIdentityFault.KeyDoesNotMatch, faultOf(rsa, MtlsTestMaterial.CLIENT_KEY))
+            assertEquals(TlsIdentityFault.UnsupportedKeyAlgorithm, faultOf(cert, ED25519_KEY))
+            assertEquals(TlsIdentityFault.Incomplete, faultOf("", MtlsTestMaterial.CLIENT_KEY))
+            assertEquals(TlsIdentityFault.Incomplete, faultOf(cert, cert))
+            assertEquals(TlsIdentityFault.Unreadable, faultOf("not a certificate", MtlsTestMaterial.CLIENT_KEY))
+            // Cut anywhere, the key is unreadable and never read past its end.
+            val der =
+                Base64.decode(
+                    MtlsTestMaterial.CLIENT_KEY
+                        .lines()
+                        .filterNot { it.startsWith("-----") }
+                        .joinToString(""),
+                )
+            for (size in 1 until der.size) {
+                val cut = "-----BEGIN PRIVATE KEY-----\n${Base64.encode(der.copyOf(size))}\n-----END PRIVATE KEY-----"
+                assertEquals(TlsIdentityFault.Unreadable, faultOf(cert, cut), "$size bytes of the key")
+            }
         }
+
+    /** Of a leaf and its own key the system gave no identity: no test can make it do so, so the answer is given here. The same call may succeed later. */
+    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+    @Test
+    fun anIdentityTheSystemDidNotMakeMayBeMadeLater() {
+        val why = whyNoPemIdentity(IdentityFaultSystem)
+        assertIs<TlsFault.IdentityNotMade>(why)
+        assertEquals<FailureKind>(FailureKind.busy, why.kind)
+    }
 
     @Test
     fun aClientIdentityThatCannotBeUsedFailsTheConnectWithATypedReason() =
@@ -277,18 +315,29 @@ class AppleServerTlsTests {
                     SkipReason.TransportUnavailable("no login keychain on this host"),
                     gate = SkipGate.HostCannotProvideIt("login keychain"),
                 )
-                return@runTestNoTimeSkipping
-            }
-            repeat(3) {
-                withTlsServer(AppleServerTlsTests::class, TlsServerConfig.of(p12())) { port ->
-                    connectsWith(p12(MtlsTestMaterial.RSA_CLIENT_P12_BASE64), port)
+            } else {
+                repeat(3) {
+                    withTlsServer(AppleServerTlsTests::class, TlsServerConfig.of(p12())) { port ->
+                        connectsWith(p12(MtlsTestMaterial.RSA_CLIENT_P12_BASE64), port)
+                        connectsWith(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY), port)
+                    }
                 }
+                assertEquals(before, modified())
             }
-            assertEquals(before, modified())
         }
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
+
+        /** [MtlsTestMaterial.CLIENT_KEY] without the public key that RFC 5915 lets a writer leave out. */
+        const val EC_KEY_WITH_NO_PUBLIC_PART =
+            "-----BEGIN PRIVATE KEY-----\n" +
+                "MEECAQAwEwYHKoZIzj0CAQYIKoZIzj0DAQcEJzAlAgEBBCCPL9xqEiie8spZWsOhRgmfTXLdEv8oDBtBosBenw4Qzg==\n" +
+                "-----END PRIVATE KEY-----"
+
+        /** A key of an algorithm Security has no `SecKey` for; made up, of the bytes 0 to 31. */
+        const val ED25519_KEY =
+            "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----"
 
         /** A store with a private key and no certificate, under [MtlsTestMaterial.P12_PASSWORD]; a throwaway key. */
         const val KEY_ONLY_P12_BASE64 =

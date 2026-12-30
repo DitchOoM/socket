@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
 import com.ditchoom.quic.QuicAbortCodes
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -13,6 +14,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
@@ -32,7 +34,7 @@ import kotlin.time.Duration
  */
 internal suspend fun connectQuic(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig = TransportConfig.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
 ): QuicConnect<QuicConnection> = coreConnect(to, options, transport, timeout)
@@ -46,7 +48,7 @@ internal suspend fun connectQuic(
  */
 internal suspend fun <R> connectQuic(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig = TransportConfig.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     block: suspend (QuicConnection) -> R,
@@ -61,7 +63,7 @@ internal suspend fun <R> connectQuic(
  */
 internal suspend fun serveQuic(
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     at: BindTo = BindTo.Ephemeral,
     transport: TransportConfig = TransportConfig.Default,
 ): QuicServe<QuicListener> = coreServe(at, tls, options, transport)
@@ -69,7 +71,7 @@ internal suspend fun serveQuic(
 /** [serveQuic], then [block] with the listener, which closes when [block] ends. */
 internal suspend fun <R> serveQuic(
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     at: BindTo = BindTo.Ephemeral,
     transport: TransportConfig = TransportConfig.Default,
     block: suspend (QuicListener) -> R,
@@ -89,7 +91,7 @@ internal suspend fun connectQuic(
     channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     transport: TransportConfig = TransportConfig.Default,
 ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, transport, timeout)
@@ -104,6 +106,6 @@ internal suspend fun connectQuic(
 internal suspend fun serveQuic(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
 ): QuicServe<QuicListener> = coreServeOver(channel, tls, options, transport)

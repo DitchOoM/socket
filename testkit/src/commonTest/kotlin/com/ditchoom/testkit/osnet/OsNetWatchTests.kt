@@ -8,8 +8,8 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.network.ScriptedNetworkMonitor
-import com.ditchoom.network.networkMonitorScript
+import com.ditchoom.testkit.ScriptedNetworkMonitor
+import com.ditchoom.testkit.networkMonitorScript
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.trace.osnet.CellularData

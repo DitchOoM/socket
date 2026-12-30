@@ -11,16 +11,18 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
@@ -42,9 +44,9 @@ import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -83,13 +85,13 @@ class CoreEarlyDataServerTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
 
-    private val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted)
+    private val serverOptions = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted)
 
     /** What the server handler saw on one connection. */
     private data class Seen(
@@ -342,7 +344,7 @@ class CoreEarlyDataServerTests {
 
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */
     private suspend fun withHeldServer(
-        options: QuicOptions = serverOptions,
+        options: QuicServerOptions = serverOptions,
         block: suspend CoroutineScope.(CoreServer, HandshakeHold) -> Unit,
     ) {
         val api = HandshakeHoldApi(platformQuicheApi())

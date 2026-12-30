@@ -20,7 +20,6 @@ import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.isSameEnd
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -202,7 +201,7 @@ internal class LentPump(
                 val buffer = outbox.head().owner
                 buffer.position(0)
                 buffer.setLimit(outbox.headLength())
-                sendContained(refused = ::refused) { taken(channel.send(buffer, outbox.headAddress())) }
+                taken(channel.send(buffer, outbox.headAddress()))
                 outbox.pop()
                 if (blocked.compareAndSet(Blocked.Waiting, Blocked.Flowing)) wake()
                 if (!channel.isOpen()) {
@@ -217,16 +216,13 @@ internal class LentPump(
         }
     }
 
-    /** A send the channel refused for a reason that is no drop (a source it cannot leave from, a permission, an OS error): counted while the channel is open. */
-    private fun refused(error: DatagramSendError) {
-        if (channel.isOpen()) drops.dropped(LentDrop.SendRefused)
-    }
-
     /** What the channel made of a send: a datagram it did not take is counted by its kind while the channel is open; a closed one ends the pump instead. */
     private fun taken(sent: DatagramSend) {
         when (sent) {
             DatagramSend.Sent -> Unit
             is DatagramSend.Dropped -> if (channel.isOpen()) drops.dropped(dropOf(sent.reason))
+            // A source it cannot leave from, a permission, an error of the system: that one datagram's, and the next is tried.
+            is DatagramSend.Failed -> if (channel.isOpen()) drops.dropped(LentDrop.SendRefused)
         }
     }
 

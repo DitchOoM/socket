@@ -35,19 +35,21 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.tcp.TcpConnection
@@ -56,7 +58,6 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -128,7 +129,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun httpWorkload() = HttpWorkload(tcpOwner, ::tlsIdentity, ::tlsConfig, OPTIONS)
+    private fun httpWorkload() = HttpWorkload(tcpOwner, ::tlsIdentity, ::tlsConfig, OPTIONS, SERVER_OPTIONS)
 
     /** Only the first TCP round trip: a server, one connection, 64 bytes there and back. */
     private suspend fun tcpFirstRequest() =
@@ -151,9 +152,9 @@ class MainActivity : Activity() {
     /** Only the first QUIC exchange: a server, the handshake, one stream, 64 bytes there and back. */
     private suspend fun quicFirstRequest() =
         coroutineScope {
-            bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), BENCH_ALPN, tlsConfig(), OPTIONS) {
+            bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), BENCH_ALPN, tlsConfig(), SERVER_OPTIONS) {
                 val listener = this
-                val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
+                val quicEcho = launch { listener.serve { acceptEachStream { echoQuic(this) } } }
                 try {
                     connectQuic(
                         Quiche,
@@ -190,9 +191,9 @@ class MainActivity : Activity() {
             try {
                 roundTrip(client, tcpRequest)
                 framesRoundTrip(codecClient)
-                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), BENCH_ALPN, tlsConfig(), OPTIONS) {
+                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), BENCH_ALPN, tlsConfig(), SERVER_OPTIONS) {
                     val listener = this
-                    val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
+                    val quicEcho = launch { listener.serve { acceptEachStream { echoQuic(this) } } }
                     try {
                         connectQuic(
                             Quiche,
@@ -427,8 +428,16 @@ class MainActivity : Activity() {
         const val SCRATCH_BYTES = 64 * 1024
         val BENCH_ALPN = Alpn("bench")
         val OPTIONS =
-            QuicOptions.Default
-                .withCertificateCheck(CertificateCheck.Skipped)
+            QuicClientOptions.Default
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withIdleTimeout(
+                    (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
+                ).withMigration(MigrationPolicy.Forbidden)
+                .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
+
+        /** The same for the serving end. */
+        val SERVER_OPTIONS =
+            QuicServerOptions.Default
                 .withIdleTimeout(
                     (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
                 ).withMigration(MigrationPolicy.Forbidden)

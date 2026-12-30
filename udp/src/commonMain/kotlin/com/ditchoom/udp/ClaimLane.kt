@@ -162,7 +162,7 @@ internal class Lane(
     private val lender = DatagramLender()
 
     /** The datagrams taken in a row that were in the ring already. */
-    private val inline = InlineRun()
+    override val inARow = InlineRun()
 
     /** How the handle ended: closed by its owner, until the port ends first. */
     private val closedAs = AtomicReference(DatagramReceipt.Closed())
@@ -216,11 +216,9 @@ internal class Lane(
             if (!core.enter()) return closedAs.load()
             try {
                 while (true) {
-                    if (inline.owesTurn()) inline.giveTurn()
                     if (phase.load() != LanePhase.Open) return closedAs.load()
                     val h = head.load()
                     if (h < tail.load()) {
-                        inline.answered()
                         val index = (h % slotCount).toInt()
                         try {
                             return lender.lend(slots[index], peers[index], ecns[index], localOf(index), hopLimitOf(index), handler)
@@ -330,9 +328,8 @@ internal class Outbox(
             if (h == tail.load()) return
             val index = (h % slotCount).toInt()
             try {
+                // It was answered Sent when it was queued: a refusal is now the same as the network losing it.
                 val _ = channel.send(targets[index], slots[index], optionsOf[index])
-            } catch (_: DatagramSendException) {
-                // It was answered Sent when it was queued; a refusal that is not a drop is the same as the network losing it.
             } finally {
                 head.store(h + 1)
             }

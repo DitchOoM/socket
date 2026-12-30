@@ -627,6 +627,8 @@ internal class FfmQuicheApi private constructor(
         val rc = HotCalls.hConnPathStats.invokeExact(conn.handle, pathIdx, out.address()) as Int
         if (rc < 0) return null
         return QuicPathStats(
+            local = decodePeerKey(out.address()),
+            remote = decodePeerKey(out.address() + PATH_STATS_PEER_OFFSET),
             validationState = out.get(JAVA_LONG, 272),
             active = out.get(JAVA_BOOLEAN, 280),
             recv = out.get(JAVA_LONG, 288),
@@ -950,11 +952,6 @@ internal class FfmQuicheApi private constructor(
 
     override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit(MultipathCalls.hConnMaxPathId.invokeExact(conn.handle) as Long)
 
-    override fun connRaiseMaxPathId(
-        conn: QuicheConn,
-        largest: MultipathId,
-    ): Int = MultipathCalls.hConnRaiseMaxPathId.invokeExact(conn.handle, largest.value) as Int
-
     override fun connScidsLeftOnPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -986,16 +983,6 @@ internal class FfmQuicheApi private constructor(
         order: CarryOrder,
     ): Int = MultipathCalls.hConnCarryOnPath.invokeExact(conn.handle, order.raw) as Int
 
-    override fun connMovePath(
-        conn: QuicheConn,
-        path: MultipathId,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): QuicheNumber =
-        QuicheNumber(MultipathCalls.hConnMovePath.invokeExact(conn.handle, path.value, localAddr, localLen, peerAddr, peerLen) as Long)
-
     override fun connAbandonPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -1007,18 +994,6 @@ internal class FfmQuicheApi private constructor(
         path: MultipathId,
         wish: PathWish,
     ): Int = MultipathCalls.hConnSetPathWish.invokeExact(conn.handle, path.value, wish == PathWish.Backup) as Int
-
-    override fun connSetStreamPlace(
-        conn: QuicheConn,
-        streamId: QuicStreamId,
-        place: StreamPlace,
-    ): Int = MultipathCalls.hConnSetStreamPlace.invokeExact(conn.handle, streamId.id, place.kind, place.path.value) as Int
-
-    override fun connHoldPath(
-        conn: QuicheConn,
-        path: MultipathId,
-        writes: PathWrites,
-    ): Int = MultipathCalls.hConnHoldPath.invokeExact(conn.handle, path.value, writes == PathWrites.Held) as Int
 
     override fun connAnswerWhereAsked(conn: QuicheConn): Int = MultipathCalls.hConnAnswerWhereAsked.invokeExact(conn.handle) as Int
 
@@ -1621,6 +1596,7 @@ internal class FfmQuicheApi private constructor(
         // is the only thing that catches it (a size assertion cannot).
         private const val TRANSPORT_PARAMS_SIZE = 104L
         private const val TRANSPORT_PARAMS_DISABLE_ACTIVE_MIGRATION_OFFSET = 80L
+        private const val PATH_STATS_PEER_OFFSET = 136L // after local sockaddr_storage(128) + socklen_t(4) + pad(4)
         private const val PATH_STATS_SIZE = 448L // quiche_path_stats: 2×sockaddr_storage blocks + 22×8-byte fields
         private const val RECV_INFO_SIZE = 32
         private const val SEND_INFO_SIZE = 288

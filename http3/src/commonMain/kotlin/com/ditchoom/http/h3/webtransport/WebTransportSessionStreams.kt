@@ -300,11 +300,7 @@ internal class WebTransportSessionStreams(
 
     private suspend fun notOpened(why: StreamOpen.NotOpened): StreamOpen.NotOpened =
         when (why) {
-            is StreamOpen.NotOpened.ConnectionEnded -> {
-                val ended = session.table.link.awaitEnd()
-                session.ifEnded { return sessionEnded(it) }
-                StreamOpen.NotOpened.ConnectionEnded(ended.underSession())
-            }
+            is StreamOpen.NotOpened.ConnectionEnded -> StreamOpen.NotOpened.ConnectionEnded(session.awaitEnd())
             StreamOpen.NotOpened.DeadlinePassed -> why
             is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
         }

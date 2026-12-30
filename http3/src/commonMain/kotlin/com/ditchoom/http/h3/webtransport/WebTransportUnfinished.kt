@@ -30,6 +30,8 @@ public class WebTransportSessionUnfinished internal constructor(
  * owner's `shutdown`, beside the connection's own `QuicUnfinished`): the [sessions] that were open, oldest first, and the
  * [datagramsNotSent] that never left the connection (a datagram that left has no ack and is never listed). [why] says what cut them
  * short. A connection whose sessions all ended is not listed.
+ *
+ * An owner of a session on a connection that is somebody else's ([webTransportEngine]) answers a [com.ditchoom.webtransport.WebTransportSessionCut] for it instead.
  */
 @ExperimentalHttpApi
 public class WebTransportUnfinished internal constructor(

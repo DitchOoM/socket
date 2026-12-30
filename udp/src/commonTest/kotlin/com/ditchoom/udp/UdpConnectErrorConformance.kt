@@ -5,6 +5,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.test.assertIs
 import kotlin.test.fail

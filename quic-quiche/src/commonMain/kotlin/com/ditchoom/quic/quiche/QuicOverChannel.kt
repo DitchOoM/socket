@@ -19,9 +19,10 @@ import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.answer
 import com.ditchoom.quic.listenedOn
@@ -57,7 +58,7 @@ suspend fun ConnectionScope.connectQuic(
     peer: SocketAddress,
     identity: Host,
     alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     onThrow: OnThrow = this.onThrow,
 ): Outcome<QuicConnection> {
@@ -81,7 +82,7 @@ suspend fun ConnectionScope.connectQuic(
     channel: OnePeerDatagramChannel,
     identity: Host,
     alpn: Alpn,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicClientOptions = QuicClientOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     onThrow: OnThrow = this.onThrow,
 ): Outcome<QuicConnection> = connectQuic(engine, ToOnePeer(channel), channel.peer, identity, alpn, options, timeout, onThrow)
@@ -116,6 +117,8 @@ internal class ToOnePeer(
         options: DatagramSendOptions,
     ): DatagramSend = channel.send(payload, options)
 
+    override val inARow get() = channel.inARow
+
     @InternalIoApi
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = channel.receiveStep(handler)
 
@@ -142,7 +145,7 @@ suspend fun ConnectionScope.bindQuic(
     channel: AnyPeerDatagramChannel,
     alpn: Alpn,
     tls: QuicTlsConfig,
-    options: QuicOptions = QuicOptions.Default,
+    options: QuicServerOptions = QuicServerOptions.Default,
 ): Outcome<QuicListener> {
     refusal()?.let { return Outcome.failed(it) }
     val at = BindTo.at(channel.localAddress.ip, channel.localAddress.port)

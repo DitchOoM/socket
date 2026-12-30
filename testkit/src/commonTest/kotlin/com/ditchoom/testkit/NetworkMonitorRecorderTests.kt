@@ -10,13 +10,10 @@ import com.ditchoom.network.MonitorMechanism
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.network.NetworkMonitorScript
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ObservationSequence
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.network.ScriptedNetworkMonitor
-import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.network.netCapabilityEvent

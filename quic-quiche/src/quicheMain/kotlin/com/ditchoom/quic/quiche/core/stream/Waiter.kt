@@ -37,6 +37,9 @@ internal interface Waiter {
     /** We reset the stream's sending side while the operation was not parked and its queue still held memory. */
     fun resetByUs() = Unit
 
+    /** Whose the bytes are that the connection's end finds unread: see [HeldFor]. */
+    val heldFor: HeldFor get() = HeldFor.Reads
+
     /** Inside: it is the stream's reader no more. */
     fun left() = Unit
 
@@ -51,6 +54,15 @@ internal interface Waiter {
 
     /** The bytes a write accepted that quiche has not taken: a send queue's, nothing else has any. */
     fun accepted(): Long = 0L
+}
+
+/** Whom the end of a connection holds a stream's unread bytes for. */
+internal enum class HeldFor {
+    /** Reads that may come or not: the caller's close of the ended connection lets the bytes go. */
+    Reads,
+
+    /** The stream's receiver, which is called with them and then with the end, whatever the caller does with the connection meanwhile. */
+    Receiver,
 }
 
 /** Whether a read's caller still has to take bytes it was handed. */

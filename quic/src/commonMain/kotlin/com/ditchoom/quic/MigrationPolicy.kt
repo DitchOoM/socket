@@ -3,11 +3,6 @@ package com.ditchoom.quic
 /**
  * Whether — and by whom — this connection's local path may move (RFC 9000 §9 active migration).
  *
- * Replaces two independent booleans on [QuicOptions] (`disableActiveMigration` +
- * `autoMigrateOnNetworkChange`) whose four combinations included one that contradicted itself: setting
- * `disableActiveMigration` **silently forced** auto-migration off, so a caller who asked for both got
- * one of them and no diagnostic. Three cases, one decision, nothing to reconcile.
- *
  * **Where** it may move is the config's choice (`withNetworks`): a connection moves only onto a network it may use,
  * under each of these.
  */
@@ -20,7 +15,7 @@ sealed interface MigrationPolicy {
      * Both halves are one decision, which is why they are one case: an endpoint that advertises
      * `disable_active_migration` while migrating itself is lying to its peer.
      */
-    data object Forbidden : MigrationPolicy
+    data object Forbidden : ServerMigration
 
     /**
      * Migration is permitted, but this endpoint never starts it: the connection stays on its path, and a network change
@@ -29,7 +24,7 @@ sealed interface MigrationPolicy {
      * On a **server** this is the accurate description of RFC 9000 v1 behaviour (only clients migrate),
      * and it does not advertise `disable_active_migration`, so clients may still migrate to it.
      */
-    data object Manual : MigrationPolicy
+    data object Manual : ServerMigration
 
     /**
      * Migrate automatically when the observed network path changes — the Wi-Fi↔cellular handoff that is
@@ -44,8 +39,7 @@ sealed interface MigrationPolicy {
      * [PathMoveStep.SocketLost]. A peer that forbids migration, or a handshake not yet confirmed, leaves no such way: the
      * connection ends with its socket, as it does under every other policy.
      *
-     * **Client-only.** A server-accepted connection has no local client path to move, so this behaves as
-     * [Manual] there — the same role-scoping [QuicOptions.closeLinger] already documents in reverse.
+     * A client's only: a server's connections have no path of their own to move.
      *
      * Takes **no damping parameter**, deliberately. A migration runs until the new path has validated and the active
      * path has switched (or failed), so a second one cannot start while one is in flight, and the rate is bounded by
@@ -55,3 +49,6 @@ sealed interface MigrationPolicy {
      */
     data object Automatic : MigrationPolicy
 }
+
+/** The policies a server can have ([QuicServerOptions.migration]): it moves no path of its own, and says whether its clients may. */
+sealed interface ServerMigration : MigrationPolicy

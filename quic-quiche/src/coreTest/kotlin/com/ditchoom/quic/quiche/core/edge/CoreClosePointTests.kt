@@ -10,6 +10,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.io.wroteBytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -58,7 +59,7 @@ class CoreClosePointTests {
             // The server reads nothing until the close is asked: each stream's flow window fills, so every writer is
             // parked at the close point. quiche acknowledges what arrives whether or not it is read.
             val closing = CompletableDeferred<Unit>()
-            withCoreServer(realClock, options = OPTIONS, onConnection = { connection ->
+            withCoreServer(realClock, options = OPTIONS.forServer(), onConnection = { connection ->
                 repeat(WRITERS) {
                     val stream = connection.acceptStream()
                     launch {

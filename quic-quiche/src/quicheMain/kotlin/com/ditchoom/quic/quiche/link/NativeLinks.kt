@@ -11,8 +11,16 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 
-/** How a client's sockets are set up: connected to the peer, or unconnected and naming it on each send. */
-internal enum class ClientSockets { ConnectedToPeer, UnconnectedNamingPeer }
+/** How a client's sockets are set up. */
+internal enum class ClientSockets {
+    ConnectedToPeer,
+
+    /** Connected, and the address each leaves from is its path's to choose and to change (Network.framework): none is asked for. */
+    ConnectedAlongThePath,
+
+    /** Unconnected, naming the peer on each send. */
+    UnconnectedNamingPeer,
+}
 
 /**
  * What a stack opens its links with: [engine] opens them, and [probe] says whether the socket under one is still open. The

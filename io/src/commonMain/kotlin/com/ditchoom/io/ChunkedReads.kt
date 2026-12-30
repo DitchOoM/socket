@@ -338,6 +338,7 @@ open class ChunkedReads(
     final override fun failure(thrown: Throwable): Failure {
         val told = failureOf(thrown) ?: throw thrown
         val failure = if (told is End) asEnd(told) else told
+        if (failure is End && failure !is End.ByUs && ourSide == OurSide.Open) sendsFoundTheEnd(failure)
         val seen = ending
         return if (failure === LinkFailures.weClosed &&
             ourSide == OurSide.Open &&
@@ -360,6 +361,27 @@ open class ChunkedReads(
             LinkLoss.Seen(seen.end)
         } else {
             LinkLoss.NotSeen
+        }
+    }
+
+    /** A send found that the link ended with [end] while our side was open, which the reads may not have seen yet. Kept where [endSeen] is asked of the link. */
+    protected open fun sendsFoundTheEnd(end: End) = Unit
+
+    /** The first of [sendsFoundTheEnd], where it is kept. */
+    protected open val endFoundBySends: LinkLoss get() = LinkLoss.NotSeen
+
+    /**
+     * How the link ended, as far as its reads, its sends and our own side know: the first cause, so a loss seen before our close stays what it
+     * was. The peer's graceful end is not one: it ends the peer's direction only, and ours is still open.
+     */
+    fun endSeen(): LinkLoss {
+        val seen = ending
+        val sends = endFoundBySends
+        return when {
+            seen is Ending.OfLink && seen.end !== End.PeerFinished -> LinkLoss.Seen(seen.end)
+            sends is LinkLoss.Seen -> sends
+            ourSide == OurSide.Closed -> LinkLoss.Seen(ourEnd())
+            else -> LinkLoss.NotSeen
         }
     }
 

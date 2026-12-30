@@ -75,20 +75,31 @@ interface NetworkHold {
     /** How a name is looked up for this network. */
     val lookup: NetworkLookup
 
-    /** Whether the network is over for the connection by what the device says now. */
+    /** How the network stands for the connection by what the device says now. */
     fun now(): NetworkStands
 
-    /** Waits until the network is over for the connection, and says why. */
-    suspend fun ended(): NetworkEnd
+    /** Waits until it stands otherwise than [than], and says how. */
+    suspend fun changed(than: NetworkStands): NetworkStands
 
     /** The connection is over: what was asked of the system for it is given back. Once. */
     fun release()
 }
 
-/** Whether a network can carry a connection on it ([NetworkHold.now]). */
+/** What a network is to a connection that runs on it ([NetworkHold.now]). */
 @InternalSocketApi
 sealed interface NetworkStands {
+    /** It carries it, and a new connection may be opened on it. */
     data object Yet : NetworkStands
+
+    /**
+     * It carries it, and lies beside a VPN that came up since, which the connection may not go around: what runs finishes there, and nothing new
+     * begins. [number] tells one such VPN from the next where the system does.
+     */
+    @Value
+    class BesideVpn(
+        val vpn: VpnSeen,
+        val number: Long,
+    ) : NetworkStands
 
     @Value
     class Ended(
@@ -118,6 +129,15 @@ enum class NetworkEnd(
 ) {
     /** The device has left the network, or the system took it from this app. */
     Gone("it is gone"),
+}
+
+/** How sure it is that the network which came up beside a connection's own is a VPN ([RunsBesideVpn]). */
+enum class VpnSeen {
+    /** The system says that it is one. */
+    IsOne,
+
+    /** The system does not say what it is, as Apple's say of no VPN: it counts as one ([AroundVpn.Never]). */
+    MayBeOne,
 }
 
 /** Which network a connection was on, in the words a choice of networks is written in. */

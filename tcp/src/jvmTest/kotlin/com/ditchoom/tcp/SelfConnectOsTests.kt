@@ -12,15 +12,15 @@ import kotlin.test.assertFailsWith
 
 /**
  * A client that connects to its own address and port: TCP lets a socket whose own source port equals the port it dials, with nobody
- * listening there, connect to itself (a simultaneous open of one socket). Written down, not changed: no behaviour of the library
- * follows from this file (the Linux answer of the library is `SelfConnectTests`, which pins the ephemeral range to force the case).
+ * listening there, connect to itself (a simultaneous open of one socket). The kernel's fact behind the library's answer, which is a refusal on both: on
+ * Linux `SelfConnectTests` forces the case by pinning the ephemeral range, and the mapping of macOS's errno is `WrapJvmExceptionTests`.
  * What the system does today:
  *
  * - Linux: the connect succeeds, and what the socket writes it reads back.
  * - macOS: the connect is refused with EINVAL (the JDK says "Invalid argument").
  *
  * The library cannot name a source port, so only a dial to a port inside the ephemeral range that nobody listens on can hit it, by
- * the kernel's own choice of source port. On macOS the library's answer to EINVAL is `AccessDenied(RoutePolicy)`, on Linux `Refused`.
+ * the kernel's own choice of source port.
  */
 class SelfConnectOsTests {
     private val os = System.getProperty("os.name").orEmpty()

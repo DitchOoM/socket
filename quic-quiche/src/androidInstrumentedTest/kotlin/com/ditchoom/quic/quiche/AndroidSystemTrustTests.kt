@@ -10,10 +10,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fixtures.pemIdentity
@@ -26,7 +27,6 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -237,7 +237,7 @@ class AndroidSystemTrustTests {
                                 Quiche,
                                 Dial(name, listener.port),
                                 ALPN,
-                                QuicOptions.Default.withCertificateCheck(CertificateCheck.Required()),
+                                QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default),
                                 config,
                             ) { },
                         )

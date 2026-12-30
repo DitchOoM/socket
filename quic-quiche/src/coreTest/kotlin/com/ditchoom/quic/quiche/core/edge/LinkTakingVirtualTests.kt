@@ -21,12 +21,12 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicLinkedStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicResumption
@@ -34,8 +34,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -55,7 +55,7 @@ class LinkTakingVirtualTests {
             var peer: QuicStream? = null
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         peer = this as QuicStream
                         awaitCancellation()
                     }
@@ -73,19 +73,19 @@ class LinkTakingVirtualTests {
     @Test
     fun aLinkTakesAStreamOf0RttOnceTheHandshakeConfirmedIt() {
         var ticket: QuicSessionTicket? = null
-        VirtualPair.with(EARLY, tls = tls) { pair ->
+        VirtualPair.with(EARLY, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val issued = pair.client.connection.sessionTicket
             pair.runUntil { issued.value is QuicSessionTicketState.Issued }
             ticket = assertIs<QuicSessionTicketState.Issued>(issued.value).ticket
         }
-        VirtualPair.with(EARLY, tls = tls) { pair ->
+        VirtualPair.with(EARLY, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept()
             val got = ArrayList<String>()
             val arrivals = ArrayList<Any>()
             val serving =
                 launch {
                     val server = pair.server.accept().public()
-                    server.handleStreams {
+                    server.acceptEachStream {
                         arrivals += (this as CoreBidiStream).receive.arrival
                         got += linkedText()
                     }
@@ -160,7 +160,7 @@ class LinkTakingVirtualTests {
             var peerHeard: ScopedRead.NoData? = null
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         (this as QuicStream)
                             .receive.seam
                             .read { }
@@ -228,12 +228,12 @@ class LinkTakingVirtualTests {
         const val HELLO = "hello"
         val CODE = QuicAppErrorCode(7L)
         val OPTIONS =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
                 .withIncomingStreams(IncomingStreams.Accept())
-        val EARLY = OPTIONS.withEarlyData(ServerEarlyData.Accepted).withSessionStore(QuicSessionStore.NotKept)
+        val EARLY = OPTIONS.withSessionStore(QuicSessionStore.NotKept)
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
         fun text(payload: String): PlatformBuffer =

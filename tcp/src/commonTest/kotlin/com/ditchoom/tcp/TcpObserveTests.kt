@@ -35,6 +35,7 @@ import com.ditchoom.testkit.net.connect
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.Accepted
+import com.ditchoom.transport.BesideVpn
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.ConnectFailed
@@ -198,6 +199,7 @@ class TcpObserveTests {
                         is Accepted, is AcceptFailed, is HandshakeRefused -> "server"
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"
+                        is BesideVpn -> "beside a VPN"
                         is StillWaiting, is StepHeld, is LoopLate, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
                         // the Tcp layer's one slot holds TcpFact and nothing else
                         is SocketLayerFact ->

@@ -3,9 +3,11 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +83,7 @@ class QuicInteropEndpointPairTests {
             val files = sizes.mapIndexed { i, size -> "file$i.bin" to Random(i).nextBytes(size) }
             files.forEach { (name, bytes) -> www.resolve(name).writeBytes(bytes) }
             val options =
-                interopBaseOptions().withEarlyData(
+                interopBaseOptions().forServer().withEarlyData(
                     if (test == "zerortt" ||
                         test == "resumption"
                     ) {

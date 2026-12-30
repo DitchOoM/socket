@@ -21,7 +21,7 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.NetworkUse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
@@ -33,10 +33,11 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.BesideDefault
 import com.ditchoom.transport.network.AllowedRoutes
-import com.ditchoom.transport.network.BindAnswer
 import com.ditchoom.transport.network.CarryingEnd
+import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.RadioTerms
 import com.ditchoom.transport.network.RouteChoice
 import com.ditchoom.transport.network.Seat
@@ -48,7 +49,6 @@ import com.ditchoom.transport.network.StandbyPace
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.network.Turn
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -345,7 +346,7 @@ internal class StandbyRun(
 
 /** Runs [body] on a pair whose client keeps a scripted standby link, its feed and echo running. */
 internal fun standbyRun(
-    options: QuicOptions = STANDBY_OPTIONS,
+    options: QuicClientOptions = STANDBY_OPTIONS,
     attached: Boolean = true,
     standby: ScriptedStandby = ScriptedStandby(),
     clientApi: (QuicheApi) -> QuicheApi = { it },
@@ -354,6 +355,7 @@ internal fun standbyRun(
     spread: Spread = AS_MEANT,
     networks: AllowedNetworks = AllowedNetworks.All,
     around: AroundVpn = QUIC_AROUND_VPN,
+    into: IntoVpn = IntoVpn.WhenBetter,
     delivery: Delivery = Delivery.ToEnd,
     body: suspend CoroutineScope.(StandbyRun) -> Unit,
 ) {
@@ -366,9 +368,10 @@ internal fun standbyRun(
         clientApi = clientApi,
         spread = spread,
         around = around,
+        into = into,
+        routes = SocketRoutes.Of(routes),
         delivery = delivery,
     ) { pair ->
-        pair.pinnedSends = routes.sendsOn(assertIs<BindAnswer.By>(routes.on(testPin())).binding)
         val run = StandbyRun(pair, standby, monitor, routes.monitor)
         run.start(this)
         val echo = run.echoing(this, serverWaits)
@@ -398,11 +401,21 @@ internal val STANDBY_ETHERNET = NetworkId.Link(NetworkKind.Ethernet, 3L)
 internal const val LOCALHOST_ADDRESS = "127.0.0.1"
 
 internal val STANDBY_OPTIONS =
-    QuicOptions.Default
+    QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withStandbyLink(com.ditchoom.network.StandbyLink.KeepReady)
 
 internal val ANY_V4 = PeerKey.v4(0, 0L)
+
+/** Answers go on arriving, none later than two seconds after the last, for [time]. */
+internal suspend fun StandbyRun.carriesOnFor(time: Duration) {
+    repeat((time / 2.seconds).toInt()) {
+        val before = answers
+        pair.runFor(2.seconds)
+        assertIs<EdgeEnd.Open>(pair.client.connection.end())
+        assertTrue(answers > before, "nothing came back for two seconds")
+    }
+}

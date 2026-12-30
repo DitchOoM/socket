@@ -19,10 +19,10 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -32,6 +32,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
@@ -62,7 +63,7 @@ internal val BOUNDED_READ: Deadline = Deadline.Within(5.seconds)
  */
 internal suspend fun <R> withListener(
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicClientOptions,
     port: Int = 0,
     host: String = ANY_HOST,
     alpn: Alpn = TEST_ALPN,
@@ -86,7 +87,7 @@ internal suspend fun <R> withListener(
                     ),
                     alpn,
                     tls,
-                    options,
+                    options.forServer(),
                 ).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
             caller.block(listener)
         }
@@ -99,7 +100,7 @@ internal suspend fun <R> withListener(
 internal suspend fun <R> withConnection(
     host: String,
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     timeout: Duration,
     alpn: Alpn = TEST_ALPN,
     block: suspend (QuicConnection) -> R,

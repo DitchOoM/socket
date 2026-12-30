@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
@@ -177,7 +178,7 @@ abstract class KeyUpdateTestSuite {
     }
 
     private fun eachRecovery(
-        options: QuicOptions = migrationSimOptions(),
+        options: QuicClientOptions = migrationSimOptions(),
         run: suspend (QuichePairByHand) -> Unit,
     ) {
         for (congestion in listOf(CongestionControl.Bbr2, CongestionControl.Cubic())) {

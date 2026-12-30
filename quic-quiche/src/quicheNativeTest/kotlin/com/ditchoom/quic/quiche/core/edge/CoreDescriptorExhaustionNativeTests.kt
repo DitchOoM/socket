@@ -15,6 +15,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -47,7 +48,7 @@ class CoreDescriptorExhaustionNativeTests {
                     serveQuicOnCore(
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                         platformTlsConfig(),
-                        coreTestOptions,
+                        coreTestOptions.forServer(),
                         memory = leakedMemory(),
                     ),
                 ).value

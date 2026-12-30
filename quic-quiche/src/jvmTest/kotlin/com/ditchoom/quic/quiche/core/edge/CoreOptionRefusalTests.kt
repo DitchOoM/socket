@@ -5,11 +5,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.StandbyLink
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
@@ -67,7 +70,7 @@ class CoreOptionRefusalTests {
         QuicConnectionCapture(TraceSink { }, qlog = target)
     }, declaration)
 
-    private suspend fun connectWith(options: QuicOptions) =
+    private suspend fun connectWith(options: QuicClientOptions) =
         coreConnect(
             mismatch = MismatchResponse.Fail,
             host = Host("127.0.0.1"),
@@ -86,7 +89,7 @@ class CoreOptionRefusalTests {
             loops = realClock.loops,
         )
 
-    private suspend fun serveWith(options: QuicOptions) =
+    private suspend fun serveWith(options: QuicServerOptions) =
         coreServe(
             mismatch = MismatchResponse.Fail,
             bind = loopbackV4(),
@@ -101,7 +104,7 @@ class CoreOptionRefusalTests {
             clock = realClock,
         )
 
-    private fun refusedConnect(options: QuicOptions): QuicRefusal =
+    private fun refusedConnect(options: QuicClientOptions): QuicRefusal =
         recordedBlocking {
             var failure: QuicRefusal? = null
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
@@ -124,7 +127,7 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadTheCoreCannotReceiveIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.withMaxUdpPayloadSize(OVERSIZED.bytes)) }
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.withMaxUdpPayloadSize(OVERSIZED.bytes).forServer()) }
                 assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED.bytes, MAX_DATAGRAM.bytes), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
@@ -141,11 +144,18 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.withMaxUdpPayloadSize(TINY.bytes)) }
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.withMaxUdpPayloadSize(TINY.bytes).forServer()) }
                 assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY.bytes, MIN_UDP_PAYLOAD.bytes), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
         }
+
+    @Test
+    fun aClientIdentityWithNoServerCheckIsRefusedBeforeSetup() {
+        val refusal = refusedConnect(traced.withClientIdentity(platformTlsConfig().identity))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.ServerVerificationRequired, refusal)
+        assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
+    }
 
     @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
@@ -183,24 +193,10 @@ class CoreOptionRefusalTests {
         }
 
     @Test
-    fun aServeWithAStandbyLinkIsRefusedBecauseTheCoreHoldsNone() =
-        recordedBlocking {
-            skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e =
-                    assertFailsWith<QuicRefusedException> {
-                        serveWith(
-                            coreTestOptions.withStandbyLink(StandbyLink.KeepReady),
-                        )
-                    }
-                assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, e.refusal)
-            }
-        }
-
-    @Test
     fun anIdleServeMintsNoCapture() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                serveWith(coreTestOptions.withTrace(Tracing.Captured(tracing()))).close()
+                serveWith(coreTestOptions.withTrace(Tracing.Captured(tracing())).forServer()).close()
                 assertTrue(factoryThreads.isEmpty(), "a server asks the factory only as it accepts a connection")
             }
         }
@@ -220,9 +216,7 @@ class CoreOptionRefusalTests {
                 "keepAlive",
                 "idleTimeout",
                 "certificateCheck",
-                "trust",
-                "trustedCaCertificatesPem",
-                "appleTrustSource",
+                "clientIdentity",
             )
         val honoured =
             setOf(
@@ -233,14 +227,11 @@ class CoreOptionRefusalTests {
                 "closeLinger",
                 "initialCongestionWindow",
                 "activeConnectionIdLimit",
-                "serverCertificateHashes",
-                "certificateHashVerification",
                 "pmtuDiscovery",
                 "earlyData",
                 "grease",
                 "datagrams",
                 "resumption",
-                "serverCertVerifiers",
                 "handshakePacing",
                 "handshakePolicy",
                 "udpBatching",
@@ -251,13 +242,14 @@ class CoreOptionRefusalTests {
                 "multipath",
             )
         val declared =
-            QuicOptions::class.java.declaredFields
+            listOf(QuicClientOptions::class.java, QuicServerOptions::class.java, Class.forName("com.ditchoom.quic.SharedQuicOptions"))
+                .flatMap { it.declaredFields.toList() }
                 .filterNot {
                     java.lang.reflect.Modifier
                         .isStatic(it.modifiers)
                 } // Companion, Default
                 .map { it.name }
-                .toSet()
+                .toSet() - "shared"
         assertEquals(declared, decided + honoured, "options not placed, or placed but gone")
     }
 

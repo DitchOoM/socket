@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
@@ -65,7 +66,7 @@ internal fun traceRecorderFor(
  * calls this at all (a server has no local client network path to observe).
  */
 internal fun wireClientConnectivityTap(
-    quicOptions: QuicOptions,
+    quicOptions: QuicClientOptions,
     capture: TraceCapture,
     scope: CoroutineScope,
     monitor: NetworkMonitor,

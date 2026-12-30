@@ -6,24 +6,24 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,9 +49,9 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(InternalQuicApi::class)
 class StreamOnThrowVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -101,7 +101,7 @@ class StreamOnThrowVirtualTests {
         server: QuicConnection,
         arrived: Channel<QuicIncomingStream>,
     ) = launch {
-        server.handleStreams {
+        server.acceptEachStream {
             arrived.trySend(this)
             awaitCancellation()
         }
@@ -263,7 +263,7 @@ class StreamOnThrowVirtualTests {
             var first = true
             val handling =
                 launch {
-                    server.handleStreams(OnThrow.Cut) {
+                    server.acceptEachStream(OnThrow.Cut) {
                         if (first) {
                             first = false
                             throw Boom()
@@ -297,7 +297,7 @@ class StreamOnThrowVirtualTests {
             var finished = false
             val handling =
                 launch {
-                    server.handleStreams(OnThrow.Cut) {
+                    server.acceptEachStream(OnThrow.Cut) {
                         val stream = assertIs<QuicStream>(this)
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload(), SendEnd.Finish))
                         finished = true
@@ -335,7 +335,7 @@ class StreamOnThrowVirtualTests {
             val client = pair.client.connection.public()
             val handling =
                 launch {
-                    server.handleStreams(OnThrow.Cut) {
+                    server.acceptEachStream(OnThrow.Cut) {
                         currentCoroutineContext().cancel()
                         throw Boom()
                     }

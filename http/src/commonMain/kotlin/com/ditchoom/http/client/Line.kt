@@ -82,6 +82,8 @@ internal class Line(
         }
     }
 
+    override fun outlived() = conn.outlived()
+
     override fun submit(seq: Seq) = conn.session.submit(seq).let { }
 
     /** A caller that leaves ends its connection with it, a dial it started too (as OkHttp and curl do): nobody else waits for that one. */

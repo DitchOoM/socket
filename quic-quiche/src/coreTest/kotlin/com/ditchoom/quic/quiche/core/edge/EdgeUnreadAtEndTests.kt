@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.conn.HeldEnd
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.HeldStream
 import com.ditchoom.quic.quiche.core.conn.Rested
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -70,7 +71,8 @@ class EdgeUnreadAtEndTests {
     /** What a stream still holds for a reader at the end. */
     private fun heldBytes(): HeldReads {
         val from = BufferFactory.Default.allocate(CHUNK.bytes)
-        return HeldReads(mapOf(STREAM.id to HeldStream(listOf(Rested.of(from, 0, CHUNK)), HeldEnd.Open, BufferPool.io)), emptyMap())
+        val rest = RestedRun().also { it.add(Rested.of(from, 0, CHUNK)) }
+        return HeldReads(mapOf(STREAM.id to HeldStream(rest, HeldEnd.Open, BufferPool.io)), emptyMap())
     }
 
     private fun edgeState() =

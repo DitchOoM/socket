@@ -10,6 +10,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
+import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
@@ -23,14 +24,14 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
@@ -55,9 +56,9 @@ class WebTransportSweepVirtualTest {
     private val perStreamBytes = 12 * 1024
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.toUInt())))
@@ -72,7 +73,11 @@ class WebTransportSweepVirtualTest {
 
     @Test
     fun theWindowAndTheStreamCountComeBackAfterASessionOfUnreadStreamsEndedAndWasSwept() =
-        VirtualPair.with(options.forHttp3Server(WebTransportTransport.On), oneWay = 5.milliseconds) { pair ->
+        VirtualPair.with(
+            options.forHttp3Client(WebTransportTransport.On),
+            oneWay = 5.milliseconds,
+            serverOptions = { it.forHttp3Server(WebTransportTransport.On) },
+        ) { pair ->
             val accepted = async { pair.accept() }
             pair.runUntil(within = 60.seconds) { accepted.isCompleted }
             val server = accepted.await().public()

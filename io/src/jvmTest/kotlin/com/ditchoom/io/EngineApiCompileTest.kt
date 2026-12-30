@@ -47,4 +47,23 @@ class EngineApiCompileTest {
         val refused = assertIs<CompileProbe.Result.Refused>(CompileProbe.compile(authors + carrier))
         assertTrue("seam between socket's own modules" in refused.messages, refused.messages)
     }
+
+    /** How often its receiver gives the others of the thread a turn: an endpoint that says nothing of it is no endpoint. */
+    @Test
+    fun aDatagramEndpointThatForgetsTheTurnsOfOthersDoesNotCompile() {
+        val endpoint =
+            """
+            import com.ditchoom.io.datagram.DatagramHandler
+            import com.ditchoom.io.datagram.DatagramReceipt
+            import com.ditchoom.io.datagram.DatagramReceiver
+            import com.ditchoom.io.datagram.ReceiveStep
+
+            class Mine : DatagramReceiver {
+                override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceipt.Closed()
+            }
+            """.trimIndent()
+        val own = "@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)\n"
+        val refused = assertIs<CompileProbe.Result.Refused>(CompileProbe.compile(own + endpoint))
+        assertTrue("inARow" in refused.messages, refused.messages)
+    }
 }

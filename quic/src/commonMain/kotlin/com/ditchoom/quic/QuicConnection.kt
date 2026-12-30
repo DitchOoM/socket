@@ -28,6 +28,7 @@ import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -62,6 +63,12 @@ interface QuicConnection :
      */
     val dispatcher: CoroutineDispatcher
 
+    /**
+     * Whether the peer answers now. It changes once when the peer stops answering, within seconds, and once when it answers again; the connection asks nothing extra
+     * for it. After the end it stays as it was: [life] says how the connection ended.
+     */
+    val answering: StateFlow<PeerAnswering>
+
     /** Whether the connection is open, or how it ended. */
     fun life(): QuicConnectionLife
 
@@ -69,11 +76,11 @@ interface QuicConnection :
      * Suspends until the connection has ended, and answers how, in the words every transport uses. What only QUIC knows of it (which of the
      * peer's transport errors, what the network was doing) is in [life] from then on: [QuicConnectionLife.Ended].
      */
-    suspend fun awaitEnd(): End = awaitConnectionEnd().asEnd()
+    suspend fun awaitEnd(): End = awaitQuicEnd().asEnd()
 
     /** [awaitEnd] in QUIC's own detail, for the protocols over this one. */
     @InternalQuicApi
-    suspend fun awaitConnectionEnd(): QuicConnectionEnd
+    suspend fun awaitQuicEnd(): QuicConnectionEnd
 
     /**
      * Opens a bidirectional stream, waiting at the peer's stream limit as [wait] allows, and answers the stream or why none was
@@ -86,7 +93,7 @@ interface QuicConnection :
 
     /**
      * Hands every bidirectional stream the peer opens to [each], as [BidiStreams.acceptEach] says, each as [Arrival.Confirmed] or,
-     * when it arrived in 0-RTT data, [Arrival.Early]. Placed as [handleStreams]' handlers are. A second call for the same kind of
+     * when it arrived in 0-RTT data, [Arrival.Early]. Placed as [acceptEachStream]' handlers are. A second call for the same kind of
      * stream while one is running raises [QuicStreamsAlreadyHandledException].
      */
     override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End
@@ -105,7 +112,7 @@ interface QuicConnection :
      * connection's own. A block that is cancelled before it finished the stream resets it after what was written is
      * acknowledged, or at the write bound; a stream finished already keeps its FIN.
      *
-     * [block] runs where [handleStreams]' handlers do, under the same rule for blocking work. The verb is the extension [openStream]
+     * [block] runs where [acceptEachStream]' handlers do, under the same rule for blocking work. The verb is the extension [openStream]
      * (`connection.openStream { }`), which tells the compiler [block] runs at most once, before it returns.
      */
     @InternalQuicApi
@@ -141,14 +148,14 @@ interface QuicConnection :
      * A handler that blocks its thread holds up whatever else runs there until the library moves it: blocking work goes
      * in `withContext(Dispatchers.IO)`.
      *
-     * The verb is the extension [handleStreams] (`connection.handleStreams { }`), which tells the compiler every run of
+     * The verb is the extension [acceptEachStream] (`connection.acceptEachStream { }`), which tells the compiler every run of
      * [handler] has returned before it does. It is not `AT_MOST_ONCE` or `EXACTLY_ONCE`: the handler runs once per stream,
      * on other coroutines, so it is [kotlin.contracts.InvocationKind.UNKNOWN] times, in place and never after the return.
      *
      * @throws QuicStreamsAlreadyHandledException when another call is handling this connection's streams.
      */
     @InternalQuicApi
-    suspend fun handleStreamsBlock(
+    suspend fun acceptEachStreamBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
     ): End
@@ -201,7 +208,7 @@ interface QuicConnection :
     @InternalQuicApi
     fun blockEnded() = Unit
 
-    /** The connection's counters and its active path's estimates. Nothing is counted for it while nobody asks. */
+    /** The connection's counters and its paths. Nothing is counted for it while nobody asks. */
     suspend fun stats(): QuicStatsRead
 
     /**
@@ -247,7 +254,7 @@ interface QuicConnection :
  * Opens a bidirectional stream and runs [block] on it: the stream is the receiver, with every [com.ditchoom.io.ByteIn] and
  * [com.ditchoom.io.ByteOut] verb. [block] runs at most once and has returned when this does, which the compiler knows, so a
  * `val` the block assigns can be read after. See [QuicConnection.openStreamBlock] for how the stream is completed.
- * It is placed by the library and runs where [QuicConnection.handleStreams]' handlers do, so it is not inline.
+ * It is placed by the library and runs where [QuicConnection.acceptEachStream]' handlers do, so it is not inline.
  */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
 suspend fun <R> QuicConnection.openStream(
@@ -270,25 +277,25 @@ suspend fun <R> QuicConnection.openSendStream(
     return openSendStreamBlock(wait, onThrow, block)
 }
 
-/** [handleStreams] where a throw out of [handler] is what the connection's owner says; the form that takes a function reference. */
-suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): End =
-    handleStreams(StreamOnThrow.Inherit, handler)
+/** [acceptEachStream] where a throw out of [handler] is what the connection's owner says; the form that takes a function reference. */
+suspend fun QuicConnection.acceptEachStream(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): End =
+    acceptEachStream(StreamOnThrow.Inherit, handler)
 
 /**
  * The block form of [QuicConnection.acceptEach] and [QuicConnection.acceptUniEach] together: runs [handler] once for every stream the
  * peer opens, of either kind, with the stream as its receiver (reads of one that came in 0-RTT data wait for the handshake), and answers how the connection ended
- * once it has and every handler has returned: see [QuicConnection.handleStreamsBlock] for how the streams are placed and
+ * once it has and every handler has returned: see [QuicConnection.acceptEachStreamBlock] for how the streams are placed and
  * completed. The contract is [InvocationKind.UNKNOWN] (a handler runs once per stream, on the stream's own coroutine, and
  * never after this returns): the compiler cannot count the runs, so a handler cannot assign a `val`, but it knows they are in
  * place, so a `var` it assigns can be read after.
  */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
-suspend fun QuicConnection.handleStreams(
+suspend fun QuicConnection.acceptEachStream(
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
 ): End {
     contract { callsInPlace(handler, InvocationKind.UNKNOWN) }
-    return handleStreamsBlock(onThrow, handler)
+    return acceptEachStreamBlock(onThrow, handler)
 }
 
 /** What [QuicConnection.changeStandbyLink] answered. */
@@ -386,7 +393,7 @@ sealed interface QuicConnectionLife {
     ) : QuicConnectionLife
 }
 
-/** A second [QuicConnection.handleStreams] while a first is still handling the connection's streams. */
+/** A second [QuicConnection.acceptEachStream] while a first is still handling the connection's streams. */
 @InternalQuicApi
 class QuicStreamsAlreadyHandledException : IllegalStateException("this connection's streams are already handled")
 

@@ -13,6 +13,7 @@ import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
@@ -107,7 +108,9 @@ internal abstract class LoopPollerContract {
             val told = CompletableDeferred<DatagramRefusal.LinkRefusal>()
             val opened = openOn(engine, specOf(loopback4()))
             host(ToldItsLoss(told)).add(opened, Full(opened.link))
-            assertEquals<Any>(DatagramRefusal.LinkRefusal.Closed, told.await())
+            // Why the poller refused, and not only that the link is closed.
+            val why = assertIs<End.Threw>(assertIs<DatagramRefusal.LinkRefusal.NotWatched>(told.await()).why)
+            assertEquals(ENOMEM, assertIs<PollerRefused>(why.cause).code)
             // Its socket is closed: the port can be bound again.
             LinkRig(openOn(engine, specOf(opened.local))).close()
             client.hearsFrom(other)

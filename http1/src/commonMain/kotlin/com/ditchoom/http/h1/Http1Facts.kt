@@ -292,6 +292,9 @@ public enum class H1RetiredWhy {
 
     /** The link ended. */
     LinkEnded,
+
+    /** A VPN came up beside the network it is on, which it may not go around: it finished what it carried, and the next call dials. */
+    BesideVpn,
 }
 
 /** The pool retired the connection, for [why]. */

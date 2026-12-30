@@ -13,6 +13,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MoveOutcome
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
@@ -142,7 +143,7 @@ class StatelessResetTests {
             mismatch = MismatchResponse.Fail,
             bind = bind,
             tls = platformTlsConfig(),
-            options = coreTestOptions,
+            options = coreTestOptions.forServer(),
             factory = leakedMemory(),
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(WAIT),

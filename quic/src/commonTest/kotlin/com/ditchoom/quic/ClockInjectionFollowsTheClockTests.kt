@@ -36,7 +36,7 @@ class ClockInjectionFollowsTheClockTests {
         QuicSessionKey.of(
             Host("example.test"),
             Port(443),
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))),
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))),
         )
 
     private fun ticket(): QuicSessionTicket {

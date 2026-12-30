@@ -6,7 +6,8 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -33,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /** 127.0.0.1 at [port]; port 0 lets the system choose one. */
 internal fun loopbackV4(port: Int = 0): PeerKey = PeerKey.v4(port, LOOPBACK_V4)
@@ -55,7 +55,7 @@ internal suspend fun withCoreEchoServer(
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
     factory: BufferFactory = leakedMemory(),
-    options: QuicOptions = coreTestOptions,
+    options: QuicServerOptions = coreTestOptions.forServer(),
     sends: SendRule = sendRuleOfThisRuntime,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) = withCoreStreamServer(
@@ -88,7 +88,7 @@ internal suspend fun withCoreStreamServer(
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
     factory: BufferFactory = leakedMemory(),
-    options: QuicOptions = coreTestOptions,
+    options: QuicServerOptions = coreTestOptions.forServer(),
     sends: SendRule = sendRuleOfThisRuntime,
     opBound: Duration = ECHO_OP_BOUND,
     onStream: suspend (QuicByteStream) -> Unit,
@@ -131,8 +131,11 @@ internal suspend fun echoStream(
     stream.close()
 }
 
-/** How long an echo server's read or write waits by default. */
-private val ECHO_OP_BOUND: Duration = 10.seconds
+/**
+ * How long an echo server's read or write waits by default: until the peer or the server ends the stream. How long a test's client stays quiet
+ * between two calls is the test's own, and a server that gives up on it leaves the next call without an answer.
+ */
+private val ECHO_OP_BOUND: Duration = Duration.INFINITE
 
 /**
  * Runs [onStream] on every stream of every connection [server] accepts until the server stops or the caller cancels.

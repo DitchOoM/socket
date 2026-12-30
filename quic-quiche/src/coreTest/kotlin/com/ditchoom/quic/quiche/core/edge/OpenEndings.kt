@@ -13,6 +13,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.write
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -74,7 +75,7 @@ private fun symmetric(
     name: String,
     both: suspend OpenRun.(QuicStream) -> Unit,
     allowance: OpenLevel = OpenLevel.Settled,
-    options: (com.ditchoom.quic.QuicOptions) -> com.ditchoom.quic.QuicOptions = { it },
+    options: (QuicClientOptions) -> QuicClientOptions = { it },
 ): OpenEnding =
     OpenEnding(
         name = name,

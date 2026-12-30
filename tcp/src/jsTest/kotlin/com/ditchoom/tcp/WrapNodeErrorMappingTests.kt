@@ -217,6 +217,16 @@ class WrapNodeErrorMappingTests {
         assertEquals(PlatformCode.Node.Code("ECONNREFUSED"), assertIs<IoFault.CallRejected>(failureOf("ECONNREFUSED", reading)).code)
     }
 
+    /** macOS's word for a connect of a socket to itself. */
+    @Test
+    fun einvalOfAMacsConnectToItselfIsARefusal() {
+        val itself = WhileDialing.To(Dialed.Target(Dial("127.0.0.1", 50_000)))
+        assertIs<TransportFailure.Connect.Refused>(failureOf("EINVAL", itself, NodeHost.Mac))
+        assertIs<IoFault.CallRejected>(failureOf("EINVAL", itself, NodeHost.Other))
+        assertIs<IoFault.CallRejected>(failureOf("EINVAL", dialing, NodeHost.Mac))
+        assertIs<IoFault.CallRejected>(failureOf("EINVAL", reading, NodeHost.Mac))
+    }
+
     @Test
     fun n17_theCodesOfACallTheLibraryMadeWronglyAreCallRejected() {
         listOf(

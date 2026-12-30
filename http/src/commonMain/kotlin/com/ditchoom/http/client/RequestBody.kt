@@ -234,6 +234,8 @@ internal class Outflow(
 
             override fun fail(why: Failure): Nothing {
                 givenUp.store(Wrote.Failed(why))
+                // Our direction ends here, before the connection hears of the cut: a finish after this is none, whichever of the two comes first.
+                pipe.endWrites(CONTENT_GIVEN_UP)
                 aborted()
                 throw ContentFailed(why)
             }
@@ -242,6 +244,9 @@ internal class Outflow(
     private companion object {
         /** RFC 9113 section 4.2: no peer asks for less than this, so a piece of this size is never split by a frame. */
         const val PIECE = 16384
+
+        /** What a write after [RequestBody.fail] answers. */
+        val CONTENT_GIVEN_UP: End = End.WeClosed(EndCode.None)
     }
 }
 

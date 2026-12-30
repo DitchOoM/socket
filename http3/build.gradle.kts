@@ -141,6 +141,7 @@ kotlin {
         // The frame and QPACK codecs are the HTTP family's own (:http3).
         all {
             languageSettings.optIn("kotlin.concurrent.atomics.ExperimentalAtomicApi")
+            languageSettings.optIn("com.ditchoom.trace.InternalTraceApi")
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
             languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")

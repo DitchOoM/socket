@@ -14,9 +14,9 @@ import com.ditchoom.quic.PacketCounts
 import com.ditchoom.quic.PacketNumbers
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
@@ -24,9 +24,10 @@ import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.QuicUnfinishedTold
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
@@ -35,7 +36,6 @@ import com.ditchoom.testkit.flight.RecordedFailure
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -76,9 +76,9 @@ class CloseFactsVirtualTests {
     }
 
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -121,7 +121,7 @@ class CloseFactsVirtualTests {
                 VirtualPair.with(options) { pair ->
                     val server = pair.accept().public()
                     val client = pair.client.connection.public()
-                    launch { server.handleStreams { } }
+                    launch { server.acceptEachStream { } }
                     pair.hold(End.Server)
                     var written = false
                     launch {
@@ -193,7 +193,7 @@ class CloseFactsVirtualTests {
         val client = pair.client.connection.public()
         var seen = 0
         launch {
-            server.handleStreams {
+            server.acceptEachStream {
                 val receive = if (this is QuicStream) this.receive else this as QuicReceiveStream
                 receive.seam.readEach { seen += it.remaining() }
             }
@@ -217,7 +217,7 @@ class CloseFactsVirtualTests {
         launch {
             assertEquals(
                 QuicAppErrorCode(CLOSE_CODE),
-                assertIs<QuicConnectionEnd.Closed.ByPeer.App>(client.awaitConnectionEnd()).code,
+                assertIs<QuicConnectionEnd.Closed.ByPeer.App>(client.awaitQuicEnd()).code,
             )
             report = client.close()
         }

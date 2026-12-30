@@ -201,7 +201,7 @@ internal class PathsById(
             { refused ->
                 when (need) {
                     Need.Ahead -> PathAnswer.Refused(refused)
-                    Need.Required, Need.Optional, Need.Prompt -> peer.probe(at)
+                    Need.Required, Need.Optional, Need.Prompt, Need.Better -> peer.probe(at)
                 }
             },
         )

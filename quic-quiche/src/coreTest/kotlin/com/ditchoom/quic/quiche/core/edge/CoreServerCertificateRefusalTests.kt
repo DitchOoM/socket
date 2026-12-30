@@ -10,15 +10,18 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -41,7 +44,7 @@ class CoreServerCertificateRefusalTests {
     @Test
     fun aWrongPinIsAnsweredAsTheHashMismatchItWas() =
         recordedBlocking {
-            val refusal = refusalOf(coreTestOptions.withServerCertificateHashes(listOf(zeroHash())))
+            val refusal = refusalOf(coreTestOptions.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(zeroHash()))))
             val pin = assertIs<TrustFailure.Pin>(refusal)
             assertIs<CertificateHashPinningFailure.HashMismatch>(pin.failure, "the pin's own reason: ${pin.failure}")
             Unit
@@ -51,19 +54,25 @@ class CoreServerCertificateRefusalTests {
     fun aVerifiersRejectionIsAnsweredWithTheVerifiersReason() =
         recordedBlocking {
             val rejecting =
-                coreTestOptions.withServerCertVerifiers(listOf(ServerCertVerifier { ServerCertVerdict.Rejected("not our key") }))
+                coreTestOptions.withCertificateCheck(
+                    QuicCertificateCheck.VerifiersOnly.of(
+                        ServerCertVerifier {
+                            ServerCertVerdict.Rejected("not our key")
+                        },
+                    ),
+                )
             val chain = assertIs<TrustFailure.Chain>(refusalOf(rejecting))
             assertEquals<PeerCertificateRejection>(PeerCertificateRejection.RejectedByVerifier("not our key"), chain.rejection)
         }
 
     /** Connects to a core server with [options] and answers the refusal the connect failed with. */
-    private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicOptions): TrustFailure {
+    private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicClientOptions): TrustFailure {
         val listener =
             assertIs<QuicServe.Serving<QuicListener>>(
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                     platformTlsConfig(),
-                    coreTestOptions,
+                    coreTestOptions.forServer(),
                     memory = leakedMemory(),
                 ),
             ).value

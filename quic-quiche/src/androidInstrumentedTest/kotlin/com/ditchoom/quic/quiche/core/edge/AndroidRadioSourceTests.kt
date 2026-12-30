@@ -87,7 +87,7 @@ class AndroidRadioSourceTests {
             val network = assertIs<RadioNetworkState.Attached>(platform.state.value).network
             assertEquals(NetworkId.Link(NetworkKind.Wifi, network.networkHandle), attached.pin.id)
             assertEquals<NetworkPin>(NetworkPin.Handle(network.networkHandle), attached.pin.pin)
-            assertSame(RadioNow.Attached, attached.states.first())
+            assertEquals(attached.pin.id, assertIs<RadioNow.Attached>(attached.states.first()).pin.id)
             request.release()
             withTimeout(WAIT) { attached.states.first { it == RadioNow.Lost } }
             assertSame(RadioNetworkState.Closed, platform.state.value)

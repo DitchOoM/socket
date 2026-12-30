@@ -12,8 +12,9 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
@@ -85,10 +86,10 @@ class CoreLoopWritesTests {
         recordedBlocking {
             withCoreServer(
                 realClock,
-                options = options,
+                options = options.forServer(),
                 config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
                 sends = SendRule.InPlace,
-                onConnection = { core -> core.public().handleStreams { echoOrCount(this as QuicStream) } },
+                onConnection = { core -> core.public().acceptEachStream { echoOrCount(this as QuicStream) } },
             ) { server -> withTimeout(60.seconds) { body(server.port) } }
         }
 
@@ -186,7 +187,7 @@ class CoreLoopWritesTests {
         VirtualPair.with(options.withPmtuDiscovery(PmtuDiscovery.Off)) { pair ->
             var arrived = 0
             val server = pair.accept().public()
-            val serving = launch { server.handleStreams { (this as QuicStream).receive.seam.readEach { arrived += it.remaining() } } }
+            val serving = launch { server.acceptEachStream { (this as QuicStream).receive.seam.readEach { arrived += it.remaining() } } }
             try {
                 val c = pair.client.connection.public()
                 val streams = ArrayList<QuicStream>()

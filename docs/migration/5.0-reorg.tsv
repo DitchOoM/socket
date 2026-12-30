@@ -99,8 +99,8 @@ type	com.ditchoom.socket.NetworkInterfaceInfo	com.ditchoom.network.NetworkInterf
 type	com.ditchoom.socket.NetworkMonitor	com.ditchoom.network.NetworkMonitor
 type	com.ditchoom.socket.NetworkMonitorInitializer	com.ditchoom.network.NetworkMonitorInitializer
 type	com.ditchoom.socket.NetworkMonitorPermissionException	com.ditchoom.network.NetworkMonitorPermissionException
-type	com.ditchoom.socket.NetworkMonitorScript	com.ditchoom.network.NetworkMonitorScript
-type	com.ditchoom.socket.NetworkMonitorScriptBuilder	com.ditchoom.network.NetworkMonitorScriptBuilder
+type	com.ditchoom.socket.NetworkMonitorScript	com.ditchoom.testkit.NetworkMonitorScript
+type	com.ditchoom.socket.NetworkMonitorScriptBuilder	com.ditchoom.testkit.NetworkMonitorScriptBuilder
 type	com.ditchoom.socket.NetworkObservation	com.ditchoom.network.NetworkObservation
 type	com.ditchoom.socket.NetworkState	com.ditchoom.network.NetworkState
 type	com.ditchoom.socket.NumericAddress	(deleted: the network monitor's own address type; use IpAddress, parsed with IpParse (com.ditchoom.address))
@@ -113,7 +113,7 @@ type	com.ditchoom.socket.RadioNetworkState	com.ditchoom.network.RadioNetworkStat
 type	com.ditchoom.socket.RadioRequestRefusal	com.ditchoom.network.RadioRequestRefusal
 type	com.ditchoom.socket.ReachResolution	com.ditchoom.network.ReachResolution
 type	com.ditchoom.socket.RouteNetworkMonitor	com.ditchoom.network.RouteNetworkMonitor
-type	com.ditchoom.socket.ScriptedNetworkMonitor	com.ditchoom.network.ScriptedNetworkMonitor
+type	com.ditchoom.socket.ScriptedNetworkMonitor	com.ditchoom.testkit.ScriptedNetworkMonitor
 type	com.ditchoom.socket.transport.NetworkId	com.ditchoom.network.NetworkId
 type	com.ditchoom.socket.transport.NetworkKind	com.ditchoom.network.NetworkKind
 member	com.ditchoom.socket.android	com.ditchoom.network.android
@@ -157,7 +157,7 @@ facade	com.ditchoom.socket.LinuxNetworkMonitorKt	com.ditchoom.network.LinuxNetwo
 facade	com.ditchoom.socket.NetworkInterfaceInfoKt	com.ditchoom.network.NetworkInterfaceInfoKt
 facade	com.ditchoom.socket.NetworkMonitorDefaultKt	com.ditchoom.network.NetworkMonitorDefaultKt
 facade	com.ditchoom.socket.NetworkMonitorKt	com.ditchoom.network.NetworkMonitorKt
-facade	com.ditchoom.socket.NetworkMonitorScriptKt	com.ditchoom.network.NetworkMonitorScriptKt
+facade	com.ditchoom.socket.NetworkMonitorScriptKt	com.ditchoom.testkit.NetworkMonitorScriptKt
 facade	com.ditchoom.socket.NetworkStateKt	com.ditchoom.network.NetworkStateKt
 facade	com.ditchoom.socket.PollingNetworkMonitorKt	com.ditchoom.network.PollingNetworkMonitorKt
 type	com.ditchoom.socket.testkit.osnet.AddressScope	com.ditchoom.trace.osnet.AddressScope
@@ -242,7 +242,7 @@ facade	com.ditchoom.socket.quic.MissingNativeSkipKt	com.ditchoom.testsuite.quic.
 facade	com.ditchoom.socket.quic.PlatformActualsKt	com.ditchoom.testsuite.quic.PlatformActualsKt
 facade	com.ditchoom.socket.quic.StallDumpKt	com.ditchoom.testsuite.quic.StallDumpKt
 facade	com.ditchoom.socket.quic.TestHelpersKt	com.ditchoom.testsuite.quic.TestHelpersKt
-type	com.ditchoom.socket.quic.AppleTrustSource	com.ditchoom.quic.trust.AppleTrustSource
+type	com.ditchoom.socket.quic.AppleTrustSource	(deleted: on Apple the system judges by default; a list of your own is QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem)))
 type	com.ditchoom.socket.quic.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.quic.CongestionControl	com.ditchoom.quic.tuning.CongestionControl
 type	com.ditchoom.socket.quic.FlowControl	com.ditchoom.quic.tuning.FlowControl
@@ -450,40 +450,40 @@ member	com.ditchoom.socket.ClientSocket.Companion.connect(port, hostname, config
 member	com.ditchoom.socket.ClientSocket.Companion.transport(port, hostname, config)	com.ditchoom.tcp.TcpConnection.Companion.transport(Dial(host, port), config, tls = )
 member	com.ditchoom.socket.network.withNetworkMonitor (on Transport)	com.ditchoom.socket.network.withNetworkMonitor (on TransportConfig)
 builder	com.ditchoom.socket.quic.QuicOptions(applicationProtocols = )	the connect or bind's Alpn: connectQuic(engine, Dial(host, port), Alpn(..)) / bindQuic(engine, BindTo.., Alpn(..), tls)
-builder	com.ditchoom.socket.quic.QuicOptions(flowControl = )	QuicOptions.Default.withFlowControl()
-builder	com.ditchoom.socket.quic.QuicOptions(congestionControl = )	QuicOptions.Default.withCongestionControl()
-builder	com.ditchoom.socket.quic.QuicOptions(pacing = )	QuicOptions.Default.withPacing()
-builder	com.ditchoom.socket.quic.QuicOptions(idleTimeout = )	QuicOptions.Default.withIdleTimeout()
-builder	com.ditchoom.socket.quic.QuicOptions(keepAlive = )	QuicOptions.Default.withKeepAlive()
-builder	com.ditchoom.socket.quic.QuicOptions(persistentStreams = )	QuicOptions.Default.withStreamReadPolicy(ReadPolicy.UntilClosed) for true; false is the default
+builder	com.ditchoom.socket.quic.QuicOptions(flowControl = )	QuicClientOptions.Default.withFlowControl()
+builder	com.ditchoom.socket.quic.QuicOptions(congestionControl = )	QuicClientOptions.Default.withCongestionControl()
+builder	com.ditchoom.socket.quic.QuicOptions(pacing = )	QuicClientOptions.Default.withPacing()
+builder	com.ditchoom.socket.quic.QuicOptions(idleTimeout = )	QuicClientOptions.Default.withIdleTimeout()
+builder	com.ditchoom.socket.quic.QuicOptions(keepAlive = )	QuicClientOptions.Default.withKeepAlive()
+builder	com.ditchoom.socket.quic.QuicOptions(persistentStreams = )	QuicClientOptions.Default.withStreamReadPolicy(ReadPolicy.UntilClosed) for true; false is the default
 builder	com.ditchoom.socket.quic.QuicOptions(streamOpenPolicy = )	the wait of each open: connection.open(wait = Deadline.Within(..)) and openUni(wait = ..)
-builder	com.ditchoom.socket.quic.QuicOptions(closeLinger = )	QuicOptions.Default.withCloseLinger()
-builder	com.ditchoom.socket.quic.QuicOptions(maxUdpPayloadSize = )	QuicOptions.Default.withMaxUdpPayloadSize()
-builder	com.ditchoom.socket.quic.QuicOptions(initialCongestionWindow = )	QuicOptions.Default.withInitialCongestionWindow()
-builder	com.ditchoom.socket.quic.QuicOptions(migration = )	QuicOptions.Default.withMigration()
-builder	com.ditchoom.socket.quic.QuicOptions(networkMonitor = )	QuicOptions.Default.withNetworkMonitor()
-builder	com.ditchoom.socket.quic.QuicOptions(activeConnectionIdLimit = )	QuicOptions.Default.withActiveConnectionIdLimit()
-builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicOptions.Default.withPeerVerification(PeerVerification.Skipped) for false; true is the default
-builder	com.ditchoom.socket.quic.QuicOptions(trustedCaCertificatesPem = )	QuicOptions.Default.withTrustedCaCertificatesPem()
-builder	com.ditchoom.socket.quic.QuicOptions(serverCertificateHashes = )	QuicOptions.Default.withServerCertificateHashes()
-builder	com.ditchoom.socket.quic.QuicOptions(certificateHashVerification = )	QuicOptions.Default.withCertificateHashVerification()
-builder	com.ditchoom.socket.quic.QuicOptions(enablePmtuDiscovery = )	QuicOptions.Default.withPmtuDiscovery(PmtuDiscovery.Probing) for true; false is the default
-builder	com.ditchoom.socket.quic.QuicOptions(enableEarlyData = )	QuicOptions.Default.withEarlyData(ServerEarlyData.Accepted) for true; false is the default
-builder	com.ditchoom.socket.quic.QuicOptions(enableGrease = )	QuicOptions.Default.withGrease(Grease.Omitted) for false; true is the default
-builder	com.ditchoom.socket.quic.QuicOptions(datagrams = )	QuicOptions.Default.withDatagrams()
-builder	com.ditchoom.socket.quic.QuicOptions(trace = )	QuicOptions.Default.withTrace()
-builder	com.ditchoom.socket.quic.QuicOptions(resumption = )	QuicOptions.Default.withResumption()
-builder	com.ditchoom.socket.quic.QuicOptions(standbyLink = )	QuicOptions.Default.withStandbyLink()
-builder	com.ditchoom.socket.quic.QuicOptions(serverCertVerifiers = )	QuicOptions.Default.withServerCertVerifiers()
-builder	com.ditchoom.socket.quic.QuicOptions(appleTrustSource = )	QuicOptions.Default.withAppleTrustSource()
-builder	com.ditchoom.socket.quic.QuicOptions(handshakePacing = )	QuicOptions.Default.withHandshakePacing()
-builder	com.ditchoom.socket.quic.QuicOptions(handshakePolicy = )	QuicOptions.Default.withHandshakePolicy()
-builder	com.ditchoom.socket.quic.QuicOptions(udpBatching = )	QuicOptions.Default.withUdpBatching()
-builder	com.ditchoom.socket.quic.QuicOptions(sessionStore = )	QuicOptions.Default.withSessionStore()
-builder	com.ditchoom.socket.quic.QuicOptions(incomingStreams = )	QuicOptions.Default.withIncomingStreams()
-builder	com.ditchoom.socket.quic.QuicOptions(abortCodes = )	QuicOptions.Default.withAbortCodes()
+builder	com.ditchoom.socket.quic.QuicOptions(closeLinger = )	QuicClientOptions.Default.withCloseLinger()
+builder	com.ditchoom.socket.quic.QuicOptions(maxUdpPayloadSize = )	QuicClientOptions.Default.withMaxUdpPayloadSize()
+builder	com.ditchoom.socket.quic.QuicOptions(initialCongestionWindow = )	QuicClientOptions.Default.withInitialCongestionWindow()
+builder	com.ditchoom.socket.quic.QuicOptions(migration = )	QuicClientOptions.Default.withMigration()
+builder	com.ditchoom.socket.quic.QuicOptions(networkMonitor = )	QuicClientOptions.Default.withNetworkMonitor()
+builder	com.ditchoom.socket.quic.QuicOptions(activeConnectionIdLimit = )	QuicClientOptions.Default.withActiveConnectionIdLimit()
+builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped) for false; true is the default
+builder	com.ditchoom.socket.quic.QuicOptions(trustedCaCertificatesPem = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem))); on a server QuicTlsConfig.withClientAuth
+builder	com.ditchoom.socket.quic.QuicOptions(serverCertificateHashes = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(pins)): the pins alone decide, as before
+builder	com.ditchoom.socket.quic.QuicOptions(certificateHashVerification = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(pins)) for RequireBoth; PinnedOnly.of(pins) for HashOnly
+builder	com.ditchoom.socket.quic.QuicOptions(enablePmtuDiscovery = )	QuicClientOptions.Default.withPmtuDiscovery(PmtuDiscovery.Probing) for true; false is the default
+builder	com.ditchoom.socket.quic.QuicOptions(enableEarlyData = )	QuicServerOptions.Default.withEarlyData(ServerEarlyData.Accepted) for true; false is the default
+builder	com.ditchoom.socket.quic.QuicOptions(enableGrease = )	QuicClientOptions.Default.withGrease(Grease.Omitted) for false; true is the default
+builder	com.ditchoom.socket.quic.QuicOptions(datagrams = )	QuicClientOptions.Default.withDatagrams()
+builder	com.ditchoom.socket.quic.QuicOptions(trace = )	QuicClientOptions.Default.withTrace()
+builder	com.ditchoom.socket.quic.QuicOptions(resumption = )	QuicClientOptions.Default.withResumption()
+builder	com.ditchoom.socket.quic.QuicOptions(standbyLink = )	QuicClientOptions.Default.withStandbyLink()
+builder	com.ditchoom.socket.quic.QuicOptions(serverCertVerifiers = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withVerifiers(verifiers))
+builder	com.ditchoom.socket.quic.QuicOptions(appleTrustSource = )	gone: the system's own check is the default, `withRoots(ClientTrust.Anchors(pem))` takes a list of yours for BundledMozillaRoots; the system is the default
+builder	com.ditchoom.socket.quic.QuicOptions(handshakePacing = )	QuicClientOptions.Default.withHandshakePacing()
+builder	com.ditchoom.socket.quic.QuicOptions(handshakePolicy = )	QuicClientOptions.Default.withHandshakePolicy()
+builder	com.ditchoom.socket.quic.QuicOptions(udpBatching = )	QuicClientOptions.Default.withUdpBatching()
+builder	com.ditchoom.socket.quic.QuicOptions(sessionStore = )	QuicClientOptions.Default.withSessionStore()
+builder	com.ditchoom.socket.quic.QuicOptions(incomingStreams = )	QuicClientOptions.Default.withIncomingStreams()
+builder	com.ditchoom.socket.quic.QuicOptions(abortCodes = )	QuicClientOptions.Default.withAbortCodes()
 report	.withPersistentStreams(	.withStreamReadPolicy(ReadPolicy.UntilClosed) (com.ditchoom.buffer.flow.ReadPolicy) for true
-report	.withVerifyPeer(	.withPeerVerification(PeerVerification.Skipped) for false, PeerVerification.Required for true
+report	.withVerifyPeer(	.withCertificateCheck(QuicCertificateCheck.Skipped) for false; true is the default
 report	.withEnablePmtuDiscovery(	.withPmtuDiscovery(PmtuDiscovery.Probing) for true, PmtuDiscovery.Off for false
 report	.withEnableEarlyData(	.withEarlyData(ServerEarlyData.Accepted) for true, ServerEarlyData.Refused for false
 report	.withEnableGrease(	.withGrease(Grease.Omitted) for false, Grease.Sent for true
@@ -805,10 +805,10 @@ type	com.ditchoom.socket.loop.edge.ReadinessSeat	com.ditchoom.io.loop.edge.Readi
 type	com.ditchoom.socket.network.NetworkChanged	com.ditchoom.transport.network.NetworkChanged
 type	com.ditchoom.socket.network.NetworkObserved	com.ditchoom.transport.network.NetworkObserved
 type	com.ditchoom.socket.nio.ByteBufferClientSocket	internal
-type	com.ditchoom.socket.nio.SelectorServerSocket	com.ditchoom.tcp.nio.SelectorTcpListener
+type	com.ditchoom.socket.nio.SelectorServerSocket	(deleted: ConnectionScope.bindTcp opens the listener)
 type	com.ditchoom.socket.quic.Alpn	com.ditchoom.quic.Alpn
 type	com.ditchoom.socket.quic.Bytes	com.ditchoom.quic.Bytes
-type	com.ditchoom.socket.quic.CertificateHashVerification	com.ditchoom.quic.CertificateHashVerification
+type	com.ditchoom.socket.quic.CertificateHashVerification	(deleted: the hash alone is QuicCertificateCheck.PinnedOnly.of(pins), chain and hash are QuicCertificateCheck.Required.Default.withPins(pins) (com.ditchoom.quic.trust))
 type	com.ditchoom.socket.quic.DatagramMaxAge	com.ditchoom.quic.DatagramMaxAge
 type	com.ditchoom.socket.quic.DatagramOptions	com.ditchoom.quic.DatagramOptions
 type	com.ditchoom.socket.quic.DatagramOverflow	com.ditchoom.quic.DatagramOverflow
@@ -883,7 +883,7 @@ type	com.ditchoom.socket.quic.QuicListener	com.ditchoom.quic.QuicListener
 type	com.ditchoom.socket.quic.QuicLoss	com.ditchoom.quic.QuicLoss
 type	com.ditchoom.socket.quic.QuicNativeMemoryRequiredException	com.ditchoom.quic.QuicNativeMemoryRequiredException
 type	com.ditchoom.socket.quic.QuicObserved	com.ditchoom.quic.QuicObserved
-type	com.ditchoom.socket.quic.QuicOptions	com.ditchoom.quic.QuicOptions
+type	com.ditchoom.socket.quic.QuicOptions	com.ditchoom.quic.QuicClientOptions
 type	com.ditchoom.socket.quic.QuicPeer	(deleted: use Dial.HostPort or Dial.Endpoints (com.ditchoom.address))
 type	com.ditchoom.socket.quic.QuicPeerLeaf	com.ditchoom.quic.QuicPeerLeaf
 type	com.ditchoom.socket.quic.QuicPreSendHold	com.ditchoom.quic.QuicPreSendHold
@@ -982,7 +982,7 @@ type	com.ditchoom.socket.quic.trace.QuicConnectionCapture	com.ditchoom.quic.trac
 type	com.ditchoom.socket.quic.trace.QuicTraceCapture	com.ditchoom.quic.trace.QuicTraceCapture
 type	com.ditchoom.socket.quic.trace.TrafficSecretsLog	com.ditchoom.quic.trace.TrafficSecretsLog
 type	com.ditchoom.socket.quic.trace.tools.TraceDeobfuscator	com.ditchoom.quic.trace.tools.TraceDeobfuscator
-type	com.ditchoom.socket.quic.trust.AppleTrustSource	com.ditchoom.quic.trust.AppleTrustSource
+type	com.ditchoom.socket.quic.trust.AppleTrustSource	(deleted: on Apple the system judges by default; a list of your own is QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem)))
 type	com.ditchoom.socket.quic.trust.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.quic.trust.PeerCertificate	com.ditchoom.quic.trust.PeerCertificate
 type	com.ditchoom.socket.quic.trust.PeerCertificateChain	com.ditchoom.quic.trust.PeerCertificateChain
@@ -1215,8 +1215,8 @@ type	com.ditchoom.socket.udp.DatagramChannel	com.ditchoom.udp.DatagramChannel
 type	com.ditchoom.socket.udp.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
 type	com.ditchoom.socket.udp.DatagramReadResult	(deleted in alpha10: channel.receive { datagram -> ... } answers UdpReceive.Received or UdpReceive.Closed, and channel.receiveEach { datagram -> ... } loops until the close)
 type	com.ditchoom.socket.udp.DatagramSendAttempt	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
-type	com.ditchoom.socket.udp.DatagramSendError	com.ditchoom.udp.DatagramSendError
-type	com.ditchoom.socket.udp.DatagramSendException	com.ditchoom.udp.DatagramSendException
+type	com.ditchoom.socket.udp.DatagramSendError	com.ditchoom.io.datagram.DatagramSendError
+type	com.ditchoom.socket.udp.DatagramSendException	(deleted: a send answers its com.ditchoom.io.datagram.DatagramSendError, nothing is thrown)
 type	com.ditchoom.socket.udp.DatagramSendOptions	com.ditchoom.udp.DatagramSendOptions
 type	com.ditchoom.socket.udp.DatagramSink	com.ditchoom.udp.DatagramSink
 type	com.ditchoom.socket.udp.DatagramSocketPin	(deleted in alpha19: a config chooses the network with TransportConfig.withNetworks; an engine opens with the NetworkBinding that AllowedRoutes.on(pin) answers)
@@ -1245,7 +1245,7 @@ type	com.ditchoom.socket.udp.SockAddrLayout	com.ditchoom.udp.SockAddrLayout
 type	com.ditchoom.socket.udp.SocketAddress	com.ditchoom.address.SocketAddress
 type	com.ditchoom.socket.udp.SocketAddressCodec	com.ditchoom.udp.SocketAddressCodec
 type	com.ditchoom.socket.udp.SocketAddressResolver	(deleted: SocketAddress(ip, port); resolve through TransportConfig.nameResolution)
-type	com.ditchoom.socket.udp.SourceAddressRejection	com.ditchoom.udp.SourceAddressRejection
+type	com.ditchoom.socket.udp.SourceAddressRejection	com.ditchoom.io.datagram.SourceAddressRejection
 type	com.ditchoom.socket.udp.UdpBindError	com.ditchoom.udp.UdpBindError
 type	com.ditchoom.socket.udp.UdpBindException	com.ditchoom.udp.UdpBindException
 type	com.ditchoom.socket.udp.UdpConnectError	com.ditchoom.udp.UdpConnectError
@@ -1962,7 +1962,7 @@ type	com.ditchoom.tcp.NodeClientSocket	internal
 type	com.ditchoom.tcp.NodeServerSocket	internal
 facade	com.ditchoom.tcp.NodeServerSocketKt	com.ditchoom.tcp.NodeTcpListenerKt
 type	com.ditchoom.tcp.nio.ByteBufferClientSocket	com.ditchoom.tcp.nio.ByteBufferTcpConnection
-type	com.ditchoom.tcp.nio.SelectorServerSocket	com.ditchoom.tcp.nio.SelectorTcpListener
+type	com.ditchoom.tcp.nio.SelectorServerSocket	(deleted: ConnectionScope.bindTcp opens the listener)
 type	com.ditchoom.testkit.FakeClientSocket	com.ditchoom.testkit.FakeTcpConnection
 type	com.ditchoom.transport.ClientSocket	com.ditchoom.tcp.TcpConnection
 type	com.ditchoom.transport.ClientToServerSocket	com.ditchoom.tcp.TcpClientConnection
@@ -2163,8 +2163,8 @@ builder	com.ditchoom.http.h3.webtransport.WebTransportLimits(datagramQueue = )	W
 expr	WebTransportLimits()	WebTransportLimits.Default
 report	WebTransportLimits.copy(	the with functions of WebTransportLimits: withSessions, withHeldStreams, withDatagramQueue (alpha10: no copy, no componentN)
 report	WebTransportLimits(	WebTransportLimits.Default, then the with functions of WebTransportLimits (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
-report	QuicOptions(	QuicOptions.Default, then the with functions of QuicOptions (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
-report	QuicOptions.copy(	the with functions of QuicOptions (alpha10: no copy, no componentN)
+report	QuicOptions(	QuicClientOptions.Default (a server: QuicServerOptions.Default), then their with functions (alpha10 options growth: the constructor is private, so a new setting never breaks a compiled caller)
+report	QuicOptions.copy(	the with functions of QuicClientOptions and QuicServerOptions (alpha10: no copy, no componentN)
 report	QuicTraceCapture(	QuicTraceCapture.sharing(sink), QuicTraceCapture.perConnection(sinkFor) or QuicTraceCapture.minting(captureFor, qlog) (alpha10 options growth: the constructor is private)
 builder	com.ditchoom.quic.trace.QuicTraceCapture(recordNetworkObservations = )	QuicTraceCapture.sharing(..).withNetworkObservations(NetworkObservations.Recorded | NetworkObservations.Omitted)
 type	com.ditchoom.io.Gathered	(deleted in alpha10: body.retainAll(limit) answers com.ditchoom.io.KeptBytes you close, the pieces as they arrived with no copy of ours; body.readAll(limit) { all -> } lends the same KeptBytes for the block)
@@ -2429,8 +2429,8 @@ type	com.ditchoom.quic.trust.PeerCertificateFailure.PemFilesFailed	(deleted in a
 member	com.ditchoom.quic.trust.PeerCertificate.withPemFiles	com.ditchoom.quic.trust.PeerCertificate.withIdentity (alpha17)
 member	com.ditchoom.quic.QuicTlsConfig.certChainPath	com.ditchoom.quic.QuicTlsConfig.identity (alpha17: a TlsIdentity)
 member	com.ditchoom.quic.QuicTlsConfig.privKeyPath	com.ditchoom.quic.QuicTlsConfig.identity (alpha17: a TlsIdentity)
-member	com.ditchoom.quic.QuicOptions.withPeerVerification	com.ditchoom.quic.QuicOptions.withCertificateCheck (alpha17)
-member	com.ditchoom.quic.QuicOptions.withTrustedCaCertificatesPem	com.ditchoom.quic.QuicOptions.withTrust(ClientTrust.Anchors(pem)) (alpha17); on a server QuicTlsConfig.withClientAuth
+member	com.ditchoom.quic.QuicOptions.withPeerVerification	com.ditchoom.quic.QuicClientOptions.withCertificateCheck(QuicCertificateCheck) (alpha19)
+member	com.ditchoom.quic.QuicOptions.withTrustedCaCertificatesPem	com.ditchoom.quic.trust.QuicCertificateCheck.Required.withRoots(ClientTrust.Anchors(pem)) (alpha19); on a server QuicTlsConfig.withClientAuth
 member	com.ditchoom.quic.QuicOptions.withNetworkMonitor	com.ditchoom.transport.TransportConfig.withNetworkMonitor (alpha17)
 member	com.ditchoom.quic.QuicOptions.withStreamReadPolicy	com.ditchoom.transport.TransportConfig.withReadPolicy (alpha17)
 type	com.ditchoom.quic.trace.QlogEvent.QuicheRefused	com.ditchoom.quic.trace.QlogEvent.NotCreated (alpha17)

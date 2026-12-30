@@ -8,7 +8,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -18,9 +18,9 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.search.SearchBreadth
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -186,9 +186,9 @@ class RepeatedFramesVirtualTests {
         val WAIT = 5.seconds
         val ANY = PeerKey.v4(0, 0L)
         val OPTIONS =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
     }

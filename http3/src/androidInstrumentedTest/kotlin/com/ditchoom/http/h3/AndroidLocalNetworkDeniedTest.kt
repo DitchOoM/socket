@@ -5,12 +5,13 @@ package com.ditchoom.http.h3
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -53,7 +54,7 @@ class AndroidLocalNetworkDeniedTest {
                             Quiche,
                             Dial(neighbours.first(), 4433),
                             Alpn("test"),
-                            QuicOptions.Default,
+                            QuicClientOptions.Default,
                             TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                         )
                     }

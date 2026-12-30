@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.edge.IdleReadBank
@@ -19,9 +21,9 @@ import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.echoAcrossAMove
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.quic.quiche.withEchoListener
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -155,16 +157,16 @@ class PoolOutListener : TestExecutionListener {
      */
     private fun warmUp() {
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         try {
             // The loops' own memory is measured first, on a pool that holds nothing else: no connection is there to take or give back a run.
             startEveryClassOfShared()
             val ledgers = Ledgers()
             recordedBlocking(ledgers) {
-                withEchoListener("127.0.0.1", platformTlsConfig(), options) { port ->
+                withEchoListener("127.0.0.1", platformTlsConfig(), options.forServer()) { port ->
                     // Together, so the shared client loops, which a connection takes the least busy of, are each started.
                     coroutineScope {
                         List(WARM_UP_CONNECTIONS) { async { echoAcrossAMove("127.0.0.1", port, options, ::wildcardOf) } }.awaitAll()
@@ -174,7 +176,7 @@ class PoolOutListener : TestExecutionListener {
             // The core's own client loops, which the connections of the core's tests share. Held open together, one more than
             // a dense placement puts on one loop, so every loop of the set starts, whichever placement the host uses.
             recordedBlocking(ledgers) {
-                withCoreServer(realClock, options = coreTestOptions, onConnection = { }) { server ->
+                withCoreServer(realClock, options = coreTestOptions.forServer(), onConnection = { }) { server ->
                     coroutineScope {
                         val connections =
                             List(

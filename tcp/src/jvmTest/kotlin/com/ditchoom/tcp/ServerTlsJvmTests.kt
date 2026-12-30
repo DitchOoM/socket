@@ -202,7 +202,7 @@ class ServerTlsJvmTests {
                 echoUntilEnd()
             }) { port, _ ->
                 jsse(server, presenting = client).dial(port).use { assertEquals("mtls", it.roundTrip("mtls")) }
-                val peer = withTimeout(10.seconds) { seen.await() }.peerCertificates
+                val peer = withTimeout(10.seconds) { seen.await() }.takePeerCertificates()
                 assertIs<PeerCertificates.Presented>(peer)
                 assertEquals(1, peer.chain.size)
                 val der = peer.chain.single()
@@ -249,7 +249,7 @@ class ServerTlsJvmTests {
             val client = TestKeys.generate(alias = "client")
             val seen = CompletableDeferred<PeerCertificates>()
             serving(tls().withClientAuth(client.trustedAsClient(required = false)), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port, _ ->
                 jsse(server).dial(port).use { assertEquals("anon", it.roundTrip("anon")) }
@@ -263,7 +263,7 @@ class ServerTlsJvmTests {
             val client = TestKeys.generate(alias = "client")
             val seen = CompletableDeferred<PeerCertificates>()
             serving(tls(), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port, _ ->
                 jsse(server, presenting = client).dial(port).use { assertEquals("n", it.roundTrip("n")) }

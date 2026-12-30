@@ -7,8 +7,6 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.quiche.core.sched.Caught
 import com.ditchoom.quic.quiche.core.stream.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.udp.DatagramSendError
-import com.ditchoom.udp.DatagramSendException
 import kotlinx.coroutines.Runnable
 
 /**
@@ -126,21 +124,6 @@ internal inline fun <R> userCode(
     } catch (failure: Throwable) {
         failed(containedAppThrow(failure))
     }
-
-/**
- * The datagram-tier containment site of a lent channel's sender: a send the caller's channel refused (unreachable, too
- * large, would block) is that one datagram's, answered by [refused]; the sender goes on with the next.
- */
-internal inline fun sendContained(
-    refused: (DatagramSendError) -> Unit,
-    body: () -> Unit,
-) {
-    try {
-        body()
-    } catch (failed: DatagramSendException) {
-        refused(failed.error)
-    }
-}
 
 /** The failure a refused stream send is: past the close point, or after the end. */
 internal fun SendRefusal.raised(): Raised =

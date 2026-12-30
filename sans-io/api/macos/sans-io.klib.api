@@ -192,6 +192,7 @@ abstract interface com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/LinkM
 abstract interface com.ditchoom.sansio/LinkMoves { // com.ditchoom.sansio/LinkMoves|null[0]
     abstract fun arrived() // com.ditchoom.sansio/LinkMoves.arrived|arrived(){}[0]
     abstract fun left(kotlin/Long, kotlin/Long) // com.ditchoom.sansio/LinkMoves.left|left(kotlin.Long;kotlin.Long){}[0]
+    open fun outlived() // com.ditchoom.sansio/LinkMoves.outlived|outlived(){}[0]
 
     final object Unwatched : com.ditchoom.sansio/LinkMoves { // com.ditchoom.sansio/LinkMoves.Unwatched|null[0]
         final fun arrived() // com.ditchoom.sansio/LinkMoves.Unwatched.arrived|arrived(){}[0]

@@ -102,7 +102,7 @@ bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
     // A handler that throws ends only its own connection.
     serve {
         // One handler per peer-opened stream; returns how the connection ended.
-        handleStreams {
+        acceptEachStream {
             if (this is QuicStream) {
                 readEach { write(this) }   // echo each read back, in place
             }
@@ -137,7 +137,7 @@ handlers share as you would between any two coroutines. A handler that throws en
 `listener.accept()` is the other way to take connections, one at a time: use `accept()` or
 `serve`, not both.
 
-A server keeps up to 1,024 connections that wait to be accepted; `QuicOptions.withAcceptQueue(AcceptQueueLength)` sets another
+A server keeps up to 1,024 connections that wait to be accepted; `QuicServerOptions.withAcceptQueue(AcceptQueueLength)` sets another
 number. While that many wait, a new client is refused with CONNECTION_REFUSED at its first packet and the server keeps nothing of
 it. A connection that ends while it waits stays in the queue when it received streams or datagrams nobody read: `accept` answers it, what it
 received can be read, and then its end is told. One with nothing to read leaves the queue. New clients are refused the same way while
@@ -203,11 +203,11 @@ Each stream carries an `id: QuicStreamId` whose bits tell you `isClientInitiated
 
 `connection.openUni()` opens a stream this side only sends on. By convention you write a
 stream-type prefix as the first bytes, then `closeWrite()` sends the FIN. A peer-opened unidirectional
-stream reaches `handleStreams` as a `QuicReceiveStream`.
+stream reaches `acceptEachStream` as a `QuicReceiveStream`.
 
 ## Datagrams (RFC 9221)
 
-Unreliable datagrams are off by default: enable them by setting `QuicOptions.datagrams` to `DatagramSupport.Enabled`. Each whole
+Unreliable datagrams are off by default: enable them by setting `datagrams` to `DatagramSupport.Enabled`. Each whole
 buffer is one datagram; there is no retransmission, and a datagram larger than the path allows is
 refused.
 
@@ -216,7 +216,7 @@ import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 
-val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
+val opts = QuicClientOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) {
     // The handshake settled whether the peer carries datagrams: only a negotiated answer holds an endpoint.
@@ -304,47 +304,68 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 
 ## Server Certificate Trust
 
-With `CertificateCheck.Required` (the default) a client validates the server's chain against the platform's
-anchors: the JVM trust store (`cacerts`), the system CA bundle on Linux (which also loads what `SSL_CERT_FILE` and `SSL_CERT_DIR`
+How a client checks its server is one value, `QuicCertificateCheck`, set with `QuicClientOptions.withCertificateCheck`:
+
+| Value | What decides |
+|---|---|
+| `QuicCertificateCheck.Required.Default` | the platform's own roots, and the certificate has to name the server; this is the default |
+| `.withRoots(ClientTrust.Anchors(pem))` | your roots, on every platform; nothing the system trusts counts beside them |
+| `.withPins(pins)` | the chain as above, **and** the leaf has to have one of the pinned SHA-256 hashes |
+| `.withVerifiers(verifiers)` | the chain as above, **and** your own rule accepts it |
+| `QuicCertificateCheck.PinnedOnly.of(pins)` | a pinned hash alone, as a browser's `serverCertificateHashes`: no root and no name is asked |
+| `QuicCertificateCheck.VerifiersOnly.of(verifier)` | your rule alone |
+| `QuicCertificateCheck.Skipped` | nothing: anybody may answer for the server. For tests on one machine; needs `@OptIn(InsecureTlsApi::class)` |
+
+The platform's roots are the JVM trust store (`cacerts`) and the system CA bundle on Linux (which also loads what `SSL_CERT_FILE` and `SSL_CERT_DIR`
 name; the JVM and macOS do not read them).
 On **Android** the platform's own trust manager decides, with the server's name, so the app's network security configuration
 (`<trust-anchors>` and `<pin-set>`, also per domain) applies as it does over TCP; a refusal is `PeerCertificateRejection.ChainNotVerified`.
-The certificate must also name the server: `CertificateCheck.Required(HostnameCheck.Skipped)`, which TCP takes, is refused here
-(`QuicRefusal.Option.Trust.NameAlwaysChecked`). `ClientTrust.Anchors` and `serverCertificateHashes` replace the platform's trust, its pins
-included, and a `ServerCertVerifier` is asked after it and can only refuse. A pinned hash alone decides, so anchors beside one are refused
-(`QuicRefusal.Option.Trust.AnchorsNotUsed`) unless `withCertificateHashVerification(CertificateHashVerification.RequireBoth)` asks for both. With Kotlin/Native on **macOS, iOS, tvOS and watchOS** the system's own trust decides,
+Your own roots, or `PinnedOnly`, replace the platform's trust, its pins included.
+With Kotlin/Native on **macOS, iOS, tvOS and watchOS** the system's own trust decides,
 through Security.framework (an SSL policy for the server name), so
 roots installed by MDM or the user, on macOS the keychain with its trust settings, OS revocation and certificate-transparency policy all apply;
 a refusal is `PeerCertificateRejection.UntrustedBySystem`. The [TLS page](../core-concepts/tls-support-matrix.md#quic-on-apple) says what this means for
-time, network use and programs without a login session.
-`QuicOptions.appleTrustSource = AppleTrustSource.BundledMozillaRoots` swaps that for the Mozilla root
-set compiled into the library; every other platform refuses it. `withTrust(ClientTrust.Anchors(pem))` names private anchors on every platform: a server has to lead to one of them, and
-nothing the system trusts counts beside them. A host whose default store has no certificate in it refuses the connect with `QuicRefusal.Platform.NoSystemRoots`, which says where it looked.
+time, network use and programs without a login session. A pin (`withPins`) is compared as well, so a server under a company's own
+authority that the system trusts can be pinned too.
+A host whose default store has no certificate in it refuses the connect with `QuicRefusal.Platform.NoSystemRoots`, which says where it looked.
 
-For a rule of your own, such as pinning the key of the server's certificate, add a `ServerCertVerifier`
-to `serverCertVerifiers`. Compare the **leaf's** key: the other certificates are what the server sent, and need not be on
-the path that was validated. To require a CA, use `withTrust`. Each receives the server's **whole** chain (DER, leaf first) once the
+Pins are SHA-256 hashes of the leaf certificate:
+
+```kotlin given="current: CertificateHash, next: CertificateHash"
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
+
+val pins = LeafPins.AnyOf.of(current, next)
+val besideTheChain = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(pins))
+val alone = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(pins))
+```
+
+For a rule of your own, such as pinning the key of the server's certificate, use a `ServerCertVerifier`. Compare the **leaf's** key: the other
+certificates are what the server sent, and need not be on the path that was validated. To require a CA, use `withRoots`. Each receives the server's **whole** chain (DER, leaf first) once the
 handshake completes and before your block runs, and answers with a typed verdict:
 
 ```kotlin given="myPins: Set<String>"
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 
 val options =
-    QuicOptions.Default.withServerCertVerifiers(
-        listOf(
-            ServerCertVerifier { chain ->
-                if (spkiOf(chain.leaf) in myPins) {
-                    ServerCertVerdict.Trusted
-                } else {
-                    ServerCertVerdict.Rejected("leaf key not pinned")
-                }
-            },
+    QuicClientOptions.Default.withCertificateCheck(
+        QuicCertificateCheck.Required.Default.withVerifiers(
+            listOf(
+                ServerCertVerifier { chain ->
+                    if (spkiOf(chain.leaf) in myPins) {
+                        ServerCertVerdict.Trusted
+                    } else {
+                        ServerCertVerdict.Rejected("leaf key not pinned")
+                    }
+                },
+            ),
         ),
     )
 ```
 
-Verifiers are **additive**. With `CertificateCheck.Required` (the default), they are consulted only for a chain the platform
+Verifiers are **additive**. With `QuicCertificateCheck.Required` (the default), they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
 connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
@@ -356,14 +377,17 @@ authorities it trusts for clients and give each client its own identity and the 
 
 ```kotlin given="server: TlsIdentity, client: TlsIdentity, clientRoots: ReadBuffer, serverRoots: ReadBuffer"
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.TlsIdentity
 
 val tls = QuicTlsConfig.of(server).withClientAuth(ClientAuth.Required(ClientTrust.Anchors(clientRoots)))
-val options = QuicOptions.Default.withTrust(ClientTrust.Anchors(serverRoots)).withClientIdentity(client)
+val options = QuicClientOptions.Default
+    .withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(serverRoots)))
+    .withClientIdentity(client)
 ```
 
 Pass `tls` to `bindQuic` and `options` to `connectQuic`. The server refuses a missing or untrusted certificate during the
@@ -422,9 +446,9 @@ Only the socket's own final error, the connection's close, the peer, or the idle
   changed. If it does not, the idle timeout ends it as `Network.LocalAddressGone`. The same holds where the peer forbids
   migration: the move is refused, the socket stays, and it is probed.
 - A connection that was opened on a network beside the system's own, because its config [allows only that one](../guides/choosing-the-network),
-  never leaves it, and never sends on another network. When the
-  platform reports that network lost, it probes its socket and waits until the socket fails for good, the network returns, or
-  the idle timeout ends it as `Network.Lost`.
+  stays on that radio and never sends on another network. When the platform reports the radio's network lost, it probes its socket at once. Once its path
+  is silent, or its socket failed for good, it goes on from a new socket on the network the radio has now, the same one or the next one the radio joins, with
+  `MigrationPolicy.Automatic`. While the radio has none it waits, until the idle timeout ends it as `Network.Lost`.
 - A report that the socket's address is now on another network has the library open a new socket on the same address and a
   fresh port (never the old port: no address is shared with the old socket, on any platform). Nothing waits a round trip for
   it. When the old path is dark (the network was reported gone, or the path was read silent, and nothing has come back since),
@@ -438,6 +462,55 @@ Only the socket's own final error, the connection's close, the peer, or the idle
   final failure (`QuicSocketFault.ReopenRefused` when the report finds it closed) or the idle timeout end it afterwards.
 - Any datagram from the peer shows the network is there: the reason an idle timeout gets goes back to the plain one
   (`TimedOut.Idle`).
+
+## When the peer is silent
+
+A connection ends when nothing arrived for its idle limit: 2 minutes, unless an end names another. The smaller of both ends' limits holds.
+
+```kotlin given="short: IdleTimeout"
+val patient = QuicClientOptions.Default.withIdleTimeout(IdleTimeout.Never)
+val many = QuicServerOptions.Default.withIdleTimeout(short) // a server that lets go of vanished clients sooner
+```
+
+Each end counts from the last packet it received. A gap a little shorter than the limit can therefore end a connection whose peer still
+sends. A server holds the memory of a client that vanished for the whole limit, so one with many clients that come and go names a shorter one.
+`withKeepAlive` keeps a connection alive past the limit; its interval has to be shorter than the limit, or the connect is refused.
+A handshake and a close have limits of their own (`withHandshakePolicy`, `withCloseLinger`), and so has each HTTP call (`HttpSettings.silence`).
+
+### The peer has stopped answering
+
+A connection whose network died says so long before its idle timeout ends it. `connection.answering` is a `StateFlow`:
+
+```kotlin given="connection: QuicConnection"
+import com.ditchoom.quic.PeerAnswering
+
+connection.answering.collect { now ->
+    when (now) {
+        is PeerAnswering.Yes -> println("the peer answers")
+        is PeerAnswering.NotSince -> println("no answer for ${now.since.elapsedNow()} on ${now.path.local}")
+        is PeerAnswering.NotWatched -> Unit
+    }
+}
+```
+
+It turns to `NotSince` two to four seconds after the first question that nobody answered, once, however many networks the client tries meanwhile, and back to `Yes` with the
+first answer. A connection that is idle waits for no answer, so it is not silent, and nothing is sent to find out. Where a second path is ready
+(`QuicMultipath.OneSpare`) that one takes over, and nothing is told unless it is silent too. A server's connection, one on a channel you lent, and one that never moves are `NotWatched`.
+
+### Which paths a connection has
+
+`connection.stats()` has them, the one that carries first:
+
+```kotlin given="connection: QuicConnection"
+import com.ditchoom.quic.QuicStatsRead
+
+val stats = connection.stats()
+if (stats is QuicStatsRead.Read) {
+    for (path in stats.stats.paths) println("${path.use} ${path.ends.network} ${path.ends.local}: ${path.roundTrip.expected}")
+}
+```
+
+`QuicPathUse` is `Carries`, `Ready` (proven, and kept for later), `Waits` (asked, not answered yet) or `Left`. The round trip is `Measured`, or `Assumed` until the path has answered once.
 
 ## Error Handling
 

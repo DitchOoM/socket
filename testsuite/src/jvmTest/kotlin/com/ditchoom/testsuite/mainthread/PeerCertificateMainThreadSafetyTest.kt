@@ -5,6 +5,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
@@ -37,7 +38,13 @@ class PeerCertificateMainThreadSafetyTest {
                 certificate.withIdentity { identity ->
                     assertOnMainLike("PeerCertificate.withIdentity")
                     val served =
-                        bindQuic(Quiche, BindTo.Ephemeral, QuicFixtures.alpn, QuicTlsConfig.of(identity), QuicFixtures.options) {
+                        bindQuic(
+                            Quiche,
+                            BindTo.Ephemeral,
+                            QuicFixtures.alpn,
+                            QuicTlsConfig.of(identity),
+                            QuicFixtures.options.forServer(),
+                        ) {
                             val listener = this
                             assertOnMainLike("QuicListener.bind(Quiche, certificate's identity)")
                             coroutineScope {

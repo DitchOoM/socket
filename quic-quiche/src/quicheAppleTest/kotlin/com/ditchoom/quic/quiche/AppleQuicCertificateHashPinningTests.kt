@@ -28,7 +28,7 @@ import com.ditchoom.transport.tls.CertificateHash
  * enforcement lives entirely in code iOS compiles and links identically to macOS — `WithQuicConnection.apple.kt` (shared `appleMain`) passes
  * [parsePinnedLeafFieldsDer], and the parser plus [checkServerCertificatePinConstraints] are commonMain.
  * Parser-level coverage beside these end-to-end cases: `PinnedLeafFieldsDerTests` (frozen positive/hostile
- * vectors, commonTest) and [AppleMozillaCaDerParseTest] (121 real Mozilla roots, hermetic).
+ * vectors, commonTest).
  *
  * The constraint-reject cases are gated by the suite's own modeled capability —
  * `enforcesW3cConstraints()` reads [serverCertificateConstraintSupport] — and this member deliberately

@@ -95,11 +95,12 @@ private suspend fun TcpConfig.openedOn(
     var opened = false
     try {
         val client = allocated(reach, hold.route)
-        (client.scopedReads as SocketReads).putOn(on)
+        val reads = client.scopedReads as SocketReads
+        reads.putOn(on)
         return client.opened(to, why).also { outcome ->
             outcome.fold({
                 opened = true
-                on.watchOn(transport.endWork) { client.abort() }
+                on.watchOn(transport.endWork, reads::besideVpn) { client.abort() }
             }) { }
         }
     } finally {

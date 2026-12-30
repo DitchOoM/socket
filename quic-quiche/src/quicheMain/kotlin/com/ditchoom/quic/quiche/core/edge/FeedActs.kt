@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.AroundVpn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkState
@@ -17,10 +16,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral
 import com.ditchoom.quic.quiche.withPort
-import com.ditchoom.transport.BesideDefault
-import com.ditchoom.transport.network.DefaultRoute
-import com.ditchoom.transport.network.beside
-import com.ditchoom.transport.network.defaultRouteOf
+import com.ditchoom.transport.network.Homeward
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
 
@@ -29,16 +25,19 @@ internal fun FeedTarget.probed(state: NetworkState) {
     if (state is NetworkState.Up) network(NetworkChange.News)
 }
 
-/** The return schedule fell due: the default route the platform names is asked, from a second socket. */
+/** The return schedule fell due: the default route the platform names is asked, from a second socket, for a move [homeward]. */
 internal suspend fun FeedTarget.returnAsked(
     judged: MonitorReading,
+    homeward: Homeward,
     routeSource: suspend () -> RouteSource,
     bindKey: suspend (String) -> PeerKey,
 ) {
     if (judged.state !is NetworkState.Up) return
     val now = Judged(judged, routeSource(), carried.read())
     when (now.source) {
-        is RouteSource.Resolved -> act(HomeStep.Migrate, now, bindKey)
+        is RouteSource.Resolved ->
+            // A socket the platform routes has nowhere to return to where the route leaves from its own address: a VPN that carries other addresses only.
+            if (now.carried.pin is SocketPin.Network || !now.carried.leavesFrom(now.source)) act(HomeStep.Migrate, now, homeward, bindKey)
         is RouteSource.PlatformAssigned, is RouteSource.Unresolved -> Unit
     }
 }
@@ -61,21 +60,32 @@ internal suspend fun defaultRung(
     }
 
 /**
- * A move off a socket pinned to the standby link is a way back: the standby carries, so the move is made only to a path
- * that answers in time. Onto a VPN, or a network that may be one, which the connection may not go [around], it is made however slow
- * that is: what the connection sends belongs there.
+ * What a move homeward needs. A way back from the standby link is made only to a path that answers in time, as the standby carries. No VPN is a reason to end: the path
+ * the connection is on works beside it, also where the way into it never answers.
  */
-private fun needOf(
-    carried: Carried,
-    route: DefaultRoute,
-    around: AroundVpn,
-): Need =
-    when (carried.pin) {
-        is SocketPin.Default -> Need.Required
-        is SocketPin.Network ->
-            when (around.beside(route)) {
-                is BesideDefault.No -> Need.Optional
-                is BesideDefault.May -> Need.Prompt
+private fun needOf(homeward: Homeward): Need =
+    when (homeward) {
+        is Homeward.Named -> Need.Required
+        is Homeward.WayBack -> Need.Prompt
+        is Homeward.IntoVpn -> Need.Optional
+        is Homeward.IntoBetterVpn -> Need.Better
+    }
+
+/**
+ * This step where the platform's network is named by a VPN that came up beside the socket, as [homeward] says: the socket is on no other network for it, and is
+ * not taken from its path. A route that still leaves from its address is no VPN's; where the platform picks the address, the way there is asked from another socket.
+ */
+internal fun HomeStep.besideVpn(
+    homeward: Homeward,
+    source: RouteSource,
+): HomeStep =
+    when (homeward) {
+        is Homeward.Named, is Homeward.WayBack -> this
+        is Homeward.IntoVpn, is Homeward.IntoBetterVpn ->
+            when {
+                this != HomeStep.Rehome -> this
+                source is RouteSource.PlatformAssigned -> HomeStep.Migrate
+                else -> HomeStep.Stay
             }
     }
 
@@ -98,6 +108,7 @@ internal class Judged(
 internal suspend fun FeedTarget.act(
     step: HomeStep,
     now: Judged,
+    homeward: Homeward,
     bindKey: suspend (String) -> PeerKey,
 ) {
     val named = now.reading.state.networkId
@@ -111,7 +122,7 @@ internal suspend fun FeedTarget.act(
             towardRoute(
                 now,
                 bindKey,
-            ) { bind, network -> migrate(bind, prior, network, named, needOf(now.carried, defaultRouteOf(now.reading.state), around)) }
+            ) { bind, network -> migrate(bind, prior, network, named, needOf(homeward)) }
         HomeStep.Claim -> rehome(now.carried.ticket, named, Telling.Connection)
         HomeStep.Name -> rehome(now.carried.ticket, named, Telling.LoopOnly)
         HomeStep.Rehome -> {

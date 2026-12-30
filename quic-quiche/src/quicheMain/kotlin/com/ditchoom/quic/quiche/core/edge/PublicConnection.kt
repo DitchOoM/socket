@@ -13,10 +13,12 @@ import com.ditchoom.io.ownWork
 import com.ditchoom.io.within
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
+import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -36,8 +38,8 @@ import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.StandbyLinkChange
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.asEnd
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.Negotiation
@@ -65,6 +67,7 @@ import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -133,6 +136,7 @@ internal class CoreQuicConnection(
 ) : QuicConnection,
     ObservableQuicLink,
     PeerRoom,
+    BesideTheVpn,
     Tallied by core.ledgers {
     private val streams = PublicStreams(core, codes)
 
@@ -144,6 +148,8 @@ internal class CoreQuicConnection(
 
     override fun givesRoom(): Boolean = core.conn.givesRoom()
 
+    override fun isBesideVpn(): Boolean = core.edge.watch.isBesideVpn()
+
     @OptIn(InternalSocketApi::class)
     override fun observe(
         watch: Watch.On,
@@ -151,7 +157,7 @@ internal class CoreQuicConnection(
         slowStep: SlowStep,
     ) {
         val memory = core.bufferFactory
-        core.edge.watch.observe(watch, at, memory)
+        core.edge.watch.observe(watch, at, memory, core.clocks.marks)
         if (memory is StagedMemory) watch.offer(ManagedMemoryStaged(memory.injected.toString(), at))
         core.handlers.observe(watch, at, slowStep)
     }
@@ -236,6 +242,8 @@ internal class CoreQuicConnection(
 
     override fun changeStandbyLink(link: StandbyLink): StandbyLinkChange = core.changeStandbyLink(link)
 
+    override val answering: StateFlow<PeerAnswering> get() = core.edge.answers.asRead()
+
     override fun life(): QuicConnectionLife =
         when (val end = core.end()) {
             is EdgeEnd.Open -> QuicConnectionLife.Open
@@ -243,7 +251,7 @@ internal class CoreQuicConnection(
         }
 
     /** The end, once a lent channel the connection rode is free again; one that a thread is still inside is told to the observer. */
-    override suspend fun awaitConnectionEnd(): QuicConnectionEnd {
+    override suspend fun awaitQuicEnd(): QuicConnectionEnd {
         val ended =
             core.edge.closed
                 .await()
@@ -320,7 +328,7 @@ internal class CoreQuicConnection(
             }
         }
 
-    override suspend fun handleStreamsBlock(
+    override suspend fun acceptEachStreamBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
     ): End =
@@ -341,7 +349,7 @@ internal class CoreQuicConnection(
     ): End =
         when (
             val handled =
-                core.handleStreams(
+                core.acceptEachStream(
                     kinds,
                     streams::incoming,
                     { it.handlerFailed(codes.handlerFailed) },

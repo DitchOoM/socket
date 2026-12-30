@@ -40,12 +40,13 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -88,7 +89,7 @@ class Http3SlowTransferTest {
 
         override suspend fun connect(
             to: Dial,
-            options: QuicOptions,
+            options: QuicClientOptions,
             transport: TransportConfig,
             timeout: Duration,
         ): QuicConnect<QuicConnection> {
@@ -117,7 +118,7 @@ class Http3SlowTransferTest {
         override suspend fun serve(
             at: BindTo,
             tls: QuicTlsConfig,
-            options: QuicOptions,
+            options: QuicServerOptions,
             transport: TransportConfig,
         ): QuicServe<QuicListener> = error("not a server")
     }
@@ -142,7 +143,7 @@ class Http3SlowTransferTest {
                 httpClientOn(
                     HttpSettings.Default
                         .withConnector(
-                            Http3Connector(this, engine, QuicOptions.Default),
+                            Http3Connector(this, engine, QuicClientOptions.Default),
                         ).withVersions(Versions.Only(HttpVersion.Http3)),
                     Reach.Through(net),
                 )

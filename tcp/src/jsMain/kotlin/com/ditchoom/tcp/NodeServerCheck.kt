@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Host
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.requireCertificateNames
@@ -52,6 +53,7 @@ internal class NodeServerCheck(
         return dial.unsafeCast<NodeTlsDial>()
     }
 
+    @OptIn(InsecureTlsApi::class)
     private fun requireName(certificate: dynamic) {
         when (check) {
             CertificateCheck.Skipped -> Unit

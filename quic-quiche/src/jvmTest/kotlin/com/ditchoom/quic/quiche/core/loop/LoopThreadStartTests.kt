@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.CoreLoopThreadRefused
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -94,7 +95,7 @@ class LoopThreadStartTests {
                                 mismatch = MismatchResponse.Fail,
                                 bind = loopbackV4(),
                                 tls = platformTlsConfig(),
-                                options = coreTestOptions,
+                                options = coreTestOptions.forServer(),
                                 factory = leakedMemory(),
                                 api = platformQuicheApi(),
                                 readPolicy = Deadline.Within(10.seconds),
@@ -113,7 +114,7 @@ class LoopThreadStartTests {
                         mismatch = MismatchResponse.Fail,
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
-                        options = coreTestOptions,
+                        options = coreTestOptions.forServer(),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),

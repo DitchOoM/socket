@@ -20,6 +20,7 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.coroutines.CoroutineContext
@@ -113,13 +114,13 @@ class WriteWithinTests {
         runTest {
             val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, HandClock()) }
             assertTrue(write.isCompleted, "a write the link took at once suspended")
-            assertEquals(4, write.await())
+            assertEquals(Written.whole(4), write.await())
         }
 
     @Test
     fun anEmptyBufferWritesNothing() =
         runTest {
-            assertEquals(0, writer.writeWithin(bytes(""), 5.seconds, HandClock()))
+            assertEquals(Written.whole(0), writer.writeWithin(bytes(""), 5.seconds, HandClock()))
             assertEquals(0, sink.gathers)
         }
 
@@ -139,7 +140,7 @@ class WriteWithinTests {
             val write = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, HandClock()) }
             assertFalse(write.isCompleted)
             sink.finishHeld()
-            assertEquals(4, write.await())
+            assertEquals(Written.whole(4), write.await())
         }
 
     @Test
@@ -152,7 +153,7 @@ class WriteWithinTests {
             assertEquals(Nanos(50_000_000), clock.sleeps.receive())
             sink.held.await()
             clock.advance(50.milliseconds)
-            assertEquals(WRITE_EXPIRED, write.await())
+            assertEquals(Written.passed(left = 4), write.await())
         }
 
     @Test
@@ -168,10 +169,10 @@ class WriteWithinTests {
             repeat(4) { yield() }
             clock.advance(50.milliseconds)
             // Never taken into a gather: none of it left, so the caller has no link to end.
-            assertEquals(WRITE_EXPIRED_UNSENT, second.await())
+            assertEquals(Written.Nothing, second.await())
             sink.mode = Sink.Mode.Takes
             sink.finishHeld()
-            assertEquals(2, first.await())
+            assertEquals(Written.whole(2), first.await())
             assertSame(Sink.Mode.Takes, sink.mode)
         }
 
@@ -187,13 +188,13 @@ class WriteWithinTests {
                 }
             val writer = PackingWriter(sink, asked) { c, r -> c.resumeWith(r) }.also { sink.writer = it }
             sink.start = GatherStart.AfterCallersTurn
-            assertEquals(WRITE_EXPIRED_UNSENT, writer.writeGroupWithin(listOf(bytes("ab"), bytes("cd")), 5.seconds, bell))
+            assertEquals(Written.Nothing, writer.writeGroupWithin(listOf(bytes("ab"), bytes("cd")), 5.seconds, bell))
             assertEquals(0, sink.gathers)
             sink.start = GatherStart.Now
             val next =
                 async(start = CoroutineStart.UNDISPATCHED) { writer.writeGroupWithin(listOf(bytes("ef"), bytes("g")), 5.seconds, bell) }
             assertTrue(next.isCompleted, "the link was not free")
-            assertEquals(3, next.await())
+            assertEquals(Written.whole(3), next.await())
         }
 
     // ── the bound passes: what of the write had left decides whether the link goes on ──────────────────────────────
@@ -210,16 +211,16 @@ class WriteWithinTests {
             assertEquals(Nanos(50_000_000), clock.sleeps.receive())
             repeat(4) { yield() }
             clock.advance(50.milliseconds)
-            assertEquals(WRITE_EXPIRED_UNSENT, second.await())
+            assertEquals(Written.Nothing, second.await())
             sink.mode = Sink.Mode.Takes
             sink.finishHeld()
-            assertEquals(2, first.await())
+            assertEquals(Written.whole(2), first.await())
             val next = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("efg"), 5.seconds, HandClock()) }
             assertTrue(next.isCompleted, "the link was not free")
-            assertEquals(3, next.await())
+            assertEquals(Written.whole(3), next.await())
         }
 
-    /** The rule: a part left, so the bound ends the link ([WRITE_EXPIRED]: the caller closes it, and its next write finds it closed). */
+    /** The rule: a part left and the rest is the system's to send, so the bound ends the link: the caller closes it, and its next write finds it closed. */
     @Test
     fun aBoundThatPassesWithAPartOfTheWriteTakenEndsTheLink() =
         runTest {
@@ -229,28 +230,78 @@ class WriteWithinTests {
             assertEquals(Nanos(50_000_000), clock.sleeps.receive())
             sink.held.await()
             clock.advance(50.milliseconds)
-            assertEquals(WRITE_EXPIRED, write.await())
+            assertEquals(Written.passed(left = 4), write.await())
         }
 
     /**
-     * CI run 52250186102 (Windows): the system took all of a write but its last bytes at once, and those left in the instant the bound
-     * passed. The write was written whole when its caller left, the caller's resumption not yet run: the answer is the one for a part
-     * out, never "none of it left" (the link would stay open under a Timeout that claimed nothing was sent).
+     * The system took all of a write but its last bytes at once, and those left in the instant the bound passed: the write was over when its caller
+     * left, the caller's resumption not yet run. All of it is on the wire: a caller told of a timeout would send it again.
      */
     @Test
-    fun aWriteThatEndsWholeAsItsBoundPassesEndsTheLinkLikeAnyWriteWithBytesOut() =
+    fun aWriteThatIsWholeAsItsBoundPassesSucceedsAndTheLinkGoesOn() =
         runTest {
-            val resumptions = mutableListOf<() -> Unit>()
+            for (shape in WholeAtTheBound.entries) {
+                val resumptions = mutableListOf<() -> Unit>()
+                val sink = Sink(Sink.Mode.Holds)
+                val clock = HandClock()
+                val writer = PackingWriter(sink) { c, r -> resumptions += { c.resumeWith(r) } }.also { sink.writer = it }
+                if (shape.isBehindAnother) {
+                    backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("-")).let { } }
+                }
+                val write =
+                    async {
+                        when (shape) {
+                            WholeAtTheBound.OneBuffer, WholeAtTheBound.OneBufferBehindAnother ->
+                                writer.writeWithin(
+                                    bytes("abcd"),
+                                    5.seconds,
+                                    clock,
+                                )
+                            WholeAtTheBound.Group, WholeAtTheBound.GroupBehindAnother ->
+                                writer.writeGroupWithin(listOf(bytes("ab"), bytes("cd")), 5.seconds, clock)
+                        }
+                    }
+                assertEquals(Nanos(5_000_000_000), clock.sleeps.receive(), "$shape")
+                sink.held.await()
+                // The link finishes everything; the caller's resumption waits (it is never run); the bound passes first.
+                sink.finishHeld()
+                if (shape.isBehindAnother) sink.finishHeld()
+                clock.advance(5.seconds)
+                assertEquals(Written.whole(4), write.await(), "$shape")
+                assertEquals(
+                    if (shape.isBehindAnother) 2 else 1,
+                    resumptions.size,
+                    "$shape: the caller's resumption was held back, as the case needs",
+                )
+                sink.mode = Sink.Mode.Takes
+                assertEquals(Written.whole(2), writer.writeWithin(bytes("ef"), 5.seconds, clock), "$shape: the link goes on")
+            }
+        }
+
+    private enum class WholeAtTheBound(
+        val isBehindAnother: Boolean,
+    ) {
+        OneBuffer(false),
+        Group(false),
+        OneBufferBehindAnother(true),
+        GroupBehindAnother(true),
+    }
+
+    /** Two writes whose bounds pass at one moment: one is whole and one never left, and neither answers for the other. */
+    @Test
+    fun aWriteThatIsWholeDoesNotAnswerForOneThatNeverLeft() =
+        runTest {
             val sink = Sink(Sink.Mode.Holds)
             val clock = HandClock()
-            val writer = PackingWriter(sink) { c, r -> resumptions += { c.resumeWith(r) } }.also { sink.writer = it }
-            val write = async { writer.writeWithin(bytes("abcd"), 5.seconds, clock) }
+            val writer = PackingWriter(sink) { _, _ -> }.also { sink.writer = it }
+            val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("abcd"), 5.seconds, clock) }
             assertEquals(Nanos(5_000_000_000), clock.sleeps.receive())
-            sink.held.await()
-            // The link finishes the write; its caller's resumption waits (it is never run); the bound passes first.
             sink.finishHeld()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("-")).let { } }
+            val behind = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ef"), 5.seconds, clock) }
+            assertEquals(Nanos(5_000_000_000), clock.sleeps.receive())
             clock.advance(5.seconds)
-            assertEquals(WRITE_EXPIRED, write.await())
-            assertEquals(1, resumptions.size, "the caller's resumption was held back, as the case needs")
+            assertEquals(Written.whole(4), first.await())
+            assertEquals(Written.Nothing, behind.await())
         }
 }

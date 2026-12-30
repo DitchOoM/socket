@@ -18,8 +18,11 @@ import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossCause
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.TcpConnection
@@ -33,9 +36,11 @@ import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkHere
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.RunsBesideVpn
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.network.withNetworks
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -207,6 +212,35 @@ class FakeNetworkChoiceTests {
             net.leaves(mobile)
             assertEquals(known("rmnet0") to NetworkEnd.Gone, told.await().let { it.network to it.why }, "a network that is gone ends it")
             download.close()
+        }
+
+    /** Its observer hears of a VPN beside it once, however often that goes and comes, and nothing of one that the app lets it go around. */
+    @Test
+    fun aConnectionTellsOfAVpnBesideItOnce() =
+        runTest {
+            for ((around, told) in listOf(AroundVpn.Never to listOf(VpnSeen.IsOne), AroundVpn.Allowed to emptyList())) {
+                val net = onBoth()
+                val said = ArrayList<Observed>()
+                val config =
+                    may(AllowedNetworks.only(InterfaceKind.Cellular)).withAroundVpn(around).observe(
+                        AllLayers.Info,
+                        Observer {
+                            said +=
+                                it
+                        },
+                    )
+                val connection = net.connect(Dial("server", 80), config).fold({ it }, { error("not connected: $it") })
+                repeat(2) {
+                    net.networks(vpn, wifi, mobile)
+                    runCurrent()
+                    net.networks(wifi, mobile)
+                    runCurrent()
+                }
+                val facts = said.filterIsInstance<RunsBesideVpn>()
+                assertEquals(told, facts.map { it.vpn }, "$around: $said")
+                assertTrue(facts.all { it.network == known("rmnet0") }, "$facts")
+                connection.close()
+            }
         }
 
     /** The next connection under the rule goes into the VPN where the choice allows it. */

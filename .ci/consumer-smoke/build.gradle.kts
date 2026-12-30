@@ -20,7 +20,15 @@ val mavenRepoPath = findProperty("mavenRepoPath") as String?
 val isMacOS = HostManager.hostIsMac
 val isLinux = HostManager.hostIsLinux
 val quicHost =
-    (if (HostManager.hostIsMingw) "windows" else if (isMacOS) "macos" else "linux") +
+    (
+        if (HostManager.hostIsMingw) {
+            "windows"
+        } else if (isMacOS) {
+            "macos"
+        } else {
+            "linux"
+        }
+    ) +
         if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "-arm64" else "-x64"
 
 repositories {
@@ -45,7 +53,11 @@ kotlin {
                 testLogging { showStandardStreams = true }
                 jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
                 // A JVM crash leaves its hs_err file where CI uploads it from on failure; the JVM creates no directory.
-                val crashDir = layout.buildDirectory.dir("jvm-crash").get().asFile
+                val crashDir =
+                    layout.buildDirectory
+                        .dir("jvm-crash")
+                        .get()
+                        .asFile
                 jvmArgs("-XX:ErrorFile=${crashDir.path}/hs_err_pid%p.log")
                 doFirst { crashDir.mkdirs() }
                 // -PsmokeBackend=jni switches the jar's multi-release classes off, so the JNI backend a JDK < 21
@@ -67,6 +79,9 @@ kotlin {
     }
 
     sourceSets {
+        // What the TLS guide tells a consumer to write for tests against a server of their own.
+        matching { it.name.endsWith("Test") }.configureEach { languageSettings.optIn("com.ditchoom.transport.InsecureTlsApi") }
+
         commonMain.dependencies {
             // The published library surface a real consumer touches. Compiling commonMain against
             // these on every declared target is already stronger than resolution: it catches an API

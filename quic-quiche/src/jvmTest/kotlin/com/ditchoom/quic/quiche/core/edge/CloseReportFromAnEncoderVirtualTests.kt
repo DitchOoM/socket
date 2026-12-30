@@ -6,18 +6,18 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,9 +74,9 @@ class CloseReportFromAnEncoderVirtualTests {
         const val WINDOW = 65_536
         const val QUEUED = 10_000
         val OPTIONS =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withFlowControl(FlowControl.Default.withInitialMaxStreamDataUni(WINDOW.bytes))
 
         fun bytes(size: Int) =

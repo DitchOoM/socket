@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -189,6 +190,8 @@ internal class MemoryAnyPeerDatagramChannel(
 
     override val delivery: DatagramDelivery get() = core.delivery
 
+    override val inARow = InlineRun()
+
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 
     override fun send(
@@ -219,6 +222,8 @@ internal class MemoryOnePeerDatagramChannel(
     override val maxPayload: ByteCount get() = core.maxPayload
 
     override val delivery: DatagramDelivery get() = core.delivery
+
+    override val inARow = InlineRun()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = core.receiveStep(handler)
 

@@ -11,8 +11,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
@@ -74,7 +74,7 @@ class CoreDispatcherTests {
         withCoreServer(
             realClock,
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, clocks = realClock.clocks),
-            onConnection = { core -> core.public().handleStreams { handler(this as QuicStream) } },
+            onConnection = { core -> core.public().acceptEachStream { handler(this as QuicStream) } },
         ) { server -> withTimeout(60.seconds) { body(server.port) } }
     }
 

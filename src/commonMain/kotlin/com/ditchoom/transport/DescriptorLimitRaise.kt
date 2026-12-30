@@ -70,6 +70,7 @@ class DescriptorLimitLow internal constructor(
  * macOS's 256 at two hundred, so anything under four times the former was not chosen for a server; at 4096 and above
  * the limit was set on purpose and the warning stays quiet.
  */
+@InternalSocketApi
 const val LOW_DESCRIPTOR_LIMIT: Long = 4096L
 
 /**

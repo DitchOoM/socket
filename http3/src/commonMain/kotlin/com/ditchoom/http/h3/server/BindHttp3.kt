@@ -24,7 +24,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.trust.PeerCertificate
@@ -74,7 +74,7 @@ public class Http3Server internal constructor(
  * its GOAWAYs, lets the requests in flight finish, and closes it, then closes the socket. The default binds both families on a port the system gives.
  *
  * What the HTTP/3 layer does is [options]: [Http3ServerOptions.qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions
- * (0, the default, is static-only); with [QuicOptions.earlyData], a request that arrived as 0-RTT runs at once when
+ * (0, the default, is static-only); with [QuicServerOptions.earlyData], a request that arrived as 0-RTT runs at once when
  * [Http3ServerOptions.replaySafety] says replaying it is harmless, and after the handshake is confirmed otherwise. With
  * [WebTransportUse.On] in [Http3ServerOptions.webTransport] the server advertises WebTransport, turns QUIC datagrams on, and hands every
  * WebTransport CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501. With
@@ -86,7 +86,7 @@ public suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
     at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     config: TransportConfig = this.config,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -108,7 +108,7 @@ public suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
     at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     config: TransportConfig = this.config,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -125,7 +125,7 @@ public suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
     at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     config: TransportConfig = this.config,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -163,7 +163,7 @@ public suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
     at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     config: TransportConfig = this.config,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -181,7 +181,7 @@ public suspend fun <R> bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
     at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -199,7 +199,7 @@ public suspend fun <R> bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
     at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     options: Http3ServerOptions = Http3ServerOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},

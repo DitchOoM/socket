@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.onSubscription
  * read loop, the JS event loop — so sequence assignment needs no lock. The only cross-thread read is a
  * subscriber taking [latest], which is a single reference read of an immutable pair.
  */
+@InternalNetworkApi
 class ObservationRelay(
     /** The monitor's state, published *through* this relay so state and sequence advance together. */
     private val state: MutableStateFlow<NetworkState>,

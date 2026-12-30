@@ -3,7 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.tls.TlsIdentity
 
-/** The identity a connect borrows from [QuicOptions.withClientIdentity]. Never read key material for equality or logging. */
+/** The identity a connect borrows from [QuicClientOptions.withClientIdentity]. Never read key material for equality or logging. */
 @InternalQuicApi
 sealed interface QuicClientIdentity {
     data object None : QuicClientIdentity

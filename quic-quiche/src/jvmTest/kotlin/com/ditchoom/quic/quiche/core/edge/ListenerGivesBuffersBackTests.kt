@@ -15,6 +15,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramHandler
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.getOrElse
@@ -26,6 +27,7 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bindQuic
@@ -39,6 +41,7 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -47,10 +50,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramSendError
-import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CancellationException
@@ -149,13 +149,13 @@ class ListenerGivesBuffersBackTests {
         }
     }
 
-    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
+    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Skipped)
 
     private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
         coroutineScope {
             connectionScope {
                 val listener =
-                    bindQuic(Quiche, BindTo.Ephemeral, ALPN, platformTlsConfig(), options()).orReturn { fail("not bound: $it") }
+                    bindQuic(Quiche, BindTo.Ephemeral, ALPN, platformTlsConfig(), options().forServer()).orReturn { fail("not bound: $it") }
                 val serving = launch { listener.serve { awaitEnd().let { } } }
                 try {
                     block(listener)
@@ -587,12 +587,10 @@ class ListenerGivesBuffersBackTests {
 
     /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */
     private suspend fun AnyPeerDatagramChannel.reaches(to: SocketAddress): Boolean =
-        try {
-            send(to, probe())
-            true
-        } catch (refused: DatagramSendException) {
-            if (refused.error !is DatagramSendError.Unreachable) throw refused
-            false
+        when (val answer = send(to, probe())) {
+            DatagramSend.Sent -> true
+            DatagramSend.Dropped.PathGone -> false
+            else -> fail("a probe to $to was answered $answer")
         }
 
     private fun probe() =

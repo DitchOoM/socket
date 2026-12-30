@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.InvalidApplicationProtocol
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.ProtocolNegotiation
@@ -59,13 +59,6 @@ class TlsConfig private constructor(
     fun withApplicationProtocols(protocols: List<ApplicationProtocol>): TlsConfig =
         TlsConfig(certificateCheck, ApplicationProtocol.checkedOffer(protocols.toList()), clientIdentity)
 
-    /** Returns `true` if the certificate or its name goes unchecked. */
-    fun isInsecure(): Boolean =
-        when (val check = certificateCheck) {
-            CertificateCheck.Skipped -> true
-            is CertificateCheck.Required -> check.hostname == HostnameCheck.Skipped
-        }
-
     override fun toString(): String =
         "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=$clientIdentity)"
 
@@ -78,6 +71,7 @@ class TlsConfig private constructor(
         val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList())
 
         /** Nothing checked; no application protocol offered. For development/testing only. */
+        @InsecureTlsApi
         val Insecure: TlsConfig = TlsConfig(CertificateCheck.Skipped, emptyList())
     }
 }

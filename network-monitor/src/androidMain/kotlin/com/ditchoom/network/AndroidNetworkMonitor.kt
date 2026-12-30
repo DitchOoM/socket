@@ -555,7 +555,7 @@ fun NetworkMonitor.Companion.android(context: Context): NetworkMonitor = Android
  * Unlike App Startup's capture-only path, this constructs the monitor **immediately** — it registers a
  * `ConnectivityManager.NetworkCallback` at the moment of the call — and the installed instance is
  * caller-owned: nothing here closes it. Uses [Context.getApplicationContext] to avoid leaking an
- * Activity, and also records that context for [androidOrNull] so a later `open()` stays reactive.
+ * Activity, and also records that context for [openAndroid] so a later `open()` stays reactive.
  */
 fun NetworkMonitor.Companion.installAndroidContext(context: Context) {
     val application = context.applicationContext

@@ -116,7 +116,7 @@ class Http3BrokenFramesAndConnectTests {
                     val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                     val e = assertFailsWith<Http3StreamException>(broken.rule) { readAll(connection.request(get)) }
                     assertEquals(broken.code, e.errorCode, broken.rule)
-                    assertEquals(broken.code, connection.connectionError?.errorCode, broken.rule)
+                    assertEquals(broken.code, connection.connectionErrorOrNull?.errorCode, broken.rule)
                 }
             }
         }

@@ -5,8 +5,11 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
+import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.quiche.PathPlace
 import com.ditchoom.quic.quiche.PeerMigrationPermission
+import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.time.WakeSink
@@ -32,8 +35,9 @@ internal class ClientMachine(
     val silence: PathSilence,
     val network: NetworkWatch,
     spread: Spread,
+    home: SocketPin = SocketPin.Default,
 ) {
-    private val state = PathState(Move.Settled(first))
+    private val state = PathState(Move.Settled(first), home)
     private val acts = PathActs(hands)
     private val ears = PeerHearing(facts)
 
@@ -54,6 +58,8 @@ internal class ClientMachine(
 
     private enum class Tested { Quiet, Fed }
 
+    private val answers = AnswersTold(silence)
+
     /** The end the connection carries on. */
     val carrying: PathEnd get() = state.move.carrying()
 
@@ -73,6 +79,15 @@ internal class ClientMachine(
     /** The end of the path kept open beside the one that carries, or the one that carries where none is. */
     val spare: PathEnd get() = state.several.endOr(carrying)
 
+    /** What the connection does with quiche's [path], the socket that carries being on [network]. */
+    fun placeOf(
+        path: QuicPathStats,
+        network: NetworkId,
+    ): PathPlace = state.move.placeOf(path, network, state.several.kept()) { facts.standing(it) == EndStanding.Works }
+
+    /** Whether a second path is open that works: what takes over in the moment the one that carries is silent. */
+    fun spareWorks(): Boolean = state.several.keepsOneThatWorks(facts)
+
     /** Whether the path that carries is proven ([Move.address]). */
     fun address(): PeerAddress = state.move.address()
 
@@ -86,7 +101,11 @@ internal class ClientMachine(
         now: Nanos,
         event: PathEvent,
         home: PathHome,
-    ): PathOutcome = handled(now, event, home).also { state.rest() }
+    ): PathOutcome =
+        handled(now, event, home).also {
+            state.rest()
+            answers.tell(now, this, home)
+        }
 
     private fun handled(
         now: Nanos,
@@ -101,7 +120,11 @@ internal class ClientMachine(
             is PathEvent.Wanted -> if (closing(home)) PathOutcome.GoesOn else wanted(now, event.wanted, home)
             is PathEvent.WantedAnew -> goesOn { if (!closing(home)) wantedAnew(now, event.wanted, home) }
             is PathEvent.RouteHome -> if (closing(home)) PathOutcome.GoesOn else routeHome(now, event, home)
-            is PathEvent.NotAnswering -> goesOn { if (!closing(home)) mark(now, rebinds.asked(now, event.wanted, home.stage.gate()), home) }
+            is PathEvent.NotAnswering ->
+                goesOn {
+                    state.radioIsOn(event.wanted.pin)
+                    if (!closing(home)) mark(now, rebinds.asked(now, event.wanted, home.stage.gate()), home)
+                }
             is PathEvent.Ahead -> goesOn { if (!closing(home)) state.several.ready(now, event.wanted) }
             is PathEvent.StandbyLetGo -> goesOn { standbyLetGo(now, home) }
             is PathEvent.Opened -> sockets.opened(now, event, home)
@@ -387,7 +410,7 @@ internal class ClientMachine(
         if (state.move.serves(state.held, wanted) == Served.Already) return PathOutcome.GoesOn
         when (wanted.need) {
             Need.Required -> renewed(now, Rebind.To(wanted))
-            Need.Optional, Need.Prompt, Need.Ahead -> Unit
+            Need.Optional, Need.Prompt, Need.Better, Need.Ahead -> Unit
         }
         return when (want(now, wanted, home)) {
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> PathOutcome.GoesOn

@@ -11,8 +11,8 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.JDK_BOXED_HANDLES_PER_OP
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -233,7 +233,7 @@ class ReceiverAllocationTests {
     /** A stream whose first read is the single byte [DOWNLOAD] gets [QUARTER_BYTES] for each such byte; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
-        connection.handleStreams { stream ->
+        connection.acceptEachStream { stream ->
             when (val first = stream.read(10.seconds).bufferOrNull()) {
                 is ReadBuffer -> {
                     val buffer = first

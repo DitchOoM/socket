@@ -78,7 +78,7 @@ connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
 ```
 
 The `Alpn` is the one required argument: QUIC always negotiates an application protocol during the TLS handshake.
-`QuicOptions.Default` and its `with…` functions tune the rest.
+`QuicClientOptions.Default` and `QuicServerOptions.Default` with their `with…` functions tune the rest; what both have is `QuicOptions`.
 
 ## Who closes what
 

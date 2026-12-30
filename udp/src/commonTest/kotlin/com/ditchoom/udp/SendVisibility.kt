@@ -224,7 +224,7 @@ private suspend fun probeSend(
                 reported =
                     runCatching { s.send(receiver.localAddress, payload) }.let {
                         it.exceptionOrNull()
-                            ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped }
+                            ?: it.getOrNull().takeIf { sent -> sent !is DatagramSend.Sent }
                     }
                 AutoCloseableChannel { s.close() }
             }
@@ -233,7 +233,7 @@ private suspend fun probeSend(
                 reported =
                     runCatching { s.send(payload) }.let {
                         it.exceptionOrNull()
-                            ?: it.getOrNull().takeIf { sent -> sent is DatagramSend.Dropped }
+                            ?: it.getOrNull().takeIf { sent -> sent !is DatagramSend.Sent }
                     }
                 AutoCloseableChannel { s.close() }
             }

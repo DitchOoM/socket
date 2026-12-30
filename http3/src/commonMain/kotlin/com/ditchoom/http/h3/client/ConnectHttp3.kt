@@ -18,18 +18,20 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.underHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.carrying
 import com.ditchoom.http.h3.webtransport.routing
 import com.ditchoom.http.h3.webtransport.transport
-import com.ditchoom.http.h3.webtransport.withWebTransportDatagrams
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.CloseAsker
@@ -60,8 +62,8 @@ import kotlinx.coroutines.withContext
  * so an answer nobody reads stops no other call. Not with WebTransport, whose server opens streams of its own: how many of those are
  * unread is the server's doing, and the connection's window is what bounds them, as on a server.
  */
-internal fun QuicOptions.forHttp3Client(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
-    withHttp3AbortCodes().withWebTransportDatagrams(transport).withCallsWindow(transport).let {
+internal fun QuicClientOptions.forHttp3Client(transport: WebTransportTransport = WebTransportTransport.Off): QuicClientOptions =
+    withAbortCodes(abortCodes.ofHttp3()).withDatagrams(datagrams.carrying(transport)).withCallsWindow(transport).let {
         when (it.incomingStreams) {
             is IncomingStreams.Accept -> it
             IncomingStreams.ByRole, IncomingStreams.Refuse ->
@@ -71,7 +73,7 @@ internal fun QuicOptions.forHttp3Client(transport: WebTransportTransport = WebTr
 
 private val CALLS_WINDOW = 100.MiB
 
-private fun QuicOptions.withCallsWindow(transport: WebTransportTransport): QuicOptions =
+private fun QuicClientOptions.withCallsWindow(transport: WebTransportTransport): QuicClientOptions =
     when (transport) {
         WebTransportTransport.On -> this
         WebTransportTransport.Off ->
@@ -87,8 +89,8 @@ private fun QuicOptions.withCallsWindow(transport: WebTransportTransport): QuicO
  * a stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
  * [QuicAbortCodes] are kept. For [WebTransportTransport.On] datagrams are on.
  */
-internal fun QuicOptions.forHttp3Server(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
-    withHttp3AbortCodes().withWebTransportDatagrams(transport).let {
+internal fun QuicServerOptions.forHttp3Server(transport: WebTransportTransport = WebTransportTransport.Off): QuicServerOptions =
+    withAbortCodes(abortCodes.ofHttp3()).withDatagrams(datagrams.carrying(transport)).let {
         when (it.incomingStreams) {
             is IncomingStreams.Accept -> it
             IncomingStreams.ByRole, IncomingStreams.Refuse -> it.withIncomingStreams(IncomingStreams.Accept())
@@ -100,14 +102,7 @@ internal fun QuicOptions.forHttp3Server(transport: WebTransportTransport = WebTr
  * `H3_INTERNAL_ERROR`, a write cut short `H3_REQUEST_CANCELLED`, a refused frame `H3_FRAME_ERROR`, and a
  * direction left unread `H3_NO_ERROR`. QUIC's defaults are not HTTP/3 codes.
  */
-private fun QuicOptions.withHttp3AbortCodes(): QuicOptions =
-    if (abortCodes ==
-        QuicAbortCodes.Default
-    ) {
-        withAbortCodes(HTTP3_ABORT_CODES)
-    } else {
-        this
-    }
+private fun QuicAbortCodes.ofHttp3(): QuicAbortCodes = if (this == QuicAbortCodes.Default) HTTP3_ABORT_CODES else this
 
 private val HTTP3_ABORT_CODES =
     QuicAbortCodes.Default
@@ -141,7 +136,7 @@ private val HTTP3_ABORT_CODES =
 public suspend fun ConnectionScope.connectHttp3(
     engine: QuicEngine,
     origin: Origin.Https,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicClientOptions = QuicClientOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     webTransport: WebTransportUse = WebTransportUse.Off,
@@ -162,7 +157,7 @@ public suspend fun ConnectionScope.connectHttp3(
 public suspend fun <R> ConnectionScope.connectHttp3(
     engine: QuicEngine,
     origin: Origin.Https,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicClientOptions = QuicClientOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     webTransport: WebTransportUse = WebTransportUse.Off,
@@ -176,7 +171,7 @@ public suspend fun <R> ConnectionScope.connectHttp3(
 public suspend fun <R> connectHttp3(
     engine: QuicEngine,
     origin: Origin.Https,
-    quicOptions: QuicOptions = QuicOptions.Default,
+    quicOptions: QuicClientOptions = QuicClientOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     webTransport: WebTransportUse = WebTransportUse.Off,

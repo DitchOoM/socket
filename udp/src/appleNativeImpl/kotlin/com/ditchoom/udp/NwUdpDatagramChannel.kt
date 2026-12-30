@@ -18,6 +18,7 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
@@ -149,7 +150,6 @@ internal class NwUdpDatagramChannel(
      * A datagram that arrives meanwhile is the next receive's, not lost.
      */
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
-        if (inARow.turnDue()) inARow.giveTurn()
         // Before the closed check: an armed receive holds the scratch buffer, which only a receive that takes it over gives back.
         when (val before = armed.getAndSet(Armed.None)) {
             is Armed.Receive -> return receiveInto(scratch.buffer, handler, before)
@@ -169,8 +169,7 @@ internal class NwUdpDatagramChannel(
     private val scratch = ScratchCell(bufferFactory.stagedIfManaged(), receiveBufferSize)
     private val lender = DatagramLender()
 
-    /** The receives in a row: one that Network.framework answered already does not suspend. */
-    private val inARow = InlineRun()
+    override val inARow = InlineRun()
 
     /** The connection is over, with Network.framework's error [code] of [domain] (0: none). It is this side's end only once [close] was called. */
     private fun endedByItself(

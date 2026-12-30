@@ -63,7 +63,7 @@ class TlsTurnBoundTests {
                     rawWrite = { from, timeout ->
                         waits += timeout
                         if (step.isPositive() && withTimeoutOrNull(timeout) { delay(step) } == null) {
-                            throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported))
+                            throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported, bytesTaken = 1))
                         }
                         from.byteBuffer.remaining().also { from.byteBuffer.position(from.byteBuffer.limit()) }
                     },

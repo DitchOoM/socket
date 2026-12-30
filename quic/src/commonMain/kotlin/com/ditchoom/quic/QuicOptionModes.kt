@@ -9,7 +9,7 @@ enum class PmtuDiscovery {
     Probing,
 }
 
-/** Whether a server accepts 0-RTT from resuming clients (RFC 9001 §4.6.1): [QuicOptions.earlyData]. */
+/** Whether a server accepts 0-RTT from resuming clients (RFC 9001 §4.6.1): [QuicServerOptions.earlyData]. */
 enum class ServerEarlyData {
     /** 0-RTT is refused and tickets do not permit it; the default. */
     Refused,

@@ -8,7 +8,7 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.session.QuicResumption
@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * so a value added to one fails to compile here until its test names the verdict.
  */
 class OptionVerdictTests {
-    private val base = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+    private val base = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
 
     private fun refusalOf(verdict: OptionVerdict): QuicRefusal =
         when (verdict) {

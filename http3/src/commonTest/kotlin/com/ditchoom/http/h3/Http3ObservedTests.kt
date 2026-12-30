@@ -182,7 +182,7 @@ class Http3ObservedTests {
                 assertEquals(H3Role.Client, goAway.role)
                 assertTrue("GoAwayReceived" in goAway.toString() || "id" in goAway.toString(), goAway.toString())
                 assertIs<SettingsReceived>(told.next<SettingsReceived>())
-                assertEquals(8L, connection.goAway.value)
+                assertEquals(goAwayOf(8L), connection.goAway.value)
             }
         }
 

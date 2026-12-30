@@ -193,6 +193,9 @@ internal class CoreDatagramChannel(
         }
     }
 
+    /** Counted with the sends of the same connection: it has one run, however many callers. */
+    override val inARow get() = connection.sentInline
+
     @InternalIoApi
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         // A datagram the connection already lent is answered without suspending: the step then makes no continuation. The one

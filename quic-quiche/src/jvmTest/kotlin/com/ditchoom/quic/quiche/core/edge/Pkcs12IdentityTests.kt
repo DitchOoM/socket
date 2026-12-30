@@ -8,9 +8,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -74,7 +74,7 @@ class Pkcs12IdentityTests {
             serveQuicOnCore(
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                 QuicTlsConfig.of(identity),
-                QuicOptions.Default,
+                QuicServerOptions.Default,
                 memory = leakedMemory(),
             ) { }
         return assertIs<QuicServe.Refused>(serve).refusal

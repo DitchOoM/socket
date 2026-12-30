@@ -3,8 +3,10 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +58,7 @@ class QuicInteropServerOutputHeldTests {
                         serveQuicOnCore(
                             BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                             platformTlsConfig(),
-                            interopBaseOptions(),
+                            interopBaseOptions().forServer(),
                             memory = leakedMemory(),
                         ) { listener ->
                             val serving = launch { listener.serve { serveInteropConnection(this, www) } }

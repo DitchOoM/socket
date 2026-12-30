@@ -8,7 +8,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamException
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -47,7 +47,7 @@ private val realClock = RealClock(RealTime.Cost)
  * What a server allocates per stream a handler handles: on its pool threads, which make the handler's coroutine and
  * its stream, and on its loop, which only resumes the acceptor with the stream and the handler with its read.
  *
- * Measured on JDK 25, coroutine debug mode off (the task turns it off), through the public `handleStreams`: a handler that
+ * Measured on JDK 25, coroutine debug mode off (the task turns it off), through the public `acceptEachStream`: a handler that
  * returns at once costs the pool 1,616 B and one that reads once first 2,120 B. Of that, the handler's coroutine is its block (made twice,
  * as a suspend lambda is), its context, its job and its node in the acceptor's job, about 330 B; the rest is the
  * stream's halves and wrappers, the read and the close's FIN, and the test's own handler frames. The acceptor waits for
@@ -139,7 +139,7 @@ class HandlerAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(HandlerAllocationTests::class) {
                 withCoreServer(realClock, config = workers, onConnection = { connection ->
-                    connection.handleStreams { stream ->
+                    connection.acceptEachStream { stream ->
                         while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
                         stream.close()
                     }
@@ -188,7 +188,7 @@ class HandlerAllocationTests {
         poolGate: Int,
         handler: suspend (QuicStream) -> Unit,
     ) = measure(what, poolGate, onConnection = { connection, handled ->
-        connection.public().handleStreams {
+        connection.public().acceptEachStream {
             handler(this as QuicStream)
             handled.incrementAndGet()
         }

@@ -160,7 +160,7 @@ interface QuicListener {
      * streams or datagrams nobody read: they can be read, and then its end is told. One with nothing to read is gone a short time after its end,
      * and one whose client closes at once may never be answered, also while a call waits here: do not count accepts against connects.
      * What such ended connections hold is bounded: one that ends past the bound is let go, and the observer is told ([EndedConnectionLetGo]).
-     * [QuicOptions.acceptQueue] has the numbers.
+     * [QuicServerOptions.acceptQueue] has the numbers.
      *
      * `withTimeout { accept() }` can still lose one: when the time is up as the answer comes back, `withTimeout` drops the answer. That
      * connection stays open, with nobody to use it, until its peer closes it or its owner ends. Do not put a time limit around this call in

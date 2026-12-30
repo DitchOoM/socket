@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
@@ -33,6 +34,7 @@ sealed interface PeerProof {
 
     companion object {
         /** What a dial knows when its handshake settled on [version] and [check] was what it asked of the server's certificate. */
+        @OptIn(InsecureTlsApi::class)
         fun atHandshakeEnd(
             version: TlsVersion,
             check: CertificateCheck,

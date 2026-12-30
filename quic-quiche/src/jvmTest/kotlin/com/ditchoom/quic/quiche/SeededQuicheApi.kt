@@ -181,11 +181,6 @@ internal class SeededQuicheApi(
 
     override fun connMaxPathId(conn: QuicheConn): PathIdLimit = seeded { delegate.connMaxPathId(conn) }
 
-    override fun connRaiseMaxPathId(
-        conn: QuicheConn,
-        largest: MultipathId,
-    ): Int = seeded { delegate.connRaiseMaxPathId(conn, largest) }
-
     override fun connScidsLeftOnPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -213,15 +208,6 @@ internal class SeededQuicheApi(
         order: CarryOrder,
     ): Int = seeded { delegate.connCarryOnPath(conn, order) }
 
-    override fun connMovePath(
-        conn: QuicheConn,
-        path: MultipathId,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): QuicheNumber = seeded { delegate.connMovePath(conn, path, localAddr, localLen, peerAddr, peerLen) }
-
     override fun connAbandonPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -233,18 +219,6 @@ internal class SeededQuicheApi(
         path: MultipathId,
         wish: PathWish,
     ): Int = seeded { delegate.connSetPathWish(conn, path, wish) }
-
-    override fun connSetStreamPlace(
-        conn: QuicheConn,
-        streamId: QuicStreamId,
-        place: StreamPlace,
-    ): Int = seeded { delegate.connSetStreamPlace(conn, streamId, place) }
-
-    override fun connHoldPath(
-        conn: QuicheConn,
-        path: MultipathId,
-        writes: PathWrites,
-    ): Int = seeded { delegate.connHoldPath(conn, path, writes) }
 
     override fun connAnswerWhereAsked(conn: QuicheConn): Int = seeded { delegate.connAnswerWhereAsked(conn) }
 

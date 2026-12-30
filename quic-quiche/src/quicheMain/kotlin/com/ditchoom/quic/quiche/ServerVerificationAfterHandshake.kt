@@ -5,16 +5,18 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.quiche.core.life.PeerKnown
+import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 
 /** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */
-internal expect fun platformChainTrust(options: QuicOptions): PlatformChainTrust
+internal expect fun platformChainTrust(options: QuicClientOptions): PlatformChainTrust
 
 /** This platform's reader of the W3C `serverCertificateHashes` fields of a leaf whose hash already matched a pin. */
 internal expect fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields?
@@ -24,6 +26,9 @@ internal expect fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields?
  * semantics: the `serverCertificateHashes` leaf pin and its W3C constraints, then the platform store where it checks
  * after the handshake ([platformChainTrust]), then each `ServerCertVerifier`, on the caller's context.
  *
+ * All of them have to accept, and each refuses as itself. They are asked about one chain, the one the handshake copied: the leaf the pin is
+ * compared with is the leaf the store judges.
+ *
  * [readPeerCert] has quiche's snprintf contract for one certificate of the chain. A server that did not pass is closed
  * through [closeWith] as [CheckClose] says — with the TLS alert a refusal calls for, or as a handshake past its deadline
  * when the check outlasted [budget]; [closeWith] raises the connection's own end for a refusal or the bound, and the
@@ -31,16 +36,17 @@ internal expect fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields?
  */
 internal suspend fun verifyServerAfterHandshake(
     serverName: String,
-    options: QuicOptions,
+    options: QuicClientOptions,
     resumption: QuicResumptionOutcome,
     bufferFactory: BufferFactory,
     budget: HandshakeBudget,
     readPeerCert: suspend (position: PeerCertPosition, der: PlatformBuffer, capacity: Int) -> Int,
+    chainTrust: PlatformChainTrust = platformChainTrust(options),
     closeWith: suspend (CheckClose) -> Unit,
 ) {
     try {
         verifyServerCertificateHashes(
-            options.serverCertificateHashes,
+            pinnedLeaves(options),
             bufferFactory,
             readPeerCertDer = { der, capacity -> readPeerCert(PeerCertPosition.Leaf, der, capacity) },
             closeConnection = CLOSED_BELOW,
@@ -50,8 +56,8 @@ internal suspend fun verifyServerAfterHandshake(
         verifyServerCertificateChain(
             serverName,
             resumption,
-            platformChainTrust(options),
-            options.serverCertVerifiers,
+            chainTrust,
+            verifiersOf(options),
             bufferFactory,
             readChainDer = { index, der, capacity -> readPeerCert(PeerCertPosition.InChain(index), der, capacity) },
             closeConnection = CLOSED_BELOW,
@@ -65,11 +71,12 @@ internal suspend fun verifyServerAfterHandshake(
 }
 
 /** What a passed check says of the server: known only where [options] asked for one, by the chain, a pinned leaf or a verifier. */
-internal fun knownByCheck(options: QuicOptions): PeerKnown =
-    if (resolveVerifyPeer(options) || options.serverCertificateHashes.isNotEmpty() || options.serverCertVerifiers.isNotEmpty()) {
-        PeerKnown.ServerChecked
-    } else {
-        PeerKnown.NotChecked
+@OptIn(InsecureTlsApi::class)
+internal fun knownByCheck(options: QuicClientOptions): PeerKnown =
+    when (options.certificateCheck) {
+        QuicCertificateCheck.Skipped -> PeerKnown.NotChecked
+        is QuicCertificateCheck.Required, is QuicCertificateCheck.PinnedOnly, is QuicCertificateCheck.VerifiersOnly ->
+            PeerKnown.ServerChecked
     }
 
 /** How a client ends a server that did not pass its check. */
@@ -101,14 +108,3 @@ internal fun checkCloseOf(refused: Throwable): CheckClose =
 
 /** The verifications' own close is not used: [verifyServerAfterHandshake] closes as the failure calls for. */
 private val CLOSED_BELOW: suspend () -> Unit = {}
-
-/** The roots a client can check a server against here, beside the anchors it names. */
-internal enum class RootsHere {
-    /** The system's alone. */
-    SystemOnly,
-
-    /** The system's, or the Mozilla roots this library carries ([com.ditchoom.quic.trust.AppleTrustSource.BundledMozillaRoots]). */
-    SystemOrBundled,
-}
-
-internal expect val rootsHere: RootsHere

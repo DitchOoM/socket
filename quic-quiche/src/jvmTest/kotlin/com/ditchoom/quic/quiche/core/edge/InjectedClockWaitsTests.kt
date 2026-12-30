@@ -9,6 +9,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -52,7 +53,7 @@ class InjectedClockWaitsTests {
             val clock = HandClock()
             val factoryReturns = CountDownLatch(1)
             val options =
-                com.ditchoom.quic.QuicOptions.Default.withTrace(
+                QuicClientOptions.Default.withTrace(
                     Tracing.Captured(QuicTraceCapture.perConnection { factoryReturns.await().let { TraceSink { } } }),
                 )
             try {

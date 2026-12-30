@@ -11,11 +11,12 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -35,9 +36,9 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -66,9 +67,9 @@ class CoreListenerEarlyOfferTests {
     fun closeLoops() = loops.close()
 
     private val clientOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(MigrationPolicy.Manual)
 
@@ -122,7 +123,7 @@ class CoreListenerEarlyOfferTests {
             mismatch = MismatchResponse.Fail,
             bind = loopbackV4(),
             tls = platformTlsConfig(),
-            options = clientOptions.withEarlyData(ServerEarlyData.Accepted),
+            options = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted),
             factory = leakedMemory(),
             api = hold,
             stack = testNetStack,

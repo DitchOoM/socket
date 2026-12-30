@@ -46,9 +46,11 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.DatagramSupport
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipReason
@@ -57,7 +59,6 @@ import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.bindUdp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -79,7 +80,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class MasqueGoTests {
     private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).withConnectTimeout(10.seconds)
-    private val options = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped).withDatagrams(DatagramSupport.Enabled())
+    private val options =
+        QuicClientOptions.Default
+            .withCertificateCheck(
+                QuicCertificateCheck.Skipped,
+            ).withDatagrams(DatagramSupport.Enabled())
     private val proxy = UdpProxyTemplate.wellKnown(Authority("localhost:$PORT"))
 
     /** Runs [body] on a connection to masque-go, beside a UDP echo whose port it is given. */
@@ -132,7 +137,7 @@ class MasqueGoTests {
             bindHttp3(
                 Quiche,
                 certificate,
-                quicOptions = QuicOptions.Default,
+                quicOptions = QuicServerOptions.Default,
                 options = Http3ServerOptions.Default.withUdpProxy(use),
                 config = config,
                 onRequest = { respond(h3Head(Status(404))) },

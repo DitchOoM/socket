@@ -107,13 +107,30 @@ class NowWrite(
     /** The claimer, after [look] answered this: waits for the write to be over. */
     suspend fun await() {
         try {
-            suspendCancellableCoroutine<Unit> { cont ->
-                if (!progress.compareAndSet(Progress.InFlight, Progress.Awaited(cont))) cont.resumeWith(Result.success(Unit))
-            }
+            suspendCancellableCoroutine<Unit> { waitsHere(it) }
         } catch (cancelled: CancellationException) {
-            leave(cancelled.isElapsedBudget())
+            leave(cancelled.isElapsedBudget(), AsksWhatWent.NoOne)
             throw cancelled
         }
+        seenOver()
+    }
+
+    /** As [await], within a bound: [asks] knows what went once it passed. Apart from [await], whose frame every write that waits makes. */
+    suspend fun await(asks: WhatWent) {
+        try {
+            suspendCancellableCoroutine<Unit> { waitsHere(it) }
+        } catch (cancelled: CancellationException) {
+            leave(cancelled.isElapsedBudget(), asks)
+            throw cancelled
+        }
+        seenOver()
+    }
+
+    private fun waitsHere(caller: CancellableContinuation<Unit>) {
+        if (!progress.compareAndSet(Progress.InFlight, Progress.Awaited(caller))) caller.resumeWith(Result.success(Unit))
+    }
+
+    private fun seenOver() {
         val over = progress.load()
         free()
         if (over is Progress.Failed) throw over.cause
@@ -124,11 +141,25 @@ class NowWrite(
      * where the gather reads the caller's memory in place (the caller returns only once that is settled, uncancellably, and
      * the completion frees), so the peer never sees half a message. Otherwise it leaves at once and the completion frees.
      */
-    private suspend fun leave(expired: Boolean) {
-        val leaves = leaving(expired) ?: return
+    private suspend fun leave(
+        expired: Boolean,
+        asks: AsksWhatWent,
+    ) {
+        val leaves = leaving(expired, asks) ?: return
         val frees = withContext(NonCancellable) { leaves.await() }
-        writer.settledForCaller(this, expired)
-        if (frees) free()
+        writer.settledForCaller(this)
+        if (frees) {
+            tell(asks)
+            free()
+        }
+    }
+
+    /** While this is the caller's still: what went of it. */
+    private fun tell(asks: AsksWhatWent) {
+        when (asks) {
+            is WhatWent -> asks.isKnown(went())
+            AsksWhatWent.NoOne -> Unit
+        }
     }
 
     /**
@@ -136,23 +167,27 @@ class NowWrite(
      * frees it); else what to wait on: true once the write is over (then it frees), false once the write no longer reads the
      * caller's memory (the completion frees).
      */
-    internal fun leaving(expired: Boolean = false): CompletableDeferred<Boolean>? {
-        if (progress.load() is Progress.Over) return countedIfWhole(expired).let { free().let { null } }
+    internal fun leaving(
+        expired: Boolean = false,
+        asks: AsksWhatWent = AsksWhatWent.NoOne,
+    ): CompletableDeferred<Boolean>? {
+        // Before the progress moves: the completion of an abandoned write gives it to the next caller.
+        tell(asks)
+        if (progress.load() is Progress.Over) {
+            leavesOver(asks)
+            return null
+        }
         val waits = writer.cancelledCaller == CancelledCaller.WaitsForTheGather
         val leaves = CompletableDeferred<Boolean>()
         val cancelled = Progress.Cancelled(leaves)
         // Flagged before the progress moves: a gather's owner that finds it flagged settles it, one that does not finds Cancelled.
-        if (waits) {
-            writer.abandonTaken(this, expired)
-        } else if (expired) {
-            writer.countLeftWithBytes()
-        }
+        if (waits) writer.abandonTaken(this, expired)
         while (true) {
             val now = progress.load()
             if (now is Progress.Over) {
-                if (waits) writer.settledForCaller(this, expired = false)
-                countedIfWhole(expired)
-                return free().let { null }
+                if (waits) writer.settledForCaller(this)
+                leavesOver(asks)
+                return null
             }
             if (progress.compareAndSet(now, if (waits) cancelled else Progress.Abandoned)) break
         }
@@ -161,13 +196,10 @@ class NowWrite(
         return if (waits) leaves else null
     }
 
-    /**
-     * The write was over when its caller's bound passed (its last bytes left in the instant the bound did): counts it, and the
-     * caller leaves at once. An expired bound that finds the write written whole counts as one that left bytes out, as every other give-up
-     * after a byte left does: all of the message is on the wire, so the caller never hears that none of it left, and the link ends.
-     */
-    private fun countedIfWhole(expired: Boolean) {
-        if (expired && progress.load() === Progress.Written) writer.countLeftWithBytes()
+    /** The write was over as its caller left, which waits for nothing: a bound that passed as the last bytes left finds it whole. */
+    private fun leavesOver(asks: AsksWhatWent) {
+        tell(asks)
+        free()
     }
 
     /** The gather's owner: the write no longer reads the caller's memory (it was copied, or taken out). */

@@ -2,9 +2,10 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.address.Host
 import com.ditchoom.http.h3.webtransport.run
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.trace.TraceEvent
@@ -73,14 +74,25 @@ internal class PublicEndpointAttempt private constructor(
      * verifier that is consulted only once the platform's trust check has passed. Together they split the
      * `handshake` phase into the waits it is made of.
      */
-    fun observing(base: QuicOptions): QuicOptions =
-        base.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> observe(event) }))).withServerCertVerifiers(
-            base.serverCertVerifiers +
-                ServerCertVerifier {
-                    advance(ConnectProgress.ChainAccepted)
-                    ServerCertVerdict.Trusted
+    fun observing(base: QuicClientOptions): QuicClientOptions =
+        base
+            .withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> observe(event) })))
+            .withCertificateCheck(
+                when (val check = base.certificateCheck) {
+                    is QuicCertificateCheck.Required -> check.withVerifiers(check.verifiers + chainAccepted)
+                    is QuicCertificateCheck.PinnedOnly -> check.withVerifiers(check.verifiers + chainAccepted)
+                    is QuicCertificateCheck.VerifiersOnly, QuicCertificateCheck.Skipped ->
+                        error(
+                            "a public endpoint's chain is checked, not $check",
+                        )
                 },
-        )
+            )
+
+    private val chainAccepted =
+        ServerCertVerifier {
+            advance(ConnectProgress.ChainAccepted)
+            ServerCertVerdict.Trusted
+        }
 
     private fun observe(event: TraceEvent) {
         val now = progress

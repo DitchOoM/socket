@@ -12,9 +12,11 @@ import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.LinkClass
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.conn.AgeBound
@@ -38,13 +40,13 @@ import kotlin.time.Duration
  * handshake timeout at whichever passes first.
  */
 internal fun clientHandshakeRule(
-    options: QuicOptions,
+    options: QuicClientOptions,
     observed: LinkClass,
     timeout: Duration,
 ): HandshakeRule = handshakeRule(options, observed, HandshakeRule.priorOf(observed), HandshakeBound.of(timeout))
 
 /** The handshake rule of a server: it cannot know a client's link, so its prior is RFC 9002's unless one is known. */
-internal fun serverHandshakeRule(options: QuicOptions): HandshakeRule =
+internal fun serverHandshakeRule(options: QuicServerOptions): HandshakeRule =
     handshakeRule(options, LinkClass.Unknown, HandshakeRule.RFC9002_PRIOR_NANOS, HandshakeBound.UntilClosed)
 
 /**
@@ -87,26 +89,27 @@ private fun overflowOf(overflow: DatagramOverflow): Overflow =
     }
 
 /**
- * The options a core endpoint of [role] configures quiche with. quiche's send queue is the short hand-off behind the
+ * The options a client configures quiche with. quiche's send queue is the short hand-off behind the
  * core's own ([quicheHandOff]); its receive queue is the one the options bound, which holds received datagrams until a
  * receive takes them, and whose drops the core counts. Its [QuicOptions.incomingStreams] is the role's own choice:
  * [IncomingStreams.ByRole] refuses on a client and accepts on a server.
  */
-internal fun QuicOptions.forQuiche(role: QuicRole): QuicOptions {
-    val incoming = incomingStreamsOf(incomingStreams, role)
-    return when (val datagrams = datagrams) {
-        is DatagramSupport.Disabled -> withIncomingStreams(incoming)
-        is DatagramSupport.Enabled -> {
-            val handOff = carriedRuleOf(datagrams.options).quicheHandOff()
-            val sized =
-                when (val length = DatagramQueueLength.of(handOff)) {
-                    is DatagramQueueLength.Made.Ok -> datagrams.options.withSendQueueLen(length.length)
-                    is DatagramQueueLength.Made.NotPositive -> datagrams.options
-                }
-            withIncomingStreams(incoming).withDatagrams(DatagramSupport.Enabled(sized))
-        }
+internal fun QuicClientOptions.forQuiche(): QuicClientOptions =
+    withIncomingStreams(incomingStreamsOf(incomingStreams, QuicRole.Client)).withDatagrams(datagrams.handedToQuiche())
+
+/** The options a server configures quiche with, as a client's. */
+internal fun QuicServerOptions.forQuiche(): QuicServerOptions =
+    withIncomingStreams(incomingStreamsOf(incomingStreams, QuicRole.Server)).withDatagrams(datagrams.handedToQuiche())
+
+private fun DatagramSupport.handedToQuiche(): DatagramSupport =
+    when (this) {
+        is DatagramSupport.Disabled -> this
+        is DatagramSupport.Enabled ->
+            when (val length = DatagramQueueLength.of(carriedRuleOf(options).quicheHandOff())) {
+                is DatagramQueueLength.Made.Ok -> DatagramSupport.Enabled(options.withSendQueueLen(length.length))
+                is DatagramQueueLength.Made.NotPositive -> this
+            }
     }
-}
 
 /** What [choice] advertises on a core endpoint of [role]. */
 internal fun incomingStreamsOf(
@@ -129,8 +132,8 @@ internal fun keepAliveRuleOf(options: QuicOptions): KeepAliveRule =
         is KeepAlivePolicy.Every -> KeepAliveRule.Every(keepAlive.interval.inWholeNanoseconds)
     }
 
-/** Whether a server accepts 0-RTT, from [QuicOptions.earlyData]. */
-internal fun earlyDataRuleOf(options: QuicOptions): ServerEarlyData = options.earlyData
+/** Whether a server accepts 0-RTT, from [QuicServerOptions.earlyData]. */
+internal fun earlyDataRuleOf(options: QuicServerOptions): ServerEarlyData = options.earlyData
 
 /** The link class of a network the monitor identified; a VPN, another kind or no identity is [LinkClass.Unknown]. */
 internal fun linkClassOf(id: NetworkId): LinkClass =

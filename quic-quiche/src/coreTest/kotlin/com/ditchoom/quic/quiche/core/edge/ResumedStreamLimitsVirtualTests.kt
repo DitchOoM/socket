@@ -5,14 +5,15 @@ import com.ditchoom.address.Port
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,9 +27,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ResumedStreamLimitsVirtualTests {
     private fun options(uni: Long) =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
@@ -41,7 +42,7 @@ class ResumedStreamLimitsVirtualTests {
         VirtualPair.with(options(uni = 100)) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             val firstKey = QuicSessionKey.of(Host("localhost"), Port(pair.server.port), options(uni = 1))
-            pair.restartServer(options(uni = 1))
+            pair.restartServer(options(uni = 1).forServer())
             // The new server took another port: the ticket is moved to its key, as when the system hands a later
             // server the port an earlier one had.
             val ticket = assertIs<QuicSessionTicketState.Issued>(QuicSessionMemory.Process.take(firstKey)).ticket

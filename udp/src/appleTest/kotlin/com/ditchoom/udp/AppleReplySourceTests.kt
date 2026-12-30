@@ -12,6 +12,8 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.SourceAddressRejection
 import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
@@ -24,7 +26,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -141,10 +142,10 @@ class AppleReplySourceTests {
         assertNotNull(client.receiveWithin(RECEIVE_WINDOW), "the warm-up reply never arrived").payload.freeNativeMemory()
 
         val refused =
-            assertFailsWith<DatagramSendException>("a source this host does not hold must not be sent from") {
+            failed("a source this host does not hold must not be sent from") {
                 server.send(request.peer, payload(), DatagramSendOptions.Default.withSource(SourceAddress.From(resolve(unheld, ANY_PORT))))
             }
-        val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
+        val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused)
         assertIs<SourceAddressRejection.NotAssigned>(error.reason, "reported $error")
         val leaked = client.receiveWithin(SILENCE_WINDOW)
         assertNull(leaked?.peer?.ip?.toString(), "a datagram left from ${leaked?.peer?.ip} while the send reported a refusal")
@@ -161,14 +162,14 @@ class AppleReplySourceTests {
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
                 val refused =
-                    assertFailsWith<DatagramSendException>("$other cannot be the source of a datagram to $loopback") {
+                    failed("$other cannot be the source of a datagram to $loopback") {
                         server.send(
                             request.peer,
                             payload(),
                             DatagramSendOptions.Default.withSource(SourceAddress.From(resolve(other, ANY_PORT))),
                         )
                     }
-                val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
+                val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused)
                 assertEquals(SourceAddressRejection.WrongFamily, error.reason)
             }
         }

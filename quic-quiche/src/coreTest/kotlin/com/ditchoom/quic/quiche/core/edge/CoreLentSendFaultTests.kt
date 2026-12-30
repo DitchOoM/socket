@@ -7,6 +7,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
@@ -17,7 +18,6 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.async
 import kotlin.concurrent.atomics.AtomicInt

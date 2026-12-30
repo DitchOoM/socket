@@ -5,9 +5,10 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.conn.HandshakeBound
@@ -28,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Options and the network monitor's link become the handshake rule a connection is built with. */
 class RulesTests {
     private val ms = 1_000_000L
-    private val defaults = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+    private val defaults = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
 
     private fun adaptive(rule: HandshakeRule) = assertIs<PtoRule.Adaptive>(rule.pto)
 
@@ -83,10 +84,10 @@ class RulesTests {
 
     @Test
     fun aServerUsesTheRfcPriorUnlessOneIsKnown() {
-        assertEquals(333 * ms, adaptive(serverHandshakeRule(defaults)).priorNanos)
-        assertEquals(LinkClass.Unknown, serverHandshakeRule(defaults).link)
+        assertEquals(333 * ms, adaptive(serverHandshakeRule(defaults.forServer())).priorNanos)
+        assertEquals(LinkClass.Unknown, serverHandshakeRule(defaults.forServer()).link)
         val known = defaults.withHandshakePacing(HandshakePacing.Adaptive(prior = RttPrior.Known(50.milliseconds)))
-        assertEquals(50 * ms, adaptive(serverHandshakeRule(known)).priorNanos)
+        assertEquals(50 * ms, adaptive(serverHandshakeRule(known.forServer())).priorNanos)
     }
 
     @Test
@@ -98,7 +99,7 @@ class RulesTests {
         val open = defaults.withHandshakePolicy(HandshakePolicy.UntilClosed)
         assertIs<HandshakeBound.UntilClosed>(clientHandshakeRule(open, LinkClass.Wifi, Duration.INFINITE).bound)
         val short = defaults.withHandshakePolicy(HandshakePolicy.Bounded(3.seconds))
-        assertEquals(3_000 * ms, assertIs<HandshakeBound.Bounded>(serverHandshakeRule(short).bound).nanos)
+        assertEquals(3_000 * ms, assertIs<HandshakeBound.Bounded>(serverHandshakeRule(short.forServer()).bound).nanos)
     }
 
     @Test

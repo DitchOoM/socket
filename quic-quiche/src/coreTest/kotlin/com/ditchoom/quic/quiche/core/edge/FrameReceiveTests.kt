@@ -15,16 +15,16 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicFrameFailure
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readKeeping
 import kotlinx.coroutines.CompletableDeferred
@@ -259,14 +259,14 @@ class FrameReceiveTests {
 
     /** Opens a stream, runs [client] on its sending direction, and answers what [serve] made of the server's side. */
     private fun <T> withStream(
-        options: QuicOptions = coreTestOptions,
+        options: QuicClientOptions = coreTestOptions,
         serve: suspend (QuicReceiveStream) -> T,
         client: suspend VirtualPair.(QuicSendStream) -> Unit,
     ): T {
         val served = CompletableDeferred<T>()
         VirtualPair.with(options) { pair ->
             val accepted = pair.accept().public()
-            val handling = launch { accepted.handleStreams { served.complete(serve(ValueSendTests.receiveOf(this))) } }
+            val handling = launch { accepted.acceptEachStream { served.complete(serve(ValueSendTests.receiveOf(this))) } }
             val connection = pair.client.connection.public()
             val sending =
                 launch {

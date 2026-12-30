@@ -12,6 +12,7 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
@@ -59,7 +60,10 @@ class CoreLentServerPeersAllocationTests {
                                 BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
                                 bufferFactory = BufferPool.io,
                             ).shareQuic(demux)
-                    val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(shared.quic, platformTlsConfig(), on)).value
+                    val listener =
+                        assertIs<QuicServe.Serving<QuicListener>>(
+                            serveQuicOnCore(shared.quic, platformTlsConfig(), on.forServer()),
+                        ).value
                     val echoing =
                         launch(Dispatchers.Default) {
                             listener.serve {

@@ -29,6 +29,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.LinkTurn
@@ -46,6 +47,7 @@ import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Pumped
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -122,6 +124,7 @@ private class SocketTransport(
         val dialConfig = if (memory === config.bufferFactory) tcp else tcp.withBufferFactory(memory)
         val dialed = session.dialUnlessAbandoned(Outcome.failed(End.WeFinished)) { dialThrough(to, dialConfig, reach) }
         val socket = dialed.getOrElse { return it }
+        socket.tellsWhenOutlived(session)
         val counts =
             if (turn is SocketLinkTurn) {
                 turn.negotiated(socket.tls)
@@ -243,6 +246,7 @@ private class AheadTransport(
         // Dropped before any run: the session it was dialled for was over already. A later run finds the connection as the first left it,
         // so what is taken here is only the right to run it: the socket stays this transport's for the runs after.
         once.take(got = { }, before = { }, dropped = { return End.WeFinished })
+        socket.tellsWhenOutlived(session)
         val turn = session.turn
         if (turn !is SocketLinkTurn) return pump.run(session)
         turn.negotiated(tls)
@@ -256,6 +260,18 @@ private class AheadTransport(
     override fun watch(): Watch = config.watch
 
     override fun toString(): String = "AheadTransport($to)"
+}
+
+/** Whoever watches what the links of [session] move hears when this connection is to begin nothing new, and its observer why. */
+@OptIn(InternalSansIoApi::class)
+private fun TcpConnection.tellsWhenOutlived(session: Driven) {
+    val reads = scopedReads
+    if (reads !is SocketReads) return
+    val turn = session.turn
+    reads.whenBesideVpn { network, vpn ->
+        if (turn is SocketLinkTurn) turn.besideVpn(network, vpn)
+        session.moves.outlived()
+    }
 }
 
 /** The session bounds a socket's pump keeps: the defaults, holding at most [TransportConfig.heldBytes] read. */

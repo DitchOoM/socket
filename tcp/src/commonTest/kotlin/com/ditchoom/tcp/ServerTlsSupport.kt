@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -29,28 +29,16 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.reflect.KClass
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * The test certificate ([AlpnTestCertificate]) as a server identity, from buffers the library does not keep: PEM, or PKCS#12
- * where the platform takes no PEM ([identitiesArePkcs12Only]).
- */
+/** The test certificate ([AlpnTestCertificate]) as a server identity, from buffers the library does not keep. */
 internal fun testServerIdentity(): TlsIdentity =
-    if (identitiesArePkcs12Only) {
-        TlsIdentity.Pkcs12(
-            BufferFactory.Default.wrap(Base64.decode(AlpnTestCertificate.P12_BASE64)),
-            AlpnTestCertificate.P12_PASSWORD.toCharArray(),
-        )
-    } else {
-        TlsIdentity.Pem(
-            BufferFactory.Default.wrap(AlpnTestCertificate.CERT_PEM.encodeToByteArray()),
-            BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
-        )
-    }
+    TlsIdentity.Pem(
+        BufferFactory.Default.wrap(AlpnTestCertificate.CERT_PEM.encodeToByteArray()),
+        BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
+    )
 
 internal fun testServerTls(): TlsServerConfig = TlsServerConfig.of(testServerIdentity())
 

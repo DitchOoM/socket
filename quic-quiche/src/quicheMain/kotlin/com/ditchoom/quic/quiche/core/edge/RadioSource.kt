@@ -29,7 +29,7 @@ internal class RadioRequest(
 
 /** What a radio's request answered. */
 internal sealed interface RadioAnswer {
-    /** The radio's network, which [pin] pins a socket to; [states] emits each time it is still attached, or lost. */
+    /** The radio's network, which [pin] pins a socket to; [states] emits each time the radio has a network, that one or another, or none. */
     class Attached(
         val pin: SocketPin.Network,
         val states: Flow<RadioNow>,
@@ -40,12 +40,14 @@ internal sealed interface RadioAnswer {
     ) : RadioAnswer
 }
 
-/** Whether a pinned socket's network is still the one the platform attached for its radio. */
-internal enum class RadioNow {
-    Attached,
+/** Which network the platform has attached for a radio. */
+internal sealed interface RadioNow {
+    /** The one [pin] names: a socket pinned to another one carries nothing more. */
+    class Attached(
+        val pin: SocketPin.Network,
+    ) : RadioNow
 
-    /** The platform lost the network, or attached another one: the pinned socket carries nothing more. */
-    Lost,
+    data object Lost : RadioNow
 }
 
 /** Android requests either radio's network; Apple requires either interface type; a desktop JVM and Linux pin none. */

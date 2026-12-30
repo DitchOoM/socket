@@ -23,6 +23,7 @@ import com.ditchoom.http.h3.server.RelaySent
 import com.ditchoom.http.h3.server.RelaySocket
 import com.ditchoom.http.h3.server.RelayVerdict
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
@@ -157,7 +158,7 @@ class UdpTunnelDatagramAllocationTest {
     fun theRateOfAProxyAllocatesNothing() {
         val limits = UdpTunnelLimits.Default
         val rates =
-            TunnelRates(
+            ratesOf(
                 TunnelRateGate(limits.connection.rate),
                 TunnelRateGate(limits.client.rate),
                 TunnelRateGate(limits.proxy.rate),
@@ -202,6 +203,8 @@ class UdpTunnelDatagramAllocationTest {
     ) : Swallows() {
         private var lentThisRound = 0
 
+        override val inARow = InlineRun()
+
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             if (lentThisRound == PER_ROUND) {
                 lentThisRound = 0
@@ -224,6 +227,8 @@ class UdpTunnelDatagramAllocationTest {
             payload: ReadBuffer,
             options: DatagramSendOptions,
         ): DatagramSend = DatagramSend.Sent
+
+        override val inARow = InlineRun()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
             if (lentThisRound == PER_ROUND) {

@@ -17,10 +17,40 @@ private sealed interface PermitStand {
         val count: Int,
     ) : PermitStand
 
-    /** No permit free; [waiters], oldest first, wait for one. Never empty. */
+    /**
+     * No permit free; callers wait for one. A queue in two lists that never change: [first] is the oldest, and [last] the newest, back to the one
+     * after the last of [first]. So a caller that comes makes one link, whoever waits. [gone] is about how many of the [size] left meanwhile.
+     */
     class Queued(
-        val waiters: Array<CancellableContinuation<Unit>>,
+        val first: Links,
+        val last: Links,
+        val size: Int,
+        val gone: Int,
     ) : PermitStand
+}
+
+/** Callers one behind the other; a list never changes. */
+private sealed interface Links {
+    object End : Links
+}
+
+private class Link(
+    val waiter: Waiter,
+    val next: Links,
+) : Links
+
+/** One caller waiting for a permit. It is handed one or it leaves, whichever is first. */
+private class Waiter(
+    private val caller: CancellableContinuation<Unit>,
+) {
+    private val waits = AtomicReference(true)
+
+    val isHere: Boolean get() = waits.load()
+
+    /** Whether this ended the wait. */
+    fun over(): Boolean = waits.compareAndSet(true, false)
+
+    fun resume(onCancellation: (Throwable, Unit, CoroutineContext) -> Unit) = caller.resume(Unit, onCancellation)
 }
 
 /**
@@ -79,56 +109,118 @@ internal class Permits(
             when (val s = stand.load()) {
                 is PermitStand.Free -> if (stand.compareAndSet(s, free[s.count + 1])) return
                 is PermitStand.Queued -> {
-                    val w = s.waiters
-                    val next = if (w.size == 1) free[0] else PermitStand.Queued(w.copyOfRange(1, w.size))
-                    if (stand.compareAndSet(s, next)) {
-                        w[0].resume(Unit, handedBack)
-                        return
+                    val served = s.oldestHere()
+                    when (served) {
+                        Links.End -> if (stand.compareAndSet(s, free[1])) return
+                        // One that left as it was served leaves the permit here, for the next.
+                        is Link ->
+                            if (stand.compareAndSet(s, s.after(served)) && served.waiter.over()) return served.waiter.resume(handedBack)
                     }
                 }
             }
         }
     }
 
-    private fun enqueue(waiter: CancellableContinuation<Unit>) {
+    private fun PermitStand.Queued.oldestHere(): Links =
+        when (val older = firstHere(first)) {
+            is Link -> older
+            Links.End -> firstHere(reversed(last))
+        }
+
+    private fun firstHere(from: Links): Links {
+        var link = from
+        while (link is Link && !link.waiter.isHere) link = link.next
+        return link
+    }
+
+    /** This queue without [served] and those before it. */
+    private fun PermitStand.Queued.after(served: Link): PermitStand {
+        var before = 0
+        var link = first
+        while (link is Link && link !== served) {
+            before++
+            link = link.next
+        }
+        // Served out of the newer list: it is turned round, once for each caller in it, and is the older one from here.
+        val rest = served.next
+        val newer = if (link === served) last else Links.End
+        if (link !== served) before = size - 1 - lengthOf(rest)
+        if (rest === Links.End && newer === Links.End) return free[0]
+        return PermitStand.Queued(rest, newer, size - before - 1, (gone - before).coerceAtLeast(0))
+    }
+
+    private fun enqueue(caller: CancellableContinuation<Unit>) {
+        val waiter = Waiter(caller)
         while (true) {
             when (val s = stand.load()) {
                 is PermitStand.Free ->
                     if (s.count > 0) {
                         // Freed since the try: taken now, nobody being ahead.
-                        if (stand.compareAndSet(s, free[s.count - 1])) return waiter.resume(Unit, handedBack)
-                    } else if (stand.compareAndSet(s, PermitStand.Queued(arrayOf(waiter)))) {
+                        if (stand.compareAndSet(s, free[s.count - 1])) return caller.resume(Unit, handedBack)
+                    } else if (stand.compareAndSet(s, PermitStand.Queued(Links.End, Link(waiter, Links.End), 1, 0))) {
                         break
                     }
-                is PermitStand.Queued -> if (stand.compareAndSet(s, PermitStand.Queued(s.waiters + waiter))) break
+                is PermitStand.Queued ->
+                    if (stand.compareAndSet(s, PermitStand.Queued(s.first, Link(waiter, s.last), s.size + 1, s.gone))) break
             }
         }
-        // A cancel before this line runs the handler at once; one after a hand-off finds the waiter gone from the queue.
-        waiter.invokeOnCancellation { leave(waiter) }
+        // A cancel before this line runs the handler at once.
+        caller.invokeOnCancellation { leave(waiter) }
     }
 
-    /** [waiter] was cancelled: out of the queue if still in it (a permit already handed to it comes back through [handedBack]). */
-    private fun leave(waiter: CancellableContinuation<Unit>) {
+    /**
+     * [waiter] was cancelled: nobody hands it a permit from here (one already handed to it comes back through [handedBack]). Its link stays
+     * until half of the queue are such, then they go together: a leaving costs what a coming does, and a queue holds no more of them than of
+     * callers that wait.
+     */
+    private fun leave(waiter: Waiter) {
+        if (!waiter.over()) return
         while (true) {
             val s = stand.load()
             if (s !is PermitStand.Queued) return
-            val w = s.waiters
-            var at = -1
-            for (i in w.indices) {
-                if (w[i] === waiter) {
-                    at = i
-                    break
-                }
-            }
-            if (at < 0) return
-            val next =
-                if (w.size == 1) {
-                    free[0]
-                } else {
-                    PermitStand.Queued(Array(w.size - 1) { if (it < at) w[it] else w[it + 1] })
-                }
+            val gone = s.gone + 1
+            val next = if (gone * 2 > s.size) s.ofThoseHere() else PermitStand.Queued(s.first, s.last, s.size, gone)
             if (stand.compareAndSet(s, next)) return
         }
+    }
+
+    private fun PermitStand.Queued.ofThoseHere(): PermitStand {
+        var kept: Links = Links.End
+        var count = 0
+
+        fun keep(from: Links) {
+            var link = from
+            while (link is Link) {
+                if (link.waiter.isHere) {
+                    kept = Link(link.waiter, kept)
+                    count++
+                }
+                link = link.next
+            }
+        }
+        keep(first)
+        keep(reversed(last))
+        return if (count == 0) free[0] else PermitStand.Queued(Links.End, kept, count, 0)
+    }
+
+    private fun reversed(from: Links): Links {
+        var link = from
+        var turned: Links = Links.End
+        while (link is Link) {
+            turned = Link(link.waiter, turned)
+            link = link.next
+        }
+        return turned
+    }
+
+    private fun lengthOf(from: Links): Int {
+        var link = from
+        var length = 0
+        while (link is Link) {
+            length++
+            link = link.next
+        }
+        return length
     }
 
     /** Free permits now (tests). */

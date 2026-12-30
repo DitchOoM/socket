@@ -237,6 +237,7 @@ internal open class TunnelCore(
         val sent = carried.sendDatagram(payload, prefixed)
         when (sent) {
             DatagramSend.Sent -> tally.sent
+            is DatagramSend.Failed -> tally.sendsDropped
             is DatagramSend.Dropped ->
                 when (sent.reason) {
                     DatagramDrop.TooBig -> tally.sendsTooBig

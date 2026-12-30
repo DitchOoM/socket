@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicRefusal
 
 /** Adapts [QuicheApi] to the platform-neutral [QuicConfigCalls] interface. */
 internal class ApiQuicConfigCalls(
@@ -71,13 +73,21 @@ internal class MultipathOfferRefused(
 ) : IllegalStateException("quiche refused to offer path ids up to ${largest.value} (error $quicheError)")
 
 /**
- * Loads the trust anchors the peer is verified against into [config]: the caller's pinned CAs, else, for a client, the
- * platform's default store where peer verification is on. A config starts with none, so these are all it trusts. A default
- * store with nothing in it raises [com.ditchoom.quic.NoTrustAnchorsException].
+ * Loads the trust anchors a server is verified against into [config]: the caller's own, else the platform's default store where the chain is
+ * checked. A config starts with none, so these are all it trusts. A default store with nothing in it raises
+ * [com.ditchoom.quic.NoTrustAnchorsException].
  */
 internal expect fun loadTrustAnchors(
     api: QuicheApi,
     config: QuicheConfig,
-    quicOptions: QuicOptions,
-    bufferFactory: com.ditchoom.buffer.BufferFactory,
+    quicOptions: QuicClientOptions,
+    bufferFactory: BufferFactory,
+)
+
+/** Loads [pems], the anchors an app named, and no others. What quiche cannot read is refused ([QuicRefusal.Option.Trust.NoCertificate]). */
+internal expect fun loadNamedAnchors(
+    api: QuicheApi,
+    config: QuicheConfig,
+    pems: List<String>,
+    bufferFactory: BufferFactory,
 )

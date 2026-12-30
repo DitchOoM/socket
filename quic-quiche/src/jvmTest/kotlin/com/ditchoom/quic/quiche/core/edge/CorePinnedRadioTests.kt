@@ -11,14 +11,11 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ScriptedNetworkMonitor
-import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicConfigCalls
-import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.SimQuicConfigCalls
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -35,7 +32,9 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.MoveRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.testkit.ScriptedNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.networkMonitorScript
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
@@ -48,7 +47,6 @@ import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.emptyFlow
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -70,7 +68,7 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 class CorePinnedRadioTests {
     private suspend fun connect(
         port: Int,
-        options: QuicOptions,
+        options: QuicClientOptions,
         radios: RadioSource,
         networks: AllowedNetworks,
         loops: LoopSet = jdkLoops,
@@ -275,13 +273,11 @@ class CorePinnedRadioTests {
             assertEquals(1, refused.releases, "the radio's request is let go with the failed connect")
         }
 
+    /** A peer told that nothing moves would answer no new socket of the radio's. */
     @Test
-    fun aConnectionBesideTheDefaultNetworkAdvertisesDisableActiveMigration() {
-        val radio = SocketPin.Network(NetworkId.KindOnly(NetworkKind.Wifi), NetworkPin.Handle(RIG_HANDLE))
-        val beside = FirstPin.Radio(NetworkKind.Wifi, radio, emptyFlow())
-        assertEquals(true, disableActiveMigrationUnder(beside.optionsFor(coreTestOptions).migration))
+    fun onlyForbiddenMovesAreAdvertisedAsSuch() {
         assertEquals(true, disableActiveMigrationUnder(MigrationPolicy.Forbidden))
-        assertEquals(false, disableActiveMigrationUnder(FirstPin.Default.optionsFor(coreTestOptions).migration))
+        assertEquals(false, disableActiveMigrationUnder(coreTestOptions.migration))
     }
 
     /**
@@ -303,7 +299,7 @@ class CorePinnedRadioTests {
         networks: AllowedNetworks,
     ) = com.ditchoom.quic.quiche.connectQuicOnCore(
         to,
-        QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))),
+        QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))),
         TransportConfig.Default
             .leaked()
             .withNetworks(networks)
@@ -320,9 +316,8 @@ class CorePinnedRadioTests {
                 }
             }
         applyQuicOptions(
-            QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(policy),
+            QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test"))).withMigration(policy),
             calls,
-            QuicRole.Client,
         )
         return written.single()
     }

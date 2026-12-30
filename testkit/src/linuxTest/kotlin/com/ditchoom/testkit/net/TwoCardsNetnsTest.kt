@@ -53,7 +53,7 @@ internal class TwoCardsNetnsTest {
         runBlocking {
             when (getenv("TWO_CARDS")?.toKString()) {
                 "serves" -> TwoCards.serves()
-                "dials" -> TwoCards.dials(kindsTold = true) { fclose(fopen(getenv("TWO_CARDS_PULL")!!.toKString(), "w")) }
+                "dials" -> TwoCards.dials { fclose(fopen(getenv("TWO_CARDS_PULL")!!.toKString(), "w")) }
                 else -> Unit
             }
         }

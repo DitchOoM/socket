@@ -275,6 +275,8 @@ internal fun wrapNodeError(
         code == "ERR_SOCKET_CLOSED" || code == "ERR_SOCKET_CLOSED_BEFORE_CONNECTION" || code == "ERR_STREAM_DESTROYED" ->
             TransportException(ClosedFault.Closed)
         code == "ERR_STREAM_WRITE_AFTER_END" -> TransportException(ClosedFault.WriteFinished)
+        code == "EINVAL" && host == NodeHost.Mac && context.isToThisHostItself() ->
+            TransportException(TransportFailure.Connect.Refused(context.dialed, detail))
         // N17 (libuv descriptions: "bad file descriptor", "bad address in system call argument"...): our own call was wrong.
         code in CALL_REJECTED_CODES -> TransportException(context.rejected(raw, detail))
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509 error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.), and its own name check
@@ -333,12 +335,19 @@ private val CALL_REJECTED_CODES =
 internal sealed interface NodeHost {
     data object Windows : NodeHost
 
+    /** macOS, which refuses a connect of a socket to itself with EINVAL ([isToThisHostItself]). */
+    data object Mac : NodeHost
+
     data object Other : NodeHost
 
     companion object {
         /** Read once at the edge: `process` does not exist in a browser, which is not Windows. */
         val running: NodeHost =
-            if (js("typeof process !== 'undefined' && process.platform === 'win32'") as Boolean) Windows else Other
+            when (js("typeof process !== 'undefined' ? process.platform : ''") as String) {
+                "win32" -> Windows
+                "darwin" -> Mac
+                else -> Other
+            }
     }
 }
 

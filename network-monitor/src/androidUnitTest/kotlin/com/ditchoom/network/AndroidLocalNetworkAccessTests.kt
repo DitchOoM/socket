@@ -16,7 +16,7 @@ class AndroidLocalNetworkAccessTests {
     @Before
     @After
     fun clearCapturedContext() {
-        NetworkMonitor.resetAndroidContextForTesting()
+        NetworkMonitor.forgetAndroidApplicationContext()
     }
 
     @Test

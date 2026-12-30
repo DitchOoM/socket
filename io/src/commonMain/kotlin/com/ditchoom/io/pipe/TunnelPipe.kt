@@ -22,6 +22,7 @@ import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.OutcomeWrites
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.afterSending
 import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.within
@@ -74,7 +75,7 @@ class TunnelPipe(
     /** The one write in flight: the handle of the lent segments, or 0. */
     private val slot = AtomicLong(0L)
 
-    /** The lent segments were let go of: the connection wrote them, or dropped them. */
+    /** Raised once the lent segments were let go of (the connection wrote them, or dropped them): whether they were is what [endAtLetGo] says. */
     private val letGo = Signal()
 
     /**
@@ -277,7 +278,8 @@ class TunnelPipe(
         var answer: Any = Lent
         try {
             while (answer === Lent) {
-                letGo.await()
+                // [lentIsLetGoOf], written out: the inlined call kept a reference more in the continuation of every write that waits.
+                while (endAtLetGo === WriteEnd.StillLent) letGo.await()
                 answer = pieceLetGo(bytes)
                 if (answer === Unit) answer = lendWhileLetGo(bytes)
             }
@@ -295,7 +297,7 @@ class TunnelPipe(
         while (bytes.hasRemaining()) {
             val lent = lend(bytes)
             if (lent !== Lent) return lent
-            if (!letGo.take()) return Lent
+            if (endAtLetGo === WriteEnd.StillLent) return Lent
             val answer = pieceLetGo(bytes)
             if (answer !== Unit) return answer
         }
@@ -366,9 +368,12 @@ class TunnelPipe(
         val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
+            var went = 0L
             for (bytes in buffers) {
                 if (!bytes.hasRemaining()) continue
-                writeInTurn(bytes, bound).fold({ turn.store(Turn.HeldPartOut) }, { return Outcome.failed(it) })
+                val size = bytes.remaining()
+                writeInTurn(bytes, bound).fold({ turn.store(Turn.HeldPartOut) }, { return Outcome.failed(it.afterSending(went)) })
+                went += size
             }
             return Outcome.Ok
         } finally {
@@ -396,6 +401,7 @@ class TunnelPipe(
         bytes: ReadBuffer,
         bound: CallBound,
     ): Outcome<Unit> {
+        val from = bytes.position()
         while (bytes.hasRemaining()) {
             var answer = lend(bytes)
             if (answer === Lent) {
@@ -403,10 +409,14 @@ class TunnelPipe(
                 try {
                     val left = bound.left(clock)
                     if (left.isInfinite()) {
-                        letGo.await()
-                    } else if (!clock.within(left, { false }) { true.also { letGo.await() } }) {
-                        leaveMessage(bytes)
-                        answer = DeadlinePassed(0)
+                        lentIsLetGoOf()
+                    } else {
+                        clock.within(left, { }) { lentIsLetGoOf() }
+                        // The lane may have let go of the piece as the bound passed: it went, and only a piece still lent is late.
+                        if (endAtLetGo === WriteEnd.StillLent) {
+                            leaveMessage(bytes)
+                            answer = DeadlinePassed((bytes.position() - from).toLong())
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     leaveMessage(bytes)
@@ -464,8 +474,11 @@ class TunnelPipe(
         withContext(NonCancellable) { lentIsLetGoOf() }
     }
 
-    /** The wait that gave up may have used up the raise in the moment it was ended: whether the piece is out is asked, and the raise only waited for. */
-    private suspend fun lentIsLetGoOf() {
+    /**
+     * Whether the piece is out is asked, and the raise only waited for: a wait that gave up may have used up the raise in the moment it was ended, and one
+     * that found the piece out may have left the raise for the next wait to find.
+     */
+    private suspend inline fun lentIsLetGoOf() {
         while (endAtLetGo === WriteEnd.StillLent) letGo.await()
     }
 

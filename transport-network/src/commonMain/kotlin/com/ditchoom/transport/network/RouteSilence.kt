@@ -57,6 +57,23 @@ value class SilentAt internal constructor(
     }
 }
 
+/** When a route was first asked what it has not answered. */
+@EngineApi
+@JvmInline
+value class AskedAt internal constructor(
+    @PublishedApi internal val raw: Long,
+) {
+    inline fun <R> fold(
+        nothingOpen: () -> R,
+        at: (Nanos) -> R,
+    ): R = if (raw == NEVER) nothingOpen() else at(Nanos(raw))
+
+    @PublishedApi
+    internal companion object {
+        const val NEVER = Long.MIN_VALUE
+    }
+}
+
 /**
  * What one route was asked and has not answered, and whether that is a silence. An ask is whatever needs an answer by the protocol's own
  * rules: a check, a probe, a loss timer that ran out, data. The protocol asks, and says so ([asked]); it says when the route is heard on, and
@@ -89,6 +106,14 @@ class RouteSilence(
             when (val now = run) {
                 is Run.None -> 0L
                 is Run.Open -> now.count
+            }
+
+    /** When the first of the asks nobody has answered was made. */
+    val since: AskedAt
+        get() =
+            when (val now = run) {
+                is Run.None -> AskedAt(AskedAt.NEVER)
+                is Run.Open -> AskedAt(now.first.raw)
             }
 
     /** The route was asked at [now], or [times] at once. */

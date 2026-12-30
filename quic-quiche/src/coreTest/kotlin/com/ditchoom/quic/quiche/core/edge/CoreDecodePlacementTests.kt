@@ -24,8 +24,8 @@ import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -164,7 +164,7 @@ class CoreDecodePlacementTests {
         val aboutToPark = Channel<Unit>(Channel.UNLIMITED)
         withCoreServer(realClock, config = ServerConfig(clocks = times.clocks()), onConnection = { core ->
             served = core
-            core.public().handleStreams {
+            core.public().acceptEachStream {
                 val stream = this as QuicStream
                 repeat(ROUNDS) {
                     kotlinx.coroutines.delay(readerLag)
@@ -210,7 +210,7 @@ class CoreDecodePlacementTests {
             val done = CompletableDeferred<Unit>()
             withCoreServer(realClock, onConnection = { core ->
                 served = core
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     stream.receive.seam
                         .read(codec, codec, MAX) { it }
@@ -246,7 +246,7 @@ class CoreDecodePlacementTests {
                 }
             val done = CompletableDeferred<List<Int>>()
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     val got = ArrayList<Int>()
                     repeat(4) {
@@ -284,7 +284,7 @@ class CoreDecodePlacementTests {
             val done = CompletableDeferred<Unit>()
             withCoreServer(realClock, onConnection = { core ->
                 served = core
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     repeat(2) {
                         stream.receive.seam
@@ -315,7 +315,7 @@ class CoreDecodePlacementTests {
             val done = CompletableDeferred<Unit>()
             withCoreServer(realClock, onConnection = { core ->
                 served = core
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     repeat(5) {
                         stream.receive.seam

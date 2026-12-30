@@ -444,6 +444,7 @@ public class CoreDefaultsCheck {
         names.add("Z:nw-context-per-call");
         names.add("Z:nw-data-unchecked");
         names.add("Z:beside-network");
+        names.add("Z:unsaid-network");
         names.add("Z:sigpipe-socket");
         names.add("Z:ring-cancel");
         names.add("Z:undrained-thread");
@@ -1331,7 +1332,7 @@ public class CoreDefaultsCheck {
     /** The platform calls that put a socket, or a whole process, on one network: what could go around a VPN. */
     static final Pattern PUTS_ON_A_NETWORK = Pattern.compile(
         "\\b(SO_BINDTODEVICE|SO_BINDTOIFINDEX|IP_BOUND_IF|IPV6_BOUND_IF|IP_UNICAST_IF|IPV6_UNICAST_IF|IP_MULTICAST_IF|IPV6_MULTICAST_IF)\\b"
-            + "|\\bandroid_setsocknetwork\\b|\\bandroid_setprocnetwork\\b|\\bnw_parameters_(set_required|prohibit)_interface\\w*\\b|\\bnw_udp_create_requiring\\b"
+            + "|\\bandroid_setsocknetwork\\b|\\bandroid_setprocnetwork\\b|\\bnw_parameters_(set_required|prohibit)_interface\\w*\\b|\\bnw_udp_create_(requiring|from)\\b"
             + "|\\.\\s*bindSocket\\s*\\(|\\b(bindProcessToNetwork|setProcessDefaultNetwork)\\b|\\bsetMulticastInterface\\s*\\("
             + "|\\b\\w*[nN]etwork\\w*\\s*(\\?\\.|\\.)\\s*(openConnection|socketFactory|getSocketFactory|getAllByName)\\b");
 
@@ -1372,6 +1373,30 @@ public class CoreDefaultsCheck {
             if (!home) out.add(new Finding(path, i + 1, "Z:beside-network", "a socket put on one network outside the datagram engines, which may go around a VPN: ask AllowedRoutes.on(pin) and open with its NetworkBinding: " + raw[i].strip()));
         }
         if (home && !seen) out.add(new Finding(path, 1, "Z:beside-network", "puts no socket on a network any more: take it out of PUTS_ON_A_NETWORK_HOMES"));
+        return out;
+    }
+
+    // ── Z:unsaid-network ──
+
+    /** The opens of a socket that take a `NetworkBinding`: without one the socket is on the system's default route, whatever networks its owner chose. */
+    static final Pattern OPENS_A_DATAGRAM_SOCKET = Pattern.compile("\\bUdpSocket\\s*\\.\\s*(bind|connect)\\s*\\(");
+
+    static final Pattern NAMES_ITS_NETWORK = Pattern.compile("\\b(binding|requiredInterface|NetworkBinding\\s*\\.\\s*\\w+)\\b");
+
+    /** A published module opens a socket and leaves out which network it is on: the default would be taken, and a choice of networks passed over in silence. */
+    static List<Finding> ruleUnsaidNetwork(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (path.startsWith("benchmarks/") || path.startsWith("testsuite/") || path.startsWith("testkit/")) return out;
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = OPENS_A_DATAGRAM_SOCKET.matcher(code);
+        while (m.find()) {
+            int close = matchingParen(code, m.end() - 1);
+            String said = close < 0 ? "" : code.substring(m.end(), close);
+            if (NAMES_ITS_NETWORK.matcher(said).find()) continue;
+            int line = lineOf(code, m.start());
+            out.add(new Finding(path, line, "Z:unsaid-network", "a socket opened with no word on its network, which is then the default route's whatever its owner chose: name the binding: " + raw[line - 1].strip()));
+        }
         return out;
     }
 
@@ -1541,6 +1566,7 @@ public class CoreDefaultsCheck {
                 hits.addAll(ruleInterruptedCaller(path, text));
                 hits.addAll(ruleInheritedDescriptor(path, text));
                 hits.addAll(ruleBesideNetwork(path, text));
+                hits.addAll(ruleUnsaidNetwork(path, text));
                 hits.addAll(ruleSigpipeSocket(path, text));
                 hits.addAll(ruleRingCancel(path, text));
                 hits.addAll(ruleUndrainedThread(path, text));
@@ -1873,6 +1899,20 @@ public class CoreDefaultsCheck {
         for (String[] one : besideNetwork) {
             if (ruleBesideNetwork(one[0], one[1]).size() != Integer.parseInt(one[2])) {
                 System.err.println("SELFTEST: Z:beside-network must answer " + one[2] + " for " + one[0] + ": " + one[1]);
+                failures++;
+            }
+        }
+        String[][] unsaidNetwork = {
+            {"quic/src/commonMain/kotlin/A.kt", "val c = UdpSocket.connect(to, from, size, factory)\n", "1"},
+            {"quic/src/commonMain/kotlin/A.kt", "val c = UdpSocket.bind()\nval d = UdpSocket\n    .bind(\n        at,\n    )\n", "2"},
+            {"quic/src/commonMain/kotlin/A.kt", "val c = UdpSocket.connect(\n    to(a, b),\n    from,\n    binding = NetworkBinding.DefaultRoute,\n)\n", "0"},
+            {"udp/src/commonMain/kotlin/A.kt", "Outcome.ok(UdpSocket.bind(at, size, config.bufferFactory, binding))\n", "0"},
+            {"udp/src/commonMain/kotlin/A.kt", "// UdpSocket.bind()\n", "0"},
+            {"benchmarks/native/src/commonMain/kotlin/A.kt", "UdpSocket.bind()\n", "0"},
+        };
+        for (String[] one : unsaidNetwork) {
+            if (ruleUnsaidNetwork(one[0], one[1]).size() != Integer.parseInt(one[2])) {
+                System.err.println("SELFTEST: Z:unsaid-network must answer " + one[2] + " for " + one[0] + ": " + one[1]);
                 failures++;
             }
         }
@@ -3462,14 +3502,10 @@ public class CoreDefaultsCheck {
         return true;
     }
 
-    /**
-     * twin: a test source declares no top-level class with the full name of a production one, a private one included. The two are
-     * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
-     * at run time only (`NoSuchFieldError`).
-     */
     // ── LC ──
     //
-    // LC: a Lincheck model holds heap buffers (`BufferFactory.managed()`). Lincheck writes back every object its snapshot reaches, and from a
+    // LC: a Lincheck model holds heap buffers (`BufferFactory.managed()`), or `deterministic()` ones, which have no Cleaner, where the code
+    //     under test asks for an address. Lincheck writes back every object its snapshot reaches, and from a
     //     direct buffer it reaches the Cleaner, from there every Cleaner of the process: the JVM died in the collector (0x18 in
     //     process_phantom_refs), or the model failed with a ConcurrentModificationException or for want of heap. A text rule: it sees the
     //     factories a model names, not one that a class under test takes by itself.
@@ -3493,6 +3529,11 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    /**
+     * twin: a test source declares no top-level class with the full name of a production one, a private one included. The two are
+     * compiled apart, so no compiler sees it; on the JVM both make one class file, and the code that meets the other's fails
+     * at run time only (`NoSuchFieldError`).
+     */
     static List<Finding> ruleTwin(List<Source> sources) {
         Map<String, List<String>> production = new HashMap<>();
         for (Source source : sources) {

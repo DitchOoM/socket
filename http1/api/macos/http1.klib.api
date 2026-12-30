@@ -48,6 +48,7 @@ final enum class com.ditchoom.http.h1/H1Persistence : kotlin/Enum<com.ditchoom.h
 }
 
 final enum class com.ditchoom.http.h1/H1RetiredWhy : kotlin/Enum<com.ditchoom.http.h1/H1RetiredWhy> { // com.ditchoom.http.h1/H1RetiredWhy|null[0]
+    enum entry BesideVpn // com.ditchoom.http.h1/H1RetiredWhy.BesideVpn|null[0]
     enum entry BorrowerLeft // com.ditchoom.http.h1/H1RetiredWhy.BorrowerLeft|null[0]
     enum entry IdleTooLong // com.ditchoom.http.h1/H1RetiredWhy.IdleTooLong|null[0]
     enum entry LinkEnded // com.ditchoom.http.h1/H1RetiredWhy.LinkEnded|null[0]

@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.migrationSimOptions
 import com.ditchoom.quic.tuning.CongestionControl
@@ -134,7 +134,7 @@ class PacerBurstTests {
         return parts[0] to parts[1]
     }
 
-    private fun options(): QuicOptions =
+    private fun options(): QuicClientOptions =
         migrationSimOptions()
             .withCongestionControl(CongestionControl.Bbr2)
             .withPmtuDiscovery(PmtuDiscovery.Off)

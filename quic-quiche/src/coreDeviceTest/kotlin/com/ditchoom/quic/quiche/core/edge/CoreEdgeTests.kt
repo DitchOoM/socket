@@ -8,13 +8,14 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamSide
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -26,10 +27,10 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -53,9 +54,9 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 /** The public stream and connection API on the run-to-completion core, against today's server over a real socket. */
 class CoreEdgeTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -131,7 +132,7 @@ class CoreEdgeTests {
     fun aHandshakeTheClientRejectsRaisesTheHandshakeFailedCircumstanceWithTheCloseReason() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreEdgeTests::class) {
-                withCoreStreamServer(realClock, options = options, onStream = {}) { server ->
+                withCoreStreamServer(realClock, options = options.forServer(), onStream = {}) { server ->
                     val failure =
                         assertFailsWith<QuicCloseException> {
                             withContext(Dispatchers.IO) {
@@ -140,7 +141,7 @@ class CoreEdgeTests {
                                     host = Host("127.0.0.1"),
                                     port = server.port,
                                     identity = Host("localhost"),
-                                    options = options.withCertificateCheck(CertificateCheck.Required()),
+                                    options = options.withCertificateCheck(QuicCertificateCheck.Required.Default),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
                                     deadline = ConnectDeadline.after(10.seconds, realClock.clocks),
@@ -188,7 +189,7 @@ class CoreEdgeTests {
                 if (serverHolds) release.await()
                 echoStream(stream)
             }
-            withCoreStreamServer(realClock, options = options, onStream = serve) { server ->
+            withCoreStreamServer(realClock, options = options.forServer(), onStream = serve) { server ->
                 withContext(Dispatchers.IO) {
                     val connection =
                         coreConnect(

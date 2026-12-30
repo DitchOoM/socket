@@ -18,6 +18,8 @@ import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.datagram.DatagramInbox
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.conformance.HeldMemory
 import com.ditchoom.sansio.testkit.conformance.assertBoundIsHeld
 import kotlinx.coroutines.CompletableDeferred
@@ -52,6 +54,9 @@ class BoundsCountWhatIsHeldTest {
 
     /** A peer that takes nothing until [opened]. */
     private class StuckRoute : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         val opened = CompletableDeferred<Unit>()
 
         override fun now(bytes: ReadBuffer): Any = NotNow

@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.IntoVpn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -101,6 +102,7 @@ class RebindFeedTests {
     ) : FeedTarget {
         override val spread = AS_MEANT
         override val around = QUIC_AROUND_VPN
+        override val into = IntoVpn.WhenBetter
         val migrates = ArrayList<PeerKey>()
         var rehomes = 0
         var reopens = 0
@@ -222,6 +224,8 @@ class RebindFeedTests {
 
         fun stats(probes: Long) =
             QuicPathStats(
+                local = PeerKey.Unknown,
+                remote = PeerKey.Unknown,
                 validationState = 0,
                 active = true,
                 recv = 0,

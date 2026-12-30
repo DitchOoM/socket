@@ -5,9 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.loop.Published
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.transport.NetworkBinding
@@ -26,7 +24,7 @@ import kotlin.time.Duration
 internal sealed interface FirstPin {
     data object Default : FirstPin
 
-    /** Pinned to [radio]'s network, beside the default one, which [pin] names; [states] says each time it is still attached or lost. */
+    /** Pinned to [radio]'s network, beside the default one, which [pin] names; [states] says each time which network the radio has. */
     class Radio(
         val radio: NetworkKind.Radio,
         val pin: SocketPin.Network,
@@ -105,13 +103,6 @@ internal fun FirstPin.binding(routes: AllowedRoutes): NetworkBinding =
                 is BindAnswer.By -> now.binding
                 is BindAnswer.Refused -> noNetwork(now.failure)
             }
-    }
-
-/** [options] as a connection on this pin moves: one on a radio beside the default network stays there, and tells its peer so. */
-internal fun FirstPin.optionsFor(options: QuicOptions): QuicOptions =
-    when (this) {
-        is FirstPin.Default -> options
-        is FirstPin.Radio -> options.withMigration(MigrationPolicy.Forbidden)
     }
 
 /**

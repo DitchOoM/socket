@@ -56,8 +56,8 @@ private const val OID_ARC2_LIMIT = 80L
  *
  * Correctness evidence is differential, the same standard this repo applies to its hand-rolled
  * HTTP/3 + QPACK codec: `PinnedLeafFieldsDerDifferentialTest` asserts field-for-field agreement with
- * `java.security` ([parsePinnedLeafFieldsJvm]) over 127 real certificates — the 121 vendored Mozilla
- * roots plus the six generated test fixtures — and `PinnedLeafFieldsDerTests` pins frozen-hex positive
+ * `java.security` ([parsePinnedLeafFieldsJvm]) over the roots of the JDK's own trust
+ * store and the six generated test fixtures — and `PinnedLeafFieldsDerTests` pins frozen-hex positive
  * and malformed-input vectors on every target.
  *
  * That corpus is all seconds-precision `Z`-terminated times and namedCurve-or-RSA keys, so agreement

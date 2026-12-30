@@ -16,8 +16,8 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
-import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.SendTarget
@@ -163,7 +163,7 @@ class CoreServerStartupHerdTests {
                 mismatch = MismatchResponse.Fail,
                 bind = InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                 tls = coreTlsConfig(),
-                options = coreTestOptions,
+                options = coreTestOptions.forServer(),
                 factory = factory,
                 api = api,
                 readPolicy = Deadline.Within(10.seconds),
@@ -181,7 +181,7 @@ class CoreServerStartupHerdTests {
             coreTestOptions.applicationProtocols,
             factory,
         ).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
-        applyQuicOptions(coreTestOptions, ApiQuicConfigCalls(api, config), QuicRole.Client)
+        applyQuicOptions(coreTestOptions, ApiQuicConfigCalls(api, config))
         val serverName =
             factory.allocate(10.bytes).apply {
                 writeText("localhost")

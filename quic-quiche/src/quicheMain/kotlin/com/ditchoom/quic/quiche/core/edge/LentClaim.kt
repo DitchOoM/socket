@@ -16,6 +16,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
+/** A wait that only another thread's progress ends. Production code asks through a call with a bound ([letGo]). */
+@RequiresOptIn("This waits for a thread that the system may not run. Use LentClaim.letGo(clocks), which has a bound.")
+@Retention(AnnotationRetention.BINARY)
+internal annotation class WaitsWithoutBound
+
 /**
  * The lent channels a QUIC connection or listener holds now, by object identity: a wrapper and the channel it wraps are
  * two channels to this, so lend the same object every time. A channel carries one QUIC role at a time: two readers of
@@ -129,6 +134,7 @@ internal class LentClaim(
      * Suspends until the channel is free again; a claim that was never held by an io is free once its entry let go. Whoever lets go may be the
      * loop in the middle of its pass, and runs none of the waiting caller's code: a caller with no dispatcher of its own goes on elsewhere.
      */
+    @WaitsWithoutBound
     suspend fun awaitReleased() {
         if (released.isCompleted) return
         suspendCancellableCoroutine { caller ->

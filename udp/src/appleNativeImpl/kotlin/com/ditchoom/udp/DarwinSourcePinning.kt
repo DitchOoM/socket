@@ -6,6 +6,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.SourceAddressRejection
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.MemScope
@@ -50,7 +52,7 @@ internal class DarwinSourcePinning {
     /** IPv4 sources this socket has seen the host hold, as their 32 bits. Copy-on-write; see [verify]. */
     private val heldIpv4 = AtomicReference<Set<Long>>(emptySet())
 
-    /** What a send must do about its [named] source when it goes to [to]; throws the refusals. */
+    /** What a send must do about its [named] source when it goes to [to]: nothing, leave from it, or refuse. */
     fun pinFor(
         named: SourceAddress,
         to: SocketAddress,
@@ -64,21 +66,21 @@ internal class DarwinSourcePinning {
         // 0.0.0.0, ::, ::ffff:0.0.0.0 name no address: the caller left the choice to the kernel.
         if (source.isUnspecified()) return SourcePin.OsRouting
         return when (to.asAppleAddress().kernelIp()) {
-            is Ip.V4 -> (source as? Ip.V4)?.let { SourcePin.Ipv4(fromLocal.ip.toString(), it.bits) }
+            is Ip.V4 -> (source as? Ip.V4)?.let { held(SourcePin.Ipv4(fromLocal.ip.toString(), it.bits)) }
             is Ip.V6 -> (source as? Ip.V6)?.let { SourcePin.Ipv6(fromLocal.ip.toString(), it.hi, it.lo) }
-        } ?: throw refusal(fromLocal.ip.toString(), SourceAddressRejection.WrongFamily)
+        } ?: refusal(fromLocal.ip.toString(), SourceAddressRejection.WrongFamily)
     }
 
     /**
-     * Refuse an IPv4 source the host does not hold before the kernel is asked to send from it; see the
+     * [pin], or its refusal when the host does not hold it: asked before the kernel is told to send from it; see the
      * class KDoc for why IPv6 needs no such step.
      */
-    fun verify(pin: SourcePin.Pinned) {
-        if (pin !is SourcePin.Ipv4 || pin.bits in heldIpv4.value) return
-        when (val locality = localityOf(pin)) {
-            AddressLocality.Holds -> remember(pin.bits)
-            AddressLocality.DoesNotHold -> throw refusal(pin.host, SourceAddressRejection.NotAssigned(EADDRNOTAVAIL))
-            is AddressLocality.Unprobed -> throw refusal(pin.host, SourceAddressRejection.Unverified(locality.errno))
+    private fun held(pin: SourcePin.Ipv4): SourcePin {
+        if (pin.bits in heldIpv4.value) return pin
+        return when (val locality = localityOf(pin)) {
+            AddressLocality.Holds -> pin.also { remember(it.bits) }
+            AddressLocality.DoesNotHold -> refusal(pin.host, SourceAddressRejection.NotAssigned(EADDRNOTAVAIL))
+            is AddressLocality.Unprobed -> refusal(pin.host, SourceAddressRejection.Unverified(locality.errno))
         }
     }
 
@@ -153,7 +155,7 @@ internal class DarwinSourcePinning {
     private fun refusal(
         host: String,
         reason: SourceAddressRejection,
-    ) = DatagramSendException(DatagramSendError.SourceAddressUnavailable(host, reason))
+    ) = SourcePin.Refused(DatagramSendError.SourceAddressUnavailable(host, reason))
 
     /** What the probe established. A verdict, so "could not tell" is never read as one of the answers. */
     private sealed interface AddressLocality {
@@ -201,6 +203,11 @@ internal class DarwinSourcePinning {
 internal sealed interface SourcePin {
     /** No source named. The kernel routes and picks. */
     data object OsRouting : SourcePin
+
+    /** The socket cannot leave from the address named: nothing is sent. */
+    class Refused(
+        val error: DatagramSendError.SourceAddressUnavailable,
+    ) : SourcePin
 
     /** Leave from a named address; [host] is how the caller spelled it, for the error it may produce. */
     sealed interface Pinned : SourcePin {

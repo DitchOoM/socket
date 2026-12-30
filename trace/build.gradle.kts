@@ -87,6 +87,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.trace.InternalTraceApi") }
         commonMain.dependencies {
             // api: TraceEvent's replayable variants carry root's connectivity types (NetworkId /
             // NetworkAvailability / Liveness) in their public surface, so consumers need them

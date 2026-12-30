@@ -4,8 +4,10 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.readText
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
@@ -26,10 +28,12 @@ import com.ditchoom.quic.quiche.core.conn.EarlyReport
 import com.ditchoom.quic.quiche.core.conn.HandshakeFacts
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldLend
+import com.ditchoom.quic.quiche.core.conn.HeldOver
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.conn.Owed
 import com.ditchoom.quic.quiche.core.conn.Qlog
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.conn.free
 import com.ditchoom.quic.quiche.core.conn.isGathered
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** How a connection stands for its callers: open, or ended and how. */
 @SingleOwner(owner = "edge/EdgeState.kt")
@@ -93,6 +98,8 @@ internal class EdgeState(
     ticketWait: TicketWait = TicketWait.None,
     /** What the connection's observer is told of it. */
     val watch: EdgeWatch,
+    /** What the application reads of whether the peer answers. */
+    val answers: PeerAnswers = PeerAnswers.OfAServer,
 ) : ConnSink {
     /** Where the connection stands: open, open with its caller gone ([giveUp]), or over. One cell, so the end and the give-up meet in it. */
     private val standing = AtomicReference<Standing>(Standing.Open)
@@ -118,6 +125,24 @@ internal class EdgeState(
     override fun pathChanged(why: PathChange) = watch.pathChanged(why)
 
     override fun pathFailed(why: PathFailure) = watch.pathFailed(why)
+
+    override fun peerSilent(
+        local: PeerKey,
+        remote: PeerKey,
+        silentFor: Span,
+    ) = when (answers) {
+        is WatchedAnswers -> {
+            answers.silent(local, remote, silentFor)
+            watch.peerSilent(silentFor.nanos.nanoseconds)
+        }
+        is PeerAnswers.NotWatched -> Unit
+    }
+
+    override fun peerAnswers() =
+        when (answers) {
+            is WatchedAnswers -> watch.peerAnswers(answers.answers())
+            is PeerAnswers.NotWatched -> Unit
+        }
 
     val state = MutableStateFlow<ConnectionPhase>(ConnectionPhase.Handshaking)
 
@@ -309,15 +334,31 @@ internal class EdgeState(
         need: Int,
     ): HeldLend =
         when (val now = end()) {
-            is EdgeEnd.Open -> HeldTake.Closed
+            is EdgeEnd.Open -> HeldOver.Closed
             is EdgeEnd.Ended ->
                 now.held.lend(stream, need).also {
                     when (it) {
                         // Told its end, the stream may owe nothing more, and no bytes come back to say so.
-                        is HeldTake.Finished, is HeldTake.Reset, is HeldTake.Closed -> returned(stream)
+                        is HeldOver.Finished, is HeldOver.Reset, is HeldOver.Closed -> returned(stream)
                         is HeldTake.Bytes, is HeldTake.Busy, is HeldLend.Short -> Unit
                     }
                 }
+        }
+
+    /** Any thread, after the end: what the end held of [stream] comes behind the bytes [kept], which its reader kept from before. */
+    fun behind(
+        stream: QuicStreamId,
+        kept: RestedRun,
+    ) = when (val now = end()) {
+        is EdgeEnd.Open -> Unit
+        is EdgeEnd.Ended -> now.held.behind(stream, kept)
+    }
+
+    /** Any thread, after the end: how [stream] ended, once every byte of it was read. */
+    fun over(stream: QuicStreamId): HeldOver =
+        when (val now = end()) {
+            is EdgeEnd.Open -> HeldOver.Closed
+            is EdgeEnd.Ended -> now.held.over(stream)
         }
 
     /** Any thread: a read of [stream] returned to its caller; the stream leaves [unread] once it owes nothing more. */

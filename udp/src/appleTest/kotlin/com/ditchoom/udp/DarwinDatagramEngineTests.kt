@@ -111,6 +111,41 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
             Unit
         }
 
+    /** An address of this host's named with any port is the one the connection leaves from, though its path would have taken another. */
+    @Test
+    fun aConnectedLinkLeavesFromTheAddressItWasAskedFor() =
+        tidy {
+            val peer = rig(PeerKey.v6(0, 0L, 0L))
+            val linkLocal = PeerKey.v6(0, LINK_LOCAL, 1L, LOOPBACK_INTERFACE)
+            val to = PeerKey.v6(peer.local.port, 0L, 1L)
+            val made =
+                assertIs<Opened.Link>(
+                    engine.open(LinkSpec.of(LinkBind.At(linkLocal), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(to))),
+                )
+            assertEquals(LINK_LOCAL, made.local.hi, "${made.local}")
+            made.link.close()
+        }
+
+    /** One no interface holds, or of the other family, is refused at once, as a socket's bind refuses it: never another address in its place. */
+    @Test
+    fun aConnectedLinkIsRefusedAnAddressThisHostDoesNotHold() =
+        tidy {
+            val b = rig()
+            for (from in listOf(PeerKey.v4(0, NOT_HELD), PeerKey.v6(0, 0L, 1L))) {
+                val spec = LinkSpec.of(LinkBind.At(from), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(b.local))
+                assertSame(DatagramRefusal.Address.Unavailable, assertIs<Opened.Refused>(engine.open(spec)).refusal, "$from")
+            }
+        }
+
+    private companion object {
+        /** fe80::, of which every Darwin's loopback interface, its first one, holds ::1. */
+        const val LINK_LOCAL = -0x180_0000_0000_0000L
+        const val LOOPBACK_INTERFACE = 1
+
+        /** 192.0.2.1, of the block for documentation. */
+        const val NOT_HELD = 0xC000_0201L
+    }
+
     /** One given up before it was ready is refused afterwards, never a link. */
     @Test
     fun aConnectionGivenUpWhileItIsMadeIsNoLink() {

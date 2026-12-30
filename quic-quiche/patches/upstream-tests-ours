@@ -216,8 +216,6 @@ socket_multipath::move_tests::s3_4_2_a_client_takes_what_comes_late_to_an_old_ad
 socket_multipath::tests::s2_3_an_ack_frame_is_for_the_first_path_after_any_path_ack	multipath/0209-multipath-off-costs-nothing.patch
 socket_multipath::carry_tests::s5_7_one_lost_packet_moves_nothing_to_the_backup	multipath/0210-multipath-silent.patch
 socket_multipath::carry_tests::s5_7_two_timeouts_in_a_row_move_to_the_backup	multipath/0210-multipath-silent.patch
-socket_multipath::carry_tests::s5_a_held_path_holds_no_other_up	multipath/0211-multipath-hold.patch
-socket_multipath::carry_tests::s5_a_held_path_that_is_alone_stays_held	multipath/0211-multipath-hold.patch
 socket_multipath::open_tests::s3_1_a_path_is_not_given_up_while_no_other_answers	multipath/0213-multipath-last-id.patch
 socket_multipath::carry_tests::s5_6_an_answer_leaves_where_it_was_asked	multipath/0214-multipath-answers.patch
 socket_multipath::carry_tests::s5_6_an_answer_is_not_lost_with_the_path_it_was_asked_on	multipath/0214-multipath-answers.patch

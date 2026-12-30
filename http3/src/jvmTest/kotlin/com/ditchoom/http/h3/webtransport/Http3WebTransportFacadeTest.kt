@@ -25,13 +25,15 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportFailure
@@ -65,7 +67,7 @@ class Http3WebTransportFacadeTest {
     }
 
     private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
-    private val client = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
+    private val client = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
     private val engine = Http3WebTransport(Quiche, Http3WebTransportOptions.Default.withQuic(client))
     private val sessions = SessionOwner()
 
@@ -90,7 +92,7 @@ class Http3WebTransportFacadeTest {
             Quiche,
             tls = tls,
             at = BindTo.Ephemeral,
-            quicOptions = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped),
+            quicOptions = QuicServerOptions.Default,
             options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 if (accepting) {
@@ -256,7 +258,7 @@ class Http3WebTransportFacadeTest {
             bindHttp3(
                 Quiche,
                 tls = tls,
-                quicOptions = client,
+                quicOptions = client.forServer(),
                 options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     assertEquals(listOf("a", "b"), offer.offeredSubprotocols)

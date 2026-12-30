@@ -253,7 +253,7 @@ internal open class NodeSocket(
     @InternalSocketApi
     override val scopedSends: ChunkedSends =
         ScopedSends(
-            OrderedWrites(::writeWhole, ::gathered, ::packerNow),
+            OrderedWrites(config.clocks.monotonic, ::writeWhole, ::gathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -351,29 +351,26 @@ internal open class NodeSocket(
         }
         ourDirection.refuseWrite()
         val written =
-            if (beginsNothing(
-                    deadline,
-                )
-            ) {
-                WRITE_EXPIRED_UNSENT
+            if (beginsNothing(deadline)) {
+                Written.Nothing
             } else {
                 packerFor(socket).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
             }
-        if (written < 0) throw expired(socket, written, deadline)
+        written.orPassed { throw expired(socket, it, deadline) }.let { }
         buffers.movedPastWritten()
     }
 
     /** The timeout of a write whose [deadline] passed: one with a part of it out ends the connection, one with none of it sent leaves it as it is. */
     private fun expired(
         socket: Socket,
-        written: Int,
+        left: Int,
         deadline: Duration,
     ): TransportException {
-        if (written == WRITE_EXPIRED) {
+        if (left > 0) {
             cutSocket(socket)
             netSocket = null
         }
-        return TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported))
+        return TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, left.toLong()))
     }
 
     private suspend fun writeWhole(
@@ -388,10 +385,10 @@ internal open class NodeSocket(
         // Back-pressure: a write returns once Node flushed its bytes to the OS, which a peer that isn't draining delays, so the writer
         // suspends rather than letting bytes pile up in Node's unbounded queue.
         val written =
-            if (beginsNothing(deadline)) WRITE_EXPIRED_UNSENT else packerFor(socket).writeWithin(buffer, deadline, config.clocks.monotonic)
-        if (written < 0) throw expired(socket, written, deadline)
+            if (beginsNothing(deadline)) Written.Nothing else packerFor(socket).writeWithin(buffer, deadline, config.clocks.monotonic)
+        val count = written.orPassed { throw expired(socket, it, deadline) }
         // Moved by the caller that owns the buffer again, only once Node flushed its bytes.
-        buffer.position(buffer.position() + written)
+        buffer.position(buffer.position() + count)
     }
 
     /**

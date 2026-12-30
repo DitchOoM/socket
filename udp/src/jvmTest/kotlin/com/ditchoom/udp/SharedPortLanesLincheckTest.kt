@@ -15,6 +15,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -108,6 +109,8 @@ internal abstract class SharedPortLanesModel {
             override val maxPayload: ByteCount get() = 8.bytes
             override val delivery: DatagramDelivery get() = DatagramDelivery.Raw
             override val isOpen: Boolean get() = true
+
+            override val inARow = InlineRun()
 
             override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceipt.Closed()
 

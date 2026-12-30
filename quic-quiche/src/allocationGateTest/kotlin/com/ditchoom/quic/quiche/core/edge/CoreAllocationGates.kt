@@ -33,8 +33,9 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -84,7 +85,7 @@ class CoreAllocationGates {
     fun aDatagramEcho() =
         recordedBlocking {
             val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
-            withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+            withCoreServer(realClock, options = on.forServer(), onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                 val client = connectCore(realClock, server.port, factory = BufferPool.io, options = on, loops = realClock.loops)
                 val channel = client.connection.datagramChannel()
                 val payload = payloadOf(ECHO_PAYLOAD)
@@ -237,7 +238,7 @@ class CoreAllocationGates {
     ) : ReadBuffer by inner
 
     private suspend fun drain(connection: CoreConnection) {
-        connection.handleStreams { stream ->
+        connection.acceptEachStream { stream ->
             while (true) {
                 when (val read = stream.read(10.seconds).bufferOrNull()) {
                     is ReadBuffer -> read.freeIfNeeded()
@@ -249,7 +250,7 @@ class CoreAllocationGates {
     }
 
     private suspend fun echoFrames(connection: CoreConnection) {
-        connection.public().handleStreams {
+        connection.public().acceptEachStream {
             val (send, receive) = this as QuicStream
             while (true) {
                 val tick = receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }

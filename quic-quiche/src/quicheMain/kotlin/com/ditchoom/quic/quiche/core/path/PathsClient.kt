@@ -6,11 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.network.NetworkId
+import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.sansio.SystemEntropy
 
 /** Whether a client's paths are asked of quiche by their addresses, one at a time, or by their ids. */
@@ -32,7 +35,7 @@ internal class ClientPaths(
     private val q: QuicheConnRef,
     /** The path the connection was opened on: its send info and statistics. */
     val opened: SinglePath,
-    private val factory: BufferFactory,
+    factory: BufferFactory,
     ids: IdIssuer,
     random: SystemEntropy,
     free: (QuicheRecvInfo, Made) -> Unit,
@@ -45,11 +48,10 @@ internal class ClientPaths(
     private val own = OwnIds(q, ids, random, factory)
     private val ends = PathEnds(peer.first(), free)
     private val facts = QuicheFacts(q, events)
-    private var held: PathsHeld = PathsHeld.One
-    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread)
+    val machine = ClientMachine(ends.first.end, facts, this, PathSilence(facts, silence), network, silence.spread, silence.home)
 
     override fun run(command: PathCommand.OfHands): PathAnswer =
-        when (val now = held) {
+        when (val now = facts.held) {
             is PathsHeld.One -> runOnOne(command)
             is PathsHeld.Several -> runOnSeveral(command, now.paths)
         }
@@ -82,12 +84,10 @@ internal class ClientPaths(
     }
 
     private fun holdSeveral(): PathAnswer =
-        when (val made = PathTable.of(q, factory)) {
+        when (val made = peer.table()) {
             is TableMade.NotNative -> PathAnswer.Refused(QUICHE_ERR_INVALID_STATE)
             is TableMade.Made -> {
-                val several = PathsHeld.Several(PathsById(q, peer, own, made.table, ends.first.end))
-                held = several
-                facts.holds(several)
+                facts.holds(PathsHeld.Several(PathsById(q, peer, own, made.table, ends.first.end)))
                 PathAnswer.Done
             }
         }
@@ -118,6 +118,12 @@ internal class ClientPaths(
         prior: RttPrior,
     ): PathEnd = peer.endAt(local, prior, ticket).also(ends::take).end
 
+    /** The peer's address, the same on every path. */
+    fun remote(): PeerKey = q.api.decodePeerKey(opened.peer.address)
+
+    /** The connection's statistics, its socket that carries being on [network]. */
+    fun stats(network: NetworkId): QuicStatsRead = opened.stats { machine.placeOf(it, network) }
+
     /** What the last push-out of the client's own ids came to, once ([OwnIds.took]). */
     fun pushed(): Push = own.took()
 
@@ -147,7 +153,7 @@ internal class ClientPaths(
         ends.each(each)
         own.free()
         events.free()
-        when (val now = held) {
+        when (val now = facts.held) {
             is PathsHeld.One -> Unit
             is PathsHeld.Several -> now.paths.free()
         }

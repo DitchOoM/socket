@@ -316,6 +316,8 @@ class ClientMachineTests {
                     is PathCommand.MarkReport -> "mark report"
                     is PathCommand.TellFailed -> "tell failed"
                     is PathCommand.TellMoved -> "tell moved"
+                    is PathCommand.TellSilent -> "tell silent"
+                    is PathCommand.TellAnswering -> "tell answering"
                 }
         }
 
@@ -339,7 +341,7 @@ class ClientMachineTests {
         override fun cadence(
             now: Nanos,
             pace: Pace,
-        ) = Cadence(pace.asked(now, questions()), now + 3 * PTO, PTO)
+        ) = Cadence(pace.asked(now, questions()), now + 3 * PTO, PTO, now)
 
         override fun questions() = Questions(0L, 0L)
 

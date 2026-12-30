@@ -1,0 +1,12 @@
+# OptionsGrowthCheck: a public Boolean of a connection, a stream, a listener or an options type is one of these, and no line is added:
+# a sealed answer (an enum for an option) can gain a case, a Boolean cannot. `module package/Type.property reason`.
+http2-testkit com.ditchoom.http.h2.testkit/H2Connection.finished a scripted peer of a test kit: whether its script came to its end
+http3 com.ditchoom.http.h3.tunnel/UdpRelayChannel.isOpen what awaitEnd says in full, for a loop that asks before each datagram
+http3 com.ditchoom.http.h3.tunnel/UdpTunnel.isOpen the Datagrams contract's own
+io com.ditchoom.io/ByteLink.readsWithoutBuffer for engines (InternalIoApi): how a link of this kind reads, the same for its whole life
+io-testkit com.ditchoom.io.testkit.datagram/VirtualDatagramLink.isClosed a test kit's record of what the code under test did
+io-testkit com.ditchoom.io.testkit/MemoryByteLink.closed a test kit's record of what the code under test did
+io-testkit com.ditchoom.io.testkit/MemoryByteLink.finished a test kit's record of what the code under test did
+sans-io com.ditchoom.sansio/Session.recordsUploads whether a recording has the uploads' bytes, set once
+tcp com.ditchoom.tcp/TcpConnection.isOpen for engines (InternalSocketApi): what life() is made of
+testkit com.ditchoom.testkit/FakeTcpConnection.isOpen for engines (InternalSocketApi): what life() is made of

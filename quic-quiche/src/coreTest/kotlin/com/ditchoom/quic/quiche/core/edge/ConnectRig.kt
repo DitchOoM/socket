@@ -3,9 +3,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.HandshakeBudget
 import com.ditchoom.quic.quiche.core.testing.HandClock
@@ -54,7 +54,7 @@ internal fun PairTimer.clocks(): Clocks =
 /** Launches [client]'s connect with [options] (their resumption, against the client's offer), on the pair's scope. */
 internal fun CoroutineScope.connectOf(
     client: ReplayClient,
-    options: QuicOptions,
+    options: QuicClientOptions,
 ): Connect {
     val connect = Connect()
     launch {

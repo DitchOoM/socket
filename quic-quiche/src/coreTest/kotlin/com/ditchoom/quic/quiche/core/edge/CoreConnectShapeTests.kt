@@ -12,16 +12,18 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
@@ -30,7 +32,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -161,7 +162,7 @@ class CoreConnectShapeTests {
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))),
                         ALPN,
                         platformTlsConfig(),
-                        options,
+                        options.forServer(),
                     ) { ran = true }
                         .fold({ fail("bound twice") }, { it })
                 assertFalse(ran)
@@ -173,7 +174,7 @@ class CoreConnectShapeTests {
     fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =
         recordedBlocking {
             var first = true
-            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options.forServer()) {
                 val serving =
                     launch {
                         serve {
@@ -181,7 +182,7 @@ class CoreConnectShapeTests {
                                 first = false
                                 throw Boom()
                             }
-                            handleStreams(::echo)
+                            acceptEachStream(::echo)
                         }
                     }
                 connectionScope {
@@ -198,10 +199,10 @@ class CoreConnectShapeTests {
         }
 
     private suspend fun bound(test: suspend (port: Int) -> Unit) {
-        bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
+        bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options.forServer()) {
             val listener = this
             coroutineScope {
-                val serving = launch { listener.serve { handleStreams(::echo) } }
+                val serving = launch { listener.serve { acceptEachStream(::echo) } }
                 try {
                     test(listener.port.number)
                 } finally {
@@ -222,9 +223,9 @@ class CoreConnectShapeTests {
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withCertificateCheck(
-                    CertificateCheck.Skipped,
+                    QuicCertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

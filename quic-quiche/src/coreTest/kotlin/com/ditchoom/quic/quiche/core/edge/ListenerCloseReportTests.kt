@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicUnfinished
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.udp.BatchSent
@@ -46,7 +47,7 @@ class ListenerCloseReportTests {
             var io: Filling? = null
             val arrived = CompletableDeferred<Unit>()
             val serving = { real: EndpointLinks -> Filling(real).also { io = it } }
-            withCoreServer(realClock, options = options, wrapIo = serving, onConnection = {
+            withCoreServer(realClock, options = options.forServer(), wrapIo = serving, onConnection = {
                 arrived.complete(Unit)
                 awaitCancellation()
             }) { server ->

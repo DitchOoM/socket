@@ -5,11 +5,12 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.trace.LiveTraces
 import com.ditchoom.quic.trace.RecordingWrites
@@ -23,14 +24,14 @@ import kotlin.time.Duration
 
 internal actual suspend fun coreConnect(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> = connectQuicOnCore(to, options, transport, timeout)
 
 internal actual suspend fun <R> coreConnect(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
     block: suspend (QuicConnection) -> R,
@@ -39,14 +40,14 @@ internal actual suspend fun <R> coreConnect(
 internal actual suspend fun coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
 ): QuicServe<QuicListener> = serveQuicOnCore(at, tls, options, transport)
 
 internal actual suspend fun <R> coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
     block: suspend (QuicListener) -> R,
 ): QuicServe<R> = serveQuicOnCore(at, tls, options, transport, block = block)
@@ -56,7 +57,7 @@ internal actual suspend fun coreConnectOver(
     channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System, transport = transport)
@@ -65,7 +66,7 @@ internal actual suspend fun coreConnectOver(
 internal actual suspend fun coreServeOver(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
 ): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, transport)
 

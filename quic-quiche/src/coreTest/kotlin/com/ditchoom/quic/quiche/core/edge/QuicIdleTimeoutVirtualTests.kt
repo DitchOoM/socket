@@ -12,24 +12,25 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -49,10 +51,10 @@ import kotlin.time.Duration.Companion.seconds
 class QuicIdleTimeoutVirtualTests {
     private fun options(
         idle: Duration,
-        configure: QuicOptions.() -> QuicOptions = { this },
-    ) = QuicOptions.Default
+        configure: QuicClientOptions.() -> QuicClientOptions = { this },
+    ) = QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withIncomingStreams(IncomingStreams.Accept())
@@ -66,7 +68,7 @@ class QuicIdleTimeoutVirtualTests {
             val serverCore = pair.accept()
             val server = serverCore.public()
             val client = pair.client.connection.public()
-            val serving = launch { server.handleStreams { echo(this as QuicStream) } }
+            val serving = launch { server.acceptEachStream { echo(this as QuicStream) } }
             try {
                 val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertEquals("warmup", roundTrip(pair, stream, "warmup"))
@@ -123,8 +125,8 @@ class QuicIdleTimeoutVirtualTests {
             var waited: QuicConnectionEnd? = null
             var handledAt = -1L
             var waitedAt = -1L
-            launch { handled = server.handleStreams { }.also { handledAt = pair.now() } }
-            launch { waited = client.awaitConnectionEnd().also { waitedAt = pair.now() } }
+            launch { handled = server.acceptEachStream { }.also { handledAt = pair.now() } }
+            launch { waited = client.awaitQuicEnd().also { waitedAt = pair.now() } }
             pair.runUntil(within = IDLE * 3) { handled != null && waited != null }
             assertIs<QuicConnectionEnd.TimedOut.Idle>(waited, "the client's block")
             assertEquals(LossKind.IdleTimeout, assertIs<com.ditchoom.outcome.End.Lost>(handled, "the server's handler").why)
@@ -133,6 +135,85 @@ class QuicIdleTimeoutVirtualTests {
             assertEquals(
                 listOf(IDLE.inWholeNanoseconds, IDLE.inWholeNanoseconds),
                 listOf(waitedAt - (pair.sentBy(End.Server).last().at + oneWay), handledAt - (pair.sentBy(End.Client).last().at + oneWay)),
+                "the client's and the server's silence before each ended",
+            )
+        }
+
+    // ---- the default of both ends ------------------------------------------------------------------
+
+    private val defaults =
+        QuicClientOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withIncomingStreams(IncomingStreams.Accept())
+
+    @Test
+    fun aGapOf100SecondsIsSurvivedByTwoEndsThatNameNoLimit() =
+        VirtualPair.with(defaults) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val serving = launch { server.acceptEachStream { echo(this as QuicStream) } }
+            try {
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
+                assertEquals("before", roundTrip(pair, stream, "before"))
+                pair.runFor(100.seconds)
+                assertIs<QuicConnectionLife.Open>(client.life(), "the client's end after the gap")
+                assertIs<QuicConnectionLife.Open>(server.life(), "the server's end after the gap")
+                assertEquals("after", roundTrip(pair, stream, "after"))
+            } finally {
+                serving.cancel()
+            }
+        }
+
+    /**
+     * The client's idle timeout falls due in the very pass that finds a datagram of its server: what arrived counts first, so the connection
+     * lives on, and what the datagram carried is read.
+     */
+    @Test
+    fun aDatagramThatArrivesInThePassOfTheDueIdleTimeoutKeepsTheConnection() =
+        VirtualPair.with(options(IDLE), serverOptions = { options(IDLE * 4).forServer() }) { pair ->
+            val serverCore = pair.accept()
+            val clientCore = pair.client.connection
+            val serving = launch { serverCore.public().acceptEachStream { echo(this as QuicStream) } }
+            try {
+                val stream = clientCore.public().open().getOrElse { throw AssertionError("no stream: $it") }
+                assertEquals("warmup", roundTrip(pair, stream, "warmup"))
+                pair.runFor(IDLE / 4)
+                pair.hold(End.Server)
+                val sentAt = pair.now()
+                put(pair, stream, "late")
+                pair.runFor(IDLE - 1.milliseconds - (pair.now() - sentAt).nanoseconds)
+                assertTrue(pair.heldFrom(End.Server) > 0, "the server's answer is on the way")
+                assertIs<EdgeEnd.Open>(clientCore.end(), "the timeout is a millisecond off")
+                pair.deliverHeldNow(End.Server)
+                pair.release(End.Server)
+                pair.stall(2.milliseconds)
+                assertIs<EdgeEnd.Open>(clientCore.end(), "the datagram came in the pass the timeout was due in")
+                assertEquals("late", readText(pair, stream, 1.seconds))
+            } finally {
+                serving.cancel()
+            }
+        }
+
+    @Test
+    fun twoEndsThatNameNoLimitEndTwoMinutesAfterTheLastDatagramOfTheOther() =
+        VirtualPair.with(defaults) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            var clientEnd: QuicConnectionEnd? = null
+            var serverEnd: QuicConnectionEnd? = null
+            var clientAt = -1L
+            var serverAt = -1L
+            launch { clientEnd = client.awaitQuicEnd().also { clientAt = pair.now() } }
+            launch { serverEnd = server.awaitQuicEnd().also { serverAt = pair.now() } }
+            pair.runUntil(within = 130.seconds) { clientEnd != null && serverEnd != null }
+            assertIs<QuicConnectionEnd.TimedOut.Idle>(clientEnd, "the client")
+            assertIs<QuicConnectionEnd.TimedOut.Idle>(serverEnd, "the server")
+            val oneWay = pair.oneWay.inWholeNanoseconds
+            assertEquals(
+                listOf(120.seconds.inWholeNanoseconds, 120.seconds.inWholeNanoseconds),
+                listOf(clientAt - (pair.sentBy(End.Server).last().at + oneWay), serverAt - (pair.sentBy(End.Client).last().at + oneWay)),
                 "the client's and the server's silence before each ended",
             )
         }
@@ -158,7 +239,7 @@ class QuicIdleTimeoutVirtualTests {
     ) { pair ->
         val server = pair.accept().public()
         val client = pair.client.connection.public()
-        val serving = launch { server.handleStreams { echo(this as QuicStream) } }
+        val serving = launch { server.acceptEachStream { echo(this as QuicStream) } }
         try {
             val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             assertEquals("warmup", roundTrip(pair, stream, "warmup"))
@@ -192,7 +273,7 @@ class QuicIdleTimeoutVirtualTests {
             val never = CompletableDeferred<Unit>()
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         val stream = this as QuicStream
                         stream.receive.seam.read { it.remaining() }
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text("hi"), SendEnd.More))
@@ -237,7 +318,7 @@ class QuicIdleTimeoutVirtualTests {
             val goOn = CompletableDeferred<Unit>()
             val serving =
                 launch {
-                    server.handleStreams {
+                    server.acceptEachStream {
                         val stream = this as QuicStream
                         stream.receive.seam.read { it.remaining() }
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text("hi"), SendEnd.More))

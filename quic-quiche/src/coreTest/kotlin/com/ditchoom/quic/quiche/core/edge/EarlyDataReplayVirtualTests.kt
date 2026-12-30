@@ -12,9 +12,9 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
@@ -36,8 +36,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -54,17 +54,14 @@ import kotlin.time.Duration.Companion.seconds
  * connection with [QuicConnectionEnd.Refused.EarlyData] when it did not. The block runs once either way.
  */
 class EarlyDataReplayVirtualTests {
-    private fun options(
-        early: Boolean = true,
-        uni: Long = 100,
-    ) = QuicOptions.Default
-        .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(CertificateCheck.Skipped)
-        .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
-        .withPmtuDiscovery(PmtuDiscovery.Off)
-        .withEarlyData(if (early) ServerEarlyData.Accepted else ServerEarlyData.Refused)
-        .withSessionStore(QuicSessionStore.NotKept)
-        .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
+    private fun options(uni: Long = 100) =
+        QuicClientOptions.Default
+            .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
+            .withPmtuDiscovery(PmtuDiscovery.Off)
+            .withSessionStore(QuicSessionStore.NotKept)
+            .withIncomingStreams(IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())))
 
     private val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
 
@@ -72,7 +69,7 @@ class EarlyDataReplayVirtualTests {
     fun aRejectedZeroRttIsReplayedOnceInOneRttWhenTheServerKeptWhatItReliedOn() {
         val ticket = ticketFrom(options())
         var runs = 0
-        VirtualPair.with(options(early = false), tls = tls) { pair ->
+        VirtualPair.with(options(), tls = tls) { pair ->
             pair.accept()
             val serving = serve(pair)
             var early: QuicStream? = null
@@ -111,7 +108,7 @@ class EarlyDataReplayVirtualTests {
     @Test
     fun aRejectedZeroRttWithinTheServersLowerStreamLimitsIsReplayed() {
         val ticket = ticketFrom(options(uni = 100))
-        VirtualPair.with(options(uni = 1), tls = tls) { pair ->
+        VirtualPair.with(options(uni = 1), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept()
             val serving = serve(pair, uni = true)
             val resumption = uniStreams(ticket, count = 1)
@@ -129,7 +126,7 @@ class EarlyDataReplayVirtualTests {
     @Test
     fun aRejectedZeroRttOnMoreStreamsThanTheServerNowGrantsEndsTheConnectionUnsent() {
         val ticket = ticketFrom(options(uni = 100))
-        VirtualPair.with(options(uni = 1), tls = tls) { pair ->
+        VirtualPair.with(options(uni = 1), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.accept()
             val serving = serve(pair, uni = true)
             var runs = 0
@@ -180,7 +177,7 @@ class EarlyDataReplayVirtualTests {
     @Test
     fun aSocketLostWithZeroRttInFlightEndsTheConnection() {
         val ticket = ticketFrom(options())
-        VirtualPair.with(options(), tls = tls) { pair ->
+        VirtualPair.with(options(), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     val stream = open().orFail()
@@ -197,9 +194,9 @@ class EarlyDataReplayVirtualTests {
     }
 
     /** A ticket from a server with [issuing] options and the shared keys. */
-    private fun ticketFrom(issuing: QuicOptions): QuicSessionTicket {
+    private fun ticketFrom(issuing: QuicClientOptions): QuicSessionTicket {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(issuing, tls = tls) { pair ->
+        VirtualPair.with(issuing, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }

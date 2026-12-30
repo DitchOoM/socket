@@ -23,6 +23,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.FrameSlot
@@ -31,6 +32,7 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
+import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -527,7 +529,7 @@ internal fun peerStream(
 
 /**
  * A 5.0 [QuicConnection] whose streams are scripted: [openSendStream] hands out [outgoing] in order and [openStream]
- * [bidi]; [handleStreams] runs its handler for every stream of [incoming], all at once as the core interleaves them, and
+ * [bidi]; [acceptEachStream] runs its handler for every stream of [incoming], all at once as the core interleaves them, and
  * returns once [incoming] has completed and every handler has returned: a finite [incoming] is the connection ending.
  * A close is recorded in [closeErrorCode] (its application error, `0` for any other close) and ends nothing.
  *
@@ -546,7 +548,13 @@ internal class FakeQuicConnection(
     datagrams: FakeDatagrams = NoDatagrams,
     /** What the connection's own coroutines run on: a real thread unless a virtual-clock test gives it its scheduler's. */
     override val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-) : QuicConnection {
+) : QuicConnection,
+    BesideTheVpn {
+    /** A VPN came up beside the network the connection is on. */
+    var overtaken = false
+
+    override fun isBesideVpn(): Boolean = overtaken
+
     override val datagrams: DatagramNegotiation =
         when (datagrams) {
             NoDatagrams -> DatagramNegotiation.NotNegotiated
@@ -599,6 +607,8 @@ internal class FakeQuicConnection(
         for (stream in scriptedBidi) (stream as? FakeStream)?.receive?.dropKept()
     }
 
+    override val answering: MutableStateFlow<PeerAnswering> = MutableStateFlow(PeerAnswering.NotWatched)
+
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 
     /** Completed once [incoming] has run out: the connection's end, while its handlers may still be running. */
@@ -608,7 +618,7 @@ internal class FakeQuicConnection(
         if (opens is Opens.Ended) ended.complete(opens.end)
     }
 
-    override suspend fun awaitConnectionEnd(): QuicConnectionEnd = ended.await()
+    override suspend fun awaitQuicEnd(): QuicConnectionEnd = ended.await()
 
     override fun onEnded(action: () -> Unit) {
         ended.invokeOnCompletion { action() }.let { }
@@ -735,7 +745,7 @@ internal class FakeQuicConnection(
         return ENDED.asEnd()
     }
 
-    override suspend fun handleStreamsBlock(
+    override suspend fun acceptEachStreamBlock(
         onThrow: StreamOnThrow,
         handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
     ): End {

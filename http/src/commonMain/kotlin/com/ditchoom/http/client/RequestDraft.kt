@@ -15,6 +15,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.SyntaxKind
 import com.ditchoom.http.count
 import com.ditchoom.io.keptMemory
 import com.ditchoom.sansio.FieldName
@@ -150,6 +151,15 @@ internal class RequestDraft(
     var replay: ReplaySafety = ReplaySafety.Unsafe
     private val target = StringBuilder(64)
     private var queries = 0
+
+    /** Whether a value given for a segment was nothing but one or two dots. */
+    private sealed interface Dots {
+        object None : Dots
+
+        object InAValue : Dots
+    }
+
+    private var dots: Dots = Dots.None
     private val digits = StringBuilder(20)
     private var whole = RequestContent.Whole()
 
@@ -200,6 +210,7 @@ internal class RequestDraft(
         replay = route.replay
         target.setLength(0)
         queries = 0
+        dots = Dots.None
         fields.clear()
         fields.add(FieldNames.Host, authority)
         for (i in route.names.indices) fields.add(route.names[i], route.values[i])
@@ -211,7 +222,27 @@ internal class RequestDraft(
         if (queries == 0 && literal.indexOf('?') >= 0) queries = 1
     }
 
-    fun segment(value: CharSequence) = percentEncode(value, target, ::keptInSegment)
+    fun segment(value: CharSequence) {
+        percentEncode(value, target, ::keptInSegment)
+        if (value.length in 1..2 && value.all { it == '.' }) dots = Dots.InAValue
+    }
+
+    /**
+     * The target is whole. A value that made a segment `.` or `..` would have the server answer for another path, and an escape does not
+     * help: `%2E%2E` is the same segment (RFC 3986 section 6.2.2.2). What stands in a literal or a raw path is the app's own word.
+     */
+    fun refuseDotSegments() {
+        if (dots === Dots.None) return
+        var from = 0
+        while (true) {
+            var to = from
+            while (to < target.length && target[to] != '/' && target[to] != '?') to++
+            val isDots = to - from in 1..2 && (from until to).all { target[it] == '.' }
+            if (isDots) throw InvalidSyntax(SyntaxKind.RequestTarget, from)
+            if (to == target.length || target[to] == '?') return
+            from = to + 1
+        }
+    }
 
     fun segment(value: Long) {
         target.append(value)

@@ -21,7 +21,7 @@ The fixture format separates two kinds of recorded data, because they are used d
 
 | Event | Replay seam |
 |---|---|
-| `DatagramIn(bytes, from: PathKey)` | `UdpChannel` stub |
+| `DatagramIn(bytes, from: PeerKey)` | `UdpChannel` stub |
 | `SocketError(errno/type)` | `UdpChannel` / socket stub |
 | `NetworkStateChanged(NetworkState: Unknown/Offline/LinkLocal/Routable)` | scripted `NetworkMonitor.state` |
 | `LivenessResult(Alive/Dead/Unknown)` | scripted `Liveness` (#222) |
@@ -133,7 +133,7 @@ Output is a **versioned fixture bundle**. Consumers enable the recorder in a deb
 
 All capture lands on existing seams except path stats:
 
-1. **Datagram I/O** — a `UdpChannel` decorator wrapped around the channel passed to `QuicheDriver` (single platform-neutral choke point: one `send` in `flushOutgoing`, one `receive` in `udpReaderLoop`; same wrapper on the server's per-connection channels). Records `(t, dir, len, PathKey)` + payload.
+1. **Datagram I/O** — a `UdpChannel` decorator wrapped around the channel passed to `QuicheDriver` (single platform-neutral choke point: one `send` in `flushOutgoing`, one `receive` in `udpReaderLoop`; same wrapper on the server's per-connection channels). Records `(t, dir, len, PeerKey)` + payload.
 2. **Connectivity** — record the monitor's `MonitorCapability` once, then collect `NetworkMonitor.state` (one `StateFlow<NetworkState>`; every platform producer writes only this). One collector, so the recorded stream is time-ordered rather than interleaved by the scheduling of two independent collectors.
 3. **Typed errors** — the four per-platform mapper funnels (`wrapJvmException`, Linux `mapErrnoToException`, Apple `NWSocketWrapper.mapSocketException`, Node mapping) plus the QUIC close reason at `QuicheDriver.resolveCloseError()`.
 4. **Lifecycle** — collect `QuicheDriver.state` + `QuicheDriver.pathState` (QUIC) and `ReconnectingConnection.state` (transport); reconnect attempts and liveness teardowns already surface there. Probe outcomes via a decorating `Liveness`.

@@ -6,15 +6,16 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
 import java.nio.channels.DatagramChannel
@@ -44,7 +45,7 @@ class DualStackWildcardBindTests {
                         serveQuicOnCore(
                             BindTo.at(IpAddress(host), LocalPort.At(Port(port))),
                             platformTlsConfig(),
-                            OPTIONS,
+                            OPTIONS.forServer(),
                             memory = leakedMemory(),
                         ) { "served" }
                     val failed = assertIs<QuicServe.Failed>(served, "a serve on $host port $port while 0.0.0.0:$port is held")
@@ -55,9 +56,9 @@ class DualStackWildcardBindTests {
 
     private companion object {
         val OPTIONS =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

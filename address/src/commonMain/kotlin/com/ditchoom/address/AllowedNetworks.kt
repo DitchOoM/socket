@@ -62,7 +62,10 @@ public sealed interface InterfaceKind : NetworkMatch {
     public data object Wired : InterfaceKind
 }
 
-/** The interface that holds [address] now. */
+/**
+ * The interface that holds [address] now, in whichever form the system writes it: an IPv4-mapped IPv6 address is the IPv4 one, and an address
+ * with no zone is that address on any interface.
+ */
 @Value
 public class InterfaceHolding(
     public val address: IpAddress,
@@ -172,6 +175,27 @@ private fun namesOrHolds(
         when (it) {
             is InterfaceKind -> false
             is InterfaceName -> network.named == InterfaceNamed.As(it)
-            is InterfaceHolding -> it.address in network.addresses
+            is InterfaceHolding -> network.addresses.any { held -> isTheSame(it.address, held, network.named) }
         }
     }
+
+/**
+ * Whether [asked] and [held] are one address of the interface [named]: IPv4 in its IPv6 form is IPv4, and a zone tells two only where both
+ * have one that can be compared, a zone by name being the interface's own name.
+ */
+@OptIn(InternalAddressApi::class)
+private fun isTheSame(
+    asked: IpAddress,
+    held: IpAddress,
+    named: InterfaceNamed,
+): Boolean {
+    val a = asked.unmapped()
+    val b = held.unmapped()
+    if (a.withoutZone() != b.withoutZone()) return false
+    if (a !is IpAddress.V6 || b !is IpAddress.V6) return true
+    val zone = a.zone
+    return zone == Zone.None ||
+        b.zone == Zone.None ||
+        zone == b.zone ||
+        (zone is Zone.Named && named == InterfaceNamed.As(zone.name))
+}

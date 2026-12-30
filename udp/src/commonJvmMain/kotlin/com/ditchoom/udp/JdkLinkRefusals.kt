@@ -4,6 +4,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramSendError
 import java.io.IOException
 import java.net.BindException
 import java.nio.channels.ClosedChannelException

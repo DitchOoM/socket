@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -26,6 +27,8 @@ class ServerConnFreedHandleTests {
         stub.pathStats =
             listOf(
                 QuicPathStats(
+                    local = PeerKey.Unknown,
+                    remote = PeerKey.Unknown,
                     validationState = 0L,
                     active = true,
                     recv = 0L,

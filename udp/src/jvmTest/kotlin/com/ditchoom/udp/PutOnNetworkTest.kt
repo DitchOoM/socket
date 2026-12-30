@@ -97,8 +97,6 @@ class PutOnNetworkTest {
                 }
             } catch (_: UdpConnectException) {
                 false
-            } catch (_: DatagramSendException) {
-                false
             } finally {
                 server.close()
             }

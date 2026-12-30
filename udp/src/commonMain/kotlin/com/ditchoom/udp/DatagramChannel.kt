@@ -32,7 +32,7 @@ interface OnePeerDatagramChannel : Datagrams.OnePeer {
     /** The control-plane capabilities of this socket (§7.2). Consult, never assume. */
     val capabilities: DatagramCapabilities
 
-    /** [send] with the control plane [options]. Never waits; a failure that is not a [DatagramSend.Dropped] throws [DatagramSendException]. */
+    /** [send] with the control plane [options]. Never waits, and answers what the socket did. */
     fun send(
         payload: ReadBuffer,
         options: DatagramSendOptions,
@@ -58,7 +58,7 @@ interface AnyPeerDatagramChannel : Datagrams.AnyPeer {
     /** The control-plane capabilities of this socket (§7.2). Consult, never assume. */
     val capabilities: DatagramCapabilities
 
-    /** [send] with the control plane [options]. Never waits; a failure that is not a [DatagramSend.Dropped] throws [DatagramSendException]. */
+    /** [send] with the control plane [options]. Never waits, and answers what the socket did. */
     fun send(
         to: SocketAddress,
         payload: ReadBuffer,

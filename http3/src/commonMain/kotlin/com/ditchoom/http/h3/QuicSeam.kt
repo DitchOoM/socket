@@ -25,11 +25,13 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.io.within
+import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ObservableQuicLink
+import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
@@ -55,6 +57,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlin.concurrent.Volatile
@@ -128,6 +131,16 @@ internal class QuicLink(
             else -> true
         }
 
+    /** [BesideTheVpn.isBesideVpn] of the connection; never for one that does not say. */
+    fun isBesideVpn(): Boolean =
+        when (val said = connection) {
+            is BesideTheVpn -> said.isBesideVpn()
+            else -> false
+        }
+
+    /** [QuicConnection.answering] of the connection. */
+    val answering: StateFlow<PeerAnswering> get() = connection.answering
+
     /** The connection's HTTP datagrams, by the request stream they belong to. */
     val datagramRoutes = HttpDatagramRoutes(this)
 
@@ -154,10 +167,10 @@ internal class QuicLink(
     /**
      * Runs [handler] for every stream the peer opens, and returns how the connection ended once it has and every
      * handler has returned. One stream's handler runs one step at a time; the handlers of different streams may run at
-     * the same time, so state they share must be synchronized (see [QuicConnection.handleStreams]). [abandoned] is told of
+     * the same time, so state they share must be synchronized (see [QuicConnection.acceptEachStream]). [abandoned] is told of
      * each bidirectional one whose reading ends early, from its arrival on: before [handler] looks at it.
      */
-    suspend fun handleStreams(
+    suspend fun acceptEachStream(
         abandoned: ReceiveAbandoned,
         handler: suspend (H3Stream) -> Unit,
     ): QuicConnectionEnd =
@@ -166,7 +179,7 @@ internal class QuicLink(
             // request's HEADERS say whether it may run before the handshake is confirmed, RFC 8470 section 3), and its handle
             // stays with the stream for the handler that must wait for the handshake.
             launch { val _ = connection.acceptUniEach { arrival -> handler(H3Stream.arrivedUni(arrival, pool, config, watch)) } }
-            // The end of each accept loop is the connection's, which awaitConnectionEnd answers below.
+            // The end of each accept loop is the connection's, which awaitQuicEnd answers below.
             val _ =
                 connection.acceptEach { arrival ->
                     val stream = H3Stream.arrived(arrival, pool, config, watch, abandoned)
@@ -176,11 +189,11 @@ internal class QuicLink(
                         stream.readingOver()
                     }
                 }
-            connection.awaitConnectionEnd()
+            connection.awaitQuicEnd()
         }
 
     /** Suspends until the connection has ended, and returns how. */
-    suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitConnectionEnd()
+    suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitQuicEnd()
 
     /** Closes the connection at once with the HTTP/3 [errorCode] as its application error. */
     suspend fun closeWithError(errorCode: Long) {
@@ -195,7 +208,7 @@ internal class QuicLink(
         openFailed(why, direction)
         return Http3TransportException(
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitConnectionEnd())
+                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitQuicEnd())
                 StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
                 is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             },
@@ -209,7 +222,7 @@ internal class QuicLink(
     ) {
         val told =
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(connection.awaitConnectionEnd())
+                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(connection.awaitQuicEnd())
                 StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.OpenDeadlinePassed
                 is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             }

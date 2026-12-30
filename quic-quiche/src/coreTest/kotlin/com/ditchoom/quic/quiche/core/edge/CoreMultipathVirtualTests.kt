@@ -2,18 +2,19 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.quiche.CarryOrder
 import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.PathIdLimit
 import com.ditchoom.quic.quiche.PathOpening
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
-import com.ditchoom.quic.quiche.StreamPlace
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.path.PATHS_AHEAD
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -72,7 +73,7 @@ class CoreMultipathVirtualTests {
         assertTrue(with <= without, "$with with two paths, $without with one")
     }
 
-    private fun hop(options: QuicOptions): Duration {
+    private fun hop(options: QuicClientOptions): Duration {
         var wait = Duration.ZERO
         standbyRun(options, delivery = Delivery.ToAddress) { run ->
             run.pair.runFor(3.seconds)
@@ -219,7 +220,7 @@ class CoreMultipathVirtualTests {
             assertTrue(onWifi.size > 5 && onMobile.size > 5, "${onWifi.size} answers left on Wi-Fi, ${onMobile.size} on mobile")
         }
 
-    /** What a client does that sends every second request over path 1 while path 0 carries: there is no public call for it yet. */
+    /** What a client does whose path 1 carries for each second request, and path 0 for the others: there is no public call for it yet. */
     private class AsksOnTheSecondPath(
         private val inner: QuicheApi,
     ) : QuicheApi by inner {
@@ -231,7 +232,8 @@ class CoreMultipathVirtualTests {
             fin: Boolean,
         ): StreamSendStep =
             inner.connStreamSendStep(conn, streamId, buf, bufLen, fin).also {
-                if (streamId.id % EVERY_SECOND != 0L) inner.connSetStreamPlace(conn, streamId, StreamPlace.prefer(MultipathId(1)))
+                val path = if (streamId.id % EVERY_SECOND != 0L) MultipathId(1) else MultipathId.First
+                inner.connCarryOnPath(conn, CarryOrder.on(path))
             }
     }
 

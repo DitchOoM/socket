@@ -12,10 +12,24 @@ import kotlin.test.assertTrue
 
 /** What a connection's end holds for its readers: lent in order, in copies that follow what the reads use, and left where it is. */
 class RestedTests {
-    private fun rested(size: Int): Rested {
+    private fun piece(
+        size: Int,
+        first: Int = 0,
+    ): Rested {
         val from = BufferFactory.Default.allocate((size + 3).bytes)
-        repeat(size + 3) { from.writeByte((it - 2).toByte()) }
+        repeat(size + 3) { from.writeByte((first + it - 2).toByte()) }
         return Rested.of(from, 2, size)
+    }
+
+    /** The bytes of [sizes], each piece going on where the one before it ends. */
+    private fun rested(vararg sizes: Int): RestedRun {
+        val run = RestedRun()
+        var first = 0
+        for (size in sizes) {
+            run.add(piece(size, first))
+            first += size
+        }
+        return run
     }
 
     private fun PlatformBuffer.next(count: Int): List<Byte> = List(count) { readByte() }
@@ -61,29 +75,46 @@ class RestedTests {
         }
     }
 
-    private fun held(end: HeldEnd = HeldEnd.Finished) = HeldStream(listOf(rested(10), rested(5)), end, BufferFactory.Default)
+    private fun held(end: HeldEnd = HeldEnd.Finished) = HeldStream(rested(10, 5), end, BufferFactory.Default)
 
     @Test
     fun oneReadAtATimeHasTheNextBytes() {
         val held = held()
         val lent = assertIs<HeldTake.Bytes>(held.lend(1)).buffer
         assertSame<HeldLend>(HeldTake.Busy, held.lend(1))
-        assertSame<HeldTake>(HeldTake.Busy, held.take())
         lent.next(4)
         held.back(lent.remaining())
-        assertEquals(bytes(4..9), assertIs<HeldTake.Bytes>(held.take()).buffer.next(6))
-        assertEquals(5L, held.remaining())
-        assertEquals(bytes(0..4), assertIs<HeldTake.Bytes>(held.take()).buffer.next(5))
+        assertEquals(11L, held.remaining())
+        assertEquals(bytes(4..14), assertIs<HeldTake.Bytes>(held.lend(11)).buffer.next(11), "in how many pieces they came is not seen")
+        held.back(0)
         assertEquals(Owed.Yes, held.owed(), "the end")
-        assertSame<HeldTake>(HeldTake.Finished, held.take())
+        assertSame<HeldLend>(HeldOver.Finished, held.lend(1))
         assertEquals(Owed.No, held.owed())
     }
 
     @Test
-    fun aReadThatNeedsMoreThanIsInOnePieceLeavesItForAnother() {
+    fun aReadThatNeedsMoreThanOnePieceHasThemJoinedAndOnlyMoreThanThereAreIsShort() {
         val held = held()
-        assertSame<HeldLend>(HeldLend.Short, held.lend(11))
-        assertEquals(10, assertIs<HeldTake.Bytes>(held.lend(10)).buffer.remaining())
+        assertSame<HeldLend>(HeldLend.Short, held.lend(16))
+        val lent = assertIs<HeldTake.Bytes>(held.lend(15)).buffer
+        assertEquals(bytes(0..11), lent.next(12))
+        held.back(lent.remaining())
+        assertEquals(bytes(12..14), assertIs<HeldTake.Bytes>(held.lend(3)).buffer.next(3))
+    }
+
+    @Test
+    fun whatAReaderKeptIsReadBeforeWhatTheEndHeldAndThenComesTheStreamsEnd() {
+        val kept = rested(4)
+        val held = HeldStream(RestedRun().also { it.add(piece(6, 4)) }, HeldEnd.Finished, BufferFactory.Default)
+        held.behind(kept)
+        assertEquals(10, kept.remaining)
+        assertEquals(bytes(0..9), kept.lend(10, BufferFactory.Default).next(10))
+        assertSame(HeldOver.Finished, held.over())
+        assertSame<HeldLend>(HeldOver.Finished, held.lend(1))
+        // Nothing is there twice.
+        held.behind(kept)
+        kept.back(0)
+        assertEquals(0, kept.remaining)
     }
 
     @Test
@@ -92,7 +123,7 @@ class RestedTests {
         assertIs<HeldTake.Bytes>(held.lend(1))
         held.free()
         held.back(3)
-        assertSame<HeldLend>(HeldTake.Closed, held.lend(1))
+        assertSame<HeldLend>(HeldOver.Closed, held.lend(1))
         assertEquals(0L, held.remaining())
         assertEquals(Owed.No, held.owed())
     }

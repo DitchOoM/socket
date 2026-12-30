@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.conn.Rested
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.BufferSeat
 
@@ -153,16 +154,28 @@ internal class LentBytes(
         until = kept
     }
 
-    /** After the connection's end, with bytes kept: they rest, in memory nobody has to give back, and the buffer goes back. */
-    fun rest() {
-        val rested =
-            when (val now = storage) {
-                is ReadStorage.Resting, is ReadStorage.Nothing -> return
-                is ReadStorage.InHand -> now.rested.also { it.back(until - from) }
-                is ReadStorage.Live -> Rested.of(now.buffer, from, until - from)
-            }
+    /**
+     * After the connection's end: what is kept rests, in memory nobody has to give back, and the buffer goes back. [follows] puts what the end held of
+     * the stream behind it, so a reader finds all that was received in one place, wherever quiche or a block had left it.
+     */
+    inline fun rest(follows: (RestedRun) -> Unit) {
+        val rested = resting()
+        follows(rested)
+        rests(rested)
+    }
+
+    /** What is kept, as it rests. */
+    fun resting(): RestedRun =
+        when (val now = storage) {
+            is ReadStorage.Nothing -> RestedRun()
+            is ReadStorage.Resting -> now.rested
+            is ReadStorage.InHand -> now.rested.also { it.back(until - from) }
+            is ReadStorage.Live -> RestedRun().also { if (until > from) it.add(Rested.of(now.buffer, from, until - from)) }
+        }
+
+    fun rests(rested: RestedRun) {
         val done = storage
-        storage = ReadStorage.Resting(rested)
+        storage = if (rested.remaining == 0) ReadStorage.Nothing else ReadStorage.Resting(rested)
         address = NOWHERE
         from = 0
         until = 0
@@ -178,6 +191,13 @@ internal class LentBytes(
         from = 0
         until = buffer.limit()
     }
+
+    /** Whether a reader that has the bytes in hand sees all there are: what rests behind them is shown it once it is lent more. */
+    fun shown(): Shown =
+        when (val now = storage) {
+            is ReadStorage.InHand -> if (now.rested.remaining > 0) Shown.Part else Shown.All
+            is ReadStorage.Live, is ReadStorage.Resting, is ReadStorage.Nothing -> Shown.All
+        }
 
     /** Moves the kept bytes to the buffer's start, so the room after them is whole again. */
     fun compact() {
@@ -234,6 +254,9 @@ internal class LentBytes(
     }
 }
 
+/** Whether a reader is shown every byte there is, or more wait behind those in its hand. */
+internal enum class Shown { All, Part }
+
 /**
  * The memory a stream's bytes are in: an idle read buffer ([IdleBuffer]) or one as large as a frame. What the reads left when the
  * connection ended rests, and a read after the end has a copy of the next of it in hand.
@@ -257,12 +280,12 @@ internal sealed interface ReadStorage {
     ) : Live(buffer)
 
     class Resting(
-        val rested: Rested,
+        val rested: RestedRun,
     ) : ReadStorage
 
     class InHand(
         buffer: PlatformBuffer,
-        val rested: Rested,
+        val rested: RestedRun,
     ) : InMemory(buffer)
 
     /** No bytes, and no memory. */

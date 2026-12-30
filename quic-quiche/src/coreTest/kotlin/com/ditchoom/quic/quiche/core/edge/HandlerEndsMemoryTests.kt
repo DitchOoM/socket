@@ -13,8 +13,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -94,7 +94,7 @@ class HandlerEndsMemoryTests {
                 val memory = EachOnce()
                 val threw = CompletableDeferred<Unit>()
                 withCoreServer(realClock, sends = rule, factory = memory, onConnection = { core ->
-                    core.public().handleStreams {
+                    core.public().acceptEachStream {
                         val stream = assertIs<CoreReceiveStream>(this)
                         stream.seam.read { it.readByte() }.getOrElse { throw AssertionError("nothing to read: $it") }
                         threw.complete(Unit)
@@ -125,7 +125,7 @@ class HandlerEndsMemoryTests {
             val memory = EachOnce()
             val read = CompletableDeferred<Unit>()
             withCoreServer(realClock, sends = rule, factory = memory, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = assertIs<CoreBidiStream>(this)
                     assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(payload()))
                     read.await()

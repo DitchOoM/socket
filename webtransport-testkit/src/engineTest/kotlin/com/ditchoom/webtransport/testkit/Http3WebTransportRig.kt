@@ -1,5 +1,5 @@
 
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalQuicApi::class)
 
 package com.ditchoom.webtransport.testkit
 
@@ -33,16 +33,18 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportReceiveStream
@@ -83,7 +85,7 @@ internal class Http3WebTransportRig(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val owner = ConnectionScope(scope)
     private val tls = engineTestTlsConfig()
-    private val options = QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
+    private val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
 
     private val engine =
         Http3WebTransport(
@@ -123,7 +125,14 @@ internal class Http3WebTransportRig(
         val serving =
             scope.launch {
                 // On a listener, as one a relay hands out is served; `bindHttp3` with its own port is the plain server's below and :http3's.
-                bindQuic(Quiche, BindTo.at(loopback, LocalPort.Ephemeral), Alpn(Http3Alpn), tls, options.forWebTransportServer(), served) {
+                bindQuic(
+                    Quiche,
+                    BindTo.at(loopback, LocalPort.Ephemeral),
+                    Alpn(Http3Alpn),
+                    tls,
+                    options.forServer().forWebTransportServer(),
+                    served,
+                ) {
                     val listener = this
                     port.complete(listener.port.number)
                     coroutineScope {
@@ -182,7 +191,7 @@ internal class Http3WebTransportRig(
                     Quiche,
                     tls = tls,
                     at = BindTo.at(loopback, LocalPort.Ephemeral),
-                    quicOptions = options,
+                    quicOptions = options.forServer(),
                     options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.Off),
                     onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
                     onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },

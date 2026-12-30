@@ -21,7 +21,7 @@ import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
@@ -96,9 +96,9 @@ internal suspend fun QuicConnection.acceptReplaySafe(each: suspend (QuicStream, 
         }
     }
 
-/** [handleStreams] handing each stream to [handler] as a [QuicByteStream]; a failed handler's halves are abandoned with code 0x2. */
-internal suspend fun CoreConnection.handleStreams(handler: suspend (QuicByteStream) -> Unit): StreamsHandled =
-    handleStreams(
+/** [acceptEachStream] handing each stream to [handler] as a [QuicByteStream]; a failed handler's halves are abandoned with code 0x2. */
+internal suspend fun CoreConnection.acceptEachStream(handler: suspend (QuicByteStream) -> Unit): StreamsHandled =
+    acceptEachStream(
         Handled.Both,
         shape = { it to byteStream(it) },
         fail = { (incoming, _) -> failed(incoming, QuicAppErrorCode(0x2L)) },

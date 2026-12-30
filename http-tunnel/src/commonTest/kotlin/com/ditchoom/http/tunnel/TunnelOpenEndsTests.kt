@@ -2,13 +2,19 @@
 
 package com.ditchoom.http.tunnel
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.tunnel.testkit.Http2Peer
 import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Transport
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,6 +26,7 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -36,6 +43,17 @@ import kotlin.test.assertTrue
  * forced: the connection runs when the test's scheduler does, and a caller on [Stepped] when it is told to.
  */
 class TunnelOpenEndsTests {
+    private companion object {
+        /** HEADERS on stream 1 with END_HEADERS: `:status 200`. */
+        val OK_ON_STREAM_1: ReadBuffer
+            get() {
+                val frame = BufferFactory.managed().allocate(10.bytes)
+                for (byte in listOf(0, 0, 1, 1, 4, 0, 0, 0, 1, 0x88)) frame.writeByte(byte.toByte())
+                frame.resetForRead()
+                return frame
+            }
+    }
+
     /** Runs what was dispatched when told to. */
     private class Stepped : CoroutineDispatcher() {
         private val tasks = ArrayDeque<Runnable>()
@@ -130,6 +148,82 @@ class TunnelOpenEndsTests {
             assertTrue(opening.isCancelled)
             assertTrue(link.clientWrites.isClosedForSend, "the connection is still open")
             assertEquals(0, memory.outstanding, "buffers nobody will give back")
+        }
+
+    @Test
+    fun anHttp2OpenAfterADialThatFailedDialsAgain() =
+        runTest {
+            var dials = 0
+            val down = End.Lost(LossKind.Other)
+            val unreachable =
+                object : Transport by ScriptedTransport(link, memory) {
+                    override suspend fun run(session: Driven): Failure {
+                        dials++
+                        return down
+                    }
+                }
+            val tunnels = Http2Tunnels(unreachable, scopeOfConnections())
+            assertIs<TunnelRefusal.Unavailable>(assertIs<TunnelOpen.Refused>(answerOf(async { tunnels.open(request) })).why)
+            assertEquals(1, dials)
+            assertIs<TunnelRefusal.Unavailable>(assertIs<TunnelOpen.Refused>(answerOf(async { tunnels.open(request) })).why)
+            assertEquals(2, dials, "the network may be back: a dial that failed says nothing of the next one")
+        }
+
+    @Test
+    fun aSecondHttp2OpenGoesOverTheConnectionOfTheFirst() =
+        runTest {
+            var dials = 0
+            val counted =
+                object : Transport by ScriptedTransport(link, memory) {
+                    override suspend fun run(session: Driven): Failure {
+                        dials++
+                        Http2Peer(link, backgroundScope)
+                        return ScriptedTransport(link, memory).run(session)
+                    }
+                }
+            val tunnels = Http2Tunnels(counted, scopeOfConnections())
+            val first = async { tunnels.open(request) }
+            runCurrent()
+            link.peerSends(OK_ON_STREAM_1)
+            val opened = assertIs<TunnelOpen.Opened>(answerOf(first))
+            val second = async { tunnels.open(request) }
+            runCurrent()
+            assertEquals(1, dials)
+            second.cancel()
+            opened.stream.abort()
+            settle()
+        }
+
+    /** A server ends its connections one day, by a restart if by nothing else: the opener is not over with the connection it dialled. */
+    @Test
+    fun anHttp2OpenAfterItsConnectionEndedDialsAnotherAndIsServed() =
+        runTest {
+            val links = ArrayList<ScriptedLink>()
+            // The transport runs on the real clock: that a connection has ended is waited for.
+            val ended = Channel<Unit>(Channel.UNLIMITED)
+            val each =
+                object : Transport by ScriptedTransport(link, memory) {
+                    override suspend fun run(session: Driven): Failure {
+                        val link = ScriptedLink().also { links += it }
+                        Http2Peer(link, backgroundScope)
+                        try {
+                            return ScriptedTransport(link, memory).run(session)
+                        } finally {
+                            ended.trySend(Unit).let { }
+                        }
+                    }
+                }
+            val tunnels = Http2Tunnels(each, scopeOfConnections())
+            for (round in 1..2) {
+                val opening = async { tunnels.open(request) }
+                runCurrent()
+                assertEquals(round, links.size, "one connection for each round")
+                links.last().peerSends(OK_ON_STREAM_1)
+                assertIs<TunnelOpen.Opened>(answerOf(opening)).stream.abort()
+                links.last().peerFinishes()
+                ended.receive()
+                runCurrent()
+            }
         }
 
     @Test

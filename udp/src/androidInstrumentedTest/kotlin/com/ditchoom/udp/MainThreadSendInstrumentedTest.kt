@@ -182,12 +182,7 @@ class MainThreadSendInstrumentedTest {
             }
         }
 
-    private inline fun outcomeOf(send: () -> DatagramSend): String =
-        try {
-            send().toString()
-        } catch (e: DatagramSendException) {
-            "threw ${e.error}"
-        }
+    private inline fun outcomeOf(send: () -> DatagramSend): String = send().toString()
 
     @Test
     fun theAppsPolicyIsBackExactlyAfterASend() =

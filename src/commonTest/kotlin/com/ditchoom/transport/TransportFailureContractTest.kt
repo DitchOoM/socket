@@ -17,6 +17,8 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.OurSide
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
@@ -31,6 +33,7 @@ import com.ditchoom.sansio.testkit.contract.FailureTreeContract
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -49,6 +52,16 @@ class TransportFailureContractTest : FailureTreeContract() {
     fun aResetSaysThatThereIsNoConnectionWheneverItCame() {
         assertEquals<FailureKind>(FailureKind.noConnection, TransportFailure.Connect.ResetWhileConnecting(DIALED).kind)
         assertEquals<FailureKind>(FailureKind.noConnection, TransportFailure.Closed.ConnectionReset().kind)
+    }
+
+    /** What a write had out as its bound passed is said by both faces of the failure, the thrown one and the answered one. */
+    @Test
+    fun aWritesTimeoutKeepsWhatWasOutOnItsWayFromAnAnswerToAThrowAndBack() {
+        for (out in listOf(0L, 7L, 3_000_000_000L)) {
+            val thrown = DeadlinePassed(out).asWriteException(1.seconds)
+            assertEquals(out, assertIs<TransportFailure.Timeout.Write>(thrown.failure).bytesTaken)
+            assertEquals(out, assertIs<DeadlinePassed>(thrown.asFailure(OurSide.Open)).bytesTaken)
+        }
     }
 
     private fun notAllowed(why: DialRefusal) = TransportFailure.Connect.NotAllowed(ENDPOINT, why)
@@ -226,7 +239,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Timeout.CheckingAddress(1.seconds, DIALED, STALL),
             TransportFailure.Timeout.Handshake(STALL),
             TransportFailure.Timeout.Read(1.seconds, STALL),
-            TransportFailure.Timeout.Write(1.seconds, STALL),
+            TransportFailure.Timeout.Write(1.seconds, STALL, bytesTaken = 0),
             TransportFailure.Timeout.StreamOpen(1.seconds, STALL),
             TransportFailure.Resource.OutOfMemory(),
             TransportFailure.Resource.DescriptorsExhausted(EXHAUSTION),
@@ -238,6 +251,7 @@ private fun allLeaves(): List<TransportFailure> {
             TlsFault.HandshakeFailed(DETAIL),
             TlsFault.CertificateInvalid(DETAIL),
             TlsFault.Platform(DETAIL),
+            TlsFault.IdentityNotMade(DETAIL),
             TlsFault.RefusedByPeer(TlsAlert(48), TlsIoPhase.Handshake),
             TlsFault.RefusedByPeer(TlsAlert(116), TlsIoPhase.Read),
             TlsFault.RefusedByPeerAs(listOf(TlsAlert(46), TlsAlert(116)), TlsIoPhase.Read),
@@ -323,6 +337,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TlsFault.HandshakeFailed -> "HandshakeFailed"
         is TlsFault.CertificateInvalid -> "CertificateInvalid"
         is TlsFault.Platform -> "TlsPlatform"
+        is TlsFault.IdentityNotMade -> "IdentityNotMade"
         is TlsFault.RefusedByPeer -> "RefusedByPeer"
         is TlsFault.RefusedByPeerAs -> "RefusedByPeerAs"
         is TlsFault.IoFailed -> "IoFailed"

@@ -10,9 +10,10 @@ import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldEnd
+import com.ditchoom.quic.quiche.core.conn.HeldOver
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.conn.HeldStream
-import com.ditchoom.quic.quiche.core.conn.HeldTake
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -68,11 +69,11 @@ class RealEdgeUnreadModel : EdgeUnreadModel() {
             ChainHome.NotKept,
             watch = EdgeWatch(TestTimeSource()),
         )
-    private val held = HeldReads(mapOf(STREAM.id to HeldStream(emptyList(), HeldEnd.Finished, BufferPool.io)), emptyMap())
+    private val held = HeldReads(mapOf(STREAM.id to HeldStream(RestedRun(), HeldEnd.Finished, BufferPool.io)), emptyMap())
 
     override fun end() = edge.ended(ConnEnd.ByPeerTransport(QuicError.NoError), held, CloseOutcome.NotAsked, HandshakeFate.NotCompleted)
 
-    override fun read(): Boolean = edge.lend(STREAM, 1) is HeldTake.Finished
+    override fun read(): Boolean = edge.lend(STREAM, 1) is HeldOver.Finished
 
     override fun saysUnread(): Boolean = edge.unread.value is QuicUnreadAtClose.Unread
 

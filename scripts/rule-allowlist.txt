@@ -6,7 +6,6 @@
 # Added when the scope reached a module's src/main: api-ksp and http-ksp.
 # F3/F4/F8/F9 edge cases (a12-listener-edges): tests on real sockets, and the host facts they read.
 file/src/commonMain/kotlin/com/ditchoom/file/FileLink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-file-path/src/commonMain/kotlin/com/ditchoom/file/path/FilePath.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 file/src/commonMain/kotlin/com/ditchoom/file/FilePosition.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/TunnelPipe.kt|N|1|the caller has its memory back only when nobody reads it, so no time limit can end this wait; the pump was asked first and answers from a copy, which does not wait for the peer (ByteLink.letGo; GivenUpWriteLincheckTest)
 file/src/commonMain/kotlin/com/ditchoom/file/FileLock.kt|N|1|(b) giving a lock up closes one local descriptor (Node: one listening socket): no peer to wait for, it ends when the OS call returns
@@ -59,9 +58,9 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/ConnectHttp3.kt|N|2|(b) 
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|N|1|(b) resetQuietly sends RESET_STREAM/STOP_SENDING and returns; it does not wait for the peer
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Lane.kt|N|1|(b) the lane's close returns once the connection is closed (its own bound), and the end it then notes is already decided: the connection's awaitEnd answers at once
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|N|1|(b) resetQuietly then notEstablished: a reset and a local state change, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|N|2|(a)/(b) stopAccepting waits for the goodbye, which ControlOut settles when the role ends before the control stream opens (Http3GoodbyeBeforeControlVirtualTest); the second GOAWAY waits one smoothed RTT on the config clock; the lock is held only for short list edits
@@ -69,7 +68,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:lock|2|bu
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|N|1|(b) resetQuietly cuts one request stream: a reset, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerResponse.kt|Z:message-exception|5|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/UdpTunnelClient.kt|N|1|(b) resetQuietly cuts the tunnel's request stream: a reset, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/UdpProxyServing.kt|N|1|(b) resetQuietly cuts the tunnel's request stream: a reset, no peer wait
@@ -152,7 +151,7 @@ io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|N|2|(b) same wai
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PackingWriter.kt|Z:nullable|23|burn-down: predates the rule, not a measured performance exception; the links of its pre-allocated chains, where a wrapper would allocate on each write
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|11|burn-down: predates the rule, not a measured performance exception
+io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 io/src/commonMain/kotlin/com/ditchoom/io/chunk/ReceiveChunkPool.kt|Z:nullable|5|burn-down: four predate the rule; the fifth is the lazily made segment table (a CAS install of the first chunk made in each thirty-two)
 io/src/commonMain/kotlin/com/ditchoom/io/datagram/DatagramHost.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
@@ -177,7 +176,7 @@ io/src/jvmMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.jvm.kt|Z:boolean-p
 io/src/jvmMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 io/src/jvmTest/kotlin/com/ditchoom/io/chunk/StrictLentCrossThreadTest.kt|RT|2|(b) the proof is two real threads, one inside a read while the other ends the lending, the order forced with latches; the timeouts are hang guards
 io/src/wasmJsMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.wasmJs.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidApplicationContext.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidApplicationContext.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidNetworkMonitor.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/androidMain/kotlin/com/ditchoom/network/CellularStandby.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
@@ -190,9 +189,9 @@ src/commonJvmMain/kotlin/com/ditchoom/transport/JvmHostResolver.kt|U|2|a route p
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/internal/JvmNetworkId.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/commonMain/kotlin/com/ditchoom/network/NetworkMonitorScript.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/NetworkMonitorScript.kt|Z:message-exception|8|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/ObservationRelay.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-network-monitor/src/commonMain/kotlin/com/ditchoom/network/ScriptedNetworkMonitor.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/ScriptedNetworkMonitor.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/commonMain/kotlin/com/ditchoom/network/internal/BlockingWork.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/jsMain/kotlin/com/ditchoom/network/EnumerateInterfaces.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/jsMain/kotlin/com/ditchoom/network/JsNetworkMonitor.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -489,7 +488,6 @@ quic/src/commonMain/kotlin/com/ditchoom/quic/ScopedRead.kt|Z:nullable|2|burn-dow
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/X509PinFields.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/trust/PeerCertificateException.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/tuning/CongestionControl.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/BufferSeat.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|N|2|(b) closing a losing or unneeded attempt: the close of a connection that has no owner to wait for; a stall is reported (WaitKind.LosingAttemptClose), the close follows the connection own write policy
 src/commonMain/kotlin/com/ditchoom/transport/ConnectRace.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
@@ -800,7 +798,7 @@ tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsCloseWhileWritingTests.kt|RT|2
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxClosedAsItOpensTests.kt|RT|3|real integration: a TLS open over a real loopback socket is ended before each of its steps; the timeout is a hang guard, nothing is paced
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsTurnTests.kt|RT|2|real integration: TLS over real sockets on the owned loops; turns are counted, no time is measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsOpenAlertTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerTlsTests.kt|RT|10|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerTlsTests.kt|RT|11|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerTlsTests.kt|TC|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsChainRejectionTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsDuplexTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -953,7 +951,6 @@ udp/src/commonJvmMain/kotlin/com/ditchoom/udp/UdpSocket.jvm.kt|Z:nullable|2|burn
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/ConnectedReceiveAfterPortUnreachableTests.kt|RT|3|real integration or CPU proof: the host kernel answers real datagrams with ICMP port unreachable and a real non-blocking channel is polled; no clock can stand in for the kernel
 udp/src/commonJvmTest/kotlin/com/ditchoom/udp/JvmSendErrorMappingTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer markers: 24
 udp/src/commonMain/kotlin/com/ditchoom/udp/Datagram.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
-udp/src/commonMain/kotlin/com/ditchoom/udp/DatagramSendError.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LastOutHandoff.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOpen.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 udp/src/commonMain/kotlin/com/ditchoom/udp/LinkOwned.kt|N|1|(b) the immediate end drops the queue and closes sockets (finish): no wait; the finishing throw is bounded (a), see threw()
@@ -990,7 +987,7 @@ webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExt
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/WebTransportWasmExternals.kt|Z:nullable|9|the browser API as it is: a member a browser may not have, and a promise of nothing
 file/src/commonJvmMain/kotlin/com/ditchoom/file/JvmFileEngine.kt|Z:lock|2|the bounded blocking lane the files design names (platform threads, a queue sized by the lane's Busy bound): blocking file calls run there so they never run on a caller or an event loop; not a lock around state
 file/src/jsMain/kotlin/com/ditchoom/file/NodeFileEngine.kt|X|1|reviewed: the fold answers the directory entries and nothing suspends after it (the loop calls a plain block); not inlined into another module
-http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt|X|2|reviewed by hand, not proven: orReturn answers a plain class, not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
+http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt|X|1|reviewed by hand, not proven: orReturn answers a plain class, not inlined into another module; rewrite as a step that answers Any if a forced native test ever fails
 http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelCloseLeftTests.kt|TC|1|burn-down: convert to a clock of the test's own
 http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelPipeWriteOrderTests.kt|TC|2|burn-down: convert to a clock of the test's own
 http-tunnel/src/jvmTest/kotlin/com/ditchoom/http/tunnel/TunnelPipeAllocationTest.kt|TC|1|CPU or allocation proof: it counts what the real loops cost
@@ -1005,7 +1002,6 @@ io/src/commonTest/kotlin/com/ditchoom/io/PortionsTest.kt|TC|1|burn-down: convert
 io/src/commonTest/kotlin/com/ditchoom/io/pipe/LeavingAHalfReadStreamTests.kt|TC|1|burn-down: convert to a clock of the test's own
 io/src/jvmTest/kotlin/com/ditchoom/io/ScopeShapeAllocationTest.kt|TC|4|CPU or allocation proof: it counts what the real loops cost
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleServerTls.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
-tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/AppleTlsIdentities.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/ConnectStates.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWSocketWrapper.kt|Z:lock|2|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWSocketWrapper.kt|Z:nullable|6|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
@@ -1018,7 +1014,6 @@ tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwGatherSink.kt|Z:nullable|2|bur
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NwStateTrace.kt|Z:nullable|5|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/posixNativeImpl/kotlin/com/ditchoom/tcp/HandlerStart.posix.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/LoopBuffers.kt|Z:nullable|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
-tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatDeadlines.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatGathers.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatGathers.kt|Z:nullable|4|burn-down: the rules' scope grew to this folder (a build file adds it to a production set), no rule was weakened; predates the scope, not a measured performance exception
 tcp/src/seatShared/kotlin/com/ditchoom/tcp/internal/seat/SeatGathers.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
@@ -1527,7 +1522,6 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsPeerRulesTests.kt|RT|4|real socket
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/TlsMinimumVersionTests.kt|RT|1|real sockets: a scripted peer answers a real client's hello; the platform's TLS library decides, there is no clock to hold
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeServerAsksForANewHandshakeTests.kt|RT|1|real sockets: Node's own TLS server asks our client for a new handshake; Node's library decides, there is no clock to hold
 file/src/commonMain/kotlin/com/ditchoom/file/FileReader.kt|DC|1|a file read is never bounded: its chunks ignore the deadline, so the clock is never read
-io/src/commonMain/kotlin/com/ditchoom/io/message/MessageChannel.kt|DC|1|burn-down: a channel stream has no clock of its own to give; the channel's owner should pass the connection's
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteStreams.kt|DC|1|burn-down: a kit stream waits on the test's dispatcher but measures its bound on the process clock; it takes a clock parameter when the test kit moves to the hand clock
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryStreams.kt|DC|1|burn-down: as MemoryByteStreams: the pair of in-memory streams measures its bound on the process clock
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt|DC|1|a browser has no simulated time: its streams wait in real time

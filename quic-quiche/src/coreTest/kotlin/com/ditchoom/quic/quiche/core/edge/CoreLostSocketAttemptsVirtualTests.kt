@@ -7,7 +7,7 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.RouteSource
@@ -21,9 +21,9 @@ import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.RecordingWrites
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,9 +42,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreLostSocketAttemptsVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
@@ -265,7 +265,7 @@ class CoreLostSocketAttemptsVirtualTests {
         diesWhileStranded(oneSpare) { pair, asked -> assertEquals(asked, pair.opensAsked) }
 
     private fun diesWhileStranded(
-        options: QuicOptions,
+        options: QuicClientOptions,
         opened: (VirtualPair, Int) -> Unit,
     ) = VirtualPair.with(options) { pair ->
         pair.strandAMove(this)
@@ -336,7 +336,7 @@ class CoreLostSocketAttemptsVirtualTests {
         }
     }
 
-    private fun QuicOptions.recordedIn(told: MutableList<TraceEvent>): QuicOptions =
+    private fun QuicClientOptions.recordedIn(told: MutableList<TraceEvent>): QuicClientOptions =
         withTrace(Tracing.Captured(QuicTraceCapture.sharing { told += it }.withWrites(RecordingWrites.Through)))
 
     private fun assertNotToldItLivesOn(told: List<TraceEvent>) {
@@ -398,7 +398,7 @@ class CoreLostSocketAttemptsVirtualTests {
     }
 
     private fun lostWithNews(
-        options: QuicOptions,
+        options: QuicClientOptions,
         body: suspend CoroutineScope.(StandbyRun) -> Unit,
     ) = standbyRun(options, attached = false, body = body)
 

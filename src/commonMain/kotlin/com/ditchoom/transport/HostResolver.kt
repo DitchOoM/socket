@@ -96,6 +96,7 @@ internal expect fun platformHostResolver(): HostResolver
  * the families are interleaved starting with the family of the first address, so a family whose
  * every address is unreachable costs one attempt rather than all of them.
  */
+@InternalSocketApi
 fun happyEyeballsOrder(candidates: List<IpAddress>): List<IpAddress> {
     if (candidates.size < 2) return candidates
     val first = candidates.first().family

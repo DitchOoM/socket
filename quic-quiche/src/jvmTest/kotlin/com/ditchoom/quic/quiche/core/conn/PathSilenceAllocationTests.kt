@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicPathStats
@@ -102,6 +103,8 @@ class PathSilenceAllocationTests {
 
         fun pathStats(probes: Long) =
             QuicPathStats(
+                local = PeerKey.Unknown,
+                remote = PeerKey.Unknown,
                 validationState = 0,
                 active = true,
                 recv = 0,

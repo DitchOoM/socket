@@ -37,11 +37,11 @@ decode a persisted trace back into events, and `parse(e.toString()) == e` holds 
 
 ## Enabling capture on a client
 
-Set `QuicOptions.trace` to `Tracing.Captured(capture)` (it is `Tracing.Off` by default). The engine then wraps the connection's UDP channels
+Set the options' `trace` to `Tracing.Captured(capture)` (it is `Tracing.Off` by default). The engine then wraps the connection's UDP channels
 in a recording decorator and mirrors state/error/stats transitions onto your sink.
 
 ```kotlin
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -63,7 +63,7 @@ connectQuic(
     Quiche,
     Dial("example.com", 443),
     Alpn("myproto"),
-    QuicOptions.Default.withTrace(Tracing.Captured(capture)),
+    QuicClientOptions.Default.withTrace(Tracing.Captured(capture)),
     TransportConfig.Default.withConnectTimeout(15.seconds),
 ) {
     openStream {
@@ -95,7 +95,7 @@ connection records against its own clock origin. So for replayable per-connectio
 `sinkFor` **factory** constructor — it's invoked **once per accepted connection**, and returning a
 *fresh* sink each time keeps the connections isolated:
 
-```kotlin given="tlsConfig: QuicTlsConfig, quicOptions: QuicOptions"
+```kotlin given="tlsConfig: QuicTlsConfig, quicOptions: QuicServerOptions"
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.trace.TraceSink
 import java.io.File
@@ -341,7 +341,7 @@ mind on a trip:
 
 ## End-to-end
 
-1. **Capture** — set `QuicOptions.trace = Tracing.Captured(QuicTraceCapture(…))` and persist each `event.toString()`.
+1. **Capture** — set `trace = Tracing.Captured(QuicTraceCapture(…))` and persist each `event.toString()`.
 2. **Ship** the app minified (R8/ProGuard) and archive its `mapping.txt`. `STATE`/`ERROR` names land
    obfuscated in traces from the field.
 3. **Retrace** offline — feed the captured trace + `mapping.txt` to `TraceDeobfuscator` (or the

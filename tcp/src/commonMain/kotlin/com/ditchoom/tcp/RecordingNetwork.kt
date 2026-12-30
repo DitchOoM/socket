@@ -26,7 +26,6 @@ import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkStands
 import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.TransportException
@@ -91,10 +90,11 @@ public class RecordingNetwork private constructor(
         around: AroundVpn,
     ): NetworkStands = network.stands(route, around)
 
-    override suspend fun ended(
+    override suspend fun changed(
         route: DialRoute.Over,
         around: AroundVpn,
-    ): NetworkEnd = network.ended(route, around)
+        than: NetworkStands,
+    ): NetworkStands = network.changed(route, around, than)
 
     override fun allocateClient(
         config: TcpConfig,

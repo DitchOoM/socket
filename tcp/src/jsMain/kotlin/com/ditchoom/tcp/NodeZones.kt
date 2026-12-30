@@ -41,12 +41,12 @@ internal fun nodeAddress(
         Zone.None -> NodeAddress.Text(address.toString())
         is Zone.Named ->
             when (host) {
-                NodeHost.Other -> NodeAddress.Text(address.toString())
+                NodeHost.Mac, NodeHost.Other -> NodeAddress.Text(address.toString())
                 NodeHost.Windows -> interfaces().filter { it.name == zone.name.value }.asText(zone) { "$bare%${it.scope}" }
             }
         is Zone.Index ->
             when (host) {
-                NodeHost.Other -> interfaces().filter { it.scope == zone.index.value }.asText(zone) { "$bare%${it.name}" }
+                NodeHost.Mac, NodeHost.Other -> interfaces().filter { it.scope == zone.index.value }.asText(zone) { "$bare%${it.name}" }
                 NodeHost.Windows -> NodeAddress.Text(address.toString())
             }
     }

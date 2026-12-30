@@ -1,7 +1,7 @@
 package probe;
 
 import com.ditchoom.address.Dial;
-import com.ditchoom.quic.QuicOptions;
+import com.ditchoom.quic.QuicClientOptions;
 import com.ditchoom.quic.quiche.Quiche;
 import java.lang.invoke.MethodHandle;
 import kotlin.time.DurationKt;
@@ -21,7 +21,7 @@ final class Quic {
                         false,
                         Object.class,
                         Dial.class,
-                        QuicOptions.class,
+                        QuicClientOptions.class,
                         com.ditchoom.transport.TransportConfig.class,
                         long.class,
                         kotlin.coroutines.Continuation.class);
@@ -33,7 +33,7 @@ final class Quic {
                                         return (Object) connect.invoke(
                                                 Quiche.INSTANCE,
                                                 Dial.Companion.invoke("127.0.0.1", 9),
-                                                QuicOptions.Companion.getDefault(),
+                                                QuicClientOptions.Companion.getDefault(),
                                                 net.scope().getConfig(),
                                                 timeout,
                                                 c);

@@ -10,7 +10,7 @@ import kotlin.test.Test
 private val realClock = RealClock(RealTime.Cost)
 
 /**
- * What a server holds for each idle connection: established, offered, and handled by a [handleStreams] that waits for
+ * What a server holds for each idle connection: established, offered, and handled by a [acceptEachStream] that waits for
  * its next stream. The server runs in a JVM of its own ([IdleServerChild]), so every byte read is the server's. Each
  * round adds [CONNECTIONS] connections to a fresh server and reads, per connection:
  * - the Java heap still reachable after full collections;

@@ -20,13 +20,13 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -62,6 +62,9 @@ class FailedWriteReleasesTests {
 
     /** A route that parks inside its write holding the caller's bytes, until the test ends it. */
     private inner class ParkedRoute : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock = VirtualClock()
+
         val entered = CompletableDeferred<Unit>()
         private val over = CompletableDeferred<Unit>()
 
@@ -356,7 +359,7 @@ class FailedWriteReleasesTests {
             var late: Outcome<Unit>? = null
             launch { late = link.write(2, Message(64), Deadline.Within(50.milliseconds)) }
             runCurrent()
-            advanceTimeBy(51)
+            route.clock.advance(51.milliseconds.inWholeNanoseconds)
             runCurrent()
             assertFalse(late!!.isOk())
             finish(link, route)

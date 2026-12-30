@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.IntoVpn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -230,6 +231,7 @@ class NetworkFeedSilenceTests {
     ) : FeedTarget {
         override val spread = AS_MEANT
         override val around = QUIC_AROUND_VPN
+        override val into = IntoVpn.WhenBetter
         override val news = PathNewsCell()
         override val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, WIFI_KEY, openedOn))
         val rebinds = ArrayList<PeerKey>()

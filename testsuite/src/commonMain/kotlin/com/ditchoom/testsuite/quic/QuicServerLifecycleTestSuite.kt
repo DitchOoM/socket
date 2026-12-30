@@ -4,14 +4,14 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.readEach
-import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -36,9 +36,9 @@ abstract class QuicServerLifecycleTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     protected val testQuicOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -77,19 +77,19 @@ abstract class QuicServerLifecycleTestSuite {
         }
 
     /**
-     * A peer handling the streams the other side opens ([QuicConnection.handleStreams]) is released when the
+     * A peer handling the streams the other side opens ([QuicConnection.acceptEachStream]) is released when the
      * connection ends, not left waiting until the caller's own timeout.
      *
      * Here the connection ends by its idle timeout. The client opens a stream, then handles incoming streams while idle;
-     * when the idle timer fires the connection ends and handleStreams returns that end.
+     * when the idle timer fires the connection ends and acceptEachStream returns that end.
      */
     @Test
     fun streamsFlowCompletesWhenConnectionCloses() =
         runQuicTest {
             wrapTestBody {
                 val opts =
-                    QuicOptions.Default
-                        .withCertificateCheck(CertificateCheck.Skipped)
+                    QuicClientOptions.Default
+                        .withCertificateCheck(QuicCertificateCheck.Skipped)
                         .withIdleTimeout((IdleTimeout.After.of(3.seconds) as IdleTimeout.After.Made.Ok).timeout)
                         .withIncomingStreams(IncomingStreams.Accept())
                 withListener(testTlsConfig(), opts) { listener ->
@@ -99,7 +99,7 @@ abstract class QuicServerLifecycleTestSuite {
                             // Take the client's stream, then stay, so the connection ends by the idle timer, not a return.
                             listener.serve {
                                 val connection = this
-                                connection.handleStreams {
+                                connection.acceptEachStream {
                                     accepted.complete(Unit)
                                     awaitCancellation()
                                 }
@@ -113,9 +113,9 @@ abstract class QuicServerLifecycleTestSuite {
                                 accepted.await()
                                 // A hang here trips the withTimeout, whose TimeoutCancellationException is not the end
                                 // asserted below.
-                                withTimeout(8.seconds.scaled) { connection.handleStreams { receiveOf(this).seam.readEach { } } }
+                                withTimeout(8.seconds.scaled) { connection.acceptEachStream { receiveOf(this).seam.readEach { } } }
                             }
-                        assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(end, "handleStreams returns the idle end").why)
+                        assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(end, "acceptEachStream returns the idle end").why)
                     } finally {
                         serving.cancel()
                     }

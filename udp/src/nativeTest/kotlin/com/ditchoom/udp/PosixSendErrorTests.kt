@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.DatagramSendError
 import platform.posix.EAGAIN
 import platform.posix.EIO
 import platform.posix.ENOBUFS

@@ -66,6 +66,7 @@ private val TWO = TunnelClient.of(IpAddress("203.0.113.2"))
 /** One place of each client is taken; both ask for another at once while the first one of [ONE] is left, long after it was taken. */
 internal open class LedgerModel {
     private val ledger = TunnelLedger(LIMITS)
+    private val connection = TunnelRateGate(UdpTunnelRate.Unlimited)
     private val first = ledger.place(ONE)
     private val inside = AtomicInteger(2)
     private val most = AtomicInteger(2)
@@ -74,9 +75,10 @@ internal open class LedgerModel {
         ledger.place(TWO)
     }
 
-    private fun TunnelLedger.place(client: TunnelClient): TunnelLedger.Place = (enter(client, 0) as TunnelLedger.Entry.Entered).place
+    private fun TunnelLedger.place(client: TunnelClient): TunnelLedger.Place =
+        (enter(client, connection, 1, 0) as TunnelLedger.Entry.Entered).place
 
-    protected open fun enters(client: TunnelClient): Boolean = ledger.enter(client, LATER) is TunnelLedger.Entry.Entered
+    protected open fun enters(client: TunnelClient): Boolean = ledger.enter(client, connection, 1, LATER) is TunnelLedger.Entry.Entered
 
     private fun asks(client: TunnelClient) {
         if (enters(client)) most.accumulateAndGet(inside.incrementAndGet(), ::maxOf)
@@ -103,7 +105,11 @@ internal open class LedgerModel {
         val free = 3 - inside.get()
         val more = listOf(ONE, TWO, ONE, TWO).count { enters(it) }
         check(more == free) { "$more places where $free are free" }
+        sharedByThoseInside()
     }
+
+    /** The rate is even among the three that are in now, whichever way they came and went. */
+    protected open fun sharedByThoseInside() = check(connection.sharers == 3L) { "shared by ${connection.sharers}" }
 
     private companion object {
         const val LATER = 5_000_000_000L
@@ -123,6 +129,8 @@ internal class CountsThenEntersModel : LedgerModel() {
     override fun leaves() {
         open.decrementAndGet()
     }
+
+    override fun sharedByThoseInside() = Unit
 }
 
 /** Three datagrams at the same moment at a rate that lets two through. */

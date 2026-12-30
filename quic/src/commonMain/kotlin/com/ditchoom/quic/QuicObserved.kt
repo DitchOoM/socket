@@ -15,9 +15,13 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.ConnectTiming
+import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.RunsBesideVpn
+import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.put
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
 
 /**
  * What a QUIC connection tells the observer of its config, beside socket's own events: a QUIC connection's connect
@@ -80,6 +84,28 @@ class PathChanged
         override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
     }
 
+/**
+ * [RunsBesideVpn] of a QUIC connection: it goes on over [network] while that answers. It moves into the VPN ([PathChanged]) when a path there is better, or
+ * when its own answers no more; with `IntoVpn.OnceItAnswers`, as soon as a path there answers. Where it may not move, it stays.
+ */
+@Value
+class QuicBesideVpn
+    @InternalQuicApi
+    constructor(
+        override val network: ConnectionNetwork,
+        override val vpn: VpnSeen,
+        override val at: Where,
+    ) : Fact(),
+        QuicObserved,
+        RunsBesideVpn {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("network", Shown(network.toString()))
+            out.put("vpn", Shown(vpn.name))
+        }
+    }
+
 /** A path the connection probed failed, for [why]; the connection stays where it was. */
 @Value
 class PathFailed
@@ -92,6 +118,34 @@ class PathFailed
         override val level: Level get() = Level.Warning
 
         override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
+    }
+
+/** The peer does not answer on the path that carries, asked for the first time [silentFor] ago ([PeerAnswering.NotSince]): told once for each silence. */
+@Value
+class PeerNotAnswering
+    @InternalQuicApi
+    constructor(
+        val silentFor: Duration,
+        override val at: Where,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) = out.put("silentFor", Shown(silentFor.toString()))
+    }
+
+/** The peer answers again, [after] it was first asked without an answer. */
+@Value
+class PeerAnswersAgain
+    @InternalQuicApi
+    constructor(
+        val after: Duration,
+        override val at: Where,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) = out.put("after", Shown(after.toString()))
     }
 
 /**

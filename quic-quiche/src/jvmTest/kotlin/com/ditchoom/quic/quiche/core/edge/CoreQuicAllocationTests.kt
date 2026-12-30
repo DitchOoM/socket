@@ -6,9 +6,11 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.ExperimentalMultipathApi
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -113,11 +115,11 @@ class CoreQuicAllocationTests {
         shape: Shape,
         loopGate: Int,
         callerGate: Int,
-        options: QuicOptions = coreTestOptions,
+        options: QuicClientOptions = coreTestOptions,
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreQuicAllocationTests::class) {
-                withClosingEchoServer(options) { port ->
+                withClosingEchoServer(options.forServer()) { port ->
                     val client = connectCore(realClock, port, factory = BufferPool.io, loops = realClock.loops, options = options)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val payload =
@@ -200,7 +202,7 @@ class CoreQuicAllocationTests {
 
     /** An echo server that finishes its side of a stream once the client finishes its own, so streams are released. */
     internal suspend fun withClosingEchoServer(
-        options: QuicOptions = coreTestOptions,
+        options: QuicServerOptions = coreTestOptions.forServer(),
         body: suspend CoroutineScope.(port: Int) -> Unit,
     ) {
         withCoreEchoServer(realClock, options = options) { server -> body(server.port) }

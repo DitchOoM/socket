@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.io.chunk.Went
 import com.ditchoom.io.chunk.WriterResume
 import com.ditchoom.io.isElapsedBudget
 import com.ditchoom.io.loop.ChannelLoop
@@ -74,8 +75,8 @@ internal fun dueOfWait(
 /** How a write that waited for the loop ended when its deadline passed first; [stall] is what the loop showed. */
 internal class WriteDeadlineExpired(
     val stall: LocalStall,
-    /** Whether part of the write may be on the wire: the caller ends the link; otherwise nothing was written and it goes on. */
-    val bytesMayBeOut: Boolean = true,
+    /** How many bytes of the write may be on the wire: with some the caller ends the link; with none it goes on. */
+    val left: Long,
 ) : StacklessFailure()
 
 /** Whether a timed write's deadline fired. */
@@ -123,14 +124,14 @@ private class TimedWrite(
     override fun run() {
         val fired = WriteExpiry.Fired(stall())
         expiry = fired
-        resume.resume(cont, Result.failure(WriteDeadlineExpired(fired.stall)))
+        resume.resume(cont, Result.failure(WriteDeadlineExpired(fired.stall, left = 0)))
     }
 }
 
 /**
  * Writes all of [buffer] within [timeout]. The deadline is armed on the seat's loop only once the write has to wait,
  * and disarmed when the wait ends; a write that completes inline allocates the write and nothing more. Throws
- * [WriteDeadlineExpired] when the deadline passed first, after giving the write up: the caller closes the socket.
+ * [WriteDeadlineExpired] when the deadline passed first, after giving the write up: with a part of it out the caller closes the socket.
  */
 internal suspend fun TcpSeat.writeWithin(
     buffer: ReadBuffer,
@@ -152,8 +153,13 @@ internal suspend fun TcpSeat.writeWithin(
         writer.giveUp(write, expired = gaveUp.isElapsedBudget())
         throw gaveUp
     } catch (expired: WriteDeadlineExpired) {
-        // Bytes of the write may be out: the caller ends the link. None out (it never left its queue or its gather): it goes on.
-        throw WriteDeadlineExpired(expired.stall, writer.giveUp(write, expired = true))
+        writer.giveUp(write, expired = true)
+        when (val went = write.went()) {
+            // Its last bytes left as the deadline fired: a timeout would have the caller send it again.
+            Went.Whole -> Unit
+            Went.Nothing -> throw expired
+            is Went.Part -> throw WriteDeadlineExpired(expired.stall, went.bytes)
+        }
     } finally {
         write.disarm()
     }

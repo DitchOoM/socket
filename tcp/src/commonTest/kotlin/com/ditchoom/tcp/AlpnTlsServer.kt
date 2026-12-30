@@ -55,9 +55,6 @@ internal expect val tlsTruncation: TlsTruncation
 /** What a TLS client's [TcpConnection.closeWrite] does on this platform: Network.framework puts nothing on the wire. */
 internal expect val tlsHalfClose: TlsHalfClose
 
-/** Whether this platform's server and client identities must be PKCS#12 (Apple takes no PEM identity). */
-internal val identitiesArePkcs12Only: Boolean get() = tlsServerEngine == TlsServerEngine.NetworkFramework
-
 /** The TLS library under this platform's servers. */
 internal enum class TlsServerEngine {
     /** The JDK's `SSLEngine`. */

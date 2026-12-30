@@ -18,7 +18,7 @@ public value class BusyKind(
             Sender -> "Sender"
             PacketIds -> "PacketIds"
             Streams -> "Streams"
-            else -> "BusyKind($id)"
+            else -> protocolBusyName(id)
         }
 
     public companion object {
@@ -118,18 +118,8 @@ public value class FrameKind(
     override fun toString(): String =
         when {
             this == None -> "FrameKind.None"
-            id ushr 16 == 0 -> "FrameKind($id)"
-            else -> "FrameKind(${prefixText(id ushr 16)}:${id and 0xFFFF})"
+            else -> prefixed("FrameKind", id)
         }
-
-    private fun prefixText(prefix: Int): String {
-        val high = prefix ushr 8
-        val low = prefix and 0xFF
-        val letters = high.isLetterOrDigitCode() && low.isLetterOrDigitCode()
-        return if (letters) "${high.toChar()}${low.toChar()}" else "0x${prefix.toString(16)}"
-    }
-
-    private fun Int.isLetterOrDigitCode(): Boolean = this in '0'.code..'9'.code || this in 'A'.code..'Z'.code || this in 'a'.code..'z'.code
 
     public companion object {
         /** Not at a frame: a failure of the link itself. */
@@ -155,7 +145,7 @@ public value class Limit(
             HeldMessages -> "HeldMessages"
             InFlightOps -> "InFlightOps"
             QueuedSendBytes -> "QueuedSendBytes"
-            else -> "Limit($id)"
+            else -> protocolLimitName(id)
         }
 
     public companion object {
@@ -175,5 +165,5 @@ public value class Limit(
 public value class Feature(
     public val id: Int,
 ) {
-    override fun toString(): String = "Feature($id)"
+    override fun toString(): String = protocolFeatureName(id)
 }

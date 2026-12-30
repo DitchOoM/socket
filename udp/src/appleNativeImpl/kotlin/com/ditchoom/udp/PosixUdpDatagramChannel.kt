@@ -197,8 +197,7 @@ internal class PosixUdpDatagramChannel(
 
     private val lender = DatagramLender()
 
-    /** The receives in a row: one whose answer is there before its caller waits does not suspend. */
-    private val inARow = InlineRun()
+    override val inARow = InlineRun()
     private val failedReads = FailedReads()
 
     /** How the channel ended, which every receive after that answers. */
@@ -206,7 +205,6 @@ internal class PosixUdpDatagramChannel(
     private val closedResult: DatagramReceipt.Closed get() = closedAs.value
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
-        if (inARow.turnDue()) inARow.giveTurn()
         when (scratch.acquire()) {
             ScratchCell.Acquired.Held -> Unit
             ScratchCell.Acquired.Retired -> return closedResult
@@ -533,19 +531,19 @@ internal class PosixUdpDatagramChannel(
                     SourcePin.OsRouting -> {
                         val sent = sendto(fd, ptr, len.convert(), MSG_DONTWAIT, addr.ptr.reinterpret(), addrLen).toLong()
                         if (sent < 0) {
-                            sendErrnoToError(attempted = len.bytes, limit = maxPayload).dropOrThrow()
+                            sendErrnoToError(attempted = len.bytes, limit = maxPayload).answer()
                         } else {
                             DatagramSend.Sent
                         }
                     }
+                    is SourcePin.Refused -> pin.error.answer()
                     is SourcePin.Pinned -> {
-                        sourcePinning.verify(pin)
                         val source = sourceScratch()
                         val family = pin.writeSource(source)
                         val sent = udp_send_from(fd, ptr, len, addr.ptr.reinterpret(), addrLen, family, source)
                         if (sent < 0) {
                             val code = errno // before anything else can overwrite it
-                            sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxPayload).dropOrThrow()
+                            sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxPayload).answer()
                         } else {
                             DatagramSend.Sent
                         }

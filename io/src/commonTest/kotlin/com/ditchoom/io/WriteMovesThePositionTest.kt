@@ -12,6 +12,8 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -30,6 +32,9 @@ class WriteMovesThePositionTest {
     private class InPlace(
         private val way: Way,
     ) : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         val sent = StringBuilder()
 
         private fun take(bytes: ReadBuffer) {

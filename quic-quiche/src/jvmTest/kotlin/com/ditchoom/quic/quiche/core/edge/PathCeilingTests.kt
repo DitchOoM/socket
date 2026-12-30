@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.udp.InterfaceMtu
@@ -93,7 +93,7 @@ class PathCeilingTests {
 
     @Test
     fun anEndpointAdvertisesTheCeilingOnlyWhenItProbesAndTheCeilingExceedsAnEthernetFrame() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         val jumbo = PathCeiling.Known(8972)
         assertEquals(8972, advertised(options.ceilingOn(DatagramSize.Probed, jumbo, DatagramClass.Jumbo)))
         assertIs<ReceiveCeiling.OfOptions>(options.ceilingOn(DatagramSize.Configured, jumbo, DatagramClass.Jumbo), "configured")
@@ -111,7 +111,7 @@ class PathCeilingTests {
 
     @Test
     fun theBuffersHoldWhatTheEndpointAdvertises() {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals(DatagramClass.Jumbo, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(8972)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(1472)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Configured, PathCeiling.Known(8972)))

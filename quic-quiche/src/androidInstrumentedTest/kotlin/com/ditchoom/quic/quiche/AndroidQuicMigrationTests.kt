@@ -13,9 +13,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
@@ -24,13 +24,13 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.netctrl.NetCtrlResponse
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import org.junit.After
@@ -62,9 +62,9 @@ class AndroidQuicMigrationTests {
     private lateinit var server: HarnessEndpoint
 
     private val testQuicOptions =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     private var networkControl: NetworkControl? = null
@@ -124,7 +124,7 @@ class AndroidQuicMigrationTests {
         get() = checkNotNull(networkControl) { "checkPrerequisites did not run" }
 
     private suspend fun <R> withServerConnection(
-        options: QuicOptions = testQuicOptions,
+        options: QuicClientOptions = testQuicOptions,
         block: suspend (QuicConnection) -> R,
     ): R =
         connectQuicOnCore(Dial(server.host, server.port), options, TransportConfig.Default.leaked(), 15.seconds, block)

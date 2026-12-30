@@ -37,7 +37,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.DatagramSendOptions
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicInt
@@ -177,15 +176,10 @@ internal class RelaySocket(
                     Allowance.Forgotten -> return RelaySent.Forgotten
                 }
         }
-        val sent =
-            try {
-                channel.send(to.address, payload, NEVER_FRAGMENTED)
-            } catch (_: DatagramSendException) {
-                // The system refused this address: the others' datagrams still go.
-                DatagramSend.Dropped.PathGone
-            }
-        return when (sent) {
+        return when (val sent = channel.send(to.address, payload, NEVER_FRAGMENTED)) {
             DatagramSend.Sent -> RelaySent.Sent
+            // The system refused this address: the others' datagrams still go.
+            is DatagramSend.Failed -> RelaySent.Dropped
             is DatagramSend.Dropped ->
                 when (sent.reason) {
                     DatagramDrop.Closed -> RelaySent.Closed
@@ -201,6 +195,7 @@ internal class RelaySocket(
                 if (!fromKnown(datagram.peer, datagram.unguarded(), to)) firstWord(datagram, to)
             }
         while (true) {
+            if (channel.inARow.turnDue()) channel.inARow.giveTurn()
             when (val step = channel.receiveStep(handler)) {
                 ReceiveStep.Delivered -> Unit
                 is DatagramReceipt.Closed -> return step.end

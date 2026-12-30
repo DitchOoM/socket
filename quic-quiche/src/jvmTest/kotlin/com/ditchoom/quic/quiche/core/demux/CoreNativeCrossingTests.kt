@@ -17,6 +17,7 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.DatagramAnswer
@@ -139,7 +140,7 @@ class CoreNativeCrossingTests {
                 val options = coreTestOptions.withDatagrams(DatagramSupport.Enabled())
                 val delivered = AtomicLong()
                 val served = CompletableDeferred<CoreConnection>()
-                withCoreServer(realClock, api = count.api, options = options, onConnection = { connection ->
+                withCoreServer(realClock, api = count.api, options = options.forServer(), onConnection = { connection ->
                     served.complete(connection)
                     connection
                         .public()

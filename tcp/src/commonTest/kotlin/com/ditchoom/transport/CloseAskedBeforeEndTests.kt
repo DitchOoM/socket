@@ -15,11 +15,13 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ThrownFailures
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.Tcp
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +54,9 @@ class CloseAskedBeforeEndTests {
 
     /** A link that takes every write at once. */
     private object TakesAll : WriteRoute {
+        @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+        override val clock: Clock = VirtualClock()
+
         override fun now(bytes: ReadBuffer): Any = Unit
 
         override fun nowGroup(buffers: List<ReadBuffer>): Any = Unit

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.Value
 
 /**
- * The roots a certificate has to lead to: a client's for its server (`QuicOptions.withTrust`), a server's for the certificates its clients
+ * The roots a certificate has to lead to: a client's for its server (`QuicCertificateCheck.Required.withRoots`), a server's for the certificates its clients
  * present ([ClientAuth]).
  */
 sealed interface ClientTrust {

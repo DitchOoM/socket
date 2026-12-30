@@ -15,14 +15,15 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRacedConnect
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -39,6 +40,7 @@ import com.ditchoom.transport.admit
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.FirstRoute
+import com.ditchoom.transport.network.intoVpn
 import com.ditchoom.transport.network.networkMonitor
 import com.ditchoom.transport.routeAmong
 import com.ditchoom.transport.toward
@@ -57,7 +59,7 @@ internal expect fun OnSetupLane.loadCoreQuicheApi(): QuicheApi
  */
 internal suspend fun connectOnTheCore(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     deadline: ConnectDeadline,
     factory: BufferFactory,
@@ -140,7 +142,7 @@ private suspend fun admitted(
 private suspend fun connectOne(
     endpoint: SocketAddress,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     api: QuicheApi,
     deadline: ConnectDeadline,
     factory: BufferFactory,
@@ -155,6 +157,7 @@ private suspend fun connectOne(
             radios = radios,
             networks = transport.networks,
             around = transport.aroundVpnOr(QUIC_AROUND_VPN),
+            into = transport.intoVpn(),
             host = Host.Literal(endpoint.ip),
             port = endpoint.port.number,
             identity = identity,
@@ -189,7 +192,7 @@ internal suspend fun connectOverLent(
     channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     deadline: ConnectDeadline,
     factory: BufferFactory,
     loops: Loops,
@@ -237,13 +240,13 @@ internal suspend fun connectOverLent(
         return QuicConnect.Connected(client.connection.public(), QuicCandidateRace.Unopposed(peer)).also { handed = Handed.Yes }
     } finally {
         // The call owns the io it started, so a call that did not hand the connection over ends after the channel is free:
-        // a claim no io took is let go here, and one the io took is the pump's to give back, which this waits for. The wait
-        // cannot hang: the failed or cancelled connection closes its io, the io's close cancels the pump's receiver (a
-        // suspended receive on a channel ends at once) and lets its sender finish, whose sends never wait, and the
-        // third leaver then lets the claim go. It is NonCancellable so the cleanup is not itself cut short.
+        // a claim no io took is let go here, and one the io took is the pump's to give back, which this waits for as a close
+        // does ([LentClaim.letGo]): the failed or cancelled connection closed its io, so only a thread that is inside the
+        // channel is waited for. A channel that is still held at the bound refuses the next connect at once
+        // ([QuicRefusal.InUse.Channel]) until that thread left. NonCancellable, so the cleanup is not itself cut short.
         if (handed == Handed.No) {
             lent.claim.entryFailed()
-            withContext(NonCancellable) { lent.claim.awaitReleased() }
+            withContext(NonCancellable) { lent.claim.letGo(transport.clocks).let { } }
         }
     }
 }
@@ -255,7 +258,7 @@ internal suspend fun connectOverLent(
 internal suspend fun serveOverLent(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     factory: BufferFactory,
     transport: TransportConfig = TransportConfig.Default,
 ): QuicServe<CoreListener> {
@@ -297,7 +300,7 @@ private enum class Handed { No, Yes }
 internal suspend fun serveOnTheCore(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     factory: BufferFactory,
     transport: TransportConfig = TransportConfig.Default,
 ): QuicServe<CoreListener> {

@@ -986,12 +986,18 @@ public abstract interface class com/ditchoom/sansio/LinkMemory {
 public abstract interface class com/ditchoom/sansio/LinkMoves {
 	public abstract fun arrived ()V
 	public abstract fun left (JJ)V
+	public fun outlived ()V
+}
+
+public final class com/ditchoom/sansio/LinkMoves$DefaultImpls {
+	public static fun outlived (Lcom/ditchoom/sansio/LinkMoves;)V
 }
 
 public final class com/ditchoom/sansio/LinkMoves$Unwatched : com/ditchoom/sansio/LinkMoves {
 	public static final field INSTANCE Lcom/ditchoom/sansio/LinkMoves$Unwatched;
 	public fun arrived ()V
 	public fun left (JJ)V
+	public fun outlived ()V
 }
 
 public final class com/ditchoom/sansio/LinkNotOpen : java/lang/IllegalStateException {

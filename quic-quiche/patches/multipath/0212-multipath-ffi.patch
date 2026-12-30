@@ -4,13 +4,13 @@ For:    The C functions of multipath, for the bindings: thin calls of what the p
         trip, largest datagram and status beside its state.
 Proof:  MultipathCallsTestSuite, on every binding; VendoredQuicheHeaderSyncTest; the build of the native libraries
 Kind:   our need: adds C exports
-Order:  Applied after multipath/0211-multipath-hold.patch.
+Order:  Applied after multipath/0210-multipath-silent.patch.
 
 ---
 diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 --- a/quiche/src/ffi.rs
 +++ b/quiche/src/ffi.rs
-@@ -2920,3 +2920,192 @@ pub extern "C" fn quiche_conn_path_state(
+@@ -2920,3 +2920,147 @@ pub extern "C" fn quiche_conn_path_state(
      let peer = std_addr_from_c(peer, peer_len);
      conn.socket_path_state(local, peer) as c_int
  }
@@ -47,14 +47,6 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 +#[no_mangle]
 +pub extern "C" fn quiche_conn_max_path_id(conn: &Connection) -> i64 {
 +    conn.socket_max_path_id().map_or(-1, i64::from)
-+}
-+
-+// socket-multipath: allows the peer path ids up to max_path_id.
-+#[no_mangle]
-+pub extern "C" fn quiche_conn_raise_max_path_id(
-+    conn: &mut Connection, max_path_id: u32,
-+) -> c_int {
-+    socket_int(conn.socket_raise_max_path_id(max_path_id))
 +}
 +
 +// socket-multipath: how many more source connection ids the peer takes for a path.
@@ -109,18 +101,6 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 +    socket_int(conn.socket_carry_on_path(path_id))
 +}
 +
-+// socket-multipath: a client moves an open path to other addresses. The number of the peer's id used there, or an error.
-+#[no_mangle]
-+pub extern "C" fn quiche_conn_move_path(
-+    conn: &mut Connection, path_id: u32, local: &sockaddr,
-+    local_len: socklen_t, peer: &sockaddr, peer_len: socklen_t,
-+) -> i64 {
-+    let local = std_addr_from_c(local, local_len);
-+    let peer = std_addr_from_c(peer, peer_len);
-+
-+    socket_i64(conn.socket_move_path(path_id, local, peer))
-+}
-+
 +// socket-multipath: abandons a path.
 +#[no_mangle]
 +pub extern "C" fn quiche_conn_abandon_path(
@@ -141,31 +121,6 @@ diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
 +    };
 +
 +    socket_int(conn.socket_set_path_status(path_id, status))
-+}
-+
-+// socket-multipath: where a stream's data is sent: 0 on the path that carries, 1 on path_id while it answers, 2 on path_id only,
-+// 3 on the one that carries and a copy on the next best.
-+#[no_mangle]
-+pub extern "C" fn quiche_conn_set_stream_path(
-+    conn: &mut Connection, stream_id: u64, kind: u32, path_id: u32,
-+) -> c_int {
-+    let wish = match kind {
-+        0 => socket_multipath::StreamPath::Carrying,
-+        1 => socket_multipath::StreamPath::Prefer(path_id),
-+        2 => socket_multipath::StreamPath::Only(path_id),
-+        3 => socket_multipath::StreamPath::Both,
-+        _ => return Error::InvalidState.to_c() as c_int,
-+    };
-+
-+    socket_int(conn.socket_set_stream_path(stream_id, wish))
-+}
-+
-+// socket-multipath: writes no packet for a path while it is held, whose socket is full.
-+#[no_mangle]
-+pub extern "C" fn quiche_conn_hold_path(
-+    conn: &mut Connection, path_id: u32, held: bool,
-+) -> c_int {
-+    socket_int(conn.socket_hold_path(path_id, held))
 +}
 +
 +// socket-multipath: the open paths, SOCKET_PATH_WORDS numbers for each of the first max_paths. The flags are 1 proven, 2 carries,

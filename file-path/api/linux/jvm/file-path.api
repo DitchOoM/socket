@@ -6,7 +6,7 @@ public final class com/ditchoom/file/path/FilePath {
 	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
 	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
 	public static final fun getName-impl (Ljava/lang/String;)Ljava/lang/String;
-	public static final fun getParent-HUAj30o (Ljava/lang/String;)Ljava/lang/String;
+	public static final fun getParent-impl (Ljava/lang/String;)Lcom/ditchoom/file/path/FilePathParent;
 	public static final fun getSegments-impl (Ljava/lang/String;)Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -21,6 +21,31 @@ public final class com/ditchoom/file/path/FilePath {
 public final class com/ditchoom/file/path/FilePath$Companion {
 	public final fun getRoot-4gSFs_A ()Ljava/lang/String;
 	public final fun of-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/file/path/FilePathParent {
+}
+
+public final class com/ditchoom/file/path/FilePathParent$Directory : com/ditchoom/file/path/FilePathParent {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath-4gSFs_A ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/path/FilePathParent$NoneAboveRoot : com/ditchoom/file/path/FilePathParent {
+	public static final field INSTANCE Lcom/ditchoom/file/path/FilePathParent$NoneAboveRoot;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/file/path/FilePathParent$Unnamed : com/ditchoom/file/path/FilePathParent {
+	public static final field INSTANCE Lcom/ditchoom/file/path/FilePathParent$Unnamed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/file/path/InvalidPath : com/ditchoom/outcome/Failure {

@@ -17,14 +17,15 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuicheApi
@@ -38,6 +39,7 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.quiche.toPeerKey
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.DialAnswer
 import com.ditchoom.transport.DialCheck
@@ -50,7 +52,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -74,7 +75,9 @@ class CoreDialCheckTests {
 
     private suspend fun serving(block: suspend (QuicListener) -> Unit) {
         val at = BindTo.at(loopback, LocalPort.Ephemeral)
-        assertIs<QuicServe.Serving<Unit>>(serveQuicOnCore(at, platformTlsConfig(), options, memory = leakedMemory()) { block(it) })
+        assertIs<QuicServe.Serving<Unit>>(
+            serveQuicOnCore(at, platformTlsConfig(), options.forServer(), memory = leakedMemory()) { block(it) },
+        )
     }
 
     private fun checking(check: DialCheck) = TransportConfig.Default.leaked().withDialCheck(check)
@@ -195,9 +198,9 @@ class CoreDialCheckTests {
 
     private companion object {
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(MigrationPolicy.Manual)
     }

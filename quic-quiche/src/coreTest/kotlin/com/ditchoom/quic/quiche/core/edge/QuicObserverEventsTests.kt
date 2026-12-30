@@ -14,17 +14,19 @@ import com.ditchoom.quic.CloseAsked
 import com.ditchoom.quic.CloseHow
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicAccepted
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnected
 import com.ditchoom.quic.QuicEnded
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPhaseEnded
 import com.ditchoom.quic.QuicPhaseStarted
 import com.ditchoom.quic.QuicStepHeld
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
@@ -40,7 +42,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -77,7 +78,7 @@ class QuicObserverEventsTests {
     fun aConnectTellsItsAttempt_thenItsHandshakeSummary_thenItsEnd() =
         recordedBlocking {
             val seen = Seen()
-            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options.forServer()) {
                 val serving = launch { serve { awaitEnd() } }
                 connectQuic(
                     Quiche,
@@ -110,7 +111,7 @@ class QuicObserverEventsTests {
     fun aClientConnectionTellsWhatItsMemoryCameToRightAfterItsEnd() =
         recordedBlocking {
             val seen = Seen()
-            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options.forServer()) {
                 val serving = launch { serve { awaitEnd() } }
                 connectQuic(
                     Quiche,
@@ -137,7 +138,7 @@ class QuicObserverEventsTests {
                 BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 ALPN,
                 platformTlsConfig(),
-                options,
+                options.forServer(),
                 config = TransportConfig.Default.leaked().observe(AllLayers.Info + Buffers.Info, seen.observer),
             ) {
                 val serving = launch { serve { throw bug } }
@@ -156,7 +157,7 @@ class QuicObserverEventsTests {
     fun aCloseTheAppAsksIsToldWithWhoAskedHowAndWhatItWaitsFor() =
         recordedBlocking {
             val seen = Seen()
-            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options.forServer()) {
                 val serving = launch { serve { awaitEnd() } }
                 connectQuic(
                     Quiche,
@@ -184,7 +185,7 @@ class QuicObserverEventsTests {
                 BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 ALPN,
                 platformTlsConfig(),
-                options,
+                options.forServer(),
                 config = TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
             ) {
                 val serving = launch { serve { throw bug } }
@@ -214,12 +215,19 @@ class QuicObserverEventsTests {
                         AllLayers.Info,
                         seen.observer,
                     ).withSlowStep((SlowStep.Over.of(20.milliseconds) as SlowStep.Over.Made.Ok).slowStep)
-            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options, config = config) {
+            bindQuic(
+                Quiche,
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                ALPN,
+                platformTlsConfig(),
+                options.forServer(),
+                config = config,
+            ) {
                 val serving =
                     launch {
                         serve {
                             // Spinning on purpose: the stream's step holds its pool thread, as a slow handler would.
-                            handleStreams {
+                            acceptEachStream {
                                 val begun = TimeSource.Monotonic.markNow()
                                 while (begun.elapsedNow() < 60.milliseconds) Unit
                             }
@@ -243,9 +251,9 @@ class QuicObserverEventsTests {
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withCertificateCheck(
-                    CertificateCheck.Skipped,
+                    QuicCertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

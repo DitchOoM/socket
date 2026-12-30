@@ -47,7 +47,8 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.EngineApi
@@ -87,7 +88,8 @@ internal class HttpWorkload(
     /** A new identity of the benchmark certificate each time: one that was handed to a server is consumed. */
     private val identity: () -> TlsIdentity,
     private val quicTls: () -> QuicTlsConfig,
-    private val quicOptions: QuicOptions,
+    private val quicOptions: QuicClientOptions,
+    private val served: QuicServerOptions,
 ) {
     private val seen = Web.entries.associateWith { AtomicInteger() }
 
@@ -188,7 +190,7 @@ internal class HttpWorkload(
     private suspend fun serveHttp3(): Serving {
         val server =
             owner
-                .bindHttp3(Quiche, quicTls(), BindTo.loopback(LocalPort.Ephemeral), quicOptions) {
+                .bindHttp3(Quiche, quicTls(), BindTo.loopback(LocalPort.Ephemeral), served) {
                     answer(Web.Http3)
                 }.orReturn { error("the HTTP/3 server was not bound: $it") }
         return object : Serving {

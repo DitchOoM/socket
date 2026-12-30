@@ -10,8 +10,8 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -56,7 +56,7 @@ class StreamFinWithDataTests {
             val server = Seen()
             val serverOps = CompletableDeferred<Long>()
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     val policy = Deadline.Within(10.seconds)
                     val before = core.queued()

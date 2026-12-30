@@ -8,8 +8,6 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ScriptedNetworkMonitor
-import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -31,6 +29,8 @@ import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.testkit.ScriptedNetworkMonitor
+import com.ditchoom.testkit.networkMonitorScript
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay

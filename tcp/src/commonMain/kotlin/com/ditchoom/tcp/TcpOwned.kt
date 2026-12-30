@@ -9,6 +9,7 @@ import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
@@ -51,8 +52,8 @@ import kotlin.time.Duration
  * for (u in report.unfinished) if (u is TcpUnfinished) outbox.keep(u.notSent)
  * ```
  */
-@ConsistentCopyVisibility
-data class TcpUnfinished internal constructor(
+@Value
+class TcpUnfinished internal constructor(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
     /** Bytes written that never left our library: safe to send again. */

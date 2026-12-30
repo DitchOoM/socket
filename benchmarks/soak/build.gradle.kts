@@ -29,6 +29,7 @@ kotlin {
             "-opt-in=com.ditchoom.io.InternalIoApi",
             "-opt-in=com.ditchoom.sansio.EngineApi",
             "-opt-in=com.ditchoom.quic.InternalQuicApi",
+            "-opt-in=com.ditchoom.trace.InternalTraceApi",
             "-opt-in=com.ditchoom.sansio.ExperimentalSansIoApi",
             "-opt-in=com.ditchoom.buffer.InternalBufferApi",
         )

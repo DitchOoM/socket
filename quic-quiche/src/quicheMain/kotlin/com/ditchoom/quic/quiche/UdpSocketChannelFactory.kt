@@ -13,6 +13,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
@@ -305,7 +306,8 @@ internal fun interface ConnectedUdpOpener {
         /** The real thing: the platform's `UdpSocket.connect` actual. */
         val Platform: ConnectedUdpOpener =
             ConnectedUdpOpener { to, from, receiveBufferSize, bufferFactory ->
-                UdpSocket.connect(to, from, receiveBufferSize.bytes, bufferFactory)
+                // Asked where the system's own route leads, never where a chosen network's does: a socket on one opens through its binding.
+                UdpSocket.connect(to, from, receiveBufferSize.bytes, bufferFactory, NetworkBinding.DefaultRoute)
             }
     }
 }

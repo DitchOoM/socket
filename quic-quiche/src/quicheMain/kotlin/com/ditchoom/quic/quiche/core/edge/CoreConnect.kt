@@ -16,9 +16,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
-import com.ditchoom.quic.QuicClientIdentity
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
@@ -40,6 +39,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.AttemptHint
 import com.ditchoom.transport.ConnectRecorder
+import com.ditchoom.transport.network.IntoVpn
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
@@ -62,7 +62,7 @@ internal suspend fun coreConnect(
     host: Host,
     port: Int,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     factory: BufferFactory,
     api: QuicheApi,
     deadline: ConnectDeadline,
@@ -82,6 +82,7 @@ internal suspend fun coreConnect(
     radios: RadioSource = radioSourceOfThisRuntime,
     networks: AllowedNetworks = AllowedNetworks.All,
     around: AroundVpn = QUIC_AROUND_VPN,
+    into: IntoVpn = IntoVpn.WhenBetter,
     handlers: HandlerChoice = HandlerChoice.Auto,
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     reach: (PeerKey) -> PeerReach = ::reachOf,
@@ -102,8 +103,7 @@ internal suspend fun coreConnect(
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
     // Neither the long-lived connection nor a late setup task may keep the caller's key in its options.
-    val transportOptions = if (options.clientIdentity is QuicClientIdentity.None) options else options.withoutClientIdentity()
-    val sized = ride.optionsFor(transportOptions.sizedBy(datagramSize))
+    val sized = ride.optionsFor(options.withoutClientIdentity().sizedBy(datagramSize))
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
             is Kept.Got ->
@@ -135,6 +135,7 @@ internal suspend fun coreConnect(
                                 credentials,
                                 networks,
                                 around,
+                                into,
                                 datagramSize,
                                 factory,
                                 api,

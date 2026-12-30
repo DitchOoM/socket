@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.patch
 
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.MigrateOutcome
@@ -240,10 +240,10 @@ private const val SETTLE_ROUNDS = 40
 private val SETTLE_STEP = 250.milliseconds
 
 /**
- * Spare destination CIDs a connection can hold at once: [QuicOptions.activeConnectionIdLimit]
+ * Spare destination CIDs a connection can hold at once: [QuicClientOptions.activeConnectionIdLimit]
  * minus the one in use. Read from the **shipped default** rather than pinned, unlike the
  * per-platform suites — this sim runs on virtual time, so exercising whatever the library
  * actually ships costs nothing and one fewer constant can drift.
  */
 private val SPARE_POOL: Long =
-    QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("migsim"))).activeConnectionIdLimit - 1
+    QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("migsim"))).activeConnectionIdLimit - 1

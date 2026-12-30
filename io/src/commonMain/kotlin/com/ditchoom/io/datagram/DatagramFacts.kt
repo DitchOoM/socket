@@ -100,6 +100,23 @@ class LinkBindRefused
         }
     }
 
+/**
+ * A VPN came up beside the network the link runs on, which it may not go around: the link goes on there until its owner ends it. [which] names
+ * the network and says how sure that is. Told once for each VPN.
+ */
+@InternalIoApi
+class LinkBesideVpn
+    @InternalIoApi
+    constructor(
+        val which: Described,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) = which.describe(out)
+    }
+
 /** An address a connected socket was to be opened to was not allowed, so it was not dialled: [why] names it and the reason. */
 @InternalIoApi
 class LinkDialRefused

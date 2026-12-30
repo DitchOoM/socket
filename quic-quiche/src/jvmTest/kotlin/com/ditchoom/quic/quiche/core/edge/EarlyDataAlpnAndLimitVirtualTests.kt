@@ -16,9 +16,9 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -41,13 +41,13 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -71,12 +71,11 @@ class EarlyDataAlpnAndLimitVirtualTests {
     private fun options(
         alpn: List<ApplicationProtocol> = listOf(PROTOCOL),
         bidirectional: Long = 100,
-    ) = QuicOptions.Default
+    ) = QuicClientOptions.Default
         .withApplicationProtocols(alpn)
-        .withCertificateCheck(CertificateCheck.Skipped)
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
-        .withEarlyData(ServerEarlyData.Accepted)
         .withSessionStore(QuicSessionStore.NotKept)
         .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(bidirectional.toUInt())))
 
@@ -85,7 +84,9 @@ class EarlyDataAlpnAndLimitVirtualTests {
     @Test
     fun aClientNamingTwoProtocolsOffersOnlyTheSessionsWhenItSendsEarlyData() {
         val ticket = ticketFrom(options())
-        VirtualPair.with(options(alpn = listOf(OTHER_PROTOCOL)), tls = tls) { pair ->
+        VirtualPair.with(options(alpn = listOf(OTHER_PROTOCOL)), tls = tls, serverOptions = {
+            it.withEarlyData(ServerEarlyData.Accepted)
+        }) { pair ->
             // Control: without early data the client offers both, and the handshake negotiates the server's.
             val control = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).withResumption(QuicResumption.Resume(ticket)))
             pair.runUntil { control.connection.state.value is ConnectionPhase.Established }
@@ -174,7 +175,11 @@ class EarlyDataAlpnAndLimitVirtualTests {
     @Test
     fun anEarlyDataBlockOpeningPastTheRememberedStreamLimitReleasesTheFlightAndEveryOpenCompletes() {
         val ticket = ticketFrom(options(bidirectional = LIMIT))
-        VirtualPair.with(options(bidirectional = LIMIT), tls = tls) { pair ->
+        VirtualPair.with(
+            options(bidirectional = LIMIT),
+            tls = tls,
+            serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) },
+        ) { pair ->
             pair.accept()
             val serving = serve(pair)
             val opened = ArrayList<QuicStream>()
@@ -235,9 +240,9 @@ class EarlyDataAlpnAndLimitVirtualTests {
         }
     }
 
-    private fun ticketFrom(issuing: QuicOptions): QuicSessionTicket {
+    private fun ticketFrom(issuing: QuicClientOptions): QuicSessionTicket {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(issuing, tls = tls) { pair ->
+        VirtualPair.with(issuing, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }

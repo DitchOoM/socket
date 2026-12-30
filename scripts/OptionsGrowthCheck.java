@@ -10,12 +10,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * An options type can gain a field without breaking a compiled caller (owner decision O1, alpha10 step A12).
+ * An options type can gain a field without breaking a compiled caller (owner decision O1, alpha10 step A12), and what a public type says of a
+ * state can gain a case.
  *
  *     java scripts/OptionsGrowthCheck.java <repository root>
  *     java scripts/OptionsGrowthCheck.java --selftest
  *
- * Two proofs.
+ * Three proofs.
  *
  * 1. The committed ABI dump (`<module>/api/macos/jvm/<module>.api`, which `checkKotlinAbi` keeps equal to the code) of every
  *    covered options type has no public constructor, no `copy`, no `componentN`. A compiled caller can then only call `Default`
@@ -28,9 +29,14 @@ import java.util.regex.Pattern;
  *    `NoSuchMethodError`: that is what shows the fixture can see a break. (A japicmp-style comparison of the two dumps is not
  *    needed: the JVM linking the old caller is the comparison.)
  *
+ * 3. A Boolean has two answers for ever: a third state, or why it is so, does not fit in, and a sealed answer takes one more case. So a public
+ *    Boolean property of a type that is a connection, a listener, a stream, or options (STATEFUL) fails, in every module's dump, unless a line
+ *    `module package/Type.property reason` in scripts/public-booleans-allowed.txt has it. That list only shrinks: a line whose property is gone
+ *    fails until it is removed, so a new one stands out in a review. And no public declaration is named `...ForTesting` or alike, with no list:
+ *    what a test needs of a published module is in a published test kit.
+ *
  * Covered: the public options, config, settings and limits types of :tcp, :udp, :io, the root transport module, :http1, :http-core,
- * :quic, :http3, :webtransport, :http2 and :http. Left out on purpose: `QuicOptions` (its constructor and `copy` are `@InternalQuicApi` seams the
- * connect and bind entry points use; a caller reaches it through `Default` and the `with` functions), `Http3Settings` (the peer's parsed SETTINGS,
+ * :quic, :http3, :webtransport, :http2 and :http. Left out on purpose: `Http3Settings` (the peer's parsed SETTINGS,
  * a reading, not a setting a caller makes) and the sealed policy families of :quic (`IdleTimeout`, `Pacing`, ...: their cases with fields are
  * `@Value` classes, which O1 allows).
  */
@@ -54,7 +60,7 @@ public final class OptionsGrowthCheck {
             "com/ditchoom/quic/tuning/FlowControl", "com/ditchoom/quic/IdleTimeout$After", "com/ditchoom/quic/KeepAlivePolicy$Every",
             "com/ditchoom/quic/QuicCloseLinger$UntilPeerDone", "com/ditchoom/quic/tuning/InitialCongestionWindow$Packets",
             "com/ditchoom/quic/tuning/Pacing$Limited", "com/ditchoom/quic/DatagramQueueLength",
-            "com/ditchoom/quic/QuicOptions", "com/ditchoom/quic/trace/QuicTraceCapture"},
+            "com/ditchoom/quic/QuicClientOptions", "com/ditchoom/quic/QuicServerOptions", "com/ditchoom/quic/trace/QuicTraceCapture"},
         new String[] {"http3/api/macos/jvm/http3.api", "com/ditchoom/http/h3/DatagramQueueBound",
             "com/ditchoom/http/h3/webtransport/WebTransportLimits", "com/ditchoom/http/h3/webtransport/Http3WebTransportOptions",
             "com/ditchoom/http/h3/server/Http3ServerOptions"},
@@ -106,7 +112,14 @@ public final class OptionsGrowthCheck {
     /** A klib dump's top-level class: `final class com.ditchoom.tcp/TcpConfig {` (a nested class has a dotted name after the slash). */
     static final Pattern KLIB_CLASS = Pattern.compile("^(?:final |abstract |open |sealed )*class ([\\w.]+/\\w+)\\b");
 
-    record Hit(String file, String type, String member) {}
+    static final String BOOLEANS = "scripts/public-booleans-allowed.txt";
+    /** The types whose Booleans are looked at: what lives and ends, and what is set. A case of a tuning family is an option too. */
+    static final Pattern STATEFUL = Pattern.compile("(Connection|Listener|Server|Channel|Tunnel|Tunnels|Session|Stream|Link|Exchange|Call|Client|Monitor"
+        + "|Options|Config|Configuration|Settings|Limits|Policy)$|^com\\.ditchoom\\.quic\\.tuning/");
+    static final Pattern KLIB_BOOLEAN = Pattern.compile("fun <get-(\\w+)>\\(\\): kotlin/Boolean // ([\\w.]+/[\\w.]+)\\.\\1\\.<get-");
+    /** A declaration of a klib dump (its name stands in the comment) and of a JVM or Android dump. */
+    static final Pattern KLIB_FOR_TESTS = Pattern.compile("// ([\\w.]+/[\\w.<>-]*For(?:Testing|Tests?))(?=[|.])");
+    static final Pattern JVM_FOR_TESTS = Pattern.compile("^\\s*public .*?(?:fun|field|class|interface) (\\S*For(?:Testing|Tests?))(?=[ (]|$)");
 
     public static void main(String[] args) throws Exception {
         if (args.length == 1 && args[0].equals("--selftest")) {
@@ -159,8 +172,62 @@ public final class OptionsGrowthCheck {
                 }
             }
         }
+        problems.addAll(booleans(root));
+        problems.addAll(forTests(root));
         if (scanned == 0) problems.add("the scan found no options type in any dump: the dumps moved or the name pattern is wrong");
         return problems;
+    }
+
+    /** The module a dump belongs to: `tcp/api/macos/tcp.klib.api` is `tcp`'s, `api/macos/socket.klib.api` the root's. */
+    static String moduleOf(String rel) {
+        return rel.startsWith("api/") ? "(root)" : rel.substring(0, rel.indexOf('/'));
+    }
+
+    static List<String> booleans(Path root) throws IOException {
+        List<String> problems = new ArrayList<>();
+        Set<String> allowed = new TreeSet<>();
+        Path list = root.resolve(BOOLEANS);
+        if (Files.isRegularFile(list)) {
+            for (String line : Files.readAllLines(list)) {
+                String t = line.strip();
+                if (t.isEmpty() || t.startsWith("#")) continue;
+                String[] parts = t.split("\\s+", 3);
+                if (parts.length < 3) problems.add(BOOLEANS + ": `" + t + "` needs `module package/Type.property reason`");
+                else if (!allowed.add(parts[0] + " " + parts[1])) problems.add(BOOLEANS + ": " + parts[1] + " is listed twice");
+            }
+        }
+        Set<String> found = new TreeSet<>();
+        for (Path dump : scanned(root)) {
+            String rel = root.relativize(dump).toString().replace('\\', '/');
+            if (!rel.endsWith(".klib.api")) continue;
+            for (String line : Files.readAllLines(dump)) {
+                Matcher m = KLIB_BOOLEAN.matcher(line);
+                if (m.find() && STATEFUL.matcher(m.group(2)).find()) found.add(moduleOf(rel) + " " + m.group(2) + "." + m.group(1));
+            }
+        }
+        for (String f : found) {
+            if (!allowed.contains(f)) problems.add(f + " is a public Boolean of a type with a state: answer a sealed type (or an enum for an option), which can gain a case");
+        }
+        for (String a : allowed) if (!found.contains(a)) problems.add(BOOLEANS + ": " + a + " is no longer there: drop the line");
+        return problems;
+    }
+
+    static List<String> forTests(Path root) throws IOException {
+        List<Path> dumps = scanned(root);
+        for (Path jvm : List.copyOf(dumps)) {
+            Path android = jvm.getParent().resolveSibling("android").resolve(jvm.getFileName());
+            if (Files.isRegularFile(android)) dumps.add(android);
+        }
+        Set<String> problems = new TreeSet<>();
+        for (Path dump : dumps) {
+            String rel = root.relativize(dump).toString().replace('\\', '/');
+            Pattern named = rel.endsWith(".klib.api") ? KLIB_FOR_TESTS : JVM_FOR_TESTS;
+            for (String line : Files.readAllLines(dump)) {
+                Matcher m = named.matcher(line);
+                if (m.find()) problems.add(rel + ": " + m.group(1) + " is public and named for tests: make it internal, or put it into a published test kit");
+            }
+        }
+        return new ArrayList<>(problems);
     }
 
     /** The lines of [type]'s class block in a dump, or null. */
@@ -203,6 +270,7 @@ public final class OptionsGrowthCheck {
                 failures++;
             }
         }
+        failures += selftestOfNames();
         // the real growth: compile v1 + caller, swap in v2, run the caller
         Path tmp = Files.createTempDirectory("options-growth");
         try {
@@ -243,8 +311,45 @@ public final class OptionsGrowthCheck {
                 walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
             }
         }
-        if (failures == 0) System.out.println("  options growth: dump rule planted 5/5, clean 1/1; a shaped type grew a field under a v1 caller; the public-constructor control broke");
+        if (failures == 0) System.out.println("  options growth: dump rule planted 5/5, clean 1/1; public Booleans and names for tests 5/5; a shaped type grew a field under a v1 caller; the public-constructor control broke");
         return failures == 0 ? 0 : 1;
+    }
+
+    /** A tree with one of each: what is caught, what is let be, and a list that must shrink. */
+    static int selftestOfNames() throws IOException {
+        Path tmp = Files.createTempDirectory("public-names");
+        int failures = 0;
+        try {
+            String getter = "        abstract fun <get-isOpen>(): kotlin/Boolean // com.x/%1$s.isOpen.<get-isOpen>|<get-isOpen>(){}[0]\n";
+            write(tmp.resolve("a/api/macos/a.klib.api"), getter.formatted("MyConnection") + getter.formatted("Method")
+                + "    final fun aTest(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.x/Contract.aTest|aTest(){}[0]\n");
+            write(tmp.resolve("a/api/macos/android/a.api"), "");
+            failures += names(tmp, "a planted Boolean, and a name that says nothing of a state", 1, "com.x/MyConnection.isOpen is a public Boolean");
+            write(tmp.resolve(BOOLEANS), "a com.x/MyConnection.isOpen a reason\n");
+            failures += names(tmp, "a listed one", 0, "");
+            write(tmp.resolve(BOOLEANS), "a com.x/MyConnection.isOpen a reason\na com.x/MyConnection.gone a reason\n");
+            failures += names(tmp, "a line whose property is gone", 1, "gone is no longer there");
+            write(tmp.resolve(BOOLEANS), "a com.x/MyConnection.isOpen a reason\n");
+            write(tmp.resolve("a/api/macos/jvm/a.api"), "public final class com/x/A {\n\tpublic final fun other ()V\n}\n");
+            write(tmp.resolve("a/api/macos/android/a.api"), "public final class com/x/A {\n\tpublic final fun resetForTesting ()V\n}\n");
+            failures += names(tmp, "a declaration for tests in the Android dump", 1, "resetForTesting is public and named for tests");
+            write(tmp.resolve("a/api/macos/android/a.api"), "");
+            write(tmp.resolve("b/api/macos/b.klib.api"), "final fun com.x/openForTests() // com.x/openForTests|openForTests(){}[0]\n");
+            failures += names(tmp, "a declaration for tests in a klib dump", 1, "openForTests is public and named for tests");
+        } finally {
+            try (var walk = Files.walk(tmp)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+        return failures;
+    }
+
+    static int names(Path tmp, String what, int expected, String text) throws IOException {
+        List<String> problems = booleans(tmp);
+        problems.addAll(forTests(tmp));
+        if (problems.size() == expected && (expected == 0 || problems.get(0).contains(text))) return 0;
+        System.err.println("SELFTEST: " + what + ": expected " + expected + " with `" + text + "`, got " + problems);
+        return 1;
     }
 
     static void write(Path p, String text) throws IOException {

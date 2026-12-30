@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ClientTrust
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -14,13 +15,17 @@ class AndroidAsksTheSystemsTrustTests {
     @Test
     fun theDefaultOptionsAskTheSystem() {
         assertIs<SystemTrust.Judge>(systemTrust)
-        assertIs<PlatformChainTrust.AfterHandshake>(platformChainTrust(QuicOptions.Default))
+        assertIs<PlatformChainTrust.AfterHandshake>(platformChainTrust(QuicClientOptions.Default))
     }
 
     @Test
     fun rootsOfTheCallersOwnAreCheckedInTheHandshake() {
         assertIs<PlatformChainTrust.InHandshake>(
-            platformChainTrust(QuicOptions.Default.withTrust(ClientTrust.Anchors(ANCHOR.toReadBuffer()))),
+            platformChainTrust(
+                QuicClientOptions.Default.withCertificateCheck(
+                    QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(ANCHOR.toReadBuffer())),
+                ),
+            ),
         )
     }
 }

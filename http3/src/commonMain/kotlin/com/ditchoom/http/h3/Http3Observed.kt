@@ -2,8 +2,8 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.h3.client.FieldSectionLimit
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
@@ -197,9 +197,15 @@ public class SettingsReceived internal constructor(
         out.put("role", Shown(role.name))
         out.put("qpackCapacity", settings.qpackMaxTableCapacity)
         out.put("qpackBlockedStreams", settings.qpackBlockedStreams)
-        out.put("maxFieldSection", settings.maxFieldSectionSize?.bytes?.let { Shown(it.toString()) } ?: Shown("unlimited"))
+        out.put(
+            "maxFieldSection",
+            when (val most = settings.maxFieldSectionSize) {
+                is FieldSectionLimit.AtMost -> Shown(most.size.toString())
+                FieldSectionLimit.Unlimited -> Shown("unlimited")
+            },
+        )
         out.put("connectProtocol", Shown(settings.enableConnectProtocol.toString()))
-        out.put("datagrams", Shown(settings.h3DatagramEnabled.toString()))
+        out.put("datagrams", Shown(settings.h3Datagram.toString()))
         out.put("webTransportSessions", settings.wtMaxSessions)
     }
 }

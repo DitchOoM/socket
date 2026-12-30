@@ -15,6 +15,7 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -190,12 +191,12 @@ object LeakRegistry {
     }
 
     /**
-     * The test or class [scope] is over: forgets its entries and waits, to [within] in real time and woken by each give-back (never
-     * a sleep), for what they still hold. Answers one finding per entry that held anything when the scope ended.
+     * The test or class [scope] is over: forgets its entries and waits, until [until] in real time and woken by each give-back (never
+     * a sleep), for what they still hold. One moment for all of them: what each holds comes back while another is waited for. Answers one finding per entry that held anything when the scope ended.
      */
     suspend fun settle(
         scope: String,
-        within: Duration,
+        until: TimeMark,
     ): Settled {
         val findings = ArrayList<LeakFinding>()
         val ended = take(scope)
@@ -204,7 +205,7 @@ object LeakRegistry {
             if (atEnd.isEmpty()) continue
             val age = entry.age
             val began = TimeSource.Monotonic.markNow()
-            val after = entry.factory.awaitReturned(within).runs
+            val after = entry.factory.awaitReturned((-until.elapsedNow()).coerceAtLeast(Duration.ZERO)).runs
             val waited = began.elapsedNow()
             val loop = atEnd.filter { isLoop(it) }
             when {

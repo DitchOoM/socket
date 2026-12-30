@@ -10,8 +10,8 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
@@ -89,7 +89,7 @@ class CoreStreamPlacementTests {
             onConnection = { core ->
                 serverSide.complete(core)
                 val connection = core.public()
-                connection.handleStreams { handler(connection, this as QuicStream) }
+                connection.acceptEachStream { handler(connection, this as QuicStream) }
             },
         ) { server ->
             withTimeout(60.seconds) {

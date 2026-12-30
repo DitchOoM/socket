@@ -23,7 +23,7 @@ import com.ditchoom.transport.InternalSocketApi
 import kotlin.jvm.JvmInline
 
 /**
- * A stream the peer opened, as [QuicConnection.handleStreams] hands it over: a [QuicStream] with both directions, or a
+ * A stream the peer opened, as [QuicConnection.acceptEachStream] hands it over: a [QuicStream] with both directions, or a
  * [QuicReceiveStream] the peer only sends on.
  */
 @IoDsl
@@ -142,7 +142,11 @@ interface QuicStreamReceiver {
      */
     fun onBytes(bytes: ReadBuffer)
 
-    /** No more bytes will come, as [end] says. Called once, last; not called after [QuicReceiveStream.stop]. */
+    /**
+     * No more bytes will come, as [end] says. Called once, last; not called after [QuicReceiveStream.stop]. When the connection ends first, [onBytes] is
+     * still called with everything that had arrived in order, and [end] is the peer's own if its FIN had arrived too. A reset by the peer drops what
+     * was not handed over yet (RFC 9000 section 3.2).
+     */
     fun onEnd(end: End)
 }
 
@@ -273,7 +277,7 @@ sealed interface IncomingStreams {
 
     /**
      * The peer may have [bidirectional] streams and [unidirectional] streams open at once. Streams that arrive before
-     * [QuicConnection.handleStreams] is called wait for it, within these limits.
+     * [QuicConnection.acceptEachStream] is called wait for it, within these limits.
      */
     @Value
     class Accept(

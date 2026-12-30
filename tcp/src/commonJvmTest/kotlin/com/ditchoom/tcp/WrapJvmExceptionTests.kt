@@ -3,6 +3,9 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.write
@@ -233,6 +236,24 @@ class WrapJvmExceptionTests {
     fun l23b_einvalAtConnect_isARoutePolicy() {
         val result = english(java.net.SocketException("Invalid argument"), WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertEquals(NetworkAccess.RoutePolicy, assertIs<TransportFailure.Connect.AccessDenied>(result.failure).access)
+    }
+
+    /** macOS's word for a connect of a socket to itself, at every address of this host's own loopback; elsewhere, and on Linux, EINVAL keeps its meaning. */
+    @Test
+    fun einvalOfAMacsConnectToItself_isARefusal() {
+        fun answered(
+            to: Dialed,
+            host: JvmHost,
+        ) = wrapJvmException(java.net.SocketException("Invalid argument"), WhileDialing.To(to), host, JdkErrnoTable.NotLocalized).failure
+
+        for (address in listOf("127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1", "localhost")) {
+            val dial = Dial(address, 50_000)
+            assertIs<TransportFailure.Connect.Refused>(answered(Dialed.Target(dial), JvmHost.Mac), address)
+            assertIs<TransportFailure.Connect.AccessDenied>(answered(Dialed.Target(dial), JvmHost.Other), address)
+        }
+        val itself = Dialed.Endpoint(SocketAddress(IpAddress("127.0.0.1"), Port(50_000)), Dial("example.com", 50_000))
+        assertIs<TransportFailure.Connect.Refused>(answered(itself, JvmHost.Mac))
+        assertIs<TransportFailure.Connect.AccessDenied>(answered(Dialed.Target(Dial("192.0.2.1", 80)), JvmHost.Mac))
     }
 
     @Test

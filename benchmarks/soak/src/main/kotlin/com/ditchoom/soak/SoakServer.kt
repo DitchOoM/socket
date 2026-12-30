@@ -13,16 +13,18 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
@@ -33,7 +35,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -78,9 +79,9 @@ class QuicStreamEnder(
     }
 }
 
-fun quicOptions(): QuicOptions =
-    QuicOptions.Default
-        .withCertificateCheck(CertificateCheck.Skipped)
+fun quicOptions(): QuicClientOptions =
+    QuicClientOptions.Default
+        .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(8.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withMigration(MigrationPolicy.Forbidden)
         .withFlowControl(
@@ -180,7 +181,7 @@ object SoakServer {
                             BindTo.loopback(Port(port)),
                             ALPN,
                             quicTls,
-                            quicOptions(),
+                            quicOptions().forServer(),
                             config = mem.config(),
                         )
                     var l: QuicListener? = null
@@ -189,7 +190,7 @@ object SoakServer {
                         scope.launch {
                             listener.serve {
                                 val connection = this
-                                handleStreams {
+                                acceptEachStream {
                                     when (val incoming = this) {
                                         is QuicStream -> serveLink(incoming, mem.kind, QuicStreamEnder(incoming, connection))
                                         is QuicReceiveStream -> {

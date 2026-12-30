@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.io.chunk
 
@@ -23,21 +23,24 @@ import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.takeOnce
+import com.ditchoom.io.within
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 
 /**
  * How much memory a link may hold unsent for codec writes ([PendingRuns]): a writer that would take what is held to [highBytes] or
@@ -259,7 +262,8 @@ internal class PendingRuns(
         context: CoroutineContext,
     ): Any {
         if (closed.load()) return failures.afterOurClose()
-        awaitRoom(deadline)?.let { return it }
+        val bound = boundOf(deadline)
+        awaitRoom(bound)?.let { return it }
         val dispatcher = dispatcherOf(context)
         val offThread = codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()
         if (!offThread) {
@@ -290,21 +294,21 @@ internal class PendingRuns(
                 }
             }
         }
-        return appendOwned(codec, value, deadline)
+        return appendOwned(codec, value, bound)
     }
 
     /** A value too large for a run: encoded on the worker, then written whole after everything queued before it. */
     private suspend fun <T> appendOwned(
         codec: Codec<T>,
         value: T,
-        deadline: Deadline,
+        bound: CallBound,
     ): Any {
         val encoded =
             heldUntilReturned<Encoded, Encoded>(
                 { it.close() },
             ) { hold -> withContext(worker) { codec.encodeOwned(value).also { hold(it) } } }
         try {
-            drained(deadline)?.let { return it }
+            drained(bound).let { if (it is Failure) return it }
             while (true) {
                 acquire()
                 val mine =
@@ -320,7 +324,7 @@ internal class PendingRuns(
                         release()
                     }
                 if (mine) break
-                drained(deadline)?.let { return it }
+                drained(bound).let { if (it is Failure) return it }
             }
             val size = encoded.size.inWholeBytes
             owed.addAndFetch(size).let { }
@@ -329,13 +333,15 @@ internal class PendingRuns(
             encoded.forEachLink { links.add(it) }
             val failed =
                 try {
+                    val left = bound.left(route.clock).coerceAtLeast(Duration.ZERO)
                     for (link in links) handedOver(link)
-                    if (links.size == 1) route.write(links[0], deadline.toDuration()) else route.writeGroup(links, deadline.toDuration())
+                    if (links.size == 1) route.write(links[0], left) else route.writeGroup(links, left)
                     null
                 } catch (thrown: Throwable) {
                     failures.failure(thrown)
                 }
-            completed(size, failed, emptyList())
+            // A bound that passed with none of it out ends this call and not the link: what is written next goes.
+            completed(size, if (failed is DeadlinePassed && failed.bytesTaken == 0L) null else failed, emptyList())
             return failed ?: Unit
         } finally {
             encoded.close()
@@ -347,24 +353,25 @@ internal class PendingRuns(
     // ---- backpressure ---------------------------------------------------------------------------------------------
 
     /** Waits while the link owes the high mark or more, until it owes the low mark or less; the sticky or deadline [Failure] if it comes to that. */
-    suspend fun awaitRoom(deadline: Deadline): Failure? {
+    private suspend fun awaitRoom(bound: CallBound): Failure? {
         while (true) {
             stuck.load()?.let { return it }
             if (heldBytes() < budget.highBytes) return null
-            val parked = waitFor(deadline, roomWaiters) { heldBytes() < budget.highBytes || stuck.load() != null }
-            if (!parked) return LinkFailures.deadline
+            waitFor(bound, roomWaiters) { heldBytes() < budget.highBytes || stuck.load() != null }.let { if (it is Failure) return it }
         }
     }
 
     /** Waits until nothing is owed and nothing is in flight, flushing on the caller's own turn when no dispatcher flushes. The sticky or deadline [Failure], or null. */
-    suspend fun drained(deadline: Deadline): Failure? {
+    suspend fun drained(deadline: Deadline): Any = drained(boundOf(deadline))
+
+    /** [drained] as a part of a call that waits for more than this. */
+    suspend fun drained(bound: CallBound): Any {
         while (true) {
             stuck.load()?.let { return it }
-            if (isDrained()) return null
+            if (isDrained()) return Unit
             flushNow()?.let { return it }
-            if (isDrained()) return null // the link took it at once: nothing to wait for, so no continuation
-            val parked = waitFor(deadline, drainWaiters) { isDrained() || stuck.load() != null }
-            if (!parked) return LinkFailures.deadline
+            if (isDrained()) return Unit // the link took it at once: nothing to wait for, so no continuation
+            waitFor(bound, drainWaiters) { isDrained() || stuck.load() != null }.let { if (it is Failure) return it }
         }
     }
 
@@ -379,11 +386,15 @@ internal class PendingRuns(
         return stuck.load()
     }
 
+    /** One bound for a call, from here on, whatever it waits for: room, the drain, its own write. */
+    private fun boundOf(deadline: Deadline): CallBound = CallBound.of(deadline.toDuration(), route.clock)
+
+    /** [Unit] once [done], also when that came in the moment [bound] passed; else the bound's [Failure]. */
     private suspend fun waitFor(
-        deadline: Deadline,
+        bound: CallBound,
         waiters: ArrayList<CancellableContinuation<Unit>>,
         done: () -> Boolean,
-    ): Boolean {
+    ): Any {
         suspend fun park() {
             suspendCancellableCoroutine<Unit> { cont ->
                 acquire()
@@ -407,11 +418,9 @@ internal class PendingRuns(
                 }
             }
         }
-        if (deadline == Deadline.UntilClosed) {
-            park()
-            return true
-        }
-        return withTimeoutOrNull(deadline.toDuration()) { park() } != null
+        val left = bound.left(route.clock)
+        if (left.isInfinite()) park() else route.clock.within(left, { }) { park() }
+        return if (left.isInfinite() || done()) Unit else LinkFailures.deadline
     }
 
     private fun wake(waiters: ArrayList<CancellableContinuation<Unit>>) {
@@ -603,7 +612,9 @@ internal class PendingRuns(
             return false
         }
         owed()
-        CoroutineScope(worker).startOwed(takeOnce(then) { it() }, begins = Begins.WhileActive, work = { drained(deadline) }) { freeRuns() }
+        CoroutineScope(
+            worker,
+        ).startOwed(takeOnce(then) { it() }, begins = Begins.WhileActive, work = { drained(deadline) }) { freeRuns() }
         return true
     }
 

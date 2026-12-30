@@ -3,7 +3,7 @@ package com.ditchoom.network
 /**
  * Whether a client connection asks for a second network while the default one carries its traffic, so that a path which stops
  * answering can move without waiting for the OS to declare the default link lost. An application sets it on the connection's
- * protocol, for QUIC with `QuicOptions.withStandbyLink`; every protocol of a process that takes it shares one pace of asking.
+ * protocol, for QUIC with `QuicClientOptions.withStandbyLink`; every protocol of a process that takes it shares one pace of asking.
  *
  * The OS signal arrives late. On Android a Wi-Fi link can pass nothing for tens of seconds before
  * `ConnectivityManager` reports it lost, and only then does the platform bring cellular data up, which

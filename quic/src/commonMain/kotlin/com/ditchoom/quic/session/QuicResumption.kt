@@ -8,13 +8,14 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicHandshakeFacts
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -86,7 +87,7 @@ sealed interface QuicSessionTicketState {
 }
 
 /**
- * Which session a client connection offers the server. See [QuicOptions.resumption].
+ * Which session a client connection offers the server. See [QuicClientOptions.resumption].
  *
  * A reconnect — after a path is lost for good, or any network change the connection cannot migrate
  * across — offers the ticket the previous connection received, which the app's [QuicSessionCache] kept:
@@ -102,7 +103,7 @@ sealed interface QuicSessionTicketState {
  */
 sealed interface QuicResumption {
     /**
-     * Offer no ticket of the app's own: a full handshake, unless [QuicOptions.sessionStore] kept a ticket for this
+     * Offer no ticket of the app's own: a full handshake, unless [QuicClientOptions.sessionStore] kept a ticket for this
      * server, which the run-to-completion core then offers as [Resume].
      */
     data object None : QuicResumption
@@ -208,7 +209,7 @@ sealed interface QuicEarlyDataOutcome {
 sealed interface QuicEarlyDataRejection {
     /**
      * This endpoint did not enable 0-RTT: a client that offered [QuicResumption.Resume], or a server
-     * without [QuicOptions.earlyData].
+     * without [QuicServerOptions.earlyData].
      */
     data object NotEnabled : QuicEarlyDataRejection
 

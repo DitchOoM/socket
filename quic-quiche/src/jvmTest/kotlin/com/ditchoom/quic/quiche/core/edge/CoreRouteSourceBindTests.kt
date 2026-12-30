@@ -4,6 +4,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.QuicError
@@ -30,7 +31,6 @@ import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
 import java.net.InetSocketAddress

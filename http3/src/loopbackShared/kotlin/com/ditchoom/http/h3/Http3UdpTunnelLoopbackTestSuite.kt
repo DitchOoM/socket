@@ -48,10 +48,10 @@ import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bindQuic
@@ -208,9 +208,9 @@ abstract class Http3UdpTunnelLoopbackTestSuite : Http3LoopbackHarness() {
                     val serving =
                         launch {
                             target.serve {
-                                handleStreams {
+                                acceptEachStream {
                                     val stream = this as QuicStream
-                                    val asked = stream.receive.retainAll(1.MiB).orReturn { return@handleStreams }
+                                    val asked = stream.receive.retainAll(1.MiB).orReturn { return@acceptEachStream }
                                     val whole = asked.use { it.contiguous() }
                                     stream.send.seam
                                         .write(whole, SendEnd.Finish)
@@ -371,9 +371,9 @@ abstract class Http3UdpTunnelLoopbackTestSuite : Http3LoopbackHarness() {
                     val serving =
                         launch {
                             listener.serve {
-                                handleStreams {
+                                acceptEachStream {
                                     val stream = this as QuicStream
-                                    val asked = stream.receive.retainAll(1.MiB).orReturn { return@handleStreams }
+                                    val asked = stream.receive.retainAll(1.MiB).orReturn { return@acceptEachStream }
                                     val whole = asked.use { it.contiguous() }
                                     stream.send.seam
                                         .write(whole, SendEnd.Finish)

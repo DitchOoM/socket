@@ -11,6 +11,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.NO_TIMEOUT_NANOS
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
@@ -348,7 +349,11 @@ class CoreRecordingReplayTests {
                 bind = InetSocketAddress("127.0.0.1", 0).toPeerKey(),
                 // The replay's modelled server serves the RSA certificate: the recorded flight must have its shape.
                 tls = coreTlsConfig(TestCertificate.Rsa2048),
-                options = coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { serverRecording += it }))),
+                options =
+                    coreTestOptions
+                        .withTrace(
+                            Tracing.Captured(QuicTraceCapture.sharing(TraceSink { serverRecording += it })),
+                        ).forServer(),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 readPolicy = Deadline.Within(10.seconds),
@@ -509,6 +514,25 @@ class CoreRecordingReplayTests {
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack)), "only an acknowledgement is recorded")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack, close)), "the close is recorded before the state")
         assertEquals("bb", assertIs<RecordedClose.Sent>(RecordedClose.of(listOf(ack, close, closing))).hex)
+    }
+
+    /**
+     * Who closed is told by what happened between the asking and the close's datagram, not by which datagram the recording holds last: datagrams of
+     * the peer's that were on their way are read after the close went out and before the end's state is recorded.
+     */
+    @Test
+    fun anEndClosedItselfOnceItsCloseWentWhateverItReadBeforeItRecordedSo() {
+        val asked = TraceEvent.CloseAsked(1.milliseconds, "Transport", 0L)
+        val close = TraceEvent.DgramOut(2.milliseconds, 2.bytes, null, "aabb")
+        val late = TraceEvent.DgramIn(3.milliseconds, 2.bytes, null, "ccdd")
+        val state = TraceEvent.State(4.milliseconds, "com.ditchoom.quic.quiche.core.edge.ConnectionPhase.Closed", "local: NoError (0x0)")
+
+        fun endOf(vararg recording: TraceEvent): RecordedEnding =
+            assertIs<RecordingToRun.Converted.Run>(RecordingToRun.convert("closing", "h3", recording.toList(), emptyList())).run.client.end
+        assertEquals(RecordedEnding.ClosedLocally, endOf(asked, close, state))
+        assertEquals(RecordedEnding.ClosedLocally, endOf(asked, close, late, state), "a datagram read after the close went out")
+        assertEquals(RecordedEnding.ClosedByPeer, endOf(asked, late, state), "nothing was written: the peer's close came first")
+        assertEquals(RecordedEnding.ClosedByPeer, endOf(close, late, state), "a recording without the asking")
     }
 
     /** A recording holding a datagram whose bytes were overwritten converts to that typed condition, naming the record. */

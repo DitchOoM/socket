@@ -131,7 +131,8 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0128-lost-challenges-are-paced.patch	-	KEEP		ServerPathChallengeRetryTests and PathQuestionPaceTests; cargo test -p quiche --lib: lost_challenges_are_asked_again_ever_more_rarely
 0129-late-answer-counts.patch	-	KEEP		PathQuestionPaceTests; cargo test -p quiche --lib: a_late_answer_proves_a_path_its_client_gave_up, a_late_answer_does_not_prove_a_path_its_server_gave_up, the_answers_a_path_waits_for_have_a_limit
 0130-identity-from-memory.patch	-	KEEP		CoreServerIdentityTests; cargo test -p quiche --lib: identity_from_memory, unusable_identity_from_memory
-0131-require-client-cert.patch	quiche/src/ffi.rs	ABSENT	fn quiche_config_require_client_cert	QuicMutualTlsTests and VendoredQuicheHeaderSyncTest
+0131-late-handshake-sample.patch	-	KEEP		FirstPtoFromHandshakeTests; CoreServerStalledHandshakeVirtualTests
+0132-require-client-cert.patch	quiche/src/ffi.rs	ABSENT	fn quiche_config_require_client_cert	QuicMutualTlsTests and VendoredQuicheHeaderSyncTest
 multipath/0201-multipath-negotiation.patch	quiche/src/transport_params.rs	ABSENT	initial_max_path_id	the tests in the Proof: line of the patch header; quiche has the extension by itself then
 multipath/0201-multipath-negotiation.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::tests; multipath/same-packets.sh; multipath/interop/run.sh
 multipath/0202-multipath-next-number.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::tests; multipath/same-packets.sh; multipath/interop/run.sh
@@ -144,7 +145,6 @@ multipath/0207-multipath-carry.patch	-	KEEP		cargo test -p quiche --lib: socket_
 multipath/0208-multipath-move.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::move_tests; multipath/same-packets.sh; multipath/interop/run.sh
 multipath/0209-multipath-off-costs-nothing.patch	-	KEEP		multipath/same-cost.sh; multipath/same-packets.sh; cargo test -p quiche --lib: socket_multipath
 multipath/0210-multipath-silent.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::carry_tests; multipath/same-packets.sh
-multipath/0211-multipath-hold.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::carry_tests; multipath/same-packets.sh
 multipath/0212-multipath-ffi.patch	-	KEEP		MultipathCallsTestSuite; VendoredQuicheHeaderSyncTest
 multipath/0213-multipath-last-id.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::open_tests; CoreMultipathVirtualTests; multipath/same-packets.sh
 multipath/0214-multipath-answers.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::carry_tests; MultipathCallsTestSuite; multipath/same-packets.sh

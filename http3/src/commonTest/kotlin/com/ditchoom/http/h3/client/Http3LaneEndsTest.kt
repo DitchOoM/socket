@@ -2,6 +2,9 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
@@ -24,15 +27,19 @@ import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.PeerConnectionGone
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
+import com.ditchoom.http.h3.goAwayOf
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.network.NetworkId
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicPathEnds
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
@@ -42,8 +49,10 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -54,9 +63,12 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** What a call's last event was: the shared answer to "what became of this request". */
 private sealed interface LastEvent {
@@ -224,6 +236,52 @@ class Http3LaneEndsTest {
             assertEquals(Http3ErrorCode.REQUEST_REJECTED, codeOf(assertIs<NotProcessed>(last.why).code))
         }
 
+    /** The pool puts no new call on it, and need not wait for it; the one it carries goes on, and the server's answer makes it a connection as any. */
+    @Test
+    fun aConnectionWhoseServerDoesNotAnswerIsSuspectUntilItDoes() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                events.started.await()
+                val here = SocketAddress(IpAddress("192.0.2.1"), Port(4433))
+                p.quic.answering.value =
+                    PeerAnswering.NotSince(TestTimeSource().markNow(), QuicPathEnds(here, here, NetworkId.Unidentified))
+                val suspect = assertIs<ConnectionStanding.Suspect>(p.lane.standing)
+                assertTrue(
+                    suspect.worthWaiting.raw <=
+                        TransportConfig.Default.clock
+                            .now()
+                            .raw,
+                )
+                val sign = async(start = CoroutineStart.UNDISPATCHED) { p.lane.awaitSign() }
+                assertFalse(sign.isCompleted)
+                p.quic.answering.value = PeerAnswering.Yes
+                assertEquals(ConnectionStanding.Open, p.lane.standing)
+                sign.await()
+                p.wire.push(H3Wire.headers(":status" to "200"))
+                p.wire.finish()
+                assertEquals(true, assertIs<LastEvent.Ended>(events.last.await()).headHeard)
+            }
+        }
+
+    /** The request that runs beside the VPN gets its answer there; the connection is lent to no new call, which so dials under the rule. */
+    @Test
+    fun aConnectionBesideAVpnTakesNoNewCallAndFinishesTheOneItCarries() =
+        recordedTest {
+            withPeer { p ->
+                val events = Recorded { p.lane.standing }
+                p.lane.begin(head(), MessageContent.None, events)
+                events.started.await()
+                assertEquals(ConnectionStanding.Open, p.lane.standing)
+                p.quic.overtaken = true
+                assertEquals(ConnectionStanding.Draining, p.lane.standing)
+                p.wire.push(H3Wire.headers(":status" to "200"))
+                p.wire.finish()
+                assertEquals(true, assertIs<LastEvent.Ended>(events.last.await()).headHeard)
+            }
+        }
+
     @Test
     fun aGoAwayAboveTheStreamsIdLeavesTheRequestRunning() =
         recordedTest {
@@ -363,7 +421,7 @@ class Http3LaneEndsTest {
                 p.lane.begin(head(), MessageContent.None, events)
                 p.quic.opensWaiting.first { it == 1 }
                 p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
-                p.connection.goAway.first { it == 0L }
+                p.connection.goAway.first { it == goAwayOf(0L) }
                 p.quic.grantBidiStream()
                 assertIs<NotProcessed>(assertIs<LastEvent.Unprocessed>(events.last.await()).why)
                 assertEquals(emptyList<Int>(), p.wire.written.toList(), "nothing of the request went out")
@@ -379,7 +437,7 @@ class Http3LaneEndsTest {
                 p.lane.begin(head(), MessageContent.None, events)
                 events.started.await()
                 p.control.push(H3Wire.frame(Http3Frame.GoAway(4)))
-                p.connection.goAway.first { it == 4L }
+                p.connection.goAway.first { it == goAwayOf(4L) }
                 runCurrent()
                 assertEquals(0, events.lastEvents, "the first GOAWAY covers the request")
                 p.control.push(H3Wire.frame(Http3Frame.GoAway(0)))
@@ -400,7 +458,7 @@ class Http3LaneEndsTest {
                     if (goAwayFirst) p.control.push(goAway)
                     p.wire.push(H3Wire.headers(":status" to "200"))
                     if (!goAwayFirst) p.control.push(goAway)
-                    p.connection.goAway.first { it == 4L }
+                    p.connection.goAway.first { it == goAwayOf(4L) }
                     p.wire.push(H3Wire.data("bye"))
                     p.wire.finish()
                     val last = assertIs<LastEvent.Ended>(events.last.await(), "GOAWAY first: $goAwayFirst")

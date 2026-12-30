@@ -133,17 +133,24 @@ class SplitMessageTests {
     private fun CoroutineScope.message(
         shape: Shape,
         bound: Duration = Duration.INFINITE,
+        asks: AsksWhatWent = AsksWhatWent.NoOne,
     ): Deferred<Throwable?> {
         if (shape != Shape.AcrossTwoGathers) {
             return started {
                 withTimeout(bound) {
-                    if (shape == Shape.Lone) writer.write(text("abcdef")) else writer.writeStaged(listOf(text("abcdef")), pieces)
+                    if (shape ==
+                        Shape.Lone
+                    ) {
+                        writer.write(text("abcdef"), asks)
+                    } else {
+                        writer.writeStaged(listOf(text("abcdef")), pieces, asks)
+                    }
                 }
             }
         }
         started { writer.write(text("-")) }
         repeat(PackingWriter.MAX_BATCH - 1) { started { writer.write(text("-")) } }
-        val message = started { withTimeout(bound) { writer.writeGroup(listOf(text("ab"), text("cd"), text("ef"))) } }
+        val message = started { withTimeout(bound) { writer.writeGroup(listOf(text("ab"), text("cd"), text("ef")), asks) } }
         socket.takes(1)
         socket.takes(PackingWriter.MAX_BATCH - 1)
         return message
@@ -172,13 +179,14 @@ class SplitMessageTests {
     @Test
     fun aPassedBoundEndsTheLinkOnlyWithAPartOut() =
         everyCut { shape, out ->
-            val message = message(shape, 5.milliseconds)
+            val asks = WhatWent()
+            val message = message(shape, 5.milliseconds, asks)
             socket.takesBytes(out)
             advanceTimeBy(6.milliseconds)
             runCurrent()
             socket.takes(0)
             runCurrent()
-            assertEquals(if (out == 0) 0 else 1, writer.giveUpsWithBytesOut, "$shape, $out bytes out")
+            assertEquals(if (out == 0) "Nothing" else "Part($out)", "${asks.went()}", "$shape, $out bytes out")
             assertEquals(out != 0, socket.ended, "$shape, $out bytes out")
             assertTrue(message.isCompleted)
             if (out == 0) {

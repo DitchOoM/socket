@@ -6,7 +6,7 @@ import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
@@ -25,7 +25,7 @@ internal class SessionOwner {
 
     suspend fun connect(
         url: String,
-        quicOptions: QuicOptions,
+        quicOptions: QuicClientOptions,
     ): WebTransportSession =
         owner
             .connectWebTransport(

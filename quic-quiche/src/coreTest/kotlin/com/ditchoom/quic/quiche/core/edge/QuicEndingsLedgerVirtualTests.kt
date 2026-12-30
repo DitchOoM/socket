@@ -5,8 +5,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEnded
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -15,7 +16,6 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /**
  * One end told for every connection the observer was told began, over every way a connection ends and both orders of the
@@ -32,9 +33,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class QuicEndingsLedgerVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(2.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
@@ -83,8 +84,8 @@ class QuicEndingsLedgerVirtualTests {
                     val mine = Ledger()
 
                     fun attach() {
-                        served.edge.watch.observe(server.watch, Where.Link("quic#server"), BufferPool.io)
-                        client.edge.watch.observe(mine.watch, Where.Link("quic#client"), BufferPool.io)
+                        served.edge.watch.observe(server.watch, Where.Link("quic#server"), BufferPool.io, TestTimeSource())
+                        client.edge.watch.observe(mine.watch, Where.Link("quic#client"), BufferPool.io, TestTimeSource())
                     }
                     if (order == Order.ObservedThenEnded) attach()
                     val happening = launch { ending.happens(this, pair, served) }

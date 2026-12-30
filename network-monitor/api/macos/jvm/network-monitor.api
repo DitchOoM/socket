@@ -67,6 +67,9 @@ public final class com/ditchoom/network/InterfaceState$Up$Loopback : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class com/ditchoom/network/InternalNetworkApi : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/network/InternetAccess {
 }
 
@@ -318,10 +321,10 @@ public abstract interface class com/ditchoom/network/NetworkMonitor {
 }
 
 public final class com/ditchoom/network/NetworkMonitor$Companion {
+	public final fun forgetProcessDefault ()V
 	public final fun getAlwaysAvailable ()Lcom/ditchoom/network/NetworkMonitor;
 	public final fun installProcessDefault (Lcom/ditchoom/network/NetworkMonitor;)V
 	public final fun installedProcessDefaultOrNull ()Lcom/ditchoom/network/NetworkMonitor;
-	public final fun resetProcessDefaultForTesting ()V
 }
 
 public final class com/ditchoom/network/NetworkMonitor$DefaultImpls {
@@ -339,47 +342,6 @@ public final class com/ditchoom/network/NetworkMonitorDefaultKt {
 
 public final class com/ditchoom/network/NetworkMonitorKt {
 	public static final fun pathChanges (Lcom/ditchoom/network/NetworkMonitor;)Lkotlinx/coroutines/flow/Flow;
-}
-
-public final class com/ditchoom/network/NetworkMonitorScript {
-	public static final field Companion Lcom/ditchoom/network/NetworkMonitorScript$Companion;
-	public fun <init> (Lcom/ditchoom/network/MonitorCapability;Lcom/ditchoom/network/NetworkState;Ljava/util/List;)V
-	public final fun getCapability ()Lcom/ditchoom/network/MonitorCapability;
-	public final fun getDuration-UwyO8pc ()J
-	public final fun getInitialState ()Lcom/ditchoom/network/NetworkState;
-	public final fun getTransitions ()Ljava/util/List;
-}
-
-public final class com/ditchoom/network/NetworkMonitorScript$Companion {
-	public final fun steady (Lcom/ditchoom/network/NetworkState;Lcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/network/NetworkMonitorScript;
-	public static synthetic fun steady$default (Lcom/ditchoom/network/NetworkMonitorScript$Companion;Lcom/ditchoom/network/NetworkState;Lcom/ditchoom/network/MonitorCapability;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkMonitorScript;
-}
-
-public final class com/ditchoom/network/NetworkMonitorScript$Transition {
-	public synthetic fun <init> (JLcom/ditchoom/network/NetworkState;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLcom/ditchoom/network/NetworkState;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAt-UwyO8pc ()J
-	public final fun getDroppedBefore ()J
-	public final fun getState ()Lcom/ditchoom/network/NetworkState;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/network/NetworkMonitorScriptBuilder {
-	public final fun after-VtjQ1oo (JLkotlin/jvm/functions/Function1;)V
-	public final fun stateAt-KLykuaI (JLcom/ditchoom/network/NetworkState;J)V
-	public static synthetic fun stateAt-KLykuaI$default (Lcom/ditchoom/network/NetworkMonitorScriptBuilder;JLcom/ditchoom/network/NetworkState;JILjava/lang/Object;)V
-}
-
-public final class com/ditchoom/network/NetworkMonitorScriptBuilder$TransitionWindow {
-	public final fun state (Lcom/ditchoom/network/NetworkState;J)V
-	public static synthetic fun state$default (Lcom/ditchoom/network/NetworkMonitorScriptBuilder$TransitionWindow;Lcom/ditchoom/network/NetworkState;JILjava/lang/Object;)V
-}
-
-public final class com/ditchoom/network/NetworkMonitorScriptKt {
-	public static final fun networkMonitorScript (Lcom/ditchoom/network/MonitorCapability;Lcom/ditchoom/network/NetworkState;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/network/NetworkMonitorScript;
-	public static synthetic fun networkMonitorScript$default (Lcom/ditchoom/network/MonitorCapability;Lcom/ditchoom/network/NetworkState;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/network/NetworkMonitorScript;
 }
 
 public abstract interface class com/ditchoom/network/NetworkObservation {
@@ -562,21 +524,6 @@ public final class com/ditchoom/network/ReachResolution$RouteOnly : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/network/ScriptedNetworkMonitor : com/ditchoom/network/NetworkMonitor {
-	public fun <init> (Lcom/ditchoom/network/NetworkMonitorScript;)V
-	public fun close ()V
-	public fun getCapability ()Lcom/ditchoom/network/MonitorCapability;
-	public fun getLinkAddresses ()Lkotlinx/coroutines/flow/StateFlow;
-	public fun getLinkQuality ()Lkotlinx/coroutines/flow/StateFlow;
-	public fun getObservationCount ()Lkotlinx/coroutines/flow/StateFlow;
-	public fun getObservations ()Lkotlinx/coroutines/flow/Flow;
-	public final fun getScript ()Lcom/ditchoom/network/NetworkMonitorScript;
-	public fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun play (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun playIn (Lkotlinx/coroutines/CoroutineScope;)Lkotlinx/coroutines/Job;
-	public final fun set (Lcom/ditchoom/network/NetworkState;)V
-}
-
 public abstract interface class com/ditchoom/network/StandbyLink {
 }
 
@@ -606,5 +553,9 @@ public final class com/ditchoom/network/StandbyLink$OnDemandNotRoaming : com/dit
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/network/SwitchesOfThisHostKt {
+	public static final fun switchesOfThisHost (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

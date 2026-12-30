@@ -12,15 +12,16 @@ import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.NoTrustAnchorsException
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.hadNoWay
@@ -59,7 +60,7 @@ internal expect val corePeerCertificates: PeerCertificateSupport
 /** `connectQuic` on the core: [to]'s endpoints raced, the winner handed out once its handshake completed. */
 internal suspend fun connectQuicOnCore(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> = connected(to, options, transport, timeout)
@@ -67,7 +68,7 @@ internal suspend fun connectQuicOnCore(
 /** `connectQuic`'s block form on the core; what [block] throws reaches the caller as it is. */
 internal suspend fun <R> connectQuicOnCore(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
     block: suspend (QuicConnection) -> R,
@@ -81,7 +82,7 @@ internal suspend fun <R> connectQuicOnCore(
 internal suspend fun serveQuicOnCore(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
     memory: BufferFactory = transport.quicBufferFactory(),
 ): QuicServe<QuicListener> =
@@ -120,7 +121,7 @@ private fun IpAddress.isUnspecified(): Boolean =
 private suspend fun servedOnBothHalves(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
     memory: BufferFactory,
 ): QuicServe<QuicListener> {
@@ -161,7 +162,7 @@ private fun inUse(served: QuicServe<QuicListener>): Boolean {
 private suspend fun served(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
     memory: BufferFactory,
 ): QuicServe<QuicListener> = servedOrWhyNot { serveOnTheCore(at, tls, options, memory, transport) }
@@ -186,7 +187,7 @@ private const val WILDCARD_DRAWS = 8
 internal suspend fun <R> serveQuicOnCore(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
     memory: BufferFactory = transport.quicBufferFactory(),
     block: suspend (QuicListener) -> R,
@@ -209,7 +210,7 @@ internal suspend fun <R> serveQuicOnCore(
  */
 private suspend fun connected(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<CoreQuicConnection> =
@@ -240,7 +241,7 @@ internal suspend fun connectQuicOnCore(
     channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     timeout: Duration,
     clocks: Clocks,
     transport: TransportConfig = TransportConfig.Default,
@@ -268,7 +269,7 @@ internal suspend fun connectQuicOnCore(
 internal suspend fun serveQuicOnCore(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
     memory: BufferFactory = transport.quicBufferFactory(),
 ): QuicServe<QuicListener> = servedOrWhyNot { serveOverLent(channel, tls, options, memory.stagedIfManaged(), transport) }

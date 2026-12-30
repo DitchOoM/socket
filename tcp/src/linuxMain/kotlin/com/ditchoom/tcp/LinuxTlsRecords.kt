@@ -43,11 +43,11 @@ internal interface TlsWire {
     /** Bytes of the last [receive] nobody looked at: the next one answers them again. */
     fun putBack(bytes: PlatformBuffer)
 
-    /** Sends all of [sealed]; whether it went whole within [within]. */
+    /** Sends all of [sealed], or says how much of it had left when [within] passed. */
     suspend fun send(
         sealed: PlatformBuffer,
         within: Duration,
-    ): Boolean
+    ): Written
 
     /** What a write that ran out of time says of this process. */
     fun stall(): LocalStall
@@ -354,10 +354,11 @@ internal class LinuxTlsRecords(
     private var writeAsked = Duration.INFINITE
     private var writeBegan = 0L
 
-    /** Whether the message under way has a record sealed: from then on it goes whole, or our direction is cut. */
-    private enum class Message { NotBegun, Begun }
+    /** How many bytes of the message under way are in records: with one sealed it goes whole, or our direction is cut. */
+    private var sealed = 0
 
-    private var message = Message.NotBegun
+    /** Of [sealed], those whose records went whole to the socket. */
+    private var sent = 0
 
     /** All of [bytes], or a throw: how many. Its position moves once they went. */
     suspend fun write(
@@ -411,7 +412,7 @@ internal class LinuxTlsRecords(
     ): Sealed {
         val went = steps.seal(bytes, bytes.position(), bytes.remaining(), room)
         if (went == LinuxTlsSteps.REFUSED) throw refusedToSeal()
-        if (went > 0) message = Message.Begun
+        sealed += went
         bytes.position(bytes.position() + went)
         return if (bytes.hasRemaining()) Sealed.RoomFull else Sealed.Segment
     }
@@ -423,11 +424,12 @@ internal class LinuxTlsRecords(
         went: () -> Unit,
     ): Int {
         val left = if (order.tryTake()) timeout else order.take(timeout, clock)
-        if (left == MessageTurn.PASSED) throw TransportException(TransportFailure.Timeout.Write(timeout, wire.stall()))
+        if (left == MessageTurn.PASSED) throw TransportException(TransportFailure.Timeout.Write(timeout, wire.stall(), bytesTaken = 0))
         try {
             writeBegins(timeout, left)
             refuseAfterTheEnd()
-            message = Message.NotBegun
+            sealed = 0
+            sent = 0
             val room = memory.takeRaw(SEALED_ROOM)
             try {
                 val written = pieces(room)
@@ -435,7 +437,7 @@ internal class LinuxTlsRecords(
                 went()
                 return written
             } catch (e: Throwable) {
-                if (message == Message.Begun) cutBy(e)
+                if (sealed > 0) cutBy(e)
                 throw e
             } finally {
                 memory.giveBackRaw(room)
@@ -481,7 +483,7 @@ internal class LinuxTlsRecords(
                 step {
                     val went = steps.seal(bytes, from + at, length - at, room)
                     if (went == LinuxTlsSteps.REFUSED) throw refusedToSeal()
-                    if (went > 0) message = Message.Begun
+                    sealed += went
                     went
                 }
             at += went
@@ -544,12 +546,16 @@ internal class LinuxTlsRecords(
         return if (left.isPositive()) left else Duration.ZERO
     }
 
+    /** The bound passed with [taken] bytes of the message in records that are out, whole or in part: the peer reads none of a record it has in part. */
+    private fun outOfTime(taken: Int) = TransportException(TransportFailure.Timeout.Write(writeAsked, wire.stall(), taken.toLong()))
+
     /** Sends what [room] holds, then what the library had no room for; [room] is empty again. In the turn. */
     private suspend fun sendAll(room: PlatformBuffer) {
         while (true) {
             if (room.position() > 0) {
                 room.resetForRead()
-                if (!wire.send(room, writeLeft())) throw TransportException(TransportFailure.Timeout.Write(writeAsked, wire.stall()))
+                wire.send(room, writeLeft()).orPassed { left -> throw outOfTime(if (left > 0) sealed else sent) }.let { }
+                sent = sealed
                 room.resetForWrite()
             }
             if (owed == Owed.Nothing) return

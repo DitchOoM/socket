@@ -8,9 +8,17 @@ sealed interface CongestionControl {
 
     @Value
     class Cubic(
-        /** Enable HyStart++ for improved slow start exit (default: true). */
-        val enableHystart: Boolean = true,
+        val slowStart: SlowStart = SlowStart.LeavesEarly,
     ) : CongestionControl
 
     data object Bbr2 : CongestionControl
+}
+
+/** When [CongestionControl.Cubic] stops doubling its window and starts growing it slowly. */
+enum class SlowStart {
+    /** Before anything is lost, once the round trips grow: HyStart++ (RFC 9406). */
+    LeavesEarly,
+
+    /** At the first loss. */
+    UntilLoss,
 }

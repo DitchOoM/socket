@@ -47,7 +47,11 @@ val generateBuildStamp =
             fun git(vararg args: String): String? =
                 runCatching {
                     val process = ProcessBuilder(listOf("git", *args)).directory(repo).start()
-                    val text = process.inputStream.bufferedReader().readText().trim()
+                    val text =
+                        process.inputStream
+                            .bufferedReader()
+                            .readText()
+                            .trim()
                     text.takeIf { process.waitFor() == 0 }
                 }.getOrNull()
             val sha = git("rev-parse", "HEAD").orEmpty()
@@ -80,6 +84,7 @@ kotlin {
     }
 
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.trace.InternalTraceApi") }
         iosArm64Main {
             kotlin.srcDir(generateBuildStamp.map { buildStampDir.get() })
             dependencies {

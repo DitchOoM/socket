@@ -8,10 +8,11 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHoldApi
@@ -32,10 +33,10 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -62,7 +63,7 @@ class CoreEarlyFlightTests {
     fun everyStreamTheEarlyBlockWritesArrivesAsEarlyData() =
         recordedBlocking {
             val hold = HandshakeHoldApi(platformQuicheApi())
-            val serverOptions = options.withEarlyData(ServerEarlyData.Accepted)
+            val serverOptions = options.forServer().withEarlyData(ServerEarlyData.Accepted)
             val listener =
                 CoreListener(
                     coreServe(
@@ -166,9 +167,9 @@ class CoreEarlyFlightTests {
         const val REQUEST = 300
         val WAIT = 10.seconds
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 .withSessionStore(QuicSessionStore.NotKept)
     }

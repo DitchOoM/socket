@@ -7,10 +7,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * M QUIC connections to one in-process server, each driven by an application thread of its own, which is
@@ -70,9 +71,9 @@ private fun runLoad(
     val server =
         thread(name = "load-server", isDaemon = true) {
             runBlocking(Dispatchers.IO) {
-                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS) {
+                bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), QuicLoopback.ALPN, loopbackTls(), QuicLoopback.SERVER_OPTIONS) {
                     val listener = this
-                    val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(this) } } }
+                    val job = launch { listener.serve { acceptEachStream { sinkOrEchoForLoad(this) } } }
                     serverReady.complete(listener.port.number)
                     stop.await()
                     job.cancel()

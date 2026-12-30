@@ -8,8 +8,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -73,7 +73,7 @@ class WriteCopyAllocationTests {
         }
 
     private suspend fun drain(connection: CoreConnection) {
-        connection.handleStreams { stream ->
+        connection.acceptEachStream { stream ->
             while (true) {
                 when (val read = stream.read(10.seconds).bufferOrNull()) {
                     is ReadBuffer -> read.freeIfNeeded()

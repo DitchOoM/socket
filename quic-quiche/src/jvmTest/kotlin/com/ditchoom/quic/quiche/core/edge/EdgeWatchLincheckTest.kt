@@ -48,9 +48,10 @@ abstract class EdgeWatchModel {
 
 class RealEdgeWatchModel : EdgeWatchModel() {
     private val on = Watch.of(Observer { if (it is QuicEnded) told.incrementAndGet() }, DrainStart { it.drain() }) as Watch.On
-    private val edge = EdgeWatch(TestTimeSource())
+    private val marks = TestTimeSource()
+    private val edge = EdgeWatch(marks)
 
-    override fun watch() = edge.observe(on, Where.Link("quic"), BufferFactory.managed())
+    override fun watch() = edge.observe(on, Where.Link("quic"), BufferFactory.managed(), marks)
 
     override fun end() {
         if (edge.wantsTotals()) edge.totals(1, 1)

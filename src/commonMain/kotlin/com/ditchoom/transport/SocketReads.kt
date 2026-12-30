@@ -19,6 +19,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.asTimeSource
 import com.ditchoom.io.chunk.ChunkReads
@@ -43,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -99,6 +101,15 @@ open class SocketReads(
         tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at, layer)
         attached()
     }
+
+    @Volatile
+    private var sendsEnd: LinkLoss = LinkLoss.NotSeen
+
+    override fun sendsFoundTheEnd(end: End) {
+        if (sendsEnd == LinkLoss.NotSeen) sendsEnd = LinkLoss.Seen(end)
+    }
+
+    override val endFoundBySends: LinkLoss get() = sendsEnd
 
     /** Whether an observer watches this connection, so the owner of its queue takes a kernel snapshot only then. */
     val watched: Boolean get() = tally is LinkTally.On
@@ -199,6 +210,21 @@ open class SocketReads(
         ended.load()?.let(network::over)
     }
 
+    /** [then] hears each VPN that comes up beside the network this link was put on ([OnNetwork.whenBesideVpn]); nothing for a link the system routes. */
+    fun whenBesideVpn(then: (ConnectionNetwork, VpnSeen) -> Unit) {
+        val on = hook.load()
+        if (on is OnNetwork) on.whenBesideVpn(then)
+    }
+
+    /** A VPN, or what may be one, came up beside [network], which this link is on: told to the observer, nothing when none watches. */
+    fun besideVpn(
+        network: ConnectionNetwork,
+        vpn: VpnSeen,
+    ) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.end.tell { at -> BesideVpn(network, vpn, at) }
+    }
+
     /**
      * Runs [then] once, when this link is over (its final close ran), with how it ended; at once, on the caller's thread, when it
      * already is. One hook: the connection's owner. Any thread; [then] must not suspend or block.
@@ -273,30 +299,60 @@ class OnNetwork(
 
     internal fun before(then: (End) -> Unit): OnNetwork = also { it.next.store(then) }
 
+    /** Each VPN that came up beside the network: the link goes on there, and nothing new is to begin on it. */
+    private val beside = LastSaid<VpnSeen>()
+
     /**
-     * Watches the network until the link is over. When the device left it, or a VPN came up that the link may not go around, [end] ends the link: it
-     * cannot move, and the system would go on sending there. Its reads and writes then answer [TransportFailure.Closed.NetworkLost].
+     * Watches the network until the link is over. A VPN that comes up beside it, which the link may not go around, is [told], once for each, and ends nothing.
+     * When the device left the network, [end] ends the link: it cannot move. Its reads and writes then answer [TransportFailure.Closed.NetworkLost].
      */
     fun watchOn(
         dispatcher: CoroutineDispatcher,
+        told: (ConnectionNetwork, VpnSeen) -> Unit,
         end: suspend () -> Unit,
     ) {
         CoroutineScope(dispatcher + life).launch(CoroutineName("chosen-network"), CoroutineStart.UNDISPATCHED) {
-            val _ = lost(hold.ended())
-            end()
+            var stands: NetworkStands = NetworkStands.Yet
+            var last: NetworkStands = NetworkStands.Yet
+            while (true) {
+                stands = hold.changed(stands)
+                when (val now = stands) {
+                    NetworkStands.Yet -> Unit
+                    is NetworkStands.BesideVpn -> {
+                        // The same VPN, off and on again, is no news.
+                        if (now != last) {
+                            told(network, now.vpn)
+                            beside.say(now.vpn)
+                        }
+                        last = now
+                    }
+                    is NetworkStands.Ended -> {
+                        val _ = lost(now.why)
+                        return@launch end()
+                    }
+                }
+            }
         }
     }
+
+    /**
+     * [then] hears the network and each VPN that comes up beside it, now of the last one if one did ([NetworkStands.BesideVpn]): on any thread, and it must not
+     * wait. One listener: whoever the link was handed to.
+     */
+    internal fun whenBesideVpn(then: (ConnectionNetwork, VpnSeen) -> Unit) = beside.whenSaid { then(network, it) }
+
+    private val network: ConnectionNetwork
+        get() =
+            hold.route.network.traits
+                .asConnectionNetwork()
 
     /** The network is over for the connection, for [why]; whoever says so ends the connection next. The first word stands. */
     fun lost(why: NetworkEnd): End.Lost {
         val mine =
             Standing.Lost(
                 TransportFailure.Closed
-                    .NetworkLost(
-                        hold.route.network.traits
-                            .asConnectionNetwork(),
-                        why,
-                    ).asEnd(),
+                    .NetworkLost(network, why)
+                    .asEnd(),
             )
         if (standing.compareAndSet(Standing.On, mine)) return mine.end
         return when (val first = standing.load()) {
@@ -321,7 +377,7 @@ class OnNetwork(
             LossKind.NetworkGone, LossKind.DestroyedByOs, LossKind.PeerUnanswered ->
                 when (val stands = hold.now()) {
                     is NetworkStands.Ended -> lost(stands.why)
-                    NetworkStands.Yet -> failure
+                    NetworkStands.Yet, is NetworkStands.BesideVpn -> failure
                 }
             else -> failure
         }

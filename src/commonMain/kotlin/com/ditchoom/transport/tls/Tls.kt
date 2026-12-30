@@ -29,9 +29,18 @@ sealed interface Tls {
             val alpn: ProtocolNegotiation,
             val version: TlsVersion,
             val resumption: TlsResumption,
-            /** The certificate the peer presented: a client's, on a connection a server accepted with `TlsServerConfig.clientAuth`. */
-            val peerCertificates: PeerCertificates = PeerCertificates.NotReported,
-        ) : Tls
+            private val peer: PeerCertificatesHeld = PeerCertificatesHeld.NotReported,
+        ) : Tls {
+            /**
+             * The certificates the peer presented, handed over **once**: a client's, on a connection a server accepted with
+             * `TlsServerConfig.clientAuth`. The chain is a few KiB, so the connection keeps it only until this is asked; from then on it is the
+             * caller's, and asking again answers [PeerCertificates.NoLongerHeld]. Safe from any thread: of two that ask at once, one gets it.
+             * A connection that closes lets go of a chain nobody took.
+             */
+            fun takePeerCertificates(): PeerCertificates = peer.take()
+
+            override fun toString(): String = "Negotiated(alpn=$alpn, version=$version, resumption=$resumption)"
+        }
 
     /** No TLS: the connection is plaintext. */
     data object None : Tls

@@ -12,6 +12,7 @@ import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.testkit.LiveBuffers
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
@@ -86,12 +87,29 @@ class LinuxServerTlsTests {
         assertEquals(text, readString(deadline = 5.seconds))
     }
 
+    /** The chain is in the injected factory's memory: what nobody takes goes back with the connection. */
+    @Test
+    fun aClientsChainThatNobodyTookGoesBackWithTheConnection() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            suspend fun leftBy(identity: TlsIdentity?): Int {
+                val memory = LiveBuffers(BufferFactory.Default)
+                withTlsServer(
+                    LinuxServerTlsTests::class,
+                    testServerTls().withClientAuth(requiring(required = false)),
+                    TransportConfig.Default.withBufferFactory(memory),
+                ) { port -> dial(port, connecting(identity)) { roundTrip("mtls") } }
+                assertTrue(memory.allocations > 0)
+                return memory.live
+            }
+            assertEquals(leftBy(identity = null), leftBy(clientPem))
+        }
+
     @Test
     fun aRequiredClientCertificateIsPresentedAndReportedAsDer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring()), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port ->
                 dial(port, connecting(clientPem)) { roundTrip("mtls") }
@@ -166,7 +184,7 @@ class LinuxServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring(required = false)), handler = {
-                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                seen.complete((tls as Tls.Negotiated).takePeerCertificates())
                 echoUntilEnd()
             }) { port ->
                 dial(port, connecting(null)) { roundTrip("anon") }

@@ -161,9 +161,9 @@ class PathQuestionPaceTests {
     fun aValidationAsksNothingThatCouldNotBeAnsweredBeforeItsEnd() {
         val pace = Pace.begins(Nanos(0L)).asked(Nanos(0L), SEEN)
         val end = Nanos(pace.next.value + ROUND_TRIP)
-        assertEquals(pace.next, Cadence(pace, end, ROUND_TRIP).challengeDue)
+        assertEquals(pace.next, Cadence(pace, end, ROUND_TRIP, Nanos(0L)).challengeDue)
         val sooner = Nanos(end.value - 1L)
-        assertEquals(sooner, Cadence(pace, sooner, ROUND_TRIP).challengeDue)
+        assertEquals(sooner, Cadence(pace, sooner, ROUND_TRIP, Nanos(0L)).challengeDue)
     }
 
     @Test

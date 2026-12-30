@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.tape
 
+import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicError
@@ -26,6 +27,7 @@ import com.ditchoom.quic.quiche.StreamRecvResult
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StreamSendResult
 import com.ditchoom.quic.quiche.StreamSendStep
+import com.ditchoom.quic.quiche.version
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -178,8 +180,17 @@ internal fun Tape.answer(v: QuicConnStats?) {
     answer(v?.pathsCount ?: 0L)
 }
 
+internal fun Tape.answer(v: PeerKey) {
+    answer(v.version.toLong())
+    answer(v.port.toLong())
+    answer(v.hi)
+    answer(v.lo)
+}
+
 internal fun Tape.answer(v: QuicPathStats?) {
     answer(v != null)
+    answer(v?.local ?: PeerKey.Unknown)
+    answer(v?.remote ?: PeerKey.Unknown)
     answer(v?.validationState ?: 0L)
     answer(v?.active ?: false)
     answer(v?.recv ?: 0L)
@@ -367,10 +378,24 @@ internal class Cursor(
         return if (present) s else null
     }
 
+    fun peerKey(): PeerKey {
+        val version = next()
+        val port = next().toInt()
+        val hi = next()
+        val lo = next()
+        return when (version) {
+            4L -> PeerKey.v4(port, lo)
+            6L -> PeerKey.v6(port, hi, lo)
+            else -> PeerKey.Unknown
+        }
+    }
+
     fun pathStatsOrNull(): QuicPathStats? {
         val present = next() != 0L
         val s =
             QuicPathStats(
+                local = peerKey(),
+                remote = peerKey(),
                 validationState = next(),
                 active = next() != 0L,
                 recv = next(),

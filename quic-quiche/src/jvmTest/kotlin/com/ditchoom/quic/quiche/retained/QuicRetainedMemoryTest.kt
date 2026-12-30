@@ -13,25 +13,26 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.edge.StreamInbox
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.retained.QuicRetainedPeer.SEVERAL
 import com.ditchoom.quic.quiche.serveQuic
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -288,13 +289,13 @@ class QuicRetainedMemoryTest {
         asAnApp {
             val scope = CoroutineScope(Dispatchers.Default)
             val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
-            val served = serveQuic(tls, retainedClientOptions, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val served = serveQuic(tls, retainedClientOptions.forServer(), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
             val serving =
                 scope.launch {
                     listener.serve {
                         bufferFactory.let { memory ->
-                            handleStreams { answersAtTheEnd(this as QuicStream, memory) }
+                            acceptEachStream { answersAtTheEnd(this as QuicStream, memory) }
                         }
                     }
                 }
@@ -368,10 +369,11 @@ class QuicRetainedMemoryTest {
     ) = asAnApp {
         val scope = CoroutineScope(Dispatchers.Default)
         val options =
-            QuicOptions.Default
+            QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(CertificateCheck.Skipped)
+                .withCertificateCheck(QuicCertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
+                .forServer()
                 .withAcceptQueue((AcceptQueueLength.of(WARM_UP + many) as AcceptQueueLength.Made.Ok).length)
                 .let { if (mode == SEVERAL) it.withMultipath(QuicMultipath.OneSpare) else it }
         val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
@@ -474,28 +476,28 @@ class QuicRetainedMemoryTest {
         const val IDLE_MS = 11_000L
         const val LINE_TIMEOUT_SECONDS = 300L
 
-        // Gates, per idle connection. Heap: live bytes, the larger of what a Mac measured (JDK 25, 1,000 -> 10,000 connections, 2026-12-24;
-        // two runs were within 20 B) and x64 Linux (the same day, about 0.5 % more on the client rows), plus 1 %.
+        // Gates, per idle connection. Heap: live bytes, the larger of what a Mac measured (JDK 25, 1,000 -> 10,000 connections, 2026-12-29;
+        // two runs were within 20 B) and x64 Linux (up to 260 B more on the client rows, 30 on the server's, by CI's rows of the same day), plus 1 %.
         // Native: what the C allocator has out for the pool, quiche and BoringSSL ([MallocInUse]), the larger of two runs on a Mac (within 400 B)
         // plus 1 %, and one run on x64 Linux to 4,000 connections plus 2 %: macOS hands out 80 KiB for a slab of 64 under the JVM's own account. Before 2026-12-26 this row read the JDK's direct buffers, of which the pool makes none: always 0.
         // docs/perf-log.md has the values over time.
         // The resident set is reported, not gated: it moves
         // 170 - 230 KB a client connection between runs with the allocator's mood.
-        private const val GATE_CLIENT_HEAP = 39_340L // measured 38,749, x64 Linux 38,954
+        private const val GATE_CLIENT_HEAP = 28_820L // measured 28,270
         private val GATE_CLIENT_NATIVE = onMacOrLinux(62_620L, 56_790L) // measured 61,996 and 55,667
-        private const val GATE_SERVER_HEAP = 23_290L // measured 23,045, x64 Linux 23,057
+        private const val GATE_SERVER_HEAP = 22_380L // measured 22,124
         private val GATE_SERVER_NATIVE = onMacOrLinux(42_900L, 38_710L) // measured 42,473 and 37,941
-        private const val GATE_CLIENT_MP_HEAP = 30_370L // measured 29,913 (option off 29,190)
+        private const val GATE_CLIENT_MP_HEAP = 29_480L // measured 28,919
         private const val GATE_CLIENT_MP_NATIVE = 74_530L // measured 73,421 on macOS (option off 62,051)
-        private const val GATE_SERVER_MP_HEAP = 24_890L // measured 24,517 (option off 23,204)
+        private const val GATE_SERVER_MP_HEAP = 23_330L // measured 23,069
         private const val GATE_SERVER_MP_NATIVE = 55_140L // measured 54,321 on macOS (option off 42,510)
-        private const val GATE_SERVER_ENDED_HEAP = 16_670L // measured 16,503, x64 Linux 16,557
+        private const val GATE_SERVER_ENDED_HEAP = 15_770L // measured 15,581
         private const val GATE_SERVER_ENDED_NATIVE = 2_048L // measured 9 and 864, and 61
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
         private const val GATE_STREAM_NATIVE = 64L // measured 0.1 (2026-12-27)
-        private const val GATE_CLIENT_NS_HEAP = 35_510L // measured 34,958, x64 Linux 35,159
+        private const val GATE_CLIENT_NS_HEAP = 24_860L // measured 24,351
         private val GATE_CLIENT_NS_NATIVE = onMacOrLinux(60_430L, 54_760L) // measured 59,828 and 53,679
-        private const val GATE_SERVER_NS_HEAP = 22_790L // measured 22,548, x64 Linux 22,560
+        private const val GATE_SERVER_NS_HEAP = 21_880L // measured 21,627
         private val GATE_SERVER_NS_NATIVE = onMacOrLinux(42_520L, 38_330L) // measured 42,096 and 37,572
 
         private fun onMacOrLinux(

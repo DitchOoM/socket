@@ -84,7 +84,7 @@ internal sealed interface TunnelOwes {
 public sealed interface UdpTunnelNotOpened : Failure {
     /** Nothing was sent. */
     public sealed interface NotAsked : UdpTunnelNotOpened {
-        /** The connection carries no QUIC datagrams: this end was made without them (`QuicOptions.withDatagrams`), or the proxy does not take them. */
+        /** The connection carries no QUIC datagrams: this end was made without them (`QuicClientOptions.withDatagrams`), or the proxy does not take them. */
         public data object NoQuicDatagrams : NotAsked {
             override val kind: FailureKind get() = FailureKind.wrongCall
 

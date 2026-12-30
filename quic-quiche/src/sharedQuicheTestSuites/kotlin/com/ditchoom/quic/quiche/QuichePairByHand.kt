@@ -14,10 +14,13 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.conn.PtoRule
 import com.ditchoom.udp.UdpSocket
@@ -69,8 +72,8 @@ internal class QuichePairByHand private constructor(
     env: MigrationSimEnv,
     clientEndpoints: List<SocketAddress>,
     serverSocket: SocketAddress,
-    options: QuicOptions,
-    serverOptions: QuicOptions,
+    options: QuicClientOptions,
+    serverOptions: QuicServerOptions,
     configureClient: (QuicheConfig) -> Unit,
     configureServerToo: (QuicheConfig) -> Unit,
     ceilings: Map<QuicRole, ReceiveCeiling>,
@@ -225,13 +228,13 @@ internal class QuichePairByHand private constructor(
         val alpn = encodeAlpnList(options.applicationProtocols, bufferFactory)
         api.configSetApplicationProtos(cfg, alpn.nativeMemoryAccess!!.nativeAddress.toLong(), alpn.remaining())
         alpn.freeNativeMemory()
-        applyQuicOptions(options, SimQuicConfigCalls(api, cfg), role, ceilings[role] ?: ReceiveCeiling.OfOptions)
+        applyQuicOptions(options, SimQuicConfigCalls(api, cfg), ceilings[role] ?: ReceiveCeiling.OfOptions)
     }
 
     private fun configureServer(
         cfg: QuicheConfig,
         env: MigrationSimEnv,
-        options: QuicOptions,
+        options: QuicServerOptions,
         ceilings: Map<QuicRole, ReceiveCeiling>,
     ) {
         applyOptions(cfg, QuicRole.Server, options, ceilings)
@@ -965,11 +968,11 @@ internal class QuichePairByHand private constructor(
     companion object {
         suspend fun open(
             env: MigrationSimEnv,
-            options: QuicOptions = migrationSimOptions(),
+            options: QuicClientOptions = migrationSimOptions(),
             /** Extra settings for the client's config, applied before it connects (e.g. `configLogKeys`). */
             configureClient: (QuicheConfig) -> Unit = {},
             /** The server's options, when a scenario's two ends differ. */
-            serverOptions: QuicOptions = options,
+            serverOptions: QuicServerOptions = options.forServer(),
             /** What each end advertises it receives and probes up to, where it is not its options' size. */
             ceilings: Map<QuicRole, ReceiveCeiling> = emptyMap(),
             opening: PairOpening = PairOpening.Plain,

@@ -26,12 +26,12 @@ sealed interface QuicMultipath {
 
     /**
      * One path carries what the connection sends, and the one on the other network stays open beside it, so going there and back costs
-     * no new question. Which networks there may be is [QuicOptions.standbyLink]'s to say; with
+     * no new question. Which networks there may be is [QuicClientOptions.standbyLink]'s to say; with
      * [KeepReady][com.ditchoom.network.StandbyLink.KeepReady] the second path is opened before it is needed. Beside the
      * packets that open it, nothing the application sends goes over the path that does not carry.
      *
      * The second path goes only where the connection may go: never on a network the app left out, and not beside a VPN unless the app
-     * allowed that. One that is open when a VPN comes up is closed.
+     * allowed that. When a VPN comes up, the path that carries goes on where it is, and an open one that does not carry is closed.
      *
      * A peer that allows no more paths once those it allowed at first are used up is still left for another network, as with one path.
      */

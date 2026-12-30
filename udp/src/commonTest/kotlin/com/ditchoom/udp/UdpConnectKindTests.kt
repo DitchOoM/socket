@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.InternalSocketApi

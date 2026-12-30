@@ -248,6 +248,7 @@ public value class Http3FrameType(
  */
 @ExperimentalHttpApi
 @ProtocolMessage
+@InternalHttpApi
 public data class Http3Setting(
     @UseCodec(VarIntCodec::class) val identifier: Long,
     @UseCodec(VarIntCodec::class) val value: Long,
@@ -255,6 +256,7 @@ public data class Http3Setting(
 
 /** Known SETTINGS identifiers (RFC 9114 §7.2.4.1 / RFC 9204 §5). */
 @ExperimentalHttpApi
+@InternalHttpApi
 public object Http3SettingId {
     public const val QPACK_MAX_TABLE_CAPACITY: Long = 0x01
     public const val MAX_FIELD_SECTION_SIZE: Long = 0x06

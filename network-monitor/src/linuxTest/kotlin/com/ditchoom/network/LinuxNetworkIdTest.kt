@@ -308,7 +308,7 @@ class LinuxNetworkIdTest {
             NetworkKind.Vpn(),
             LinuxNetworkMonitor.classifyLinkKind("tun0", hasWireless = false, hasTunFlags = true, arphrdType = ARPHRD_UNTOLD),
         )
-        // Cellular is name-based (wwan/rmnet/ppp) when there is no wireless/tun fact.
+        // Cellular is name-based (ww*/rmnet*) when there is no wireless/tun fact.
         assertEquals(
             NetworkKind.Cellular,
             LinuxNetworkMonitor.classifyLinkKind("rmnet0", hasWireless = false, hasTunFlags = false, arphrdType = 1),

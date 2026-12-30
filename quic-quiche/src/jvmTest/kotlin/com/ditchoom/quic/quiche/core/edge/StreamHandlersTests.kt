@@ -9,7 +9,8 @@ import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -75,7 +76,7 @@ class StreamHandlersTests {
                             ),
                         onConnection = { connection ->
                             handled.complete(
-                                connection.handleStreams { stream ->
+                                connection.acceptEachStream { stream ->
                                     threads.add(Thread.currentThread().name)
                                     echo(stream)
                                 },
@@ -102,8 +103,8 @@ class StreamHandlersTests {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 val second = CompletableDeferred<StreamsHandled>()
                 withCoreServer(realClock, onConnection = { connection ->
-                    launch(start = CoroutineStart.UNDISPATCHED) { connection.handleStreams { echo(it) } }
-                    second.complete(connection.handleStreams { echo(it) })
+                    launch(start = CoroutineStart.UNDISPATCHED) { connection.acceptEachStream { echo(it) } }
+                    second.complete(connection.acceptEachStream { echo(it) })
                 }) { server ->
                     val client = connectCore(realClock, server.port, loops = loops)
                     assertEquals(StreamsHandled.AlreadyHandling, withTimeout(10.seconds) { second.await() })
@@ -119,7 +120,7 @@ class StreamHandlersTests {
                 for (rule in rules) {
                     val seen = CopyOnWriteArrayList<HandlerObservation>()
                     withCoreServer(realClock, sends = rule, onConnection = { connection ->
-                        connection.handleStreams { stream ->
+                        connection.acceptEachStream { stream ->
                             var first = true
                             while (stream.read(10.seconds) { chunk ->
                                     if (first && chunk.get(chunk.position()) == BOOM) throw IllegalStateException()
@@ -158,7 +159,7 @@ class StreamHandlersTests {
                         mismatch = MismatchResponse.Fail,
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
-                        options = coreTestOptions,
+                        options = coreTestOptions.forServer(),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
@@ -193,7 +194,7 @@ class StreamHandlersTests {
                     val after = CompletableDeferred<String>()
                     launch(Dispatchers.Unconfined) {
                         val connection = server.accept()
-                        connection.handleStreams { echo(it) }
+                        connection.acceptEachStream { echo(it) }
                         after.complete(Thread.currentThread().name)
                     }
                     val client = connectCore(realClock, server.port, loops = loops)
@@ -201,7 +202,7 @@ class StreamHandlersTests {
                     assertContentEquals(PAYLOAD, echoOver(stream, PAYLOAD))
                     client.connection.close(QuicError.NoError)
                     val thread = withTimeout(10.seconds) { after.await() }
-                    assertNotEquals(SERVER_THREAD, thread, "the code after handleStreams ran on the server's loop")
+                    assertNotEquals(SERVER_THREAD, thread, "the code after acceptEachStream ran on the server's loop")
                     assertTrue(thread.startsWith(SERVER_HANDLER_THREAD), thread)
                 } finally {
                     server.close()
@@ -219,7 +220,7 @@ class StreamHandlersTests {
                 Thread.setDefaultUncaughtExceptionHandler { _, failure -> uncaught.add(failure) }
                 try {
                     withCoreServer(realClock, onConnection = { connection ->
-                        connection.handleStreams { stream ->
+                        connection.acceptEachStream { stream ->
                             when (stream.read(10.seconds) { it.get(it.position()) }) {
                                 ScopedReadResult.Data(BOOM) -> throw AssertionError()
                                 else -> Unit
@@ -278,7 +279,7 @@ class StreamHandlersTests {
             mismatch = MismatchResponse.Fail,
             bind = loopbackV4(),
             tls = platformTlsConfig(),
-            options = coreTestOptions,
+            options = coreTestOptions.forServer(),
             factory = leakedMemory(),
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(10.seconds),

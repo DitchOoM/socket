@@ -8,13 +8,9 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.network.NetworkMonitorScript
-import com.ditchoom.network.NetworkMonitorScriptBuilder
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.canRouteOffLink
 import com.ditchoom.network.networkId
-import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
@@ -46,6 +42,10 @@ import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.testkit.NetworkMonitorScript
+import com.ditchoom.testkit.NetworkMonitorScriptBuilder
+import com.ditchoom.testkit.ScriptedNetworkMonitor
+import com.ditchoom.testkit.networkMonitorScript
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay

@@ -23,6 +23,7 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialing
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NetworkBinding
@@ -316,7 +317,7 @@ private fun requiredOf(binding: NetworkBinding): OnInterfaces =
 private const val ERR_SSL_FATAL_ALERT = -9802
 
 /** The shim's ConnectionSecurity constant for a connection with [tls], or none. */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InsecureTlsApi::class)
 private fun connectionSecurity(tls: TlsConfig?): Int =
     if (tls == null) {
         ConnectionSecurityPlain

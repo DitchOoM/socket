@@ -8,6 +8,7 @@ import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.CrossingCount
@@ -107,7 +108,7 @@ class CoreDatagramFlowTests {
                             DatagramOptions.Default.withSendQueueLen((DatagramQueueLength.of(DEPTH) as DatagramQueueLength.Made.Ok).length),
                         ),
                     )
-                withCoreServer(realClock, options = options, onConnection = { drain(it) }) { server ->
+                withCoreServer(realClock, options = options.forServer(), onConnection = { drain(it) }) { server ->
                     val client = connectCore(realClock, server.port, loops = loops, api = api, options = options)
                     val channel = client.connection.coreDatagrams
                     val payload =

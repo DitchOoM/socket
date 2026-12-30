@@ -30,6 +30,7 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.io.datagram.LinkBesideVpn
 import com.ditchoom.io.datagram.LinkDialRefused
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.End
@@ -39,12 +40,16 @@ import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.RefusedDial
+import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectPacing
+import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -63,6 +68,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.connectionScope
@@ -144,6 +150,17 @@ private sealed interface ChannelOn {
     ) : ChannelOn
 }
 
+/** The network a channel goes on over, and what came up beside it. */
+private class BesideWhich(
+    private val network: ConnectionNetwork,
+    private val vpn: VpnSeen,
+) : Described {
+    override fun describe(out: FactWriter) {
+        out.put("network", Shown(network.toString()))
+        out.put("vpn", Shown(vpn.name))
+    }
+}
+
 /** What [step] came to, told as the loss of the network when the channel ended for that. */
 private fun ChannelOn.told(step: ReceiveStep): ReceiveStep =
     if (this is ChannelOn.Chosen && step is DatagramReceipt.Closed) DatagramReceipt.Closed(network.lostOr(step.end)) else step
@@ -219,7 +236,12 @@ private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
     val owned = OwnedUdp(ChannelBody(channel, on), at, onThrow, config.clocks.monotonic)
     val held = wrap(channel, owned)
     if (!admitted(owned)) return Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
-    if (on is ChannelOn.Chosen) on.network.watchOn(config.endWork) { val _ = owned.closeAlone(Shutdown.Immediate) }
+    if (on is ChannelOn.Chosen) {
+        on.network.watchOn(
+            config.endWork,
+            told = { network, vpn -> config.watch.tell(DatagramLayer, Level.Warning) { LinkBesideVpn(BesideWhich(network, vpn), at) } },
+        ) { val _ = owned.closeAlone(Shutdown.Immediate) }
+    }
     return Outcome.ok(held)
 }
 

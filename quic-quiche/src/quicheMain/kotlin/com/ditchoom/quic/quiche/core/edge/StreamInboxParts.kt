@@ -5,6 +5,8 @@ import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.conn.HeldOver
+import com.ditchoom.quic.quiche.core.conn.RestedRun
 
 /** What a stream's [StreamInbox] takes from its connection: memory, the loop, a stop, and its handler seat. */
 internal interface InboxHost {
@@ -39,8 +41,17 @@ internal interface InboxHost {
         why: AbortWhy = AbortWhy.AppAsked,
     )
 
-    /** The receiver is done with the connection's handler seat. */
-    fun receiverLeft()
+    /** The receiver of [stream] is done with the connection's handler seat, and nothing more of the stream is anybody's to read. */
+    fun receiverLeft(stream: QuicStreamId)
+
+    /** Any thread, after the end: what the end held of [stream] for a reader comes behind the bytes [kept]. */
+    fun behind(
+        stream: QuicStreamId,
+        kept: RestedRun,
+    )
+
+    /** Any thread, after the end: how [stream] ended, once every byte of it was read. */
+    fun over(stream: QuicStreamId): HeldOver
 }
 
 /** How a delivery ends the stream for its receiver, if it does. */
@@ -68,6 +79,9 @@ internal fun unpass(before: InboxBefore) =
         is InboxBefore.Reads -> before.inbox.unpass()
         is InboxBefore.Nothing -> Unit
     }
+
+/** Whether a receiver has what the reads before it kept, or is called again once it may ask for that. */
+internal enum class TookOver { Yes, Later }
 
 /** What the app wants of a stream it gave a receiver. */
 internal enum class InboxWants {

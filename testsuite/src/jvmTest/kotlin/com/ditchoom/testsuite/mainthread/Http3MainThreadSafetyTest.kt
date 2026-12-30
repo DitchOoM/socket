@@ -20,12 +20,13 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -34,9 +35,9 @@ import kotlin.time.Duration.Companion.seconds
 /** An HTTP/3 server and a GET against it, both from the main-like thread, in a JVM that has never used QUIC. */
 class Http3MainThreadSafetyTest {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
@@ -50,7 +51,7 @@ class Http3MainThreadSafetyTest {
                 Quiche,
                 tls = tls,
                 at = BindTo.Ephemeral,
-                quicOptions = options,
+                quicOptions = options.forServer(),
                 config = transport,
                 onRequest = { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) },
             ) {

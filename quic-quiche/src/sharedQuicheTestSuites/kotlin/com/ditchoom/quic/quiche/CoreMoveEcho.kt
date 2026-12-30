@@ -9,10 +9,11 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
@@ -40,7 +41,7 @@ internal class MoveEcho(
 internal suspend fun echoAcrossAMove(
     host: String,
     port: Int,
-    options: QuicOptions,
+    options: QuicClientOptions,
     bind: (CoreClient) -> PeerKey,
 ): MoveEcho {
     val client = connectCoreClient(host, port, "localhost", options, CONNECT)
@@ -58,7 +59,7 @@ internal suspend fun echoAcrossAMove(
 internal suspend fun <R> withEchoListener(
     host: String,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     block: suspend (Int) -> R,
 ): R =
     serveQuicOnCore(BindTo.at(IpAddress(host), LocalPort.Ephemeral), tls, options, memory = leakedMemory()) { listener ->

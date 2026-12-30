@@ -685,11 +685,6 @@ internal class StubQuicheApi(
 
     override fun connMaxPathId(conn: QuicheConn): PathIdLimit = PathIdLimit.Without
 
-    override fun connRaiseMaxPathId(
-        conn: QuicheConn,
-        largest: MultipathId,
-    ): Int = QUICHE_ERR_INVALID_STATE
-
     override fun connScidsLeftOnPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -717,15 +712,6 @@ internal class StubQuicheApi(
         order: CarryOrder,
     ): Int = QUICHE_ERR_INVALID_STATE
 
-    override fun connMovePath(
-        conn: QuicheConn,
-        path: MultipathId,
-        localAddr: Long,
-        localLen: Int,
-        peerAddr: Long,
-        peerLen: Int,
-    ): QuicheNumber = QuicheNumber(QUICHE_ERR_INVALID_STATE.toLong())
-
     override fun connAbandonPath(
         conn: QuicheConn,
         path: MultipathId,
@@ -736,18 +722,6 @@ internal class StubQuicheApi(
         conn: QuicheConn,
         path: MultipathId,
         wish: PathWish,
-    ): Int = QUICHE_ERR_INVALID_STATE
-
-    override fun connSetStreamPlace(
-        conn: QuicheConn,
-        streamId: QuicStreamId,
-        place: StreamPlace,
-    ): Int = QUICHE_ERR_INVALID_STATE
-
-    override fun connHoldPath(
-        conn: QuicheConn,
-        path: MultipathId,
-        writes: PathWrites,
     ): Int = QUICHE_ERR_INVALID_STATE
 
     override fun connAnswerWhereAsked(conn: QuicheConn): Int = QUICHE_ERR_INVALID_STATE

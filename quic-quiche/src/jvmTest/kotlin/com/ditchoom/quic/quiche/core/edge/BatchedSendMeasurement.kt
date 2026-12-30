@@ -14,8 +14,9 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamSend
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -134,16 +135,16 @@ class BatchedSendMeasurement {
             withCoreServer(
                 realClock,
                 bind = bind,
-                options = options,
+                options = options.forServer(),
                 stack = NetStack.Native(serverShims.getValue(UdpBatching.Newest), real.waits),
-                onConnection = { core -> core.public().handleStreams { serve(this) } },
+                onConnection = { core -> core.public().acceptEachStream { serve(this) } },
             ) { batchedServer ->
                 withCoreServer(
                     realClock,
                     bind = bind,
-                    options = options.withUdpBatching(UdpBatching.OneDatagramPerCall),
+                    options = options.withUdpBatching(UdpBatching.OneDatagramPerCall).forServer(),
                     stack = NetStack.Native(serverShims.getValue(UdpBatching.OneDatagramPerCall), real.waits),
-                    onConnection = { core -> core.public().handleStreams { serve(this) } },
+                    onConnection = { core -> core.public().acceptEachStream { serve(this) } },
                 ) { unbatchedServer ->
                     val ports = mapOf(UdpBatching.Newest to batchedServer.port, UdpBatching.OneDatagramPerCall to unbatchedServer.port)
                     // Keyed by (client mode, server mode); the receiving end always batches.

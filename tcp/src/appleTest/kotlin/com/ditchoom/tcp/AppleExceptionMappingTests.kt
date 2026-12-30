@@ -318,6 +318,14 @@ class AppleExceptionMappingTests {
         assertEquals(PlatformCode.Errno(EADDRINUSE), assertIs<IoFault.Unmapped>(posix(EADDRINUSE, dialing)).code)
     }
 
+    /** Darwin's word for a connect of a socket to itself. */
+    @Test
+    fun einvalOfAConnectToItselfIsARefusal() {
+        for (address in listOf("127.0.0.1", "::1", "localhost")) {
+            assertIs<TransportFailure.Connect.Refused>(posix(EINVAL, WhileDialing.To(Dialed.Target(Dial(address, 50_000)))), address)
+        }
+    }
+
     @Test
     fun a15_a16_theArgumentsAndStatesOfOurOwnCallAreCallRejected() {
         listOf(EAFNOSUPPORT, EINVAL, EMSGSIZE).forEach {

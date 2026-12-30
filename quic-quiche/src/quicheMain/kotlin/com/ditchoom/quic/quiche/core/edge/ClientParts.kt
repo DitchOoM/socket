@@ -59,6 +59,10 @@ import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.transport.ConnectionNetwork
+import com.ditchoom.transport.NetworkStands
+import com.ditchoom.transport.network.IntoVpn
+import com.ditchoom.transport.network.RouteLeads
 import com.ditchoom.transport.network.Spread
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
@@ -108,6 +112,14 @@ internal class ClientParts(
 
     /** Whether the connect checks the server's chain after the handshake, and so copies it. */
     private val chainSource = chainSourceOf(w.options, w.memory.factory())
+
+    /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
+    val news = PathNewsCell()
+
+    /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
+    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
+
+    private val beside = VpnBeside()
     private val edge =
         EdgeState(
             alpn.owner,
@@ -116,19 +128,37 @@ internal class ClientParts(
             ChainHome.Kept(chain),
             w.sight,
             ticketWait = ticketWaitOf(chainSource),
-            watch = EdgeWatch(w.clocks.marks),
+            watch = EdgeWatch(w.clocks.marks, beside),
+            answers = PeerAnswers.of(w.silence, carried, w.clocks.marks),
         )
-
-    /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
-    val news = PathNewsCell()
 
     val spread: Spread = w.spread
 
     /** Whether the connection may go around a VPN. */
     val around: AroundVpn = w.around
 
-    /** Which socket carries the connection, as the loop publishes it; the connect's socket until the loop says otherwise. */
-    val carried = CarriedCell(news.wake, Carried(SocketTicket.FIRST, w.socket.local(), w.openedOn.networkOrNone(), w.pin))
+    /** When it moves into a VPN that came up beside it. */
+    val into: IntoVpn = w.into
+
+    /** How [network], which the connection is on, stands for it now: whoever watches it, and whoever would begin something new on it, hears of a VPN beside it. */
+    fun stands(
+        network: ConnectionNetwork,
+        now: NetworkStands,
+    ) {
+        beside.stands(network, now)
+        edge.watch.tellOfVpn()
+    }
+
+    /** As [stands], of the network [on] while the platform's route leads [leads]. */
+    fun standsOn(
+        on: NetworkId,
+        leads: RouteLeads,
+    ) {
+        when (val may = w.routes) {
+            is SocketRoutes.OfTheSystem -> Unit
+            is SocketRoutes.Of -> stands(may.allowed.named(on), may.allowed.standsOver(on, leads))
+        }
+    }
 
     /**
      * The standby link the caller last asked the connection to keep, which its network feed takes up; shut where none
@@ -169,7 +199,7 @@ internal class ClientParts(
                     ask,
                     w.access,
                     chainSource,
-                    SilenceRule(w.silence, probeCapOf(w.options), news, w.spread),
+                    SilenceRule(w.silence, probeCapOf(w.options), news, w.spread, w.pin),
                     earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
                     ticket = if (w.tickets == TicketHome.Disabled) TicketSeen.Taken else TicketSeen.NotYet,
                 ),

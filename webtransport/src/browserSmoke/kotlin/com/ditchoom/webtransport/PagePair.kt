@@ -10,6 +10,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -224,6 +225,8 @@ private object NoDatagrams : Datagrams.OnePeer {
     override val delivery: DatagramDelivery get() = DatagramDelivery.Deduplicated
 
     override fun send(payload: ReadBuffer): DatagramSend = DatagramSend.Dropped.Closed
+
+    override val inARow = InlineRun()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = DatagramReceipt.Closed()
 

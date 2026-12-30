@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.NativeFootprintMeter
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -27,7 +29,7 @@ private val realClock = RealClock(RealTime.ForeignPeer)
 /**
  * The server of [IdleConnectionMemoryTests], in a JVM of its own whose heap is fixed and touched from the start, so its
  * resident set moves only with native memory and its heap holds nothing of the clients'. Each connection it accepts is
- * handled by a [handleStreams] that waits for its next stream. It prints [PORT] and its port; each `measure <n>` line
+ * handled by a [acceptEachStream] that waits for its next stream. It prints [PORT] and its port; each `measure <n>` line
  * waits until it has offered n connections, lets them settle, collects, prints its live heap's largest classes, one
  * [CLASS] line each, then [MEASURED] with its heap in use, its resident set in KiB, and what the core holds from a
  * counting factory (0 when the first argument is not `counting`). End of stdin closes it.
@@ -52,9 +54,9 @@ internal object IdleServerChild {
         val offered = AtomicLong()
         val meter = NativeFootprintMeter.forThisProcess()
         recordedBlocking {
-            withCoreServer(realClock, options = OPTIONS, factory = factory, onConnection = { connection ->
+            withCoreServer(realClock, options = OPTIONS.forServer(), factory = factory, onConnection = { connection ->
                 offered.incrementAndGet()
-                connection.handleStreams { it.close() }
+                connection.acceptEachStream { it.close() }
             }) { server ->
                 println("$PORT ${server.port}")
                 val input = System.`in`.bufferedReader()

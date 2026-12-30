@@ -138,7 +138,7 @@ class WriteBoundRuleTests {
         runTest {
             for (size in listOf(10, 3 * RECORD)) {
                 val (writer, sink) = plainTcp()
-                assertEquals(size, writer.writeWithin(bytesOf(size), Duration.ZERO, handClock()))
+                assertEquals(Written.whole(size), writer.writeWithin(bytesOf(size), Duration.ZERO, handClock()))
                 assertEquals(size.toLong(), sink.sent)
             }
         }
@@ -161,7 +161,7 @@ class WriteBoundRuleTests {
         runTest {
             for (size in listOf(10, 3 * RECORD)) {
                 val (writer, sink) = plainTcp()
-                assertEquals(size, writer.writeWithin(bytesOf(size), 1.milliseconds, handClock()))
+                assertEquals(Written.whole(size), writer.writeWithin(bytesOf(size), 1.milliseconds, handClock()))
                 assertEquals(size.toLong(), sink.sent)
             }
         }
@@ -191,10 +191,10 @@ class WriteBoundRuleTests {
                 val behind = async { writer.writeWithin(bytesOf(size), 50.milliseconds, handClock()) }
                 runCurrent()
                 delay(60.milliseconds)
-                assertEquals(WRITE_EXPIRED_UNSENT, behind.await())
+                assertEquals(Written.Nothing, behind.await())
                 sink.holds = false
                 sink.finishHeld()
-                assertEquals(2, ahead.await())
+                assertEquals(Written.whole(2), ahead.await())
                 assertEquals(0L, sink.sent, "nothing of the late write was given to the link")
             }
         }

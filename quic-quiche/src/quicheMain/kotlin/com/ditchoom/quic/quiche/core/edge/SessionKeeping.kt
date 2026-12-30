@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.KeptToken
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.conn.KeptTicket
@@ -154,7 +154,7 @@ internal fun <T> KeptTicket.backIfThrows(block: () -> T): T {
  * none of its own, and discarded when the caller does. Never 0-RTT: only a caller's own block writes early data.
  */
 internal fun sessionPlan(
-    options: QuicOptions,
+    options: QuicClientOptions,
     identity: Host,
     port: Port,
     tokens: ClientTokens = ClientTokens.NotKept,

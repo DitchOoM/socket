@@ -17,8 +17,8 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -102,7 +102,7 @@ class ValueSendTests {
         recordedBlocking {
             val got = Channel<Frames>(Channel.UNLIMITED)
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams { got.send(framesOf(receiveOf(this))) }
+                core.public().acceptEachStream { got.send(framesOf(receiveOf(this))) }
             }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.open().orFail()

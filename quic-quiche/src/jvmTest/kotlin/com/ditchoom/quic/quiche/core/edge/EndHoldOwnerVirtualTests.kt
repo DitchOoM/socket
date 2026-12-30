@@ -15,9 +15,10 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.AcceptQueueLength
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.sched.HandlerHome
@@ -29,6 +30,7 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.StillClock
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.takenOnto
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
@@ -36,7 +38,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,13 +66,13 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
  */
 class EndHoldOwnerVirtualTests {
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(
                 listOf(
                     com.ditchoom.transport.tls
                         .ApplicationProtocol("test"),
                 ),
-            ).withCertificateCheck(CertificateCheck.Skipped)
+            ).withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
@@ -327,7 +328,7 @@ class EndHoldOwnerVirtualTests {
             val factory = FreeCountingFactory(BufferPool.io, sites = setOf(FreeCountingFactory.Site.EndHold))
             withCoreServer(
                 realClock,
-                options = coreTestOptions,
+                options = coreTestOptions.forServer(),
                 onConnection = {
                     // The client's stream, answered: a client takes no streams of the server's unless it says so.
                     val asked = PublicStreams(it, it.codes).incoming(it.halves.accept()) as CoreBidiStream

@@ -14,11 +14,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.InternalSocketApi
@@ -29,7 +30,6 @@ import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -45,7 +45,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:
+ * [ServerCertVerifier], against a real server on every quiche backend:
  *
  *  - the verifier is handed the server's **whole** chain, leaf first, as the server sent it;
  *  - a rejection fails the connect — [com.ditchoom.transport.Untrusted] with [TrustFailure.Chain] carrying
@@ -68,7 +68,7 @@ abstract class ServerCertVerifierTestSuite {
     protected open suspend fun connectOneCandidate(
         endpoint: SocketAddress,
         serverName: String,
-        options: QuicOptions,
+        options: QuicClientOptions,
         transport: TransportConfig,
         timeout: Duration,
     ): Outcome<QuicConnection> =
@@ -99,9 +99,9 @@ abstract class ServerCertVerifierTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private fun options() =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -116,8 +116,8 @@ abstract class ServerCertVerifierTestSuite {
                         var seenMatches: List<Boolean> = emptyList()
                         var seenName = "not asked"
                         val verifying =
-                            options().withServerCertVerifiers(
-                                listOf(
+                            options().withCertificateCheck(
+                                QuicCertificateCheck.VerifiersOnly.of(
                                     ServerCertVerifier { chain ->
                                         seenName = chain.serverName
                                         seenCount = chain.certificates.size
@@ -155,8 +155,8 @@ abstract class ServerCertVerifierTestSuite {
                         var blockRan = false
                         var consulted = 0
                         val rejecting =
-                            options().withServerCertVerifiers(
-                                listOf(
+                            options().withCertificateCheck(
+                                QuicCertificateCheck.VerifiersOnly.of(
                                     ServerCertVerifier {
                                         consulted++
                                         ServerCertVerdict.Rejected("not our key")
@@ -194,12 +194,14 @@ abstract class ServerCertVerifierTestSuite {
                         // verifyPeer on, default anchors: the self-signed test chain is not trusted, and a verifier that
                         // would trust anything must not get the chance to say so.
                         val additive =
-                            options().withCertificateCheck(CertificateCheck.Required()).withServerCertVerifiers(
-                                listOf(
-                                    ServerCertVerifier {
-                                        consulted = true
-                                        ServerCertVerdict.Trusted
-                                    },
+                            options().withCertificateCheck(
+                                QuicCertificateCheck.Required.Default.withVerifiers(
+                                    listOf(
+                                        ServerCertVerifier {
+                                            consulted = true
+                                            ServerCertVerdict.Trusted
+                                        },
+                                    ),
                                 ),
                             )
                         val connect =
@@ -233,7 +235,10 @@ abstract class ServerCertVerifierTestSuite {
                     // The server holds each connection, so nothing but the client's own check can end it.
                     val serving = launch { listener.serve { awaitEnd() } }
                     try {
-                        val silent = options().withServerCertVerifiers(listOf(ServerCertVerifier { awaitCancellation() }))
+                        val silent =
+                            options().withCertificateCheck(
+                                QuicCertificateCheck.VerifiersOnly.of(ServerCertVerifier { awaitCancellation() }),
+                            )
                         val budget = 3.seconds.scaled
                         val outcome =
                             withTimeoutOrNull(budget + 10.seconds.scaled) {

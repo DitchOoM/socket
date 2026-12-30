@@ -4,12 +4,13 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -22,14 +23,14 @@ import kotlin.time.Duration
 
 internal actual suspend fun coreConnect(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual suspend fun <R> coreConnect(
     to: Dial,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
     block: suspend (QuicConnection) -> R,
@@ -38,14 +39,14 @@ internal actual suspend fun <R> coreConnect(
 internal actual suspend fun coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 
 internal actual suspend fun <R> coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
     block: suspend (QuicListener) -> R,
 ): QuicServe<R> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
@@ -55,7 +56,7 @@ internal actual suspend fun coreConnectOver(
     channel: AnyPeerDatagramChannel,
     peer: SocketAddress,
     identity: Host,
-    options: QuicOptions,
+    options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<QuicConnection> = QuicConnect.Refused(QuicRefusal.Platform.NoQuic)
@@ -64,7 +65,7 @@ internal actual suspend fun coreConnectOver(
 internal actual suspend fun coreServeOver(
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     transport: TransportConfig,
 ): QuicServe<QuicListener> = QuicServe.Refused(QuicRefusal.Platform.NoQuic)
 

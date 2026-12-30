@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionTicket
@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.time.TestTimeSource
 
-private val SERVER = QuicSessionKey.of(Host("example.test"), Port(443), QuicOptions.Default)
+private val SERVER = QuicSessionKey.of(Host("example.test"), Port(443), QuicClientOptions.Default)
 
 /**
  * Two connections to one server take its token, one hands it back unused, and the server gives a new one, over the real [AddressTokenMemory].

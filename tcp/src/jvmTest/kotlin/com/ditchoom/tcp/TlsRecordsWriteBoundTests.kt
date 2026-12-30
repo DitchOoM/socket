@@ -42,7 +42,11 @@ class TlsRecordsWriteBoundTests {
                 rawWrite = { sealed, timeout ->
                     timeouts += timeout
                     // A byte takes a second: what is given less is a step that timed out.
-                    if (timeout < 1.seconds) throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported))
+                    if (timeout <
+                        1.seconds
+                    ) {
+                        throw TransportException(TransportFailure.Timeout.Write(timeout, LocalStall.Unsupported, bytesTaken = 1))
+                    }
                     sealed.byteBuffer.get()
                     clock.advance(1.seconds)
                     1

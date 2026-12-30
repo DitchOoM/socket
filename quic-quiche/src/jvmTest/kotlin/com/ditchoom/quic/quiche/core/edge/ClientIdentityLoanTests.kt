@@ -4,6 +4,7 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.SocketMemoryFailed
@@ -36,7 +37,7 @@ class ClientIdentityLoanTests {
             val tls = coreTlsConfig()
             val anchors = ClientTrust.Anchors(assertIs<TlsIdentity.Pem>(tls.identity).chain)
             val api = StubQuicheApi()
-            val options = coreTestOptions
+            val options = coreTestOptions.forServer()
             val refused =
                 assertFailsWith<QuicRefusedException> {
                     configureServer(

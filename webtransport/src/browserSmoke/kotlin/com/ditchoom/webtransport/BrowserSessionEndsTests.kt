@@ -1,10 +1,21 @@
-@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    com.ditchoom.io.ExperimentalIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.EngineApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.OwnedEnd
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
@@ -12,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
 
 /** Each way a browser's session ends is told apart, once, and the same to every caller. */
 class BrowserSessionEndsTests {
@@ -55,5 +67,40 @@ class BrowserSessionEndsTests {
             val pages = PagePair()
             pages.near.loses()
             assertIs<End.Lost>(pages.local.awaitDrain().fold({ error("no drain was asked") }, { it }))
+        }
+
+    private fun PagePair.held() = OwnedBrowserSession(local, LinkNames.next("webtransport"), OnThrow.Cut)
+
+    private fun OwnedEnd.cut(): UnfinishedWhy = assertIs<WebTransportSessionCut>(unfinished.single()).why
+
+    @Test
+    fun aSessionThatWasLostIsNamedInItsOwnersReport() =
+        onEventLoop {
+            val pages = PagePair()
+            pages.near.loses()
+            val end = pages.local.awaitEnd()
+            assertSame(end, assertIs<UnfinishedWhy.PeerGone>(pages.held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds).cut()).end)
+            val cut = pages.held().endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate)
+            assertSame(end, assertIs<UnfinishedWhy.PeerGone>(cut.cut()).end)
+        }
+
+    @Test
+    fun aRunningSessionThatItsOwnerCutIsNamedAndOneItClosedIsClean() =
+        onEventLoop {
+            val cut = PagePair().held().endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate)
+            assertSame<UnfinishedWhy>(UnfinishedWhy.Immediate, cut.cut())
+            assertSame(OwnedEnd.Clean, PagePair().held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds))
+        }
+
+    @Test
+    fun aSessionThatASideClosedIsCleanHoweverItsOwnerEnds() =
+        onEventLoop {
+            for (closes in listOf<suspend (PagePair) -> Unit>({ it.local.close().let { } }, { it.remote.close().let { } })) {
+                val pages = PagePair()
+                closes(pages)
+                pages.local.awaitEnd().let { }
+                assertSame(OwnedEnd.Clean, pages.held().endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate))
+                assertSame(OwnedEnd.Clean, pages.held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds))
+            }
         }
 }

@@ -9,6 +9,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Runs the leak kit over every test of a JVM test task: each test (and class, for what a class-level fixture opens) is settled
@@ -76,7 +77,9 @@ class LeakKitListener : TestExecutionListener {
         }
         if (!enabled) return
         val id = testIdentifier.uniqueId
-        val settled = runBlocking { LeakRegistry.settle(id, guard) }
+        // One limit from the end of the test on, for its factories and the shared pool together.
+        val until = TimeSource.Monotonic.markNow() + guard
+        val settled = runBlocking { LeakRegistry.settle(id, until) }
         checked.addAndGet(settled.checked)
         val name = id.substringAfterLast("/")
         for (f in settled.findings) {
@@ -100,7 +103,6 @@ class LeakKitListener : TestExecutionListener {
             // A connection's pump gives its runs back as it ends, in the background: a run still out is waited for (bounded by the
             // guard, as a tracked factory's is) before it is called unseen, so the line is a run nobody gave back, not one in flight.
             val before = poolBefore[id] ?: 0
-            val deadline = System.nanoTime() + guard.inWholeNanoseconds
             var grew = sharedPoolOut().classes.sumOf { it.out } - before
             // What a reserve held when the test began is in `before`; only what it gained since is this test's.
             val kept = {
@@ -110,7 +112,7 @@ class LeakKitListener : TestExecutionListener {
                     .orEmpty()
                     .mapValues { (key, now) -> (now - (was[key] ?: 0)).coerceAtLeast(0) }
             }
-            while (grew - tracked - kept().values.sum() > 0 && System.nanoTime() < deadline) {
+            while (grew - tracked - kept().values.sum() > 0 && until.hasNotPassedNow()) {
                 Thread.sleep(SETTLE_POLL_MILLIS)
                 grew = sharedPoolOut().classes.sumOf { it.out } - before
             }

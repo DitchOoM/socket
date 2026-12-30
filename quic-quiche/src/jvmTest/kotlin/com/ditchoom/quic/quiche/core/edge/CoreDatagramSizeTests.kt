@@ -7,9 +7,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -69,7 +71,7 @@ class CoreDatagramSizeTests {
 
     @Test
     fun theOptionsAreProbedWhereTheCoreSizesItsDatagrams() {
-        val plain = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        val plain = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals(PmtuDiscovery.Off, plain.pmtuDiscovery)
         assertEquals(PmtuDiscovery.Probing, plain.sizedBy(DatagramSize.Probed).pmtuDiscovery)
         assertEquals(plain, plain.sizedBy(DatagramSize.Configured))
@@ -77,7 +79,7 @@ class CoreDatagramSizeTests {
 
     @Test
     fun aProbedEndpointsFirstWindowIsTwelveDatagramsUnlessTheOptionsNameOne() {
-        val plain = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
+        val plain = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
         assertEquals<InitialCongestionWindow>(
             (InitialCongestionWindow.Packets.of(12L) as InitialCongestionWindow.Packets.Made.Ok).window,
             plain.sizedBy(DatagramSize.Probed).initialCongestionWindow,
@@ -97,7 +99,7 @@ class CoreDatagramSizeTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreDatagramSizeTests::class) {
                 assertTrue(
-                    echoesOverTheSmallLink(DatagramSize.Probed, GUARD, coreTestOptions),
+                    echoesOverTheSmallLink(DatagramSize.Probed, GUARD, coreTestOptions.forServer()),
                     "starting at 1200, the connection fits the link",
                 )
                 // The negative never succeeds at any speed, so its wait is only as long as the bytes need to be seen not to cross;
@@ -106,7 +108,10 @@ class CoreDatagramSizeTests {
                     echoesOverTheSmallLink(
                         DatagramSize.Configured,
                         NEGATIVE,
-                        coreTestOptions.withIdleTimeout((IdleTimeout.After.of(NEGATIVE_SERVER_IDLE) as IdleTimeout.After.Made.Ok).timeout),
+                        coreTestOptions
+                            .withIdleTimeout(
+                                (IdleTimeout.After.of(NEGATIVE_SERVER_IDLE) as IdleTimeout.After.Made.Ok).timeout,
+                            ).forServer(),
                     ),
                     "the 1350-byte datagrams never cross it",
                 )
@@ -116,7 +121,7 @@ class CoreDatagramSizeTests {
     private suspend fun echoesOverTheSmallLink(
         size: DatagramSize,
         bound: Duration,
-        serverOptions: QuicOptions,
+        serverOptions: QuicServerOptions,
     ): Boolean {
         var echoed = false
         withCoreEchoServer(realClock, options = serverOptions) { server ->

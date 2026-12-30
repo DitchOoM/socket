@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.RecordingWrites
 import kotlin.test.AfterTest
@@ -20,14 +20,14 @@ class InteropQlogTests {
     @Test
     fun anEndpointWithoutATraceWritesItsQlogThrough() {
         System.setProperty(PROPERTY, "/logs/qlog")
-        val trace = assertIs<Tracing.Captured>(InteropConnectionCapture.None.options(QuicOptions.Default).trace)
+        val trace = assertIs<Tracing.Captured>(InteropConnectionCapture.None.options(QuicClientOptions.Default).trace)
         assertEquals<RecordingWrites>(RecordingWrites.Through, trace.capture.writes)
     }
 
     @Test
     fun anEndpointWithoutAQlogRecordsNothing() {
         System.setProperty(PROPERTY, "")
-        assertIs<Tracing.Off>(InteropConnectionCapture.None.options(QuicOptions.Default).trace)
+        assertIs<Tracing.Off>(InteropConnectionCapture.None.options(QuicClientOptions.Default).trace)
     }
 
     private companion object {

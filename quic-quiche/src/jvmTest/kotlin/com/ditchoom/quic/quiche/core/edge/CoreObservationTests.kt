@@ -7,8 +7,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicPathUse
+import com.ditchoom.quic.QuicRoundTrip
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.conn.ArmedDeadline
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -58,9 +59,11 @@ class CoreObservationTests {
                     val stats = assertIs<QuicStatsRead.Read>(client.connection.stats()).stats
                     assertTrue(stats.packetsSent > 0 && stats.packetsReceived > 0, "$stats")
                     assertTrue(stats.bytesSent >= PAYLOAD && stats.bytesReceived >= PAYLOAD, "$stats")
-                    assertEquals(1, stats.paths)
-                    val path = assertIs<QuicActivePathStats.Measured>(stats.activePath)
-                    assertTrue(path.smoothedRtt > Duration.ZERO && path.minRtt > Duration.ZERO, "$path")
+                    val path = stats.paths.single()
+                    assertEquals(QuicPathUse.Carries, path.use)
+                    assertEquals(client.connection.remoteAddress, path.ends.remote)
+                    val roundTrip = assertIs<QuicRoundTrip.Measured>(path.roundTrip)
+                    assertTrue(roundTrip.smoothed > Duration.ZERO && roundTrip.shortest > Duration.ZERO, "$path")
                     assertTrue(path.congestionWindowBytes > ByteCount.ZERO && path.pathMtuBytes >= MIN_QUIC_MTU.bytes, "$path")
 
                     client.connection.close(QuicError.NoError)

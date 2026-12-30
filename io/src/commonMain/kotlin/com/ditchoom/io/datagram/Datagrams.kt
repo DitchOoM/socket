@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.outcome.Value
 
 /**
@@ -102,6 +103,14 @@ interface DatagramReceiver {
      */
     @InternalIoApi
     suspend fun receiveStep(handler: DatagramHandler): ReceiveStep
+
+    /**
+     * The receives of this endpoint in a row: a datagram that is there already is lent without suspending, so [receive] and [receiveEach], and whoever
+     * calls [receiveStep] in a loop, give the others of their thread a turn as it says. Abstract, so that no endpoint is without one. An
+     * endpoint made of another shares that one's.
+     */
+    @InternalIoApi
+    val inARow: InlineRun
 }
 
 /**
@@ -121,7 +130,8 @@ sealed interface DatagramDelivery {
  * What one datagram `send` came to. The send never waits, so this is the whole answer: no later event says more.
  *
  * [Sent] means the endpoint took the datagram: the socket accepted it, or it is queued to go out. It does not mean the datagram
- * arrived; the path may still lose it ([DatagramDelivery]). [Dropped] means it was not taken, and says why.
+ * arrived; the path may still lose it ([DatagramDelivery]). [Dropped] means it was not taken, and says why. [Failed] means the endpoint could not
+ * send it at all, and says what is wrong. No send throws for what the system answered.
  */
 @ExperimentalIoApi
 sealed interface DatagramSend {
@@ -160,6 +170,16 @@ sealed interface DatagramSend {
                 }
         }
     }
+
+    /**
+     * The system refused the send for a reason that is not the moment's: a source address the socket cannot leave from, a permission, an error of the
+     * system or the platform. Nothing was sent, the caller's buffer is untouched, and the endpoint is as open as before. Only an endpoint over a socket
+     * of the system answers it.
+     */
+    @Value
+    class Failed(
+        val error: DatagramSendError.Fault,
+    ) : DatagramSend
 }
 
 /** Why a datagram was not taken. Each is a fact of the endpoint right now, in the order a caller tends to act on them. */

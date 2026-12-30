@@ -9,7 +9,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Published
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServeWatch
 import com.ditchoom.quic.quiche.QuicRole
@@ -168,7 +168,7 @@ private class ShutServer(
 internal suspend fun coreServe(
     bind: PeerKey,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     factory: BufferFactory,
     api: QuicheApi,
     readPolicy: Deadline,
@@ -219,7 +219,7 @@ internal suspend fun coreServe(
 internal suspend fun coreServeLent(
     channel: LentChannel,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     factory: BufferFactory,
     api: QuicheApi,
     readPolicy: Deadline,
@@ -246,7 +246,7 @@ internal suspend fun coreServeLent(
 private suspend fun coreServe(
     port: ServerPort,
     tls: QuicTlsConfig,
-    options: QuicOptions,
+    options: QuicServerOptions,
     factory: BufferFactory,
     api: QuicheApi,
     readPolicy: Deadline,

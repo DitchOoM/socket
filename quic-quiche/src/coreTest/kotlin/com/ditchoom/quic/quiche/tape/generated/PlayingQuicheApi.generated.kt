@@ -1071,15 +1071,6 @@ internal class PlayingQuicheApi(
         return r
     }
 
-    override fun connRaiseMaxPathId(conn: QuicheConn, largest: MultipathId): Int {
-        val call = player.next(TapeOp.connRaiseMaxPathId)
-        call.arg(conn.handle)
-        call.arg(largest.value.toLong())
-        val r = call.answers.int()
-        call.done()
-        return r
-    }
-
     override fun connScidsLeftOnPath(conn: QuicheConn, path: MultipathId): Long {
         val call = player.next(TapeOp.connScidsLeftOnPath)
         call.arg(conn.handle)
@@ -1125,19 +1116,6 @@ internal class PlayingQuicheApi(
         return r
     }
 
-    override fun connMovePath(conn: QuicheConn, path: MultipathId, localAddr: Long, localLen: Int, peerAddr: Long, peerLen: Int): QuicheNumber {
-        val call = player.next(TapeOp.connMovePath)
-        call.arg(conn.handle)
-        call.arg(path.value.toLong())
-        call.arg(localAddr)
-        call.arg(localLen.toLong())
-        call.arg(peerAddr)
-        call.arg(peerLen.toLong())
-        val r = call.answers.quicheNumber()
-        call.done()
-        return r
-    }
-
     override fun connAbandonPath(conn: QuicheConn, path: MultipathId, errorCode: Long): Int {
         val call = player.next(TapeOp.connAbandonPath)
         call.arg(conn.handle)
@@ -1153,26 +1131,6 @@ internal class PlayingQuicheApi(
         call.arg(conn.handle)
         call.arg(path.value.toLong())
         call.arg(wish.ordinal.toLong())
-        val r = call.answers.int()
-        call.done()
-        return r
-    }
-
-    override fun connSetStreamPlace(conn: QuicheConn, streamId: QuicStreamId, place: StreamPlace): Int {
-        val call = player.next(TapeOp.connSetStreamPlace)
-        call.arg(conn.handle)
-        call.arg(streamId.id)
-        call.arg(place.raw)
-        val r = call.answers.int()
-        call.done()
-        return r
-    }
-
-    override fun connHoldPath(conn: QuicheConn, path: MultipathId, writes: PathWrites): Int {
-        val call = player.next(TapeOp.connHoldPath)
-        call.arg(conn.handle)
-        call.arg(path.value.toLong())
-        call.arg(writes.ordinal.toLong())
         val r = call.answers.int()
         call.done()
         return r

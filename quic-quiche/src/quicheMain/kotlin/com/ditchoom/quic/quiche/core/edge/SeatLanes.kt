@@ -37,7 +37,7 @@ internal sealed class Seat(
         steps: StepWatch,
     ) : Seat(loop, workers, steps)
 
-    /** A [handleStreams] call runs, for the streams of [handled]. */
+    /** A [acceptEachStream] call runs, for the streams of [handled]. */
     class Handling(
         val lane: HandlerLane,
         loop: LoopLane,

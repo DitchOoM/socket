@@ -24,7 +24,12 @@ public value class RequestBuilding
         /** Appends [literal] to the target as it is: a path or query part checked when the API was processed. */
         public fun path(literal: String): Unit = exchange.path(literal)
 
-        /** Appends [value] as one percent-encoded path segment. */
+        /**
+         * Appends [value] as one percent-encoded path segment.
+         *
+         * A value that makes the segment `.` or `..` is refused once the request is said, with [com.ditchoom.http.InvalidSyntax]: a server would
+         * answer for another path, and no escape changes that.
+         */
         public fun segment(value: CharSequence): Unit = exchange.segment(value)
 
         /** Appends [value] as a path segment: its decimal digits. */

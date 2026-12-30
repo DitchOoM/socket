@@ -25,6 +25,7 @@ import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.PeerCertificates
+import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
@@ -194,7 +195,7 @@ internal class JvmTlsHandler(
                 is TlsSide.Client -> records.shookHands(checked(side, version))
                 is TlsSide.Server -> Unit
             }
-            settled = Tls.Negotiated(negotiation(), version, resumption(session, version), peerCertificates())
+            settled = Tls.Negotiated(negotiation(), version, resumption(session, version), PeerCertificatesHeld.of(peerCertificates()))
         } catch (e: Throwable) {
             throw ended(e) { told(e).also { sayWhy(e, until) } }
         }

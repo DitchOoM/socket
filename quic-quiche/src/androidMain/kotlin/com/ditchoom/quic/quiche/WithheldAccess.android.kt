@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.transport.NetworkAccess
-import com.ditchoom.udp.DatagramSendError
 
 /**
  * A send the kernel's packet filter refused, in an app Android denies the local network to, is that

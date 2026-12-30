@@ -11,6 +11,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -65,7 +66,7 @@ class CoreLentChannelAllocationTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(CoreLentChannelAllocationTests::class) {
                     val on = coreTestOptions.withDatagrams(DatagramSupport.Enabled()).withSessionStore(QuicSessionStore.NotKept)
-                    withCoreServer(realClock, options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                    withCoreServer(realClock, options = on.forServer(), onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
                         coroutineScope {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.
                             val demux = CoroutineScope(coroutineContext + Dispatchers.Default)

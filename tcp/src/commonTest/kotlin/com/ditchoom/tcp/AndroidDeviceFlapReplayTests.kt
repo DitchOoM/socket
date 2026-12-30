@@ -6,10 +6,10 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.canRouteOffLink
 import com.ditchoom.network.networkId
 import com.ditchoom.network.pathChanges
+import com.ditchoom.testkit.ScriptedNetworkMonitor
 import com.ditchoom.testkit.networkMonitorScriptFromTrace
 import com.ditchoom.testkit.weakestCapabilityFor
 import com.ditchoom.trace.TraceEvent

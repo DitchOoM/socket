@@ -6,6 +6,10 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:trace>
+open annotation class com.ditchoom.trace/InternalTraceApi : kotlin/Annotation { // com.ditchoom.trace/InternalTraceApi|null[0]
+    constructor <init>() // com.ditchoom.trace/InternalTraceApi.<init>|<init>(){}[0]
+}
+
 final enum class com.ditchoom.trace.osnet/AddressScope : kotlin/Enum<com.ditchoom.trace.osnet/AddressScope> { // com.ditchoom.trace.osnet/AddressScope|null[0]
     enum entry Absent // com.ditchoom.trace.osnet/AddressScope.Absent|null[0]
     enum entry Global // com.ditchoom.trace.osnet/AddressScope.Global|null[0]

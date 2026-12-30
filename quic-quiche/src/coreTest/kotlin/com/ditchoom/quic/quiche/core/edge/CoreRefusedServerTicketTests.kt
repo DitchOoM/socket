@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -20,6 +21,7 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -72,7 +74,7 @@ class CoreRefusedServerTicketTests {
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                     platformTlsConfig(),
-                    coreTestOptions,
+                    coreTestOptions.forServer(),
                     memory = leakedMemory(),
                 ),
             ).value
@@ -81,8 +83,8 @@ class CoreRefusedServerTicketTests {
             val options =
                 coreTestOptions
                     .withSessionStore(QuicSessionStore.Supplied(cache))
-                    .withServerCertVerifiers(
-                        listOf(
+                    .withCertificateCheck(
+                        QuicCertificateCheck.VerifiersOnly.of(
                             ServerCertVerifier {
                                 delay(TICKET_TIME)
                                 verdict

@@ -1,6 +1,8 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import java.io.IOException
 import java.net.NoRouteToHostException
 import java.net.PortUnreachableException

@@ -10,19 +10,19 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
@@ -32,9 +32,9 @@ internal object QuicFixtures {
     val alpn = Alpn("main-like")
 
     val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withCertificateCheck(
-                CertificateCheck.Skipped,
+                QuicCertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     fun tlsConfig() = QuicTlsConfig.of(pemIdentity(pathOf(resourcePath("certs/cert.crt")), pathOf(resourcePath("certs/cert.key"))))
@@ -67,12 +67,12 @@ internal object QuicFixtures {
     suspend fun QuicListener.serveEcho() =
         serve {
             val connection = this
-            connection.handleStreams {
+            connection.acceptEachStream {
                 val stream = assertIs<QuicStream>(this)
                 val first =
                     stream.receive.seam
                         .read { it.readText(it.remaining()) }
-                        .getOrElse { return@handleStreams }
+                        .getOrElse { return@acceptEachStream }
                 write(stream, "echo:$first")
                 stream.send.closeWrite()
             }

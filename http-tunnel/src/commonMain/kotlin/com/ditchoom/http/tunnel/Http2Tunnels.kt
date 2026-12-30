@@ -10,6 +10,7 @@ package com.ditchoom.http.tunnel
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.ExtendedConnectNotEnabled
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.OriginParse
 import com.ditchoom.http.ResponseHead
@@ -44,13 +45,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * HTTP/2 tunnels over one [Http2Connection]: extended CONNECT streams (RFC 8441), on the same connection that carries requests.
- * Made over a [Transport], the connection is dialled by the first [open] and shared by every tunnel after it; made over a connection,
+ * Made over a [Transport], the connection is dialled by the first [open] and shared by every tunnel after it, until it ends: the open that finds it
+ * ended dials another; made over a connection,
  * that connection is used as it is, and ends with its owner. Each tunnel is one stream, so one ending never touches another. Nothing
  * is sent for a tunnel before the server's SETTINGS were read; a server that did not enable the method answers
  * [TunnelRefusal.ExtendedConnectNotEnabled] (RFC 8441 section 3). A tunnel that finds every stream the connection may run in use
@@ -112,9 +115,16 @@ public class Http2Tunnels private constructor(
 
     override suspend fun open(request: TunnelRequest): TunnelOpen {
         if (request !is TunnelRequest.Upgrade) return TunnelOpen.Refused(TunnelRefusal.NotSupported)
-        val connection = source.connection(request, scope).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
         val connect = ExtendedConnect(request.protocol, request.scheme, request.authority, request.path, request.fields)
-        val tunnel = connection.tunnel(connect).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
+        var connection = source.connection(request, scope).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
+        var asked = connection.tunnel(connect)
+        val isUnsent = asked.fold({ false }, { it is End || it is NotProcessed })
+        if (isUnsent && source.isOver(connection)) {
+            // The connection had ended or takes no more, and nothing was sent on it for this tunnel: another one may carry it, asked for once.
+            connection = source.connection(request, scope).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
+            asked = connection.tunnel(connect)
+        }
+        val tunnel = asked.orReturn { return TunnelOpen.Refused(refusalOf(it)) }
         val answer =
             try {
                 connection.answerTo(tunnel, answerWait)
@@ -165,6 +175,9 @@ public class Http2Tunnels private constructor(
             scope: CoroutineScope,
         ): Outcome<Http2Connection>
 
+        /** [connection] has ended: whether this source has another one to give. */
+        fun isOver(connection: Http2Connection): Boolean
+
         suspend fun close()
 
         class Given(
@@ -174,6 +187,8 @@ public class Http2Tunnels private constructor(
                 request: TunnelRequest.Upgrade,
                 scope: CoroutineScope,
             ): Outcome<Http2Connection> = Outcome.ok(connection)
+
+            override fun isOver(connection: Http2Connection): Boolean = false
 
             override suspend fun close() = Unit
         }
@@ -185,6 +200,17 @@ public class Http2Tunnels private constructor(
         ) : Source {
             private val dial = AtomicReference<Dial>(Dial.Not)
 
+            /** Answers every open that waits for [started]. A dial that failed is nobody's after them: the next open dials again. */
+            private fun settle(
+                started: Dial.Started,
+                came: Outcome<Http2Connection>,
+            ) {
+                // The end of the work after its dial was answered: that connection is served from here on.
+                if (started.answer.isCompleted) return
+                came.fold({ }, { dial.compareAndSet(started, Dial.Not).let { } })
+                started.answer.complete(came).let { }
+            }
+
             override suspend fun connection(
                 request: TunnelRequest.Upgrade,
                 scope: CoroutineScope,
@@ -194,18 +220,20 @@ public class Http2Tunnels private constructor(
                         is Dial.Started -> return now.answer.await()
                         Dial.Not -> {
                             val answer = CompletableDeferred<Outcome<Http2Connection>>()
-                            if (!dial.compareAndSet(now, Dial.Started(answer))) continue
+                            val started = Dial.Started(answer)
+                            if (!dial.compareAndSet(now, started)) continue
                             val origin =
                                 when (val parsed = Origin.parse("${request.scheme.text}://${request.authority.text}")) {
                                     is OriginParse.Parsed -> parsed.origin
                                     is OriginParse.Invalid -> {
-                                        answer.complete(Outcome.failed(End.Lost(LossKind.Other)))
+                                        settle(started, Outcome.failed(End.Lost(LossKind.Other)))
                                         return answer.await()
                                     }
                                 }
                             // The dial is every opener's: one that leaves does not end it, and its scope's end answers them all.
                             scope.startOwed(begins = Begins.WhileActive, work = {
-                                answer.complete(
+                                settle(
+                                    started,
                                     try {
                                         owner.connectHttp2(transport, origin, options)
                                     } catch (e: CancellationException) {
@@ -214,11 +242,18 @@ public class Http2Tunnels private constructor(
                                         Outcome.failed(End.Threw(t))
                                     },
                                 )
-                            }) { answer.complete(Outcome.failed(End.WeClosed(EndCode.None))) }
+                            }) { settle(started, Outcome.failed(End.WeClosed(EndCode.None))) }
                             return answer.await()
                         }
                     }
                 }
+            }
+
+            override fun isOver(connection: Http2Connection): Boolean {
+                val now = dial.load()
+                // Another open found it ended first, and dials or has dialled since: that connection is this one's too.
+                if (now is Dial.Started && now.has(connection)) dial.compareAndSet(now, Dial.Not).let { }
+                return true
             }
 
             override suspend fun close() {
@@ -232,7 +267,11 @@ public class Http2Tunnels private constructor(
 
         class Started(
             val answer: CompletableDeferred<Outcome<Http2Connection>>,
-        ) : Dial
+        ) : Dial {
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun has(connection: Http2Connection): Boolean =
+                answer.isCompleted && answer.getCompleted().fold({ it === connection }, { false })
+        }
     }
 
     private companion object {

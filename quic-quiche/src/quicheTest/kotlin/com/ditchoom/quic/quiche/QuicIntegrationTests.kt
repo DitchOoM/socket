@@ -2,8 +2,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  * A connect answers its outcome as a value: the block runs only once the connection is established.
  */
 class QuicIntegrationTests {
-    private val quicOptions = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+    private val quicOptions = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
 
     @Test
     fun connectionTimeout_onUnreachableHost() =

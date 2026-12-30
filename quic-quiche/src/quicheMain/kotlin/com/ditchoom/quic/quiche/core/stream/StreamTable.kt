@@ -40,8 +40,11 @@ internal class StreamTable(
 ) {
     private val drain = StreamDrain(io, drains)
 
+    /** The streams with a read that awaits the peer's reply. */
+    val reads = ParkedReads()
+
     /** What [unpark] finds for a stream that has no entry: nothing waits on it. */
-    private val absent = StreamEntry(QuicStreamId(0L), StreamShape.LocalBidirectional, ParkedReads())
+    private val absent = StreamEntry(QuicStreamId(0L), StreamShape.LocalBidirectional, reads)
 
     private val entries = LongObjectMap(absent)
 
@@ -55,9 +58,6 @@ internal class StreamTable(
 
     /** The opens of each kind, and those waiting for the peer's credit. */
     val opens = OpenLanes(q, role)
-
-    /** The streams with a read that awaits the peer's reply. */
-    val reads = ParkedReads()
 
     var state: Streams = Streams.Open(StreamSend(q, io, early))
         private set
@@ -320,6 +320,7 @@ internal class StreamTable(
         if (entryOf(entry.id) !== entry) return
         entries.remove(entry.id.id)
         if (entry.sent is Side.Finished) book.finished(io, entry.id)
+        entry.rests()
         spare.add(entry)
     }
 

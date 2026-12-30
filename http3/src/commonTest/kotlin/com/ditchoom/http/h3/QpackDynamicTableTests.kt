@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** RFC 9204 §3.2 dynamic-table behaviour: size accounting, eviction, absolute indexing, lookup. */
@@ -25,6 +26,19 @@ class QpackDynamicTableTests {
         assertEquals(68L, t.size)
         assertEquals("a", t.getByAbsolute(0)?.name)
         assertEquals("2", t.getByAbsolute(1)?.value)
+    }
+
+    /** What is known of the entry is not worked out of its text again: the copy has the old one's field and size. */
+    @Test
+    fun aDuplicateIsTheSameFieldAtANewIndex() {
+        val t = table(100)
+        t.insert("a", "1")
+        t.insert("b", "2")
+        val first = t.getByAbsolute(0)!!
+        assertEquals(2L, t.duplicate(first))
+        assertNull(t.getByAbsolute(0), "a duplicate may evict the entry it is made of")
+        assertSame(first.field, t.getByAbsolute(2)?.field)
+        assertEquals(68L, t.size)
     }
 
     @Test

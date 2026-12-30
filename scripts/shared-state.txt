@@ -41,6 +41,7 @@ http/LentContent.kt:LentContent modelled ContentProgressLincheckTest.kt
 http/OwnedHttp.kt:OwnedHttp reason its place on its owner is modelled (OwnerPlace); one compare-and-set gives the graceful end to one caller, and the others wait for its report
 http/OwnerPlace.kt:OwnerPlace modelled OwnerPlaceLincheckTest.kt
 http/Permits.kt:Permits modelled PermitsLincheckTest.kt
+http/Permits.kt:Waiter reason one compare-and-set, whose winner alone ends the wait; PermitsLincheckTest.kt runs it inside the queue
 http/PipeMemory.kt:PipeMemory modelled Http2PipeMemoryLincheckTest.kt
 http/PipeMemory.kt:Shared modelled Http2PipeMemoryLincheckTest.kt via PipeMemory.kt
 http/Pool.kt:CallSet modelled CallSetLincheckTest.kt
@@ -100,7 +101,8 @@ http3/RequestsInFlight.kt:RequestsInFlight modelled RequestsInFlightLincheckTest
 http3/StreamsGivenUp.kt:StreamsGivenUp modelled PeerRulesLincheckTest.kt
 http3/TunnelAnswering.kt:TunnelActivity reason one moment, written by whoever carries a datagram: any of two written at once is right
 http3/TunnelLedger.kt:TunnelLedger modelled UdpTunnelsLincheckTest.kt
-http3/TunnelRateGate.kt:Bucket modelled UdpTunnelsLincheckTest.kt via TunnelRateGate.kt
+http3/TunnelRateGate.kt:RateShare modelled UdpTunnelsLincheckTest.kt via TunnelRateGate.kt
+http3/TunnelRateGate.kt:TunnelRateGate modelled UdpTunnelsLincheckTest.kt
 http3/UdpRelayChannel.kt:RelayInbox reason a cache of the peers met lately, one list replaced by a compare-and-set; one that is lost is met again
 http3/UdpRelayServing.kt:ToSenders reason two counters, each added to by one addition; nothing hangs on them
 http3/UdpTunnelCore.kt:TunnelCore reason the end is a deferred, which the first one completes; whoever hands a payload over takes one word by a compare-and-set, and the other drops its payload rather than wait
@@ -213,10 +215,12 @@ quic-quiche/AccessGuard.kt:ProbedPeers reason one set that is replaced whole by 
 quic-quiche/AddressTokenMemory.kt:AddressTokenMemory modelled AddressTokenMemoryLincheckTest.kt
 quic-quiche/AppleSystemChainTrust.kt:TwoPartyHold reason one count of two holders, and the one that takes it to nought releases
 quic-quiche/Carried.kt:CarriedCell modelled CarriedCellLincheckTest.kt
+quic-quiche/ChannelHold.kt:Lent reason one compare-and-set from No to Yes, which the first caller wins; nothing else reads or writes it
 quic-quiche/ClientIdentityLoan.kt:Presenting reason One compare-and-set gives the caller or the lane the only right to wipe a private key copy. ClientIdentityLoanTests forces both orders.
 quic-quiche/CloseCallers.kt:CloseCallers modelled CloseCallersLincheckTest.kt
 quic-quiche/CloseCallers.kt:Given modelled CloseCallersLincheckTest.kt via CloseCallers.kt
 quic-quiche/Conn.kt:Conn owed
+quic-quiche/ConnCounts.kt:ConnCounts reason independent counters: each is one atomic addition, and nothing is decided by two of them together
 quic-quiche/ConnLife.kt:ConnLife modelled SendBookLincheckTest.kt
 quic-quiche/ConnSteer.kt:ConnSteer reason one word, stepped by compare-and-set from the word that was read
 quic-quiche/CopySlots.kt:CopySlots modelled CopySlotsLincheckTest.kt
@@ -257,7 +261,6 @@ quic-quiche/LaneHand.kt:LaneTurn modelled LaneHandLincheckTest.kt via LaneHand.k
 quic-quiche/LaneRing.kt:LaneRing modelled LaneRingLincheckTest.kt
 quic-quiche/LanesOwed.kt:LanesOwed modelled LanesOwedLincheckTest.kt
 quic-quiche/LateTraceSink.kt:LateTraceSink owed
-quic-quiche/ChannelHold.kt:Lent reason one compare-and-set from No to Yes, which the first caller wins; nothing else reads or writes it
 quic-quiche/LentClaim.kt:LentClaim modelled LentClaimLincheckTest.kt
 quic-quiche/LentLink.kt:LentLink reason one reference: a compare-and-set starts the run, one exchange closes it, and the loser of the two gives back what it made
 quic-quiche/LentPump.kt:LentPump owed
@@ -336,6 +339,7 @@ quic-quiche/TraceMemory.kt:Part modelled TraceHoldersLincheckTest.kt
 quic-quiche/TraceRing.kt:TraceRing modelled TraceRingLincheckTest.kt
 quic-quiche/UdpSocketChannelFactory.kt:RouteProbePort reason one counter, whose every value goes to one probe
 quic-quiche/Untraced.kt:Untraced reason one counter: an addition for each, and one exchange that takes them all
+quic-quiche/VpnBeside.kt:VpnBeside modelled VpnBesideLincheckTest.kt
 quic-quiche/WaiterCell.kt:WaiterCell modelled HandLincheckTest.kt
 quic-quiche/WaitingBytes.kt:WaitingBytes modelled WaitingBytesLincheckTest.kt
 quic/PeerCertificate.kt:PeerCertificate reason the borrows and the close are one reference moved by compare-and-set; the step that reaches closed with no borrow wipes the key
@@ -385,14 +389,16 @@ socket/ConnectionScope.kt:ConnectionScope modelled ScopeOvertakenLincheckTest.kt
 socket/DescriptorLimitRaise.kt:DescriptorBudget owed
 socket/Interception.kt:OpenAttempt owed
 socket/Interception.kt:OpenCall owed
+socket/LastSaid.kt:LastSaid modelled LastSaidLincheckTest.kt
 socket/ObserverRuntime.kt:ConnectRecorder owed
 socket/ObserverRuntime.kt:LinkEnd owed
 socket/ObserverRuntime.kt:LinkNames owed
+socket/PeerCertificates.kt:PeerCertificatesHeld reason one compare-and-set to NoLongerHeld, whose winner alone has the chain: the caller who takes it, or the end that frees it
 socket/Releases.kt:Releases owed
 socket/SlotTable.kt:Chunk modelled SlotTableLincheckTest.kt via SlotTable.kt
 socket/SlotTable.kt:SlotTable modelled SlotTableLincheckTest.kt
-socket/SocketReads.kt:OnNetwork reason three cells that never read each other: the first word of a loss stands by one compare-and-set, the network is given back by one, and the end goes to whoever takes its receiver out by one exchange
 socket/SocketReads.kt:On owed
+socket/SocketReads.kt:OnNetwork reason three cells that never read each other: the first word of a loss stands by one compare-and-set, the network is given back by one, and the end goes to whoever takes its receiver out by one exchange
 socket/SocketReads.kt:SocketReads owed
 socket/StagedMemory.kt:StagedMemory reason one number of copied bytes, moved by additions alone; nothing is decided by it
 tcp/AcceptedTransport.kt:AcceptedTransport reason one step from 0 to 1 by a compare-and-set: the first run is the only one
@@ -437,8 +443,8 @@ tcp/OwedAnswers.kt:OwedAnswers modelled OwedAnswersLincheckTest.kt
 tcp/ReadBufferSource.kt:ReadBufferSource modelled TlsRecordsLincheckTest.kt
 tcp/ReadCarry.kt:ReadCarry modelled ReadCarryLincheckTest.kt
 tcp/RecordingNetwork.kt:Book owed
-tcp/ReplyTurns.kt:ReplyTurns modelled ReplyTurnsLincheckTest.kt
 tcp/RecvSalvage.kt:RecvSalvage reason one slot, filled by compare-and-set and emptied by exchange, by reads that come one after the other
+tcp/ReplyTurns.kt:ReplyTurns modelled ReplyTurnsLincheckTest.kt
 tcp/SeatDeadlines.kt:TimedWrite owed
 tcp/SeatGathers.kt:SeatGathers modelled SeatGathersCloseLincheckTest.kt
 tcp/SeatReader.kt:SeatReader modelled SeatReaderLincheckTest.kt
@@ -461,6 +467,7 @@ tcp/TlsSessions.kt:TlsSessions modelled TlsSessionsLincheckTest.kt
 tcp/TurnsUntilRelease.kt:TurnsUntilRelease modelled TurnsUntilReleaseLincheckTest.kt
 tcp/WhenQuiet.kt:QuietTrim modelled QuietTrimLincheckTest.kt
 tcp/WhenQuiet.kt:Waiting modelled QuietTrimLincheckTest.kt via WhenQuiet.kt
+tcp/WhoReads.kt:WhoReads modelled WhoReadsLincheckTest.kt
 trace/FlightEvidence.kt:FlightEvidence owed
 trace/FlightLedger.kt:FlightLedger owed
 trace/LiveFlights.kt:Listed reason one word, which goes from the flight to Freed by one store and is read once
@@ -468,9 +475,9 @@ trace/LiveFlights.kt:LiveFlights reason one reference, stored whole by a start a
 trace/LiveFlights.kt:LiveListing reason one list that grows by a compare-and-set loop; a reader takes it once
 trace/LoopCallbackWatch.kt:LoopCallbackWatch owed
 transport-network/AllowedRoutes.kt:AllowedRoutes reason one reference to a list that never changes, stored whole: a reader sees the cards before or after, and either is what the host said
+transport-network/LookupsOfNetworks.kt:LookupsOfNetworks reason one immutable list swapped by compare-and-set; two that make a lookup of one network at once keep the first, and the other is asked nothing
 transport-network/NetworkRedial.kt:NetworkRedial owed
 transport-network/StandbyPace.kt:StandbyPace modelled StandbyPaceLincheckTest.kt
-tcp/WhoReads.kt:WhoReads modelled WhoReadsLincheckTest.kt
 udp/AbsentPeer.kt:AbsentPeer reason one word: a landing forgets it and the failure that tells it takes it, and either may come first
 udp/ClaimLane.kt:Lane modelled SharedPortLanesLincheckTest.kt
 udp/ClaimLane.kt:Outbox modelled SharedPortLanesLincheckTest.kt via ClaimLane.kt

@@ -122,7 +122,7 @@ private sealed interface Asked {
     ) : Asked
 }
 
-/** A network as long as the device's monitor tells of it, and no VPN comes up that the connection may not go around. */
+/** A network as long as the device's monitor tells of it. A VPN that comes up ends nothing: the connection finishes where it is, and only a dial is refused. */
 private class MonitoredHold(
     private val routes: AllowedRoutes,
     override val route: DialRoute.Over,
@@ -135,16 +135,15 @@ private class MonitoredHold(
 
     override fun now(): NetworkStands =
         when {
-            // A VPN that comes up ends nothing: the connection started beside no VPN, and finishes where it is. Only a dial refuses one.
             wasTold && !routes.has(id) -> NetworkStands.Ended(NetworkEnd.Gone)
             asked is Asked.For && asked.hold.now() is StandbyNow.Unattached -> NetworkStands.Ended(NetworkEnd.Gone)
-            else -> NetworkStands.Yet
+            else -> routes.standsOver(route.network.pin)
         }
 
-    override suspend fun ended(): NetworkEnd {
+    override suspend fun changed(than: NetworkStands): NetworkStands {
         val radio: Flow<*> = if (asked is Asked.For) asked.hold.changes else emptyFlow<Unit>()
         val news = with(routes.whole) { merge(state, linkAddresses, observations, radio) }
-        return (news.map { afterReading() }.first { it is NetworkStands.Ended } as NetworkStands.Ended).why
+        return news.map { afterReading() }.first { it != than }
     }
 
     private suspend fun afterReading(): NetworkStands {

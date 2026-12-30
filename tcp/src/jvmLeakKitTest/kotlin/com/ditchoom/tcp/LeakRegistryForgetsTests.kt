@@ -7,7 +7,7 @@ import com.ditchoom.leakkit.LeakRegistry
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration
+import kotlin.time.TestTimeSource
 
 /**
  * The leak kit gives a test's factories back when the test is settled. Each remembers up to a thousand buffers it made, with a
@@ -35,12 +35,12 @@ class LeakRegistryForgetsTests {
                 LeakRegistry.scope = running
             }
         try {
-            runBlocking { LeakRegistry.settle(ended, Duration.ZERO) }
+            runBlocking { LeakRegistry.settle(ended, TestTimeSource().markNow()) }
             assertEquals(0, LeakRegistry.entriesOf(ended).size, "factories of the settled test still kept")
             assertEquals(1, LeakRegistry.entriesOf(other).size, "factories of the test that was not settled")
         } finally {
             held.freeNativeMemory()
-            runBlocking { LeakRegistry.settle(other, Duration.ZERO) }
+            runBlocking { LeakRegistry.settle(other, TestTimeSource().markNow()) }
         }
     }
 
@@ -61,7 +61,7 @@ class LeakRegistryForgetsTests {
                 } finally {
                     LeakRegistry.scope = running
                 }
-                val settled = runBlocking { LeakRegistry.settle(scope, Duration.ZERO) }
+                val settled = runBlocking { LeakRegistry.settle(scope, TestTimeSource().markNow()) }
                 assertEquals(1, settled.checked, "factories checked for $scope")
                 assertEquals(0, settled.stillOut, "runs out after $scope")
                 LeakRegistry.kept

@@ -223,7 +223,8 @@ suspend inline fun <R> QuicReadSeam.read(
  *
  * The stream's end is answered as [ScopedRead.End] once no bytes are kept. A read that needs more than are is answered
  * [ScopedRead.EndedShort]: the stream will never have [atLeast] bytes in one piece, and the kept bytes stay for a read that needs
- * no more than there are. After the connection's end, the bytes it held are shown a piece at a time and are not joined.
+ * no more than there are. The connection's end changes none of this: what had arrived in order is read as before it, the kept bytes and those after
+ * them in one piece, then the peer's FIN if it had arrived too, else [ScopedRead.End.ConnectionEnded].
  * A deadline that passes keeps what arrived.
  *
  * Kept bytes hold the peer back by flow control as unread ones do, and go with the stream: [QuicReadSeam.stop]

@@ -181,7 +181,7 @@ class Http3FieldSectionSizeTests {
                 client(listOf(H3Wire.headers(sizedTo(limit + 1, status))), { c, peer ->
                     val e = assertFailsWith<Http3StreamException> { c.request(get) }
                     assertEquals(Http3ErrorCode.MESSAGE_ERROR, peer.endedWith)
-                    assertNull(c.connectionError, "the section is refused, the connection is not")
+                    assertNull(c.connectionErrorOrNull, "the section is refused, the connection is not")
                     e
                 })
             assertEquals(Http3Violation.Fields.FieldSectionTooLarge(limit.bytes), error.violation)

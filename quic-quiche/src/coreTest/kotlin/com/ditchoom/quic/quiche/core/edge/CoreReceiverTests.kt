@@ -22,8 +22,8 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -67,7 +67,7 @@ class CoreReceiverTests {
     fun aReceiverGetsEveryByteInOrderThenTheEnd() =
         recordedBlocking {
             val echoed = CountingEcho()
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(echoed::echo) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().acceptEachStream(echoed::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 val collected = Collected()
@@ -84,7 +84,7 @@ class CoreReceiverTests {
         recordedBlocking {
             val refused = CompletableDeferred<StreamSend>()
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
                     val echo =
@@ -125,7 +125,7 @@ class CoreReceiverTests {
         recordedBlocking {
             val left = CompletableDeferred<Unit>()
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
                     // The reply is the bytes themselves: trySend takes all of them or none, and the receiver reads them
@@ -202,7 +202,7 @@ class CoreReceiverTests {
             val got = AtomicLong(0L)
             val heldTooLong = CompletableDeferred<Long>()
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
                     val echo =
@@ -277,7 +277,7 @@ class CoreReceiverTests {
     @Test
     fun aStreamHasOneReaderAReceiverOrReads() =
         recordedBlocking {
-            withCoreServer(realClock, onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
+            withCoreServer(realClock, onConnection = { core -> core.public().acceptEachStream(::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
                 val collected = Collected()
@@ -295,7 +295,7 @@ class CoreReceiverTests {
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
                 val connection = core.public()
-                connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
+                connection.acceptEachStream { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
@@ -312,7 +312,7 @@ class CoreReceiverTests {
     fun aSendThePeerStoppedEndsAsAValue() =
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
-                core.public().handleStreams {
+                core.public().acceptEachStream {
                     val stream = this as QuicStream
                     stream.receive.stop(QuicAppErrorCode(STOP_CODE))
                     stream.send.closeWrite()

@@ -2,11 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicMultipath
-import com.ditchoom.quic.QuicOptions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -160,6 +161,7 @@ class WhatTheUserSeesTests {
         const val MOMENTS = 21
         val EVERY_15_S = assertIs<KeepAlivePolicy.Every.Made.Ok>(KeepAlivePolicy.Every.of(15.seconds)).policy
 
-        fun QuicOptions.idleFor(idle: Duration) = withIdleTimeout(assertIs<IdleTimeout.After.Made.Ok>(IdleTimeout.After.of(idle)).timeout)
+        fun QuicClientOptions.idleFor(idle: Duration) =
+            withIdleTimeout(assertIs<IdleTimeout.After.Made.Ok>(IdleTimeout.After.of(idle)).timeout)
     }
 }

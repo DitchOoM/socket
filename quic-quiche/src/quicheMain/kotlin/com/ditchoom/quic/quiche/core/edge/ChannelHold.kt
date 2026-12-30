@@ -55,11 +55,15 @@ internal sealed interface LetGo {
 internal suspend fun ChannelHold.letGo(clocks: Clocks): LetGo =
     when (this) {
         is ChannelHold.Owned -> LetGo.Free
-        is ChannelHold.Lent ->
-            when (boundedOn(Until.after(LET_GO_BOUND, clocks)) { claim.awaitReleased() }) {
-                is OnClock.Done -> LetGo.Free
-                is OnClock.Passed -> LetGo.StillHeld
-            }
+        is ChannelHold.Lent -> claim.letGo(clocks)
+    }
+
+/** [ChannelHold.letGo] of a claim: also what a connect that failed waits for, with the same bound. */
+@OptIn(WaitsWithoutBound::class)
+internal suspend fun LentClaim.letGo(clocks: Clocks): LetGo =
+    when (boundedOn(Until.after(LET_GO_BOUND, clocks)) { awaitReleased() }) {
+        is OnClock.Done -> LetGo.Free
+        is OnClock.Passed -> LetGo.StillHeld
     }
 
 /** How long a close waits for a thread that is still inside the lent channel. */
@@ -120,7 +124,6 @@ private fun QuicConnectionStats.withLent(drops: LentDrops) =
         datagramsSent = datagramsSent,
         datagramsReceived = datagramsReceived,
         paths = paths,
-        activePath = activePath,
         datagramDrops = datagramDrops,
         socketDrops =
             QuicSocketDrops.LentChannel(

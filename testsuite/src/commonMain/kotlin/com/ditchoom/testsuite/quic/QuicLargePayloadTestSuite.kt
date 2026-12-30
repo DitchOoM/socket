@@ -11,7 +11,7 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStreamLimit
@@ -20,14 +20,14 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.describe
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.readEach
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trySend
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -62,8 +62,8 @@ abstract class QuicLargePayloadTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private val options =
-        QuicOptions.Default
-            .withCertificateCheck(CertificateCheck.Skipped)
+        QuicClientOptions.Default
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withFlowControl(
                 FlowControl.Default
@@ -173,7 +173,7 @@ abstract class QuicLargePayloadTestSuite {
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams { results.send(receiveOf(this).verifyPattern(progress)) }
+                            connection.acceptEachStream { results.send(receiveOf(this).verifyPattern(progress)) }
                         }
                     }
                 try {

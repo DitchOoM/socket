@@ -4,10 +4,11 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.core.edge.nullTerminated
 import com.ditchoom.quic.quiche.core.edge.refuse
+import com.ditchoom.quic.trust.ServerRoots
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
@@ -24,38 +25,46 @@ import platform.posix.mkstemp
 import platform.posix.unlink
 
 /**
- * The caller's pinned CAs, through a temporary file (quiche loads anchors only from one); with none pinned and quiche
- * checking the chain in the handshake, this platform's default anchors ([loadDefaultTrustAnchors]). A bundle quiche cannot
- * read is refused, as one with no certificate in it is. One that could not be written to a file leaves the store empty (a config starts
- * with no anchors), and the handshake then fails verification.
+ * The caller's pinned CAs, and no others ([loadNamedAnchors]); with none named,
+ * the system's roots where its trust is a list of them ([nativeSystemTrust]).
  */
 internal actual fun loadTrustAnchors(
     api: QuicheApi,
     config: QuicheConfig,
-    quicOptions: QuicOptions,
+    quicOptions: QuicClientOptions,
     bufferFactory: BufferFactory,
 ) {
-    val pems = quicOptions.trustedCaCertificatesPem
-    if (pems.isNotEmpty()) {
-        when (loadPemBundle(api, config, pems.joinToString("\n"), bufferFactory)) {
-            0, NOT_READ -> return
-            else -> refuse(QuicRefusal.Option.Trust.NoCertificate)
-        }
-    }
-    if (!resolveVerifyPeer(quicOptions)) return
-    when (platformChainTrust(quicOptions)) {
-        PlatformChainTrust.InHandshake -> loadDefaultTrustAnchors(api, config, quicOptions, bufferFactory)
-        is PlatformChainTrust.AfterHandshake -> Unit
+    when (val asked = rootsAsked(quicOptions)) {
+        RootsAsked.NoChain -> Unit
+        is RootsAsked.Checked ->
+            when (val roots = asked.roots) {
+                is ServerRoots.Anchors -> loadNamedAnchors(api, config, roots.certificates, bufferFactory)
+                ServerRoots.System ->
+                    when (val trust = nativeSystemTrust) {
+                        is NativeSystemTrust.Roots -> trust.load(api, config, bufferFactory)
+                        is NativeSystemTrust.Judge -> Unit
+                    }
+            }
     }
 }
 
-/** Loads the anchors this platform verifies against when the caller pinned none and quiche checks the chain. */
-internal expect fun loadDefaultTrustAnchors(
+/**
+ * Through a temporary file, since quiche loads anchors only from one. A bundle quiche cannot
+ * read is refused, as one with no certificate in it is. One that could not be written to a file leaves the store empty (a config starts
+ * with no anchors), and the handshake then fails verification.
+ */
+internal actual fun loadNamedAnchors(
     api: QuicheApi,
     config: QuicheConfig,
-    quicOptions: QuicOptions,
+    pems: List<String>,
     bufferFactory: BufferFactory,
-)
+) {
+    if (pems.isEmpty()) refuse(QuicRefusal.Option.Trust.NoCertificate)
+    when (loadPemBundle(api, config, pems.joinToString("\n"), bufferFactory)) {
+        0, NOT_READ -> Unit
+        else -> refuse(QuicRefusal.Option.Trust.NoCertificate)
+    }
+}
 
 /** Loads [bundle] (PEM) as anchors through a temporary file, removed again once quiche read it; quiche's return code, 0 on success. */
 internal fun loadPemBundle(

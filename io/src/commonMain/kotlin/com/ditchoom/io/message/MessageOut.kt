@@ -12,6 +12,8 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
 
 /**
@@ -48,6 +50,10 @@ interface MessageOut<in K> {
 interface MessageSends<in K> {
     /** The channel's memory, from its own config: what a view of the channel as bytes builds its writes in ([asStream]). */
     val memory: BufferFactory
+
+    /** What the bounds of its sends are counted on: the clock of the channel's own config. */
+    @OptIn(ExperimentalSansIoApi::class)
+    val clock: Clock
 
     /** Told by the engine when our sending direction is over, however it ends. */
     val over: SendsOver

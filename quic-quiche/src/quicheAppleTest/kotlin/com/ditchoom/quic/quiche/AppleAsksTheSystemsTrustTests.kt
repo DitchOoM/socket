@@ -11,12 +11,12 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.pathOf
@@ -25,7 +25,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientTrust
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -42,8 +41,8 @@ import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Who judges a server's chain, on macOS as on iOS, tvOS and watchOS: the system's trust, unless the options name roots or
- * a certificate of their own. No keychain and no trust setting is touched.
+ * Who judges a server's chain, on macOS as on iOS, tvOS and watchOS: the system's trust, unless the options name roots of
+ * their own or check no chain. No keychain and no trust setting is touched.
  *
  * What no test here shows, because it takes a real keychain, by hand on a Mac of your own:
  *  1. make a root and a server certificate it signs, for `localhost`, valid for at most 398 days; serve QUIC with it;
@@ -58,32 +57,32 @@ class AppleAsksTheSystemsTrustTests {
 
     private val hash = CertificateHash.sha256(BufferFactory.deterministic().fromHexString("00".repeat(32))).fold({ it }, { error("$it") })
 
-    private fun assertAsksTheSystem(options: QuicOptions): Unit = assertSame(appleSystemChainTrust, platformChainTrust(options))
+    private fun assertAsksTheSystem(options: QuicClientOptions): Unit = assertSame(appleSystemChainTrust, platformChainTrust(options))
 
-    private fun assertCheckedInTheHandshake(options: QuicOptions): Unit =
+    private fun assertCheckedInTheHandshake(options: QuicClientOptions): Unit =
         assertSame(PlatformChainTrust.InHandshake, platformChainTrust(options))
 
     @Test
-    fun theDefaultOptionsAskTheSystem() = assertAsksTheSystem(QuicOptions.Default)
+    fun theDefaultOptionsAskTheSystem() = assertAsksTheSystem(QuicClientOptions.Default)
 
     @Test
     fun rootsOfTheCallersOwnAreCheckedInTheHandshake() =
-        assertCheckedInTheHandshake(QuicOptions.Default.withTrust(ClientTrust.Anchors(anchor.toReadBuffer())))
+        assertCheckedInTheHandshake(
+            QuicClientOptions.Default.withCertificateCheck(
+                QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(anchor.toReadBuffer())),
+            ),
+        )
 
     @Test
-    fun theBundledRootsAreCheckedInTheHandshake() =
-        assertCheckedInTheHandshake(QuicOptions.Default.withAppleTrustSource(AppleTrustSource.BundledMozillaRoots))
-
-    @Test
-    fun aPinnedCertificateIsNoQuestionForTheSystem() {
-        val pinned = QuicOptions.Default.withServerCertificateHashes(listOf(hash))
-        assertCheckedInTheHandshake(pinned)
-        assertCheckedInTheHandshake(pinned.withCertificateHashVerification(CertificateHashVerification.RequireBoth))
+    fun aPinBesideTheChainLeavesTheChainToTheSystemAndAPinAloneAsksNobody() {
+        val pins = LeafPins.AnyOf.of(hash)
+        assertAsksTheSystem(QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(pins)))
+        assertCheckedInTheHandshake(QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(pins)))
     }
 
     @Test
     fun noCheckAskedForIsNoQuestionForTheSystem() =
-        assertCheckedInTheHandshake(QuicOptions.Default.withCertificateCheck(CertificateCheck.Skipped))
+        assertCheckedInTheHandshake(QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped))
 
     /**
      * A server whose certificate a list of roots vouches for and the system does not: `SSL_CERT_FILE` names the file

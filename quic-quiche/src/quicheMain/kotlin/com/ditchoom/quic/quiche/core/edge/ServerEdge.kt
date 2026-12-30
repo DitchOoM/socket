@@ -11,7 +11,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicConnectionIdentity
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.HandlerStart
@@ -50,7 +50,7 @@ import kotlin.time.TimeSource
  * accepted. Runs on the server's loop; nothing here blocks.
  */
 internal class ServerEdge(
-    private val options: QuicOptions,
+    private val options: QuicServerOptions,
     private val factory: BufferFactory,
     private val readPolicy: Deadline,
     private val writePolicy: Deadline,

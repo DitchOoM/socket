@@ -3,11 +3,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.keepAliveIntervalNanos
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,9 +24,9 @@ import kotlin.time.Duration.Companion.seconds
 class CoreKeepAliveVirtualTests {
     private val idle = 2.seconds
     private val options =
-        QuicOptions.Default
+        QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(CertificateCheck.Skipped)
+            .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 
@@ -102,7 +103,12 @@ class CoreKeepAliveVirtualTests {
         assertEquals(second, keepAliveIntervalNanos(asked = second, peerIdleMillis = 0, ptoNanos = pto), "it has no idle timeout")
         VirtualPair.with(
             options.withKeepAlive((KeepAlivePolicy.Every.of(1.seconds) as KeepAlivePolicy.Every.Made.Ok).policy),
-            serverOptions = { options.withIdleTimeout((IdleTimeout.After.of(1.milliseconds) as IdleTimeout.After.Made.Ok).timeout) },
+            serverOptions = {
+                options
+                    .withIdleTimeout(
+                        (IdleTimeout.After.of(1.milliseconds) as IdleTimeout.After.Made.Ok).timeout,
+                    ).forServer()
+            },
         ) { pair ->
             val serverSide = pair.accept()
             val from = pair.now()
@@ -119,7 +125,7 @@ class CoreKeepAliveVirtualTests {
         serverIdle: Duration,
         pings: End,
     ) {
-        fun QuicOptions.ofEnd(
+        fun QuicClientOptions.ofEnd(
             end: End,
             idle: Duration,
         ) = withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout).withKeepAlive(
@@ -127,7 +133,7 @@ class CoreKeepAliveVirtualTests {
         )
         VirtualPair.with(
             options.ofEnd(End.Client, clientIdle),
-            serverOptions = { options.ofEnd(End.Server, serverIdle) },
+            serverOptions = { options.ofEnd(End.Server, serverIdle).forServer() },
         ) { pair ->
             val serverSide = pair.accept()
             val from = pair.now()

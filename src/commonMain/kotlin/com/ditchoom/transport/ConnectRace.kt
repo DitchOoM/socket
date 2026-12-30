@@ -132,9 +132,10 @@ sealed interface AttemptVerdict {
  * anyway is handed to [close] — so an attempt is either the answer, closed, or cancelled, and there
  * is no fourth thing for a connection to be.
  *
- * Public because the QUIC handshake races the same way a TCP connect does: it is the same mechanism
+ * Shared among the transports because the QUIC handshake races the same way a TCP connect does: it is the same mechanism
  * over a different attempt, and a second copy of it would be a second set of lifetime bugs.
  */
+@InternalSocketApi
 suspend fun <C, T> connectRace(
     candidates: List<C>,
     dialedOf: (C) -> Dialed,

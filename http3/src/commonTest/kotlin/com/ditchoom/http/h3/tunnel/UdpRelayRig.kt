@@ -20,6 +20,7 @@ import com.ditchoom.http.h3.server.UdpRelayOpener
 import com.ditchoom.http.h3.varint
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
@@ -107,6 +108,8 @@ internal open class ScriptedDoor : AnyPeerDatagramChannel {
         }
         return nextSend
     }
+
+    override val inARow = InlineRun()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val next = inbox.receiveCatching()
@@ -196,6 +199,8 @@ internal class SteppedDoor(
         onSend(to, payload.remaining())
         return DatagramSend.Sent
     }
+
+    override val inARow = InlineRun()
 
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep {
         val next = packets.firstOrNull() ?: return DatagramReceipt.Closed(LinkFailures.weClosed)

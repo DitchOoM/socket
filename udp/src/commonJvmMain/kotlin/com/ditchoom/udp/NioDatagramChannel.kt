@@ -176,8 +176,7 @@ internal abstract class NioDatagramChannelCore(
     private val lender = DatagramLender()
     private val failedReads = FailedReads()
 
-    /** The datagrams taken in a row that were queued already. */
-    private val inline = InlineRun()
+    val inARow = InlineRun()
 
     /** What a receive heard of a peer that cannot be reached, for the next send to tell. */
     private val absentPeer = AbsentPeer()
@@ -197,8 +196,8 @@ internal abstract class NioDatagramChannelCore(
             // The read below may not suspend at all, so it is not the cancellation point the wait always was: check here, as
             // entering the wait did.
             currentCoroutineContext().ensureActive()
-            // Before the scratch and the read: a cancellation met here holds neither.
-            if (inline.owesTurn()) inline.giveTurn()
+            // Datagrams passed over below count as well. Before the scratch and the read: a cancellation met here holds neither.
+            if (inARow.owesTurn()) inARow.giveTurn()
             when (scratch.acquire()) {
                 ScratchCell.Acquired.Held -> Unit
                 ScratchCell.Acquired.Retired -> return closedResult()
@@ -243,13 +242,16 @@ internal abstract class NioDatagramChannelCore(
                     seat.awaitIncoming()
                     continue // re-check closed, then read what woke us
                 }
-                inline.answered()
                 // Port 0 is no address a caller could answer: passed over, as on the other platforms.
-                if (sender.port == 0) continue
+                if (sender.port == 0) {
+                    inARow.answered()
+                    continue
+                }
                 failedReads.took()
                 absentPeer.landed()
                 // Full: a datagram there was no room for. Its rest is gone, so it is no datagram of the peer's.
                 if (!byteBuffer.hasRemaining()) {
+                    inARow.answered()
                     cut.drop()
                     continue
                 }
@@ -279,7 +281,7 @@ internal abstract class NioDatagramChannelCore(
      * The caller's buffer is borrowed: the JDK's write advances the cursor of the java.nio buffer it is given, so the cursor is put
      * back where it was after the write and a send does not consume. It writes the buffer itself rather than a slice of it: a slice
      * is an object per send, and `ReadBuffer.slice()` on a pooled payload would pin a chunk out of the pool as well. A reason that is
-     * not a drop throws the typed [DatagramSendException].
+     * not a drop is a [DatagramSend.Failed].
      */
     protected fun transmitToPeer(
         payload: ReadBuffer,
@@ -301,7 +303,7 @@ internal abstract class NioDatagramChannelCore(
         if (closed) return DatagramSend.Dropped.Closed
         // A read took the host's report of the absent peer (Windows): this send is the one that tells it, once.
         if (absentPeer.take() == AbsentPeer.Word.CannotBeReached) {
-            return jvmSendErrorOf(PortUnreachableException(), attempted = 0.bytes, limit = maxPayload).dropOrThrow()
+            return jvmSendErrorOf(PortUnreachableException(), attempted = 0.bytes, limit = maxPayload).answer()
         }
         val length = payload.remaining()
         // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno, only its strerror phrase, which
@@ -324,7 +326,7 @@ internal abstract class NioDatagramChannelCore(
             } catch (_: ClosedChannelException) {
                 return DatagramSend.Dropped.Closed
             } catch (e: IOException) {
-                return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).dropOrThrow()
+                return jvmSendErrorOf(e, attempted = length.bytes, limit = maxPayload).answer()
             } finally {
                 bytes.position(start)
                 copy.freeIfNeeded()

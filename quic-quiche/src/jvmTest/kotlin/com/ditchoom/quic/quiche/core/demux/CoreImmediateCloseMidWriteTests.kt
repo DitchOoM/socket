@@ -15,9 +15,10 @@ import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
@@ -54,7 +55,7 @@ class CoreImmediateCloseMidWriteTests {
                 .AtomicInteger()
         withCoreServer(
             realClock,
-            options = options,
+            options = options.forServer(),
             onConnection = { core ->
                 val mine = ended[arrived.getAndIncrement()]
                 val q = core.public()
@@ -64,7 +65,7 @@ class CoreImmediateCloseMidWriteTests {
                     q.close()
                     mine.complete(Unit)
                 }
-                q.handleStreams { if (this is QuicStream) readEach { write(this).let { } } }
+                q.acceptEachStream { if (this is QuicStream) readEach { write(this).let { } } }
             },
         ) { server ->
             (0 until clients)

@@ -86,6 +86,16 @@ class FailureToStringTests {
     @Test
     fun unknownKindsPrintTheirNumber() = assertEquals("BusyKind(99)", BusyKind(99).toString())
 
+    /** A name where it is known, and the protocol's letters where it is not: never the whole id as one number. */
+    @Test
+    fun aLimitABusyKindAndAFeatureOfAProtocolPrintTheirNames() {
+        assertEquals("Failure/End/Broke/Overrun(which=HttpLimit.HeadBytes, bound=65536)", End.Overrun(Limit(0x4854_0001), 65536).toString())
+        assertEquals("Failure/Busy(what=HttpBusy.Streams)", Busy(BusyKind(0x4854_0002)).toString())
+        assertEquals("Failure/NotNegotiated(feature=QuicFeatures.Datagrams)", NotNegotiated(Feature(0x5155_0001)).toString())
+        assertEquals("Limit(MQ:3)", Limit(0x4D51_0003).toString())
+        assertEquals("Limit(0x1:3)", Limit(0x0001_0003).toString())
+    }
+
     /** A log line of an application says what happened, never a number it would have to look up. */
     @Test
     fun aLossOfAProtocolPrintsItsNameAndAnUnknownOneSaysThatItIsUnknown() {

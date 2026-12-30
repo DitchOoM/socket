@@ -3,11 +3,9 @@
 # matches fails too, so this list only shrinks. Format: file|statement. Native loop threads that cannot hold a clock say why here, once.
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringEngine.kt|if (withTimeoutOrNull(CANCELLED_WAIT_REPORT_AFTER) { deferred.join() } == null) {
 io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/IoUringReport.kt|return runBlocking { withTimeoutOrNull(HOLDING_WAIT) { answer.await() } }
-io/src/commonMain/kotlin/com/ditchoom/io/chunk/PendingRuns.kt|return withTimeoutOrNull(deadline.toDuration()) { park() } != null
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|return withTimeoutOrNull(bound) { said.said.await() } != null || peer.load() is Peer.Over
 io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|} else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
 network-monitor/src/commonJvmMain/kotlin/com/ditchoom/network/PollingNetworkMonitor.kt|delay(interval)
-network-monitor/src/commonMain/kotlin/com/ditchoom/network/ScriptedNetworkMonitor.kt|if (wait > Duration.ZERO) delay(wait)
 network-monitor/src/jsMain/kotlin/com/ditchoom/network/JsNetworkMonitor.kt|delay(interval)
 quic-quiche/src/androidMain/kotlin/com/ditchoom/quic/quiche/core/edge/RadioSource.android.kt|delay(bound)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/LegacyStreamDeadline.kt|internal suspend fun legacyStreamDeadlinePassed(): Nothing = withTimeout(Duration.ZERO) { awaitCancellation() }

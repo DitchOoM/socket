@@ -12,10 +12,11 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
@@ -23,6 +24,7 @@ import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -178,7 +180,7 @@ private fun runServer(
     val traces = TraceDirectory.fromEnvironment()
     val options =
         traces.serverOptions(
-            interopBaseOptions(streams).withEarlyData(
+            interopBaseOptions(streams).forServer().withEarlyData(
                 if (test == "zerortt" ||
                     test == "resumption"
                 ) {
@@ -191,7 +193,7 @@ private fun runServer(
     val tls = QuicTlsConfig.of(pemIdentity(pathOf(certs.resolve("cert.pem").path), pathOf(certs.resolve("priv.key").path)))
     warmUp(
         test,
-        interopBaseOptions(streams).withEarlyData(
+        interopBaseOptions(streams).forServer().withEarlyData(
             if (test == "zerortt" ||
                 test == "resumption"
             ) {
@@ -258,7 +260,7 @@ private fun runServer(
  */
 private fun warmUp(
     test: String,
-    options: QuicOptions,
+    options: QuicServerOptions,
     tls: QuicTlsConfig,
     @Suppress("UNUSED_PARAMETER") www: File,
 ) {
@@ -566,14 +568,14 @@ private object JvmInteropHost : InteropHost {
 private sealed interface TraceDirectory {
     fun clientCapture(): InteropConnectionCapture
 
-    fun serverOptions(base: QuicOptions): QuicOptions
+    fun serverOptions(base: QuicServerOptions): QuicServerOptions
 
     fun flushServerTraces()
 
     data object Unset : TraceDirectory {
         override fun clientCapture(): InteropConnectionCapture = InteropConnectionCapture.None
 
-        override fun serverOptions(base: QuicOptions): QuicOptions = base.withQlogWrittenThrough()
+        override fun serverOptions(base: QuicServerOptions): QuicServerOptions = base.withTrace(qlogWrittenThrough(base.trace))
 
         override fun flushServerTraces() = Unit
     }
@@ -586,7 +588,7 @@ private sealed interface TraceDirectory {
 
         override fun clientCapture(): InteropConnectionCapture = FileConnectionCapture(file("client"))
 
-        override fun serverOptions(base: QuicOptions): QuicOptions =
+        override fun serverOptions(base: QuicServerOptions): QuicServerOptions =
             base.withTrace(
                 Tracing.Captured(
                     QuicTraceCapture
@@ -619,7 +621,7 @@ private class FileConnectionCapture(
 ) : InteropConnectionCapture {
     private val writer = BudgetedTraceWriter(file.bufferedWriter(), Long.MAX_VALUE)
 
-    override fun options(base: QuicOptions): QuicOptions =
+    override fun options(base: QuicClientOptions): QuicClientOptions =
         base.withTrace(
             Tracing.Captured(
                 QuicTraceCapture

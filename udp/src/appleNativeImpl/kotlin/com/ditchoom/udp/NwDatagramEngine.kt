@@ -2,31 +2,35 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.InterfaceKind
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Zone
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.io.datagram.PeerAddress
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.io.datagram.endpoint
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.nw.nw_udp_create
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment_requiring
+import com.ditchoom.udp.nw.nw_udp_create_from
 import com.ditchoom.udp.nw.nw_udp_create_requiring
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
+import platform.Network.nw_connection_t
 
 /**
  * The engine over Network.framework: one UDP `nw_connection_t` per [open], connected to one peer, as an [NwDatagramLink]. It keeps what
  * the direct Apple client has: the device's path awareness (Network.framework follows Wi-Fi and cellular moves of the interface it is
- * on), and it gives up what a descriptor would add: no chosen local port or address (the connection's path picks both), no packet info,
- * no ECN. A [NetworkPin.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
+ * on), and it gives up what a descriptor would add: no chosen local port, no packet info, no ECN. The connection's path picks the address it
+ * leaves from, unless the bind names one ([LinkBind.At]): then it leaves from that one alone, and follows no path to another. A [NetworkPin.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
  * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.LinkRefusal.NetworkGone]); any other binding is not pinnable.
  *
  * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.LinkRefusal.Broken.Invalid]: that is [PosixDatagramEngine]'s), a
@@ -36,7 +40,10 @@ import kotlinx.cinterop.get
  * [open] waits for the connection to settle, so it must not run on a loop, nor on a thread Network.framework's callbacks need (it never
  * does: they run on a queue of their own). [openWithoutWaiting] does not wait. Either gives up after [OPEN_BOUND_NANOS].
  */
-internal class NwDatagramEngine : DatagramEngine {
+internal class NwDatagramEngine(
+    /** Asked whether this host holds an address: Network.framework does not say that it does not. */
+    private val sockets: DatagramEngine,
+) : DatagramEngine {
     override fun open(spec: LinkSpec): Opened =
         when (val made = connect(spec)) {
             is Connecting.Refused -> Opened.Refused(made.refusal)
@@ -75,31 +82,83 @@ internal class NwDatagramEngine : DatagramEngine {
         if (peer.family == PeerFamily.Unknown || peer.port == 0) return Connecting.Refused(DatagramRefusal.Address.Unavailable)
         val host = hostOf(peer)
         val port = peer.port.toString()
+        val df = spec.fragmentation == Fragmentation.Forbidden
         val connection =
-            when (required) {
-                is Required.Default ->
-                    if (spec.fragmentation ==
-                        Fragmentation.Forbidden
-                    ) {
-                        nw_udp_create_dont_fragment(host, port)
-                    } else {
-                        nw_udp_create(host, port)
-                    }
-                is Required.Type ->
-                    if (spec.fragmentation == Fragmentation.Forbidden) {
-                        nw_udp_create_dont_fragment_requiring(host, port, required.nwInterfaceType)
-                    } else {
-                        nw_udp_create_requiring(host, port, required.nwInterfaceType)
-                    }
-                is Required.Unpinnable -> null
+            when (val from = leavesFrom(spec.bind, peer)) {
+                is LeavesFrom.Refused -> return Connecting.Refused(from.refusal)
+                is LeavesFrom.One ->
+                    nw_udp_create_from(
+                        from.host,
+                        host,
+                        port,
+                        df,
+                        if (required is Required.Type) required.nwInterfaceType else ANY_INTERFACE,
+                    )
+                is LeavesFrom.ItsPaths -> along(required, host, port, df)
             } ?: return Connecting.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
         return Connecting.Made(NwDatagramLink(connection, peer, spec.fragmentation))
     }
 
+    /** Which address of this host [bind] has a connection to [peer] leave from: one no interface holds is refused, as a socket's bind refuses it. */
+    private fun leavesFrom(
+        bind: LinkBind,
+        peer: PeerKey,
+    ): LeavesFrom {
+        val end = bind.address()
+        if (bind !is LinkBind.At || end.hi == 0L && end.lo == 0L) return LeavesFrom.ItsPaths
+        if (end.family != peer.family) return LeavesFrom.Refused(DatagramRefusal.Address.Unavailable)
+        return when (val held = sockets.open(LinkSpec.of(bind, NetworkBinding.DefaultRoute))) {
+            is Opened.Refused -> LeavesFrom.Refused(held.refusal)
+            is Opened.Link ->
+                when (val closed = held.link.close()) {
+                    is LinkClosed.Closed -> LeavesFrom.One(hostOf(end))
+                    is LinkClosed.Failed -> LeavesFrom.Refused(closed.refusal.forOpen())
+                }
+        }
+    }
+
+    private fun along(
+        required: Required,
+        host: String,
+        port: String,
+        df: Boolean,
+    ): nw_connection_t =
+        when (required) {
+            is Required.Default ->
+                if (df) {
+                    nw_udp_create_dont_fragment(host, port)
+                } else {
+                    nw_udp_create(host, port)
+                }
+            is Required.Type ->
+                if (df) {
+                    nw_udp_create_dont_fragment_requiring(host, port, required.nwInterfaceType)
+                } else {
+                    nw_udp_create_requiring(host, port, required.nwInterfaceType)
+                }
+            is Required.Unpinnable -> null
+        }
+
     companion object {
         /** How long a connection may take to become ready or to be refused: a path that exists settles in milliseconds. */
         const val OPEN_BOUND_NANOS = 10_000_000_000L
+
+        private const val ANY_INTERFACE = 0
     }
+}
+
+/** Which of this host's addresses a connection leaves from. */
+private sealed interface LeavesFrom {
+    /** The one its path has, whichever that is. */
+    data object ItsPaths : LeavesFrom
+
+    class One(
+        val host: String,
+    ) : LeavesFrom
+
+    class Refused(
+        val refusal: DatagramRefusal.OpenRefusal,
+    ) : LeavesFrom
 }
 
 /** A connection of one peer, or why none was made. */
@@ -191,11 +250,24 @@ private fun requiredOf(pin: NetworkPin): Required =
         is NetworkPin.Interface, is NetworkPin.Handle -> Required.Unpinnable
     }
 
-/** The text of [peer]'s address that Network.framework takes as a host. */
-private fun hostOf(peer: PeerKey): String =
-    when (val endpoint = peer.endpoint()) {
-        is PeerAddress.Endpoint -> endpoint.address.ip.toString()
-        PeerAddress.NoEndpoint -> ""
+/** The text of [end]'s address, whatever its port, that Network.framework takes as a host. */
+private fun hostOf(end: PeerKey): String =
+    when (end.family) {
+        PeerFamily.V4 -> IpAddress.V4(end.lo.toInt()).toString()
+        PeerFamily.V6 ->
+            IpAddress
+                .V6(
+                    end.hi,
+                    end.lo,
+                    if (end.scope ==
+                        0
+                    ) {
+                        Zone.None
+                    } else {
+                        Zone.Index(InterfaceIndex(end.scope.toLong()))
+                    },
+                ).toString()
+        PeerFamily.Unknown -> ""
     }
 
 /** A connection has one path, which Network.framework moves itself: no re-opening on another network. */

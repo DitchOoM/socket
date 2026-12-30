@@ -235,6 +235,6 @@ class ClientServerTest {
         val t = p.log.transcript()
         assertTrue(t.contains("head 414 "), t)
         assertEquals(1, events.ends, t)
-        assertTrue(t.contains("end(Failure/End/Broke/Overrun(which=Limit(${com.ditchoom.http.HttpLimit.RequestLineBytes.id}"), t)
+        assertTrue(t.contains("end(Failure/End/Broke/Overrun(which=HttpLimit.RequestLineBytes"), t)
     }
 }

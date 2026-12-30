@@ -44,6 +44,7 @@ import com.ditchoom.http.h3.SilentThenSpeakingStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.StreamEnding
 import com.ditchoom.http.h3.bootstrapClient
+import com.ditchoom.http.h3.goAwayOf
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.Deadline
@@ -59,7 +60,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -71,7 +72,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -292,7 +292,7 @@ class Http3ConnectionTests {
                     "Count Increment on our decoder stream (RFC 9204 §4.4.3), but the decoder stream " +
                     "holds only its type prefix, so the instruction was never applied: the pump died " +
                     "in the silence and took the decoder's dynamic table out of sync with the peer's " +
-                    "(#472). Nothing threw, and connectionError is ${connection.connectionError}.",
+                    "(#472). Nothing threw, and connectionError is ${connection.connectionErrorOrNull}.",
             )
         }
 
@@ -322,7 +322,7 @@ class Http3ConnectionTests {
             // The bug itself (coroutines may hand the runner a stack-trace-recovered copy of it, caused by it).
             assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever runs the connection: $thrown")
-            assertNull(connection!!.connectionError, "the peer broke nothing")
+            assertNull(connection!!.connectionErrorOrNull, "the peer broke nothing")
             assertEquals(Http3ErrorCode.INTERNAL_ERROR, fake.closeErrorCode.await())
         }
 
@@ -458,7 +458,7 @@ class Http3ConnectionTests {
             }
 
             assertNull(
-                connection.connectionError,
+                connection.connectionErrorOrNull,
                 "the connection scope was cancelled by a parent withTimeout(1s) while the peer encoder pump " +
                     "was parked on a read with no deadline of its own. The pump received that parent's " +
                     "TimeoutCancellationException, and a connection error here means readCriticalQpackStream " +
@@ -511,9 +511,9 @@ class Http3ConnectionTests {
                     "than the default 15s read deadline — and then wrote. The drain keeping its flow-control " +
                     "window open must still have been reading: false means the drain's read carried the stream's " +
                     "own 15s Deadline and expired in ordinary silence (#513). " +
-                    "connectionError=${connection.connectionError}",
+                    "connectionError=${connection.connectionErrorOrNull}",
             )
-            assertNull(connection.connectionError, "a quiet reserved stream is not a connection error")
+            assertNull(connection.connectionErrorOrNull, "a quiet reserved stream is not a connection error")
         }
 
     /**
@@ -560,9 +560,9 @@ class Http3ConnectionTests {
                         "deadline. It must be abandoned by name with H3_REQUEST_CANCELLED (RFC 9114 §4.1.1), the " +
                         "way the server has abandoned the same stall since #511; Open means this router is still " +
                         "waiting on it and will wait for the life of the connection (#513). " +
-                        "connectionError=${connection.connectionError}",
+                        "connectionError=${connection.connectionErrorOrNull}",
                 )
-                assertNull(connection.connectionError, "one stalled peer stream must not become a connection error")
+                assertNull(connection.connectionErrorOrNull, "one stalled peer stream must not become a connection error")
             } finally {
                 connectionJob.cancelAndJoin()
             }
@@ -585,7 +585,7 @@ class Http3ConnectionTests {
 
     /**
      * Peer streams delivered on a connection that stays **live** for [liveFor] afterwards.
-     * [FakeQuicConnection.handleStreams] returns when its streams run out, so a plain list is a connection that ends
+     * [FakeQuicConnection.acceptEachStream] returns when its streams run out, so a plain list is a connection that ends
      * as soon as its streams are handed out; this keeps it open while the streams are read.
      */
     private fun liveStreams(
@@ -628,7 +628,7 @@ class Http3ConnectionTests {
 
             val error =
                 assertNotNull(
-                    connection.connectionError,
+                    connection.connectionErrorOrNull,
                     "the peer sent valid SETTINGS on its control stream and then FINed it while the connection was " +
                         "live. RFC 9114 §6.2.1 makes that a connection error of type H3_CLOSED_CRITICAL_STREAM; null " +
                         "means the control handler returned on end-of-stream and the connection kept going without " +
@@ -681,7 +681,7 @@ class Http3ConnectionTests {
 
             val error =
                 assertNotNull(
-                    connection.connectionError,
+                    connection.connectionErrorOrNull,
                     "the peer opened its QPACK encoder stream, sent a valid instruction, and FINed it while the " +
                         "connection was live. RFC 9204 §4.2 makes that a connection error of type " +
                         "H3_CLOSED_CRITICAL_STREAM; null means the pump returned on end-of-stream and this " +
@@ -722,7 +722,7 @@ class Http3ConnectionTests {
 
             assertEquals(
                 Http3Violation.Streams.ClosedCriticalStream(CriticalStreamType.QPACK_DECODER),
-                connection.connectionError?.violation,
+                connection.connectionErrorOrNull?.violation,
                 "the peer FINed its QPACK decoder stream while the connection was live — RFC 9204 §4.2 makes that " +
                     "a connection error of type H3_CLOSED_CRITICAL_STREAM (#530)",
             )
@@ -772,7 +772,7 @@ class Http3ConnectionTests {
             }
 
             assertNull(
-                connection.connectionError,
+                connection.connectionErrorOrNull,
                 "both critical-stream reads ended with the connection's close while the peer-stream flow was still " +
                     "running. That is the connection going away, not the peer closing a critical stream — reporting " +
                     "H3_CLOSED_CRITICAL_STREAM here blames the peer for our own close",
@@ -818,7 +818,7 @@ class Http3ConnectionTests {
 
             assertEquals(
                 Http3Violation.Streams.ClosedCriticalStream(CriticalStreamType.CONTROL),
-                connection.connectionError?.violation,
+                connection.connectionErrorOrNull?.violation,
                 "the peer FINed its control stream; the read returned end-of-stream, which is the peer's FIN and " +
                     "nothing else. Whether the peer-stream flow completed before the reader got there must not " +
                     "decide whether that is reported — null means a timing flag, not the read, chose the verdict",
@@ -882,8 +882,8 @@ class Http3ConnectionTests {
                 val settings = bootstrapClient(this, scope, TransportConfig.Default.leaked()).peerSettings()
 
                 assertEquals(ByteCount.ZERO, settings.qpackMaxTableCapacity)
-                assertEquals(16384L, settings.maxFieldSectionSize)
-                assertTrue(settings.enableConnectProtocol, "ENABLE_CONNECT_PROTOCOL=1 should parse as true")
+                assertEquals(FieldSectionLimit.AtMost(16_384.bytes), settings.maxFieldSectionSize)
+                assertEquals(PeerSwitch.On, settings.enableConnectProtocol, "ENABLE_CONNECT_PROTOCOL=1 should parse as true")
             }
         }
 
@@ -911,7 +911,7 @@ class Http3ConnectionTests {
 
                 assertEquals(0L, settings.qpackBlockedStreams)
                 assertEquals(Http3ErrorCode.NO_ERROR, peerQpackEncReads.stopCode, "peer QPACK stream should be drained then closed")
-                assertNull(connection.connectionError, "a drained QPACK stream must not abort the connection")
+                assertNull(connection.connectionErrorOrNull, "a drained QPACK stream must not abort the connection")
             }
         }
 
@@ -953,11 +953,14 @@ class Http3ConnectionTests {
                         incoming = listOf(peerControlStream(clientSettings()), peerStream(11, push)),
                     )
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
-                assertNull(connection.connectionError, "the peer's streams are read after the bootstrap: the waiter below is there first")
+                assertNull(
+                    connection.connectionErrorOrNull,
+                    "the peer's streams are read after the bootstrap: the waiter below is there first",
+                )
                 val seen =
                     async(Dispatchers.Unconfined) {
                         val told = connection.awaitConnectionError()
-                        told to connection.connectionError
+                        told to connection.connectionErrorOrNull
                     }
                 val (told, found) = seen.await()
                 assertSame(told, found)
@@ -1194,7 +1197,7 @@ class Http3ConnectionTests {
                 }
 
             assertTrue(throwingDecoder.writeAttempts >= 2, "the Insert Count Increment write must have been attempted")
-            assertNull(connection.connectionError, "a moot decoder ack racing close must not become a connection error")
+            assertNull(connection.connectionErrorOrNull, "a moot decoder ack racing close must not become a connection error")
         }
 
     // --- critical stream creation (RFC 9114 §6.2 / RFC 9204 §4.2) -----------
@@ -1229,7 +1232,7 @@ class Http3ConnectionTests {
                     ),
                 )
 
-            val error = connection.connectionError
+            val error = connection.connectionErrorOrNull
             assertEquals(Http3Violation.Streams.DuplicateCriticalStream(CriticalStreamType.QPACK_ENCODER), error?.violation)
             assertEquals(Http3ErrorCode.STREAM_CREATION_ERROR, error?.errorCode)
         }
@@ -1247,7 +1250,7 @@ class Http3ConnectionTests {
                     ),
                 )
 
-            val error = connection.connectionError
+            val error = connection.connectionErrorOrNull
             assertEquals(Http3Violation.Streams.DuplicateCriticalStream(CriticalStreamType.CONTROL), error?.violation)
             assertEquals(Http3ErrorCode.STREAM_CREATION_ERROR, error?.errorCode)
         }
@@ -1268,7 +1271,7 @@ class Http3ConnectionTests {
                     ),
                 )
 
-            assertNull(connection.connectionError, "reserved uni streams may repeat")
+            assertNull(connection.connectionErrorOrNull, "reserved uni streams may repeat")
         }
 
     // --- request/response (RFC 9114 §4) -------------------------------------
@@ -1411,7 +1414,7 @@ class Http3ConnectionTests {
                 assertEquals(Http3ErrorCode.MESSAGE_ERROR, e.errorCode)
                 // The request's FIN already ended our sending direction, so the reset reaches the peer as STOP_SENDING.
                 assertEquals(Http3ErrorCode.MESSAGE_ERROR, recording.stopCode, "malformed message ⇒ stream reset, not connection close")
-                assertEquals(null, connection.connectionError, "a stream-scoped error must not abort the connection")
+                assertEquals(null, connection.connectionErrorOrNull, "a stream-scoped error must not abort the connection")
             }
         }
 
@@ -1463,7 +1466,7 @@ class Http3ConnectionTests {
 
                 // Deterministic: the router reads the control stream's GOAWAY after SETTINGS and
                 // updates the StateFlow; await the non-null value.
-                assertEquals(8L, connection.goAway.filterNotNull().first())
+                assertEquals(goAwayOf(8L), connection.goAway.first { it != Http3GoAway.NotReceived })
             }
         }
 
@@ -1655,7 +1658,7 @@ class Http3ConnectionTests {
                 val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 val end = withTimeout(5.seconds) { connection.awaitEnd() }
                 assertIs<Http3ConnectionEnd.Ended>(end)
-                assertNull(connection.connectionError)
+                assertNull(connection.connectionErrorOrNull)
             }
         }
 

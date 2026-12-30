@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
@@ -8,6 +10,8 @@ import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.contract
 
 /** Which call an exception answers: a connect to a destination, a bind to a port, or one of the other calls on a socket. */
 internal sealed interface WhileDialing {
@@ -93,3 +97,32 @@ internal inline fun reasonFailure(
         is WhileDialing.To -> make(context.dialed)
         is WhileDialing.Binding, is WhileDialing.Not -> TransportException(resource, cause)
     }
+
+/**
+ * Whether it answers a connect to this host's loopback address. macOS refuses such a connect with EINVAL when it gave the socket the port it dials as its own: the socket would be
+ * connected to itself. Nobody listens there then, so it is a refusal, as every other port without a listener; nothing else about such a connect is invalid.
+ */
+@OptIn(ExperimentalContracts::class)
+internal fun WhileDialing.isToThisHostItself(): Boolean {
+    contract { returns(true) implies (this@isToThisHostItself is WhileDialing.To) }
+    return this is WhileDialing.To &&
+        when (val to = dialed) {
+            is Dialed.Endpoint -> to.address.ip.isLoopback()
+            is Dialed.Target ->
+                when (val host = to.dial.identity) {
+                    is Host.Literal -> host.address.isLoopback()
+                    // RFC 6761 section 6.3: always this host.
+                    is Host.Name -> host.ascii.equals("localhost", ignoreCase = true)
+                }
+        }
+}
+
+private fun IpAddress.isLoopback(): Boolean =
+    when (val plain = unmapped()) {
+        is IpAddress.V4 -> plain.bits ushr LOOPBACK_NET_SHIFT == LOOPBACK_NET
+        is IpAddress.V6 -> plain.withoutZone() == IpAddress.LoopbackV6
+    }
+
+/** 127.0.0.0/8 (RFC 1122 section 3.2.1.3). */
+private const val LOOPBACK_NET = 127
+private const val LOOPBACK_NET_SHIFT = 24

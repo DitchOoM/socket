@@ -6,8 +6,9 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.edge.connectCore
@@ -38,7 +39,7 @@ class CoreRetryDatagramsTests {
     @AfterTest
     fun closeLoops() = loops.close()
 
-    private fun options(on: Boolean): QuicOptions =
+    private fun options(on: Boolean): QuicClientOptions =
         coreTestOptions
             .withDatagrams(if (on) DatagramSupport.Enabled(DatagramOptions.Default) else DatagramSupport.Disabled)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
@@ -50,7 +51,7 @@ class CoreRetryDatagramsTests {
     ) = recordedBlocking {
         val memory = AddressTokenMemory(Clocks.System)
         val config = ServerConfig(addressValidation = AddressValidation.Retry(), futureTokens = future, clocks = realClock.clocks)
-        withCoreEchoServer(realClock, config, options = options(serverDatagrams)) { server ->
+        withCoreEchoServer(realClock, config, options = options(serverDatagrams).forServer()) { server ->
             repeat(2) {
                 val client =
                     connectCore(

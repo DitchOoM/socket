@@ -165,8 +165,8 @@ class PtoCeilingPastConfirmationTests {
     fun aRequestLostAfterConfirmationIsResentWithinTheFirstCeilingOnWifi() = recordedTest { resentWithinTheFirstCeiling(LinkClass.Wifi) }
 
     /**
-     * The server acknowledging a request is the first RTT sample in the application space: quiche releases the ceiling,
-     * and a later loss waits for quiche's own PTO, of an estimate still mostly the handshake's.
+     * The server acknowledging a request is the first RTT sample in the application space: quiche releases the ceiling, and a later loss waits
+     * for the PTO that sample sets (RFC 9002 section 6.2.1: three times it, and the peer's max_ack_delay), whatever the handshake's was.
      */
     @Test
     fun theFirstApplicationSampleReleasesTheCeiling() =
@@ -178,9 +178,7 @@ class PtoCeilingPastConfirmationTests {
                 assertEquals(7, pair.streamSend(pair.client, QuicStreamId(0), "request", fin = true))
                 client.carryAll()
                 assertEquals(false, env.api.connHandshakePtoCeilingHeld(pair.client), "released by the acknowledgement")
-                val first = firstCeilingOf(ruleOf(LinkClass.Unknown))
-                val resent = client.firstRetransmissionOfALostRequest(QuicStreamId(4))
-                assertTrue(resent > first + MAX_ACK_DELAY, "quiche's own PTO, past the released ceiling: $resent")
+                assertEquals(ONE_WAY * 2 * 3 + MAX_ACK_DELAY, client.firstRetransmissionOfALostRequest(QuicStreamId(4)))
                 assertEquals(1, ceilings.size, "the core gave quiche its ceiling once: ${ceilings.map(::shown)}")
             } finally {
                 client.pair.close()

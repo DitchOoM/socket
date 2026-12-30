@@ -179,12 +179,18 @@ sealed interface RouteOrder {
 
 /** Why the platform's route is to carry. */
 @InternalSocketApi
-enum class Homeward {
+sealed interface Homeward {
     /** The platform's route leads elsewhere than before. */
-    Named,
+    data object Named : Homeward
 
     /** A network beside it carries, and it may work again: worth going only if it answers in time. */
-    WayBack,
+    data object WayBack : Homeward
+
+    /** It leads into a VPN that came up beside what carries: gone to once it answers, however slowly, and what carries goes on until then. */
+    data object IntoVpn : Homeward
+
+    /** The same, while what carries answers: gone to only if that is better ([IntoVpn.isBetter]), or once what carries stopped answering. */
+    data object IntoBetterVpn : Homeward
 }
 
 /** When a [RouteChoice] wants to hear of the time. */
@@ -236,6 +242,7 @@ sealed interface RoutePart {
  * - A stop is answered once by each: a network beside the platform's if there is one, asked again when a late answer becomes a silence, else a
  *   new end on the platform's route. An answer that is only late asks for no new end, and is waited out on a route whose last stop was short.
  * - Nothing goes beside a VPN, or a network that may be one, unless [around] allows it: what the connection sends belongs there.
+ * - A VPN that comes up beside what carries takes nothing away: a protocol that goes [Turn.OnMyOwn] tries the way into it as from a network beside, and goes when [into] says ([homeward]).
  * - From a network beside, the platform's route is tried again after pauses that double. One that was returned to and did not hold is tried
  *   later each time, unless it only stops now and then.
  * - A protocol that goes [Turn.ByOffer] is not sent for each word of a platform that goes to and fro: an offer that comes too soon waits, and
@@ -252,6 +259,7 @@ class RouteChoice(
     private val around: AroundVpn,
     first: CarryingEnd,
     system: NetworkState,
+    private val into: IntoVpn = IntoVpn.WhenBetter,
 ) {
     private var carrier = first
     private var answers: PathAnswers = PathAnswers.InTime
@@ -345,6 +353,24 @@ class RouteChoice(
     /** Where the platform's route was last found to lead. */
     val homeIs: RouteLeads get() = home.where
 
+    /** What it takes to go where the platform's route leads from what carries now. */
+    val homeward: Homeward
+        get() =
+            when (carrier.seat) {
+                Seat.Beside -> if (around.beside(defaultRouteOf(system)) is BesideDefault.May) Homeward.WayBack else intoVpn()
+                Seat.Platform -> if (around.isOvertaken(carrier.on, system)) intoVpn() else Homeward.Named
+            }
+
+    private fun intoVpn(): Homeward =
+        when (into) {
+            IntoVpn.OnceItAnswers -> Homeward.IntoVpn
+            IntoVpn.WhenBetter ->
+                when (answers) {
+                    is PathAnswers.InTime, is PathAnswers.Unsettled -> Homeward.IntoBetterVpn
+                    is PathAnswers.Late, is PathAnswers.Silent -> Homeward.IntoVpn
+                }
+        }
+
     /** What [now] brings: what is so first ([RouteEvent.Look]), then what happened. */
     fun on(
         now: Nanos,
@@ -417,7 +443,7 @@ class RouteChoice(
     private fun offerOf(now: Nanos): RouteOrder {
         val due = offerDue()
         if (due !is RouteWake.At || now.raw < due.time.raw) return RouteOrder.Nothing
-        val order = if (named == Named.Waits) RouteOrder.CarryHome(Homeward.Named) else RouteOrder.Tell
+        val order = if (named == Named.Waits) RouteOrder.CarryHome(homeward) else RouteOrder.Tell
         offered(now)
         return order
     }
@@ -524,7 +550,7 @@ class RouteChoice(
                     back = Back.Parked(step, now.after(spread.of(wait(step), now)), was.system, was.left)
                     home = Home(carrier.end, RouteLeads.Elsewhere)
                     offered(now)
-                    return RouteOrder.CarryHome(Homeward.WayBack)
+                    return RouteOrder.CarryHome(homeward)
                 }
             is Back.Returned -> if (now.raw >= was.until.raw) back = Back.Idle
         }
@@ -537,12 +563,12 @@ class RouteChoice(
     }
 
     private fun backAt(now: Nanos): Back {
-        val away = carrier.seat == Seat.Beside && system.networkId != carrier.on
+        val away = (carrier.seat == Seat.Beside || isOvertaken()) && system.networkId != carrier.on
         return when (val was = back) {
             is Back.Idle -> if (away) parked(0, wait(0), now) else was
             is Back.Parked ->
                 when {
-                    carrier.seat == Seat.Platform -> {
+                    carrier.seat == Seat.Platform && !away -> {
                         val stop = if (now.since(was.left) <= pauses.shortStop) Stop.Short else Stop.Long
                         Back.Returned(was.step + 1, now, now.after(pauses.holdDown), system.networkId, stop)
                     }
@@ -558,6 +584,13 @@ class RouteChoice(
                 }
         }
     }
+
+    /** What carries was on the platform's route until a VPN came up, which the connection may not go around, and its way into that has not answered yet. */
+    private fun isOvertaken(): Boolean =
+        turn is Turn.OnMyOwn &&
+            home.end == carrier.end &&
+            home.where == RouteLeads.Elsewhere &&
+            around.isOvertaken(carrier.on, system)
 
     private fun parked(
         step: Int,

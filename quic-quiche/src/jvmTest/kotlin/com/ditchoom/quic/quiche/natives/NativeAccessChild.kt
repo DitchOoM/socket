@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.natives
 
 import com.ditchoom.address.Dial
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -16,7 +16,7 @@ internal object NativeAccessChild {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val options = QuicOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
+        val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))
         recordedBlocking {
             repeat(2) {
                 println(

@@ -1,4 +1,11 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class)
+@file:OptIn(
+    ExperimentalAtomicApi::class,
+    ExperimentalDatagramApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    ExperimentalCoroutinesApi::class,
+    WaitsWithoutBound::class,
+)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -10,6 +17,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramSend
@@ -31,11 +39,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -96,6 +106,30 @@ class LentPumpEndTests {
             rig.turns.giveAll()
             assertEquals(1, rig.channel.sent, "the last datagram")
             assertSame(LetGo.Free, rig.hold.letGo(clock.clocks()))
+            assertTrue(claimable(rig.channel), "the turn is over")
+        }
+
+    /**
+     * A connect that failed while a thread was inside the channel answers at the bound of a close, and until that thread left the next connect
+     * or serve is refused at once: neither waits for the thread.
+     */
+    @Test
+    fun aConnectThatFailedWaitsNoLongerThanACloseAndTheNextIsRefusedAtOnce() =
+        recordedTest {
+            val rig = Rig()
+            rig.offer()
+            rig.pump.offered()
+            rig.pump.close()
+            val clock = HandClock()
+            rig.claim.entryFailed()
+            val waits = async(start = CoroutineStart.UNDISPATCHED) { rig.claim.letGo(clock.clocks()) }
+            clock.advance(2.seconds)
+            runCurrent()
+            assertTrue(waits.isCompleted, "the connect that failed answers")
+            assertSame(LetGo.StillHeld, waits.await())
+            assertSame(Claimed.InUse, LentChannels.claim(rig.channel), "the next is told, at once")
+
+            rig.turns.giveAll()
             assertTrue(claimable(rig.channel), "the turn is over")
         }
 
@@ -217,6 +251,8 @@ class LentPumpEndTests {
         override val capabilities: DatagramCapabilities = DatagramCapabilities { }
         override val maxPayload: ByteCount get() = 1_200.bytes
         override val delivery: DatagramDelivery = DatagramDelivery.Raw
+
+        override val inARow = InlineRun()
 
         override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = awaitCancellation()
 
