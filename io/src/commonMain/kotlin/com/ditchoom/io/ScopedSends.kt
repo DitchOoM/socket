@@ -121,12 +121,19 @@ abstract class ScopedSends protected constructor() {
         context: CoroutineContext,
     ): Any = NotNow
 
-    /** After [appendNow] answered [NotNow]: the write as [valueNow] and the sends do it, one message at a time, for a link that does not batch. */
+    /** After [appendNow] answered [NotNow]: the send as [valueNow] and the sends do it, one message at a time, for a link that does not batch. */
     open suspend fun <T> appendWaiting(
         codec: Codec<T>,
         value: T,
         policy: Deadline,
         context: CoroutineContext,
+    ): Any = sendUnqueued(codec, value, policy)
+
+    /** [value] sent as a write sends it, in place of a queue the link has not. */
+    protected suspend fun <T> sendUnqueued(
+        codec: Codec<T>,
+        value: T,
+        policy: Deadline,
     ): Any {
         val bytes = valueNow(value, codec)
         if (bytes is PlatformBuffer) {
@@ -142,7 +149,7 @@ abstract class ScopedSends protected constructor() {
     }
 
     /**
-     * The link's close: when codec writes are still owed, true, and [then] closes the link once they have left (or failed, or
+     * The link's close: when queued messages ([queue]) are still owed, true, and [then] closes the link once they have left (or failed, or
      * [policy]'s bound passed) in the background, so the caller's close returns at once; false when nothing is owed, and the
      * caller closes now. A second call is false. A link that does not batch is always false. [owed] runs once, before the
      * background close can start, and only when the answer is true.
@@ -153,7 +160,7 @@ abstract class ScopedSends protected constructor() {
         then: suspend () -> Unit,
     ): Boolean = false
 
-    /** Bytes accepted from codec writes that have not been handed to the link yet (queued or being written now): 0 for a link that does not batch. */
+    /** Bytes of queued messages that have not been handed to the link yet (queued or being written now): 0 for a link that does not batch. */
     open fun owedBytes(): Long = 0L
 
     /** The link is over: the memory this link's sends keep for reuse goes back to the factory it came from. Safe to call again. */

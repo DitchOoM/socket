@@ -224,7 +224,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
-        // The platform openers `UdpSocket.bind/connect/bindMulticast` are @InternalSocketApi (the owner forms `bindUdp`, `connectUdp`,
+        // The platform openers `UdpSocket.bind/connect/bindMulticast` are @InternalSocketApi (the owner forms `bindUdp`, `openUdp`,
         // `bindUdpMulticast` are the public ones); this module's own tests drive the platform openers directly.
         all {
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")

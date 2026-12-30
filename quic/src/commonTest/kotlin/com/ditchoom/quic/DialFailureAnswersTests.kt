@@ -2,21 +2,29 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.Port
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramRefusal.Address
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.UserAction
 import com.ditchoom.outcome.retry
 import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.TransportFailure.Connect
+import com.ditchoom.transport.TransportFailure.Listen
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +41,37 @@ class DialFailureAnswersTests {
 
     private fun answer(end: QuicConnectionEnd) = end.dialFailure(offered, dialed)
 
-    private fun why(end: QuicConnectionEnd): TransportFailure = assertIs<Unreachable>(answer(end)).why
+    private fun why(end: QuicConnectionEnd): TransportFailure = assertIs<NotOpened>(answer(end)).why
+
+    private class Refused(
+        override val why: DatagramRefusal,
+    ) : Exception(),
+        SocketOpenRefused
+
+    /** The words a TCP listener and a UDP socket have for the same refusal, so that an app handles a port in use once. */
+    @Test
+    fun aSocketThatWasNotOpenedIsSaidAsTcpAndUdpSayIt() {
+        val at = BindTo.anyAddress(Port(443))
+        val rows =
+            listOf(
+                Triple(Address.InUse, Listen.AddressInUse(at.port), Connect.NoLocalPort(dialed)),
+                Triple(Address.Unavailable, Listen.AddressNotLocal(), Connect.NoLocalPort(dialed)),
+                Triple(Address.NotPermitted, Listen.PermissionDenied(at.port), Connect.AccessDenied(dialed, NetworkAccess.SystemPolicy)),
+                Triple(
+                    DatagramRefusal.LinkRefusal.Broken.OutOfMemory,
+                    TransportFailure.Resource.OutOfMemory(),
+                    Connect.OutOfMemory(dialed),
+                ),
+            )
+        for ((refusal, bound, dialled) in rows) {
+            val fault = QuicSocketFault.OpenRefused(Refused(refusal))
+            assertEquals<TransportFailure>(bound, fault.notBound(at).why, "$refusal")
+            assertEquals<TransportFailure>(dialled, why(QuicConnectionEnd.Network.SocketFailed(fault)), "$refusal")
+        }
+        val odd = QuicSocketFault.OpenRefused(Refused(DatagramRefusal.LinkRefusal.Broken.Unnamed))
+        assertEquals(SocketOperation.Listen, assertIs<IoFault.Unmapped>(odd.notBound(at).why).site)
+        assertEquals(SocketOperation.Connect, assertIs<IoFault.Unmapped>(why(QuicConnectionEnd.Network.SocketFailed(odd))).site)
+    }
 
     @Test
     fun aPeerTransportCloseWithAnInternalErrorIsTheHandshakeClosedByThePeerNotARefusal() {

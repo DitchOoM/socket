@@ -127,11 +127,8 @@ internal class JvmLoopWatch(
 
     fun sighted(block: BlockedOnLoop) {
         if (LoopGuardLifts.active) return
-        // One report per loop and place: a loop stuck in one call is one finding, not one per look. The place is the first frame of
-        // the code under test, not the innermost frame: a thread parked in `runBlocking` shows a different JDK frame on top from one
-        // look to the next (park, parkNanos), and each was a report of its own (two entries for one loop on a Windows runner).
-        val place = block.stack.firstOrNull { !runtimeOwnedLine(it) } ?: block.stack.firstOrNull()
-        if (!reported.add(block.loop + "|" + block.call + "|" + place)) return
+        // One report per loop and place: a loop stuck in one call is one finding, not one per look.
+        if (!reported.add(block.loop + "|" + block.call + "|" + placeOf(block))) return
         seen += block
         onFound(block)
     }
@@ -270,6 +267,20 @@ private fun copyingAnException(frames: List<String>): Boolean =
 
 /** A line of `StackTraceElement.toString` (`java.base/java.lang.Thread.sleep(Thread.java:509)`, `app//x.Y.z(Y.kt:1)`) of the runtime. */
 private fun runtimeOwnedLine(line: String): Boolean = runtimeOwned(line.substringAfter('/').substringAfter('/').ifEmpty { line })
+
+/**
+ * Where the code under test blocks: its first frame, not the innermost one, for a parked thread shows a different JDK frame on top from
+ * one look to the next (park, parkNanos). For `runBlocking` it is the frame that called it: the thread also runs the coroutine it
+ * waits for, so a look finds that coroutine's frames on top while it runs and none of them once it waits, and both are the one call.
+ */
+private fun placeOf(block: BlockedOnLoop): String {
+    val waits =
+        when (block.call) {
+            BlockingCall.RunBlocking -> block.stack.indexOfLast { it.contains("kotlinx.coroutines.BlockingCoroutine.joinBlocking") }
+            else -> -1
+        }
+    return block.stack.drop(waits + 1).firstOrNull { !runtimeOwnedLine(it) } ?: block.stack.firstOrNull().orEmpty()
+}
 
 /** How many frames of a loop's stack a look reads. */
 internal const val LOOP_STACK_DEPTH = 40

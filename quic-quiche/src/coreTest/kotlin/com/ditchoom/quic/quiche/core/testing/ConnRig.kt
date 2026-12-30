@@ -49,6 +49,7 @@ import com.ditchoom.quic.quiche.core.conn.sendsAccess
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
@@ -206,6 +207,7 @@ internal fun testConn(
                 ChainSource.NotAsked,
                 silence,
                 EarlyPlan.None,
+                ServerCheckedBy.Nobody,
             ),
         address =
             ConnAddress(

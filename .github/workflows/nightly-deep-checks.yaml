@@ -3,7 +3,7 @@ name: Nightly deep checks
 # Long runs of the checks whose short PR-time versions can only catch what a few minutes of search can:
 #
 #   Lincheck deep   the whole `:quic-quiche:lincheckTest` task with every scenario and
-#                   invocation budget multiplied (LINCHECK_SCALE).
+#                   invocation budget multiplied (LINCHECK_SCALE), in the shards of build-linux.yaml.
 #   Fuzz deep       every fuzz target the PR lanes run (Jazzer on the JVM, cargo-fuzz under ASAN on
 #                   native, cargo-fuzz with BoringSSL under ASAN too), each for tens of minutes,
 #                   resuming from the corpus the previous night left.
@@ -13,28 +13,31 @@ name: Nightly deep checks
 #   Soak deep       the native QuicConcurrencySoakTests binary, whole, over and over until a time
 #                   budget is spent or one run fails (Linux x64 and macOS arm64).
 #
-# flake-sweep.yaml measures a failure RATE for suites known to flake; this looks for failures nobody has
-# seen yet, so it stops at the first one and keeps the evidence. It is a separate workflow because its
-# jobs run for hours on three runner kinds and a flake sweep is one job shape repeated.
+# nightly-alpha.yaml calls this on the newest alpha, beside its timing legs, which measure how often a suite is red; this looks for
+# failures nobody has seen yet, so a fuzzer or soak stops at the first one and keeps the evidence.
 #
-# Reporting: the `report` job writes one table to the run summary every night. A green night stops
-# there. A night with any check failed, timed out or not run files (or updates) one tracking issue and,
-# when that issue already exists, comments on it so the night is notified.
+# Reporting: the nightly's own report lists every check here that did not end green. A run started by hand has the `report` job
+# instead, which writes one table to the run summary.
 #
 # Nothing here publishes, deploys or writes a cache that the PR lanes read: Gradle, Konan, Cargo and
 # native-library caches are restored only, and the corpus caches below carry a key prefix of their own.
 
 on:
-  schedule:
-    # 10:17 UTC: off the top of the hour, when GitHub delays scheduled runs, and after flake-sweep
-    # (06:41) and native-deps-freshness (09:17), which share the runner pool and the Linux native caches.
-    - cron: "17 10 * * *"
+  # nightly-alpha.yaml, every night on the newest alpha.
+  workflow_call:
+    inputs:
+      lincheck_scale: { type: string, required: false, default: "2" }
+      fuzz_minutes: { type: string, required: false, default: "40" }
+      soak_minutes: { type: string, required: false, default: "45" }
+      heap_verify_minutes: { type: string, required: false, default: "60" }
+      linux_natives_run_id: { type: string, required: false, default: "" }
+      apple_natives_run_id: { type: string, required: false, default: "" }
   workflow_dispatch:
     inputs:
       lincheck_scale:
-        description: "Multiplier on every Lincheck scenario count and invocation count (work grows with its square; at most 12)"
+        description: "Multiplier on every Lincheck scenario count and invocation count (work grows with its square; at most 4)"
         required: true
-        default: "10"
+        default: "2"
       fuzz_minutes:
         description: "Minutes each fuzz target runs (at most 80)"
         required: true
@@ -53,7 +56,7 @@ permissions:
   actions: read # borrow the newest natives artifacts; list this run's jobs and artifacts
 
 concurrency:
-  group: nightly-deep-checks
+  group: nightly-deep-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -75,13 +78,21 @@ jobs:
     outputs:
       linux: ${{ steps.find.outputs.linux }}
       apple: ${{ steps.find.outputs.apple }}
+      lincheck: ${{ steps.shards.outputs.shards }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The shards of build-linux.yaml's lincheck-quiche job, read from it: a model check that moves to another shard, or a new one,
+      # is in the same place here.
+      - id: shards
+        run: echo "shards=$(python3 -I .github/scripts/lincheck-shards.py .github/workflows/build-linux.yaml)" >> "$GITHUB_OUTPUT"
       # Job timeouts are fixed numbers (an expression cannot add), sized for these ceilings.
       - name: Check the duration inputs
         env:
           FUZZ_MINUTES: ${{ inputs.fuzz_minutes || '40' }}
           SOAK_MINUTES: ${{ inputs.soak_minutes || '45' }}
-          LINCHECK_SCALE: ${{ inputs.lincheck_scale || '10' }}
+          LINCHECK_SCALE: ${{ inputs.lincheck_scale || '2' }}
         run: |
           set -euo pipefail
           for v in FUZZ_MINUTES SOAK_MINUTES LINCHECK_SCALE; do
@@ -89,19 +100,22 @@ jobs:
           done
           [ "$FUZZ_MINUTES" -le 80 ] || { echo "::error::fuzz_minutes must be at most 80 (job timeout is 120)"; exit 1; }
           [ "$SOAK_MINUTES" -le 100 ] || { echo "::error::soak_minutes must be at most 100 (job timeout is 180)"; exit 1; }
-          [ "$LINCHECK_SCALE" -le 12 ] || { echo "::error::lincheck_scale must be at most 12 (job timeout is 165 minutes; 12 is 144x the PR budget)"; exit 1; }
+          [ "$LINCHECK_SCALE" -le 4 ] || { echo "::error::lincheck_scale must be at most 4 (16 times the budget of a test run; a shard has 140 minutes)"; exit 1; }
 
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
+          GIVEN_LINUX: ${{ inputs.linux_natives_run_id }}
+          GIVEN_APPLE: ${{ inputs.apple_natives_run_id }}
         run: |
           set -euo pipefail
           newest() { # <artifact name> -> run id of the newest unexpired one, or nothing
             gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=$1&per_page=100" \
               --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[0].workflow_run.id // empty'
           }
-          LINUX=$(newest quiche-linux-natives-full)
-          APPLE=$(newest quiche-apple-natives)
+          # The nightly names the runs that hold the natives of the very commit it tests.
+          LINUX=${GIVEN_LINUX:-$(newest quiche-linux-natives-full)}
+          APPLE=${GIVEN_APPLE:-$(newest quiche-apple-natives)}
           echo "linux=${LINUX}" >> "$GITHUB_OUTPUT"
           echo "apple=${APPLE}" >> "$GITHUB_OUTPUT"
           [ -n "$LINUX" ] || echo "::warning::No unexpired quiche-linux-natives-full artifact: the Linux fuzz and soak checks will not run tonight."
@@ -109,18 +123,23 @@ jobs:
           echo "linux natives from run: ${LINUX:-none}; apple natives from run: ${APPLE:-none}"
 
   # ── Lincheck ────────────────────────────────────────────────────────────────────────────────────
-  # PR runs take about half a minute for the two scaled models (Lincheck's own work is iterations x
-  # invocations, so a LINCHECK_SCALE of S is S^2 times that). The task checks plain Kotlin state and
+  # 53 classes of model checks read the scale, and Lincheck's own work is iterations x invocations, so a LINCHECK_SCALE of S is S^2
+  # times a test run's 13 to 19 minutes a shard. In one job at 10 it was cut off at its limit every night, which checks nothing. The task checks plain Kotlin state and
   # needs no quiche natives, so it restores only the Gradle caches. --no-daemon so the test worker
   # inherits this step's LINCHECK_SCALE; --rerun because the variable is not a Gradle task input.
   lincheck:
-    name: Lincheck deep
+    name: "Lincheck deep (${{ matrix.shard.name }})"
+    needs: find-natives
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.find-natives.outputs.lincheck) }}
     # 165 = 15 of setup + the model check step's 140 + 10 for the evidence and the uploads: a hang ends in that step, with the
     # job still holding the time to upload what it left.
     timeout-minutes: 165
     env:
-      LINCHECK_SCALE: ${{ inputs.lincheck_scale || '10' }}
+      LINCHECK_SCALE: ${{ inputs.lincheck_scale || '2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -147,6 +166,8 @@ jobs:
       - name: Model check at LINCHECK_SCALE=${{ env.LINCHECK_SCALE }}
         # 140: the hang evidence starts at 134 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
         timeout-minutes: 140
+        env:
+          SHARD: ${{ matrix.shard.args }}
         run: |
           .github/scripts/test-hang-evidence.sh 8040 build/jvm-logs &
           HANG_DUMP=$!
@@ -155,7 +176,9 @@ jobs:
           # the task graph reaches the root project's liburing cinterop and :buildLiburingArm64, which
           # needs the aarch64 cross-compiler this job does not install — the first scheduled run
           # (43002973289) ended there, "Cross-compiler not found for ARM64", before any model ran.
-          .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest \
+          eval "shard=($SHARD)" # --tests '<pattern>' ..., quoted as the workflow that names the shards writes them
+          # shellcheck disable=SC2154 # set by the eval above
+          .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest "${shard[@]}" \
             -PlinuxTargets=false --rerun --no-daemon --no-configuration-cache
 
       # Lincheck fails open when its instrumentation cannot hook a class, so a green task is not yet
@@ -180,7 +203,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: deep-lincheck
+          name: deep-lincheck-${{ strategy.job-index }}
           path: |
             quic-quiche/build/reports/tests/lincheckTest/
             quic-quiche/build/test-results/lincheckTest/
@@ -770,24 +793,21 @@ jobs:
   report:
     name: Report
     needs: [find-natives, lincheck, network-walk, fuzz-jvm, fuzz-native, tsan-native, soak-linux-x64, soak-macos-arm64, android-heap-verify, android-trace-crash-hunt]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.workflow == 'Nightly deep checks' }} # a caller has a report of its own
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
-      issues: write # the tracking issue
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Tabulate, and file the night's failures
+      - name: Tabulate
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
@@ -798,33 +818,4 @@ jobs:
           jq '[.[] | select(.name != "Find natives")]' /tmp/jobs.json > /tmp/checks.json
 
           GITHUB_OUTPUT=/tmp/report-out .github/scripts/deep-checks-report.sh /tmp/checks.json /tmp/artifacts.json Report > /tmp/report.md
-          FAILED=$(sed -n 's/^failed=//p' /tmp/report-out)
-
-          TODAY=$(date -u +%Y-%m-%d)
-          { echo "## Nightly deep checks — ${TODAY}"; echo; cat /tmp/report.md; } >> "$GITHUB_STEP_SUMMARY"
-
-          # A green night is quiet, and so is a manual run: only the schedule files issues.
-          if [ "$FAILED" -eq 0 ] || [ "$EVENT" != "schedule" ]; then exit 0; fi
-
-          # One issue holds the history, newest night first, the last 30 nights kept. A night after the
-          # first also comments, because an edit notifies nobody.
-          TITLE="Nightly deep checks: failing"
-          NUM=$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title \
-                  --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -1)
-          SECTION="### ${TODAY} — [run](${RUN_URL})"$'\n\n'"$(cat /tmp/report.md)"
-          MARK='<!-- deep-checks-history -->'
-          if [ -z "$NUM" ]; then
-            printf '%s\n\n%s\n\n%s\n' \
-              "Maintained by \`.github/workflows/nightly-deep-checks.yaml\`. Opened when a night's deep checks did not all pass; each failing night is added below." \
-              "$MARK" "$SECTION" > /tmp/body.md
-            gh issue create --title "$TITLE" --body-file /tmp/body.md
-          else
-            OLD=$(gh issue view "$NUM" --json body --jq .body)
-            HEAD="${OLD%%"${MARK}"*}"
-            HISTORY="${OLD#*"${MARK}"}"
-            KEPT=$(printf '%s' "$HISTORY" | awk -v max=29 '/^### /{n++} n>=1 && n<=max')
-            printf '%s%s\n\n%s\n\n%s\n' "$HEAD" "$MARK" "$SECTION" "$KEPT" > /tmp/body.md
-            gh issue edit "$NUM" --body-file /tmp/body.md
-            printf 'Deep checks failed again on %s: [run](%s)\n\n%s\n' "$TODAY" "$RUN_URL" "$(cat /tmp/report.md)" > /tmp/comment.md
-            gh issue comment "$NUM" --body-file /tmp/comment.md
-          fi
+          { echo "## Deep checks, $(date -u +%Y-%m-%d)"; echo; cat /tmp/report.md; } >> "$GITHUB_STEP_SUMMARY"

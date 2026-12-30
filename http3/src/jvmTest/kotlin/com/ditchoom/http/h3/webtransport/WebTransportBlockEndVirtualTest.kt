@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -188,7 +189,7 @@ class WebTransportBlockEndVirtualTest {
                 it.receive.read(atLeast = 4) { skip() }.fold({ }, { why -> error("$why") })
                 val some = Filler(8_000)
                 while (written < WINDOW + 65_536 + 2 * 16_384) {
-                    it.send.write(1, some).fold({ written += 8_000 }, { why -> error("$why") })
+                    it.send.queue(1, some).fold({ written += 8_000 }, { why -> error("$why") })
                     yield()
                 }
                 owedAtReturn = it.send.scopedSends.owedBytes()

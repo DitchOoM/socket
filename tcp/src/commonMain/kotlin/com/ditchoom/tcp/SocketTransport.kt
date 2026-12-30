@@ -43,13 +43,13 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.sansio.onOnePumpThread
 import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Pumped
 import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
@@ -71,7 +71,7 @@ import kotlinx.coroutines.CoroutineDispatcher
  * default; `transport`'s `TransportConfig.withNetworkMonitor()` dials at once when the network returns or changes.
  *
  * Reads never time out (`config.readPolicy` is not used: a session's machine owns its deadlines). A dial that fails
- * answers [Unreachable] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
+ * answers [NotOpened] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
  * reset `End.PeerReset`; our own code throwing, `End.Threw`. The link's codes are [Unit]: TCP carries none.
  */
 @ExperimentalSansIoApi

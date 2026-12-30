@@ -24,11 +24,13 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.core.conn.describe
+import com.ditchoom.quic.quiche.core.life.CloseSender
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.HandshakeProgress
 import com.ditchoom.quic.quiche.core.life.HandshakeReached
-import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.RttSample
+import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
+import com.ditchoom.quic.quiche.core.life.ServerProof
 import com.ditchoom.quic.quiche.core.life.flightCode
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
@@ -208,7 +210,13 @@ class ConnectionEndMappingTests {
     /** The checked server's refusal of our certificate is its transport close, told by its meaning. */
     @Test
     fun aCheckedServersRefusalOfOurCertificateIsThatRefusal() {
-        val close = ConnEnd.ByPeerTransport(QuicError.CryptoError(116), reason = "no certificate", known = PeerKnown.ServerChecked)
+        val server = ServerProof(ServerCheckedBy.Tls).also { it.handshakeCompleted() }
+        val close =
+            ConnEnd.ByPeerTransport(
+                QuicError.CryptoError(116),
+                reason = "no certificate",
+                sent = CloseSender.TheHandshakesPeer(server),
+            )
         val ours = assertIs<QuicConnectionEnd.Refused.Certificate.Ours>(publicEndOf(close))
         assertEquals(116, ours.alert.number)
         assertEquals("no certificate", ours.reason)

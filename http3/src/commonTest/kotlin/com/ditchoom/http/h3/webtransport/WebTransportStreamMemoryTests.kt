@@ -19,6 +19,7 @@ import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -76,7 +77,7 @@ class WebTransportStreamMemoryTests {
 
     private suspend fun WebTransportStream.write(how: Write) {
         when (how) {
-            Write.Value -> send.write(7, Number)
+            Write.Value -> send.queue(7, Number)
             Write.Block -> send.write { writeInt(7) }
         }.fold({ }, { })
     }
@@ -172,9 +173,9 @@ class WebTransportStreamMemoryTests {
         recordedTest {
             val rig = Rig(this)
             val stream = rig.opened()
-            for (value in 1..3) stream.send.write(value, Number).fold({ }, { fail("$it") })
+            for (value in 1..3) stream.send.queue(value, Number).fold({ }, { fail("$it") })
             stream.send.write { writeInt(4) }.fold({ }, { fail("$it") })
-            stream.send.write(5, Number).fold({ }, { fail("$it") })
+            stream.send.queue(5, Number).fold({ }, { fail("$it") })
             stream.send.closeWrite().fold({ }, { fail("$it") })
             assertEquals(bidiHeader(0) + (1..5).flatMap { listOf(0, 0, 0, it) }, rig.peer.sent())
             assertEquals(1, rig.mine.send.finishes)
@@ -213,7 +214,7 @@ class WebTransportStreamMemoryTests {
                 rig.mine.send.writeGate = CompletableDeferred()
                 val writing = async { stream.write(how).also { stream.send.scopedSends.flushed(Deadline.UntilClosed) } }
                 runCurrent()
-                stream.send.write(8, Number).fold({ }, { })
+                stream.send.queue(8, Number).fold({ }, { })
                 rig.mine.send.refuseWith = Gone.PeerStopped(QuicAppErrorCode(WebTransportWire.toHttp3ErrorCode(3)))
                 rig.mine.send.writeGate
                     ?.complete(Unit)
@@ -288,9 +289,9 @@ class WebTransportStreamMemoryTests {
             raw.send.writeGate = gate
             val returned = CompletableDeferred<Unit>()
             accepted(rig, raw) {
-                it.send.write(1, Number).fold({ }, { fail("$it") })
+                it.send.queue(1, Number).fold({ }, { fail("$it") })
                 repeat(3) { yield() }
-                it.send.write(2, Number).fold({ }, { fail("$it") })
+                it.send.queue(2, Number).fold({ }, { fail("$it") })
                 returned.complete(Unit)
             }
             returned.await()
@@ -318,9 +319,9 @@ class WebTransportStreamMemoryTests {
             val returned = CompletableDeferred<Unit>()
             val over =
                 accepted(rig, raw) {
-                    it.send.write(1, Number).fold({ }, { fail("$it") })
+                    it.send.queue(1, Number).fold({ }, { fail("$it") })
                     repeat(3) { yield() }
-                    it.send.write(2, Number).fold({ }, { fail("$it") })
+                    it.send.queue(2, Number).fold({ }, { fail("$it") })
                     returned.complete(Unit)
                 }
             returned.await()
@@ -346,9 +347,9 @@ class WebTransportStreamMemoryTests {
             val returned = CompletableDeferred<Unit>()
             val over =
                 accepted(rig, raw) {
-                    it.send.write(1, Number).fold({ }, { fail("$it") })
+                    it.send.queue(1, Number).fold({ }, { fail("$it") })
                     repeat(3) { yield() }
-                    it.send.write(2, Number).fold({ }, { fail("$it") })
+                    it.send.queue(2, Number).fold({ }, { fail("$it") })
                     returned.complete(Unit)
                 }
             returned.await()
@@ -368,7 +369,7 @@ class WebTransportStreamMemoryTests {
             val theirs = ConnectStreamPeer()
             val raw = peerStream(8, theirs) as FakeStream
             raw.send.refuseWith = NotNow.SenderBusy
-            val over = accepted(rig, raw) { it.send.write(1, Number).fold({ }, { fail("$it") }) }
+            val over = accepted(rig, raw) { it.send.queue(1, Number).fold({ }, { fail("$it") }) }
             runCurrent()
             over.join()
             assertTrue(theirs.did.any { it is EndpointDid.Reset }, "${theirs.did}")

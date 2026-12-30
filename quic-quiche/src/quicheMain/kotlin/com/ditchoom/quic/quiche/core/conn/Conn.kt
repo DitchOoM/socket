@@ -11,6 +11,7 @@ import com.ditchoom.io.loop.Shut
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.RetiredId
+import com.ditchoom.quic.quiche.core.life.ServerProof
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.OpPlace
@@ -85,6 +86,9 @@ internal class Conn(
 
     /** Any thread: whether the connection has ended, and how. */
     fun life(): Life = turn.life()
+
+    /** Any thread: what is known of who the peer is. */
+    fun proof(): ServerProof = turn.proof()
 
     /** Loop thread: the server closes this connection with NO_ERROR; the thread that collects its CONNECTION_CLOSE marks it out. */
     fun closeForServer() = serverClose.ask().also { submit(ServerCloseWork(serverClose), CallerPlace.HandToLoop) }

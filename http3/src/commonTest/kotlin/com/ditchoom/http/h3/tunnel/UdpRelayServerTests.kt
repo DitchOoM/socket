@@ -26,8 +26,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.udp.UdpBindError
-import com.ditchoom.udp.UdpNotBound
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -549,7 +547,7 @@ class UdpRelayServerTests {
             val none =
                 UdpRelayOpener { _, at, _ ->
                     ports += assertIs<LocalPort.At>(at.port).port.number
-                    Outcome.failed(UdpNotBound(at, UdpBindError.AddressInUse(48)))
+                    Outcome.failed(NotBound(at, TransportFailure.Listen.AddressInUse(at.port)))
                 }
             val range = UdpRelayPorts(Port(40_000), Port(40_009))
             val rig =

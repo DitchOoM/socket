@@ -69,7 +69,7 @@ println(http)
 ```
 
 The check sees each address just before it is dialled, for the first URL and for every redirect, so a name that points to a private address is
-refused too (`NotSent` or, after a redirect, `NoResponse`, with `Unreachable(NotAllowed)`).
+refused too (`NotSent` or, after a redirect, `NoResponse`, with `NotOpened(NotAllowed)`).
 
 If you know the servers you mean to talk to, be stricter: turn the following off and check each URL, the first one too, against their names:
 

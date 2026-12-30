@@ -9,8 +9,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho
 import com.ditchoom.testsuite.quic.failure
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -34,7 +34,7 @@ class QuicClientMainThreadSafetyTest {
         // load the native library itself and hide the client's load.
         DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
             runOnMainLike {
-                assertIs<Unreachable>(
+                assertIs<NotOpened>(
                     connectQuic(
                         Quiche,
                         Dial("localhost", silent.localPort),

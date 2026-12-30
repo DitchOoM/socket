@@ -236,16 +236,16 @@ val mc = UdpSocket.bindMulticast(5353, AddressFamily.IPv4)
 // alpha09
 import com.ditchoom.udp.bindUdp
 import com.ditchoom.udp.bindUdpMulticast
-import com.ditchoom.udp.connectUdp
+import com.ditchoom.udp.openUdp
 
 connectionScope {
     val ch = bindUdp(BindTo.anyAddress(Port(5000))).orReturn { return@connectionScope Outcome.failed(it) }
-    val out = connectUdp(Dial("time.example", 123)).orReturn { return@connectionScope Outcome.failed(it) }
+    val out = openUdp(Dial("time.example", 123)).orReturn { return@connectionScope Outcome.failed(it) }
     val mc = bindUdpMulticast(Port(5353), IpFamily.V4).orReturn { return@connectionScope Outcome.failed(it) }
 }
 ```
 
-Channels belong to the owner like connections do. `connectUdp` takes a `Dial.HostPort` only: a UDP connect has no handshake, so
+Channels belong to the owner like connections do. `openUdp` takes a `Dial.HostPort` only: opening one has no handshake, so
 it has nothing to race across endpoints.
 
 ## Typed dial and bind
@@ -495,7 +495,7 @@ What you may notice:
   dead peer is always found, and found by the same clock on every platform. This matches the rule that OS network signals never close a
   socket.
 - `openDatagramLink` (the link, as an owner-held handle) now exists on Apple as well as JVM, Android and Linux. It is an internal-IO
-  API (`@InternalIoApi`); UDP users stay on `bindUdp` and `connectUdp`.
+  API (`@InternalIoApi`); UDP users stay on `bindUdp` and `openUdp`.
 
 ## Reads that copy are gone
 
@@ -639,7 +639,7 @@ imports it adds are not sorted.
 | `withHttp3Connection(<engine>, <host>, port = <p>)` | `connectHttp3(<engine>, Origin.Https(<host>, <p>))` |
 | `withHttp3Server(<engine>, port = <p>, ...)` | `bindHttp3(<engine>, at = BindTo.anyAddress(Port(<p>)), ...)` |
 | `UdpSocket.bind(localPort = <p>)` | `bindUdp(BindTo.anyAddress(Port(<p>)))` |
-| `UdpSocket.connect(<host>, <port>)` | `connectUdp(Dial(<host>, <port>))` |
+| `UdpSocket.connect(<host>, <port>)` | `openUdp(Dial(<host>, <port>))` |
 | `UdpSocket.bindMulticast(<port>, AddressFamily.IPv4)` | `bindUdpMulticast(Port(<port>), IpFamily.V4)` |
 | `AddressFamily.IPv4` / `AddressFamily.IPv6` | `IpFamily.V4` / `IpFamily.V6` |
 | `import com.ditchoom.transport.TcpConnection` (and other TCP types) | `import com.ditchoom.tcp.TcpConnection` |

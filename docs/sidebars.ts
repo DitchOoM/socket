@@ -9,6 +9,7 @@ const sidebars: SidebarsConfig = {
       label: 'Core Concepts',
       items: [
         'core-concepts/tcp-connection',
+        'core-concepts/sending',
         'core-concepts/tcp-listener',
         'core-concepts/tls',
         'core-concepts/tls-support-matrix',

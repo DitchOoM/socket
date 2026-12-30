@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.life.Ending
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.LifeStep
 import com.ditchoom.quic.quiche.core.life.RetiredId
+import com.ditchoom.quic.quiche.core.life.ServerProof
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.life.endOf
 import com.ditchoom.quic.quiche.core.observe.TraceSection
@@ -55,6 +56,9 @@ internal class Turn(
 
     /** Any thread: the connection's life as published. */
     fun life(): Life = c.life.view()
+
+    /** Any thread: what is known of who the peer is. */
+    fun proof(): ServerProof = c.life.proof
 
     fun releaseAsked(): ReleaseAsk = c.release.asked()
 

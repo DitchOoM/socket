@@ -1,6 +1,10 @@
+@file:OptIn(InternalQuicApi::class)
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.SocketOpenRefused
 
 /**
  * A socket, or what it needs, that could not be opened. An entry point answers each of these as a value ([socketOpenRefusalOf]), so a new way
@@ -19,14 +23,26 @@ internal sealed class SocketNotOpened : Exception {
 internal class NativeSocketRefusal(
     val refusal: SocketRefusal,
     val reason: SocketRefusal = refusal,
-) : SocketNotOpened() {
+) : SocketNotOpened(),
+    SocketOpenRefused {
+    override val why: DatagramRefusal
+        get() =
+            when (refusal) {
+                SocketRefusal.EAddrInUse -> DatagramRefusal.Address.InUse
+                SocketRefusal.EAddrNotAvail -> DatagramRefusal.Address.Unavailable
+                SocketRefusal.EAcces, SocketRefusal.EPerm -> DatagramRefusal.Address.NotPermitted
+                SocketRefusal.ENoBufs, SocketRefusal.ENoMem -> DatagramRefusal.LinkRefusal.Broken.OutOfMemory
+                else -> DatagramRefusal.LinkRefusal.Broken.Unnamed
+            }
     override val message: String get() = if (reason == refusal) refusal.name else "${refusal.name} (${reason.name})"
 }
 
 /** The platform's engine refused the socket a link was asked for, for [refusal]. */
 internal class LinkSocketRefused(
     val refusal: DatagramRefusal,
-) : SocketNotOpened() {
+) : SocketNotOpened(),
+    SocketOpenRefused {
+    override val why: DatagramRefusal get() = refusal
     override val message: String get() = refusal.toString()
 }
 

@@ -5,8 +5,8 @@ package com.ditchoom.io
 import com.ditchoom.outcome.Outcome
 
 /**
- * The sending half of one stream of ordered bytes. The write verbs are [ByteOut]'s ([write] and [flush], from any number
- * of coroutines, each call's bytes whole).
+ * The sending half of one stream of ordered bytes. The verbs are [ByteOut]'s ([write], [queue] and [flush], from any
+ * number of coroutines, each call's bytes whole).
  *
  * Write ownership: the caller's buffer is borrowed for the call and never freed by the stream; the caller frees it, and
  * its position has moved past what was sent. A stream that queues instead of transmitting copies.
@@ -18,7 +18,7 @@ import com.ditchoom.outcome.Outcome
 @SubclassOptInRequired(InternalIoApi::class)
 interface SendStream : ByteOut {
     /**
-     * Ends our direction after everything written: the peer reads to the end of it and then `End.PeerFinished` (a FIN), while
+     * Ends our direction after everything written and [queued][queue]: the peer reads to the end of it and then `End.PeerFinished` (a FIN), while
      * reads of this stream's receive half, where it has one, go on. Idempotent; a stream already ended another way answers
      * the failure it ended with.
      *

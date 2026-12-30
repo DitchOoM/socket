@@ -495,7 +495,7 @@ class QuicRetainedMemoryTest {
         private const val GATE_SERVER_ENDED_NATIVE = 2_048L // measured 9 and 864, and 61
         private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
         private const val GATE_STREAM_NATIVE = 64L // measured 0.1 (2026-12-27)
-        private const val GATE_CLIENT_NS_HEAP = 24_860L // measured 24,351
+        private const val GATE_CLIENT_NS_HEAP = 25_390L // measured 24,889 on Linux; 64 B of it are ServerProof
         private val GATE_CLIENT_NS_NATIVE = onMacOrLinux(60_430L, 54_760L) // measured 59,828 and 53,679
         private const val GATE_SERVER_NS_HEAP = 21_880L // measured 21,627
         private val GATE_SERVER_NS_NATIVE = onMacOrLinux(42_520L, 38_330L) // measured 42,096 and 37,572

@@ -15,7 +15,7 @@ you `fold` or `when` over.
 `connectQuic(host, port, alpn)` opens a connection and answers an `Outcome`: the connection once the
 handshake completed, or why there is none, in the leaves a TCP connect answers: `QuicRejected` (an option this
 platform cannot honour, before anything opened), `Untrusted` (the server's certificate), `NoCommonProtocol` (the
-server took none of the offered protocols), `EarlyDataRefused`, or `Unreachable` (no such name, no route, refused, no
+server took none of the offered protocols), `EarlyDataRefused`, or `NotOpened` (no such name, no route, refused, no
 answer in time, a handshake that failed). The application protocol is the required `Alpn` argument.
 The block form runs your block with the connection as its receiver and closes it when the block returns, throws or
 is cancelled:
@@ -39,7 +39,7 @@ connected.fold(
         when (why) {
             is QuicRejected -> println("not opened: ${why.refusal}")
             is Untrusted -> println("certificate refused: ${why.why}")
-            is Unreachable -> println("no connection: ${why.why}")
+            is NotOpened -> println("no connection: ${why.why}")
             else -> println(why)
         }
     },
@@ -62,7 +62,7 @@ val greeted = connectQuic(Quiche, Dial(peer, Port(4433)), Alpn("myproto")) {
 
 It is the same for `Origin.Https(peer, port)`, which `connectHttp3` and WebTransport take, and for `BindTo.at(IpAddress("fe80::1%en0"), port)` on a server.
 The zone stays on this host: it is no part of the server name, the certificate check or the `:authority`. A zone no interface has fails at once: a connect
-with `Unreachable`, a bind as an address the host does not have.
+with `NotOpened`, a bind as an address the host does not have.
 
 ## Owners
 
@@ -162,7 +162,7 @@ A stream has independent send and receive sides, `QuicStream.send` and `QuicStre
 | `write { … }` | Build a message in the stream's own memory and send it whole. The library frees it. The default choice. |
 | `send.write(buffer)` | Send every remaining byte, in pieces as room appears, suspending while the send queue is full, and move `buffer` past them; you keep it. |
 | `send.trySend(buffer)` | Queue all of `buffer` or none and return at once, never suspending; `buffer` is never moved. |
-| `send.write(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. |
+| `send.write(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. A codec is an encoder too, and [`queue(value, codec)`](../core-concepts/sending) is the same `write` here. |
 | `send.write(buffer, SendEnd.Finish)` / `send.closeWrite()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
 | `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
 | `read { … }` | Inside `openStream { }` the stream is the receiver, so every verb is called as on a socket. Lend your block the next bytes (they are its receiver, `readInt()` and the rest); those it leaves unread are the next read's. `atLeast` waits for more in one piece. Answers an `Outcome`: your block's value, or the `Failure` why it did not run. |

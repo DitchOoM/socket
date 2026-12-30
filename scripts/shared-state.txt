@@ -323,6 +323,7 @@ quic-quiche/SendGate.kt:SendGateCell reason one word with two states, each step 
 quic-quiche/SendLedger.kt:SendLedger modelled SendLedgerLincheckTest.kt
 quic-quiche/ServerClose.kt:ServerCloseCell modelled ServerCloseCellLincheckTest.kt
 quic-quiche/ServerHooks.kt:HandshakeMark reason one word that is written once, when the handshake is done, and read alone
+quic-quiche/ServerProof.kt:ServerProof reason one word that only goes from not checked to checked, stored by the one who made the check the options ask for; a read before it says no more than was known then
 quic-quiche/SocketHealth.kt:HealthCell reason one word: a death is a compare-and-set of the socket it was seen on, so one alone is the first; the loop alone puts a new socket there
 quic-quiche/StandbyLinks.kt:StandbyAsks reason one reference that is replaced whole by a compare-and-set loop, and the feed woken after it
 quic-quiche/StepRing.kt:StepRing modelled StepRingLincheckTest.kt

@@ -7,10 +7,10 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
@@ -258,7 +258,7 @@ class ExceptionIntegrationTests {
             }
             // Which of the two each platform tells is pinned in its own PlainHttpInTheServersPlaceTests; here only that the handshake
             // ends the dial, and when.
-            if (ex !is Unreachable && ex !is Untrusted) fail("Expected a dial that failed, got $ex\n${diagnostics()}")
+            if (ex !is NotOpened && ex !is Untrusted) fail("Expected a dial that failed, got $ex\n${diagnostics()}")
 
             server.close()
             serverJob.cancel()

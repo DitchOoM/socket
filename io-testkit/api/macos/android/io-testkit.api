@@ -142,6 +142,8 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun aLockOfWhatIsNotThereIsNotFoundAndMakesNothing ()V
 	public final fun aLockedFileAndTheDirectoryItIsInAreTwoLocksAndTheDataStaysUsable ()V
 	public final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay ()V
+	public final fun aQueueAFileRefusesSaysSoItself ()V
+	public final fun aQueuedValueIsInTheFileWhenQueueAnswers ()V
 	public final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes ()V
 	public final fun aReadWithNoRoomLeftIsNoRoomAndNeverTheEnd ()V
 	public final fun aScopeKeptPastItsBlockAnswersClosed ()V
@@ -383,13 +385,15 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aCloseAfterACancelledWriteNeverEndsAPartOfAMessage ()V
 	public final fun aCloseUnderAWriteNeverEndsAPartOfAMessage ()V
-	public final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt ()V
 	public final fun aFinishAfterACancelledWriteNeverEndsAPartOfAMessage ()V
 	public final fun aFinishAfterAWriteWhoseBoundPassedNeverEndsAPartOfAMessage ()V
 	public final fun aFinishBehindAWriteThatStillWaitsComesAfterAllOfIt ()V
 	public final fun aFinishCancelledTogetherWithTheWriteBeforeItNeverEndsAPartOfAMessage ()V
 	public final fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone ()V
+	public final fun aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt ()V
+	public final fun aValueAfterCloseWriteFailsWeFinished ()V
 	public final fun aWriteAfterACancelledOneNeverFollowsAPartOfIt ()V
+	public final fun aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder ()V
 	public final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt ()V
 	public final fun aWriteThatIsRefusedLeavesItsBufferAsItWas ()V
 	public final fun aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish ()V
@@ -522,15 +526,19 @@ public abstract interface class com/ditchoom/io/testkit/contract/FullQueue {
 }
 
 public final class com/ditchoom/io/testkit/contract/FullQueue$CanBeForced : com/ditchoom/io/testkit/contract/FullQueue {
-	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/FullQueue$CanBeForced;
+	public fun <init> (ILkotlin/coroutines/CoroutineContext;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBound ()I
+	public final fun getUndrained ()Lkotlin/coroutines/CoroutineContext;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/testkit/contract/FullQueue$CanBeForcedRoomIsAnotherRigs : com/ditchoom/io/testkit/contract/FullQueue {
-	public static final field INSTANCE Lcom/ditchoom/io/testkit/contract/FullQueue$CanBeForcedRoomIsAnotherRigs;
+	public fun <init> (ILkotlin/coroutines/CoroutineContext;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBound ()I
+	public final fun getUndrained ()Lkotlin/coroutines/CoroutineContext;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -627,7 +635,7 @@ public final class com/ditchoom/io/testkit/contract/MessageShape : java/lang/Enu
 
 public abstract class com/ditchoom/io/testkit/contract/MessageStreamContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
-	public final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt ()V
+	public final fun aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt ()V
 	public final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt ()V
 	public final fun closeWriteFinishesTheChannelAfterEveryByte ()V
 	public final fun everyByteThatIsLentOrCopiedGoesOnceAndMovesItsBuffer ()V

@@ -28,6 +28,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -106,6 +107,17 @@ class UdpRelayClientTests {
                     .last()
                     .unsigned(),
             )
+        }
+
+    /** The reader runs inside the hand-over, as one on another thread can before the hand-over returns. */
+    @Test
+    fun aDatagramIsCountedBeforeItsReaderHasIt() =
+        open { relay, _, rig ->
+            val seen = async(UnconfinedTestDispatcher(testScheduler)) { relay.receive { relay.counts.received } }
+            rig.came(listOf(2) + onWire(BEN) + listOf(1))
+            runCurrent()
+            assertEquals(1L, assertIs<DatagramReceipt.Received<Long>>(seen.await()).value)
+            assertEquals(1L, relay.counts.received)
         }
 
     /** UDP has no port 0 to answer to: such a datagram is dropped, and those behind it arrive. */

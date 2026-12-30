@@ -41,7 +41,7 @@ internal suspend fun assertADatagramThatDoesNotFitIsDroppedNotCut() {
     connectionScope {
         val any = bindUdp(BindTo.loopback(LocalPort.Ephemeral), ROOM.bytes, observedBy(ofAny)).channel()
         val one =
-            connectUdp(
+            openUdp(
                 Dial("127.0.0.1", any.localAddress.port.number),
                 receiveBufferSize = ROOM.bytes,
                 config = observedBy(ofOne),

@@ -16,6 +16,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -230,12 +231,15 @@ open class ScopedIoAllocationTest {
                 fill.put((MESSAGE - 2).toByte())
                 fill.position(fill.position() + MESSAGE - 2)
             }
+            val queued =
+                leastPerRound({ }) { repeat(OPS) { link.queue(MESSAGE, Padding).fold({ }, { error("$it") }) } }
             val sent =
                 leastPerRound({ }) { repeat(OPS) { link.write(MESSAGE, Padding).fold({ }, { error("$it") }) } }
             val received =
                 leastPerRound({ peer.fill(fill) }) {
                     repeat(OPS) { link.read(Padding) { n: Int -> check(n == MESSAGE) }.fold({ }, { error("$it") }) }
                 }
+            assertTrue(queued.min() / OPS <= SEND_FRAME, "bytes per round of $OPS queued messages: $queued")
             assertTrue(sent.min() / OPS <= SEND_FRAME, "bytes per round of $OPS sent messages: $sent")
             assertTrue(received.min() / OPS <= RECEIVE_FRAME, "bytes per round of $OPS received messages: $received")
         }

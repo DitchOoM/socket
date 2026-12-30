@@ -45,6 +45,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -100,7 +101,10 @@ class CoreEdgeTests {
     fun closeReportsALocalGracefulClose() =
         withCoreClient(closeAtEnd = false) { connection ->
             connection.close(QuicError.NoError)
-            assertEquals(ConnectionPhase.Closed(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError)), connection.state.value)
+            assertEquals<QuicConnectionEnd>(
+                QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError),
+                assertIs<ConnectionPhase.Closed>(connection.state.value).end,
+            )
         }
 
     @Test

@@ -12,7 +12,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.flush
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
 
 /**
  * (The value is a Byte: a boxed Int above 127 would be the test's own 16 B a message.)
- * A codec write of a small value into a link that can take it allocates nothing on the calling thread, on a real loopback
+ * `queue` of a small value into a link that can take it allocates nothing on the calling thread, on a real loopback
  * connection on the owned loop: the value is encoded straight into the link's pending run, and the burst's flush is
  * scheduled on the dispatcher without allocating. Held to exactly zero for a burst of [OPS] and for twice that.
  */
@@ -86,7 +86,7 @@ class CodecWriteAllocationTest {
                 windows.window {
                     var i = 0
                     while (i < count) {
-                        link.write(1.toByte(), Fixed).fold({ }, { error("$it") })
+                        link.queue(1.toByte(), Fixed).fold({ }, { error("$it") })
                         i++
                     }
                 }

@@ -77,6 +77,12 @@ run 'n=$(cat "$ATTEMPT_FILE" 2>/dev/null || echo 0)
      exit 0' art dest
 check "a not-found while the listing fails is retried" 0 "$RC" "$OUT" "retrying"
 
+# gh that reaches nobody says so in words of its own (run 52743323111: 30 s without an answer): no answer about the artifact.
+run 'n=$(cat "$ATTEMPT_FILE" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" >"$ATTEMPT_FILE"
+     if [ "$n" -lt 2 ]; then printf "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n" >&2; exit 1; fi
+     exit 0' art dest
+check "an api that cannot be reached is retried" 0 "$RC" "$OUT" "retrying"
+
 # Two at once: the first run's download starts a whole second run, which meets a 403 that clears. Each has its own log, so both end well.
 run 'if [ -z "${INNER:-}" ]; then
        INNER=1 ATTEMPT_FILE="$ATTEMPT_FILE.inner" bash "$SCRIPT" inner dest || { echo "the inner run failed"; exit 1; }

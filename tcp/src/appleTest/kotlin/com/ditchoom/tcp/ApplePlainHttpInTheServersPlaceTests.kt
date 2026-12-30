@@ -2,9 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.Unreachable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,7 +17,7 @@ class ApplePlainHttpInTheServersPlaceTests {
     @Test
     fun anAnswerInPlainHttpCannotBeToldFromAnAlert() =
         runTestNoTimeSkipping {
-            val unreachable = assertIs<Unreachable>(dialToAPlainLoginPage(TlsConfig.Default))
+            val unreachable = assertIs<NotOpened>(dialToAPlainLoginPage(TlsConfig.Default))
             assertEquals(TlsAlert(70), assertIs<TlsFault.RefusedByPeer>(unreachable.why).alert)
             assertEquals<Retry>(Retry.NotAsIs, unreachable.kind.retry)
         }

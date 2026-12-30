@@ -18,7 +18,7 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.TallySnapshot
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -124,7 +124,7 @@ class CodecWriteGatherTests {
             repeat(3) { round ->
                 val before = counted()
                 withContext(turn) {
-                    for (i in 0 until 1000) client.write(i, codec).fold({ }, { error("$it") })
+                    for (i in 0 until 1000) client.queue(i, codec).fold({ }, { error("$it") })
                     client.flush().fold({ }, { error("$it") })
                 }
                 peer.expect(1000, 64)
@@ -185,7 +185,7 @@ class CodecWriteGatherTests {
             try {
                 val codec = Message(64)
                 withContext(Dispatchers.Default.limitedParallelism(1)) {
-                    for (i in 0 until 1000) client.write(i, codec).fold({ }, { error("$it") })
+                    for (i in 0 until 1000) client.queue(i, codec).fold({ }, { error("$it") })
                     client.close() // no flush: close returns at once and what was written leaves first
                 }
                 peer.expect(1000, 64)

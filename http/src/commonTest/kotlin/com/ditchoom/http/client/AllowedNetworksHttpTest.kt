@@ -38,9 +38,9 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkHere
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.RunsBesideVpn
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworks
@@ -90,7 +90,7 @@ class AllowedNetworksHttpTest {
 
     private fun whyNot(answer: HttpResult<*>): NetworkRefusal {
         val end = assertIs<HttpResult.NotSent>(answer).why
-        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<Unreachable>(end).why).why
+        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(end).why).why
     }
 
     /** The request in the pool's open connection still goes when only its network is left; once that goes, the next is not sent over mobile. */

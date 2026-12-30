@@ -15,13 +15,14 @@ import com.ditchoom.io.testkit.contract.DatagramsRig
 import com.ditchoom.io.testkit.contract.FullQueue
 import com.ditchoom.io.testkit.contract.ReceiverPort
 import com.ditchoom.io.testkit.contract.negotiated
+import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.AfterTest
 
 /**
  * The `Datagrams` contract on QUIC's datagrams (RFC 9221) over a real quiche pair on this platform: the client's connection sends
- * as a one-peer endpoint, the server's connection receives. The send queue has a fixed bound a sender can outrun, so the contract
- * forces the full queue.
+ * as a one-peer endpoint, the server's connection receives. Only the client loop's thread drains the send queue, so the
+ * contract fills the queue on that thread.
  */
 class QuicDatagramsContractTests : DatagramsContract() {
     private val rigs = ArrayList<QuicStreamContractRig>()
@@ -35,7 +36,8 @@ class QuicDatagramsContractTests : DatagramsContract() {
             override val sender: Datagrams.OnePeer = client
             override val receiver: Datagrams.OnePeer = server
             override val senderAsSeenByReceiver: SocketAddress = server.peer
-            override val fullQueue: FullQueue = FullQueue.CanBeForced
+            override val fullQueue: FullQueue =
+                FullQueue.CanBeForced(DatagramOptions.Default.sendQueueLen, negotiatedClient.dispatcher)
             override val receiverPort: ReceiverPort = ReceiverPort.NoneOfItsOwn
 
             override fun send(payload: ReadBuffer): DatagramSend = client.send(payload)

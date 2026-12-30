@@ -20,7 +20,7 @@ import kotlin.coroutines.CoroutineContext
 /**
  * The sends of a tunnel's stream: a plain write takes the pipe's turn with no lock and no waiter queue ([TunnelPipe.writeNow]), and
  * when the lane lets go of the bytes at once it never suspends; when the lane has not yet, the one suspension of the write is the
- * wait for it ([TunnelPipe.lentWrite]). Everything else (a bound, a second writer, staged and codec writes) is [slow], the chunked
+ * wait for it ([TunnelPipe.lentWrite]). Everything else (a bound, a second writer, staged and queued ones) is [slow], the chunked
  * sends over the pipe's turn-taking write, so order and memory are as every link's.
  */
 @InternalIoApi
@@ -43,8 +43,8 @@ class TunnelSends internal constructor(
         policy: Deadline,
     ): Any =
         when {
+            !slow.allQueuedWent() -> NotNow // what was queued before this one leaves first, or [sendWaiting] says why it never will
             !bytes.hasRemaining() -> Unit
-            slow.owedBytes() != 0L -> NotNow // bytes appended before this one leave first
             policy == Deadline.UntilClosed -> pipe.writeNow(bytes)
             else -> NotNow
         }

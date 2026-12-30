@@ -6,6 +6,7 @@ import com.ditchoom.io.ByteOut
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ownWork
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
@@ -52,7 +53,7 @@ class NothingWaitsForDefaultTcpTests {
     fun aValueTooLargeForARunIsWritten() =
         wired { wire ->
             val codec = TickCodec()
-            val sending = launch(Dispatchers.IO) { wire.client.write(tick(1, LARGE), codec).orReturn { error("send $it") } }
+            val sending = launch(Dispatchers.IO) { wire.client.queue(tick(1, LARGE), codec).orReturn { error("send $it") } }
             assertEquals(1, oneId(wire.served, codec))
             sending.join()
         }

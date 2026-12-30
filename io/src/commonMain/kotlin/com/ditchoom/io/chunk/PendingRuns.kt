@@ -43,7 +43,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
- * How much memory a link may hold unsent for codec writes ([PendingRuns]): a writer that would take what is held to [highBytes] or
+ * How much memory a link may hold unsent of what was queued ([PendingRuns]): a writer that would take what is held to [highBytes] or
  * more waits until the link has sent it down to [lowBytes] (the gap stops a writer waking on every message). The check is
  * made before a message is encoded, so one message may carry the total past the high mark, never further.
  */
@@ -97,7 +97,7 @@ enum class EarlyRuns {
 }
 
 /**
- * The bytes a link owes the peer from codec writes, held as runs of the link's own buffer factory: a small message is
+ * The queue of a link ([com.ditchoom.io.queue]): the bytes it owes the peer, held as runs of the link's own buffer factory: a small message is
  * encoded straight into the open run ([appendNow]: no handle, no chain, no thread hop), and every run that has filled, with
  * the open one, leaves in ONE gather when the writer's dispatcher has run what it held ([flushTask]), so a burst is one
  * operating-system call and nothing waits on a timer. A value too large for a run is encoded on [worker] into an owned chain and
@@ -106,7 +106,7 @@ enum class EarlyRuns {
  * - **Order**: runs leave oldest first and one flush is in flight at a time; a plain send waits for [drained] first.
  * - **Backpressure**: [budget] bounds the memory of the bytes owed (queued and in flight), the empty rest of a run a message did not fit with it; [awaitRoom] parks a writer past the high mark
  *   until completions bring it to the low mark.
- * - **Failure**: a flush that fails is sticky: the next write or [drained] answers it, and nothing more is written.
+ * - **Failure**: a flush that fails is sticky: every later append, plain write ([allWent]) and [drained] answers it, and nothing more is written.
  *
  * Shared state is under [lock], a spin lock held for a few instructions plus one encode.
  */
@@ -147,7 +147,7 @@ internal class PendingRuns(
     private val earlySent = AtomicBoolean(false)
     private val stuck = AtomicReference<Failure?>(null)
 
-    /** Set once by the link's close: no codec write is taken after it. */
+    /** Set once by the link's close: nothing is queued after it. */
     private val closed = AtomicBoolean(false)
 
     // Under lock: after the link's close, a run that comes back is freed, not kept.
@@ -158,6 +158,9 @@ internal class PendingRuns(
     private var scope: CoroutineScope? = null
 
     fun owes(): Boolean = owed.load() != 0L
+
+    /** Whether all that was queued went to the link: a write may go now. Not when some is still owed, and not when some never went ([drained] says why). */
+    fun allWent(): Boolean = !owes() && stuck.load() == null
 
     /** The bytes owed now (queued and in flight). */
     fun owedBytes(): Long = owed.load()
@@ -200,6 +203,7 @@ internal class PendingRuns(
         try {
             val run = open ?: takeRun().also { open = it }
             written = encodeInto(run, codec, value)
+            counted(written)
             if (written < 0) {
                 if (released && run.position() == 0) {
                     open = null
@@ -210,7 +214,6 @@ internal class PendingRuns(
         } finally {
             release()
         }
-        appended(written)
         seeOff(context)
         return Unit
     }
@@ -275,7 +278,7 @@ internal class PendingRuns(
             if (batch > 0) startWriting()
         }
 
-    /** The slow path of a write: waits for room, then appends, continues in a fresh run, or encodes off the caller's thread. */
+    /** The slow path of [appendNow]: waits for room, then appends, continues in a fresh run, or encodes off the caller's thread. */
     suspend fun <T> appendWaiting(
         codec: Codec<T>,
         value: T,
@@ -297,6 +300,7 @@ internal class PendingRuns(
                     stuck.load()?.let { return it }
                     val run = open ?: takeRun().also { open = it }
                     written = encodeInto(run, codec, value)
+                    counted(written)
                     if (written < 0) {
                         filled = true
                         // It does not fit what is left: this run is sealed and the value continues in a fresh one.
@@ -309,7 +313,6 @@ internal class PendingRuns(
                 // A run that has filled leaves now, while the writer goes on encoding the next one, when the budget says so.
                 if (filled && early() && take() > 0) startWriting()
                 if (written >= 0) {
-                    appended(written)
                     if (dispatcher != null) arm(context, dispatcher) else return flushNow() ?: Unit
                     return Unit
                 }
@@ -579,6 +582,7 @@ internal class PendingRuns(
         var more = false
         acquire()
         try {
+            // Before its bytes are owed no more: who finds nothing owed finds the failure ([allWent]).
             if (failed != null) stuck.store(failed)
             for (i in 0 until batch.size) {
                 val run = batch[i]
@@ -684,12 +688,13 @@ internal class PendingRuns(
         if (released || spare.size >= maxSpare) run.freeIfNeeded() else spare.add(run)
     }
 
-    /** [bytes] more are owed. None after it says the link's end dropped them before they were counted: who waits is told here. */
-    private fun appended(bytes: Long) {
-        if (owed.addAndFetch(bytes) == 0L) {
-            wake(roomWaiters)
-            wake(drainWaiters)
-        }
+    /**
+     * Under lock, with [bytes] just put into the open run (-1: they did not fit): they are owed before a flush can take them. Counted later, a
+     * flush that already wrote them made what is owed less than it was, and hid as many bytes of another caller: his `write` went in front of
+     * what he had queued, and his `flush` answered with it still here.
+     */
+    private fun counted(bytes: Long) {
+        if (bytes > 0) owed.addAndFetch(bytes).let { }
     }
 
     /** Whether the run that just filled leaves now, as [SendBudget.early] says; a first run only once a turn. */

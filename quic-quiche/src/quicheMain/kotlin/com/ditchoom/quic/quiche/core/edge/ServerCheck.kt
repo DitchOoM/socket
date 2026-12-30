@@ -15,8 +15,6 @@ import com.ditchoom.quic.quiche.core.conn.Offer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.HandshakeProgress
 import com.ditchoom.quic.quiche.core.life.HandshakeReached
-import com.ditchoom.quic.quiche.core.life.PeerKnown
-import com.ditchoom.quic.quiche.knownByCheck
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.TrustFailure
@@ -77,7 +75,8 @@ internal class ServerCheck(
             }
         }
         connection.edge.serverPassed()
-        conn.submit(ServerPassed(knownByCheck(options)), CallerPlace.HandToLoop)
+        conn.proof().connectChecked()
+        conn.submit(ServerPassed(), CallerPlace.HandToLoop)
     }
 
     /**
@@ -134,11 +133,9 @@ internal class ServerCheckRefused(
     override fun gone(end: ConnEnd) = Unit
 }
 
-/** The client is done with its check of the server, which is [known] by it: the output held for it leaves. */
-private class ServerPassed(
-    private val known: PeerKnown,
-) : ConnWork() {
-    override fun run(inside: Inside) = inside.serverPassed(known)
+/** The client is done with its check of the server: the output held for it leaves. */
+private class ServerPassed : ConnWork() {
+    override fun run(inside: Inside) = inside.serverPassed()
 
     override fun gone(end: ConnEnd) = Unit
 }

@@ -12,11 +12,11 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -31,7 +31,7 @@ import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
-/** The name of a `connectUdp` without a dial check: resolved by the config's own resolver, within its connect timeout, on virtual time. */
+/** The name of an `openUdp` without a dial check: resolved by the config's own resolver, within its connect timeout, on virtual time. */
 class UdpNameTests {
     private val config = TransportConfig.Default.leaked()
 
@@ -39,10 +39,10 @@ class UdpNameTests {
     private suspend fun TestScope.ended(resolution: NameResolution.Via): Pair<TransportFailure, Long> =
         connectionScope(config.withConnectTimeout(5.seconds).withNameResolution(resolution)) {
             // The hour is virtual and only names the hang.
-            val outcome = withTimeoutOrNull(1.hours) { connectUdp(Dial("peer.example", 9)) }
+            val outcome = withTimeoutOrNull(1.hours) { openUdp(Dial("peer.example", 9)) }
             val at = currentTime
             val failure = assertNotNull(outcome, "the connect waited for its name for an hour").fold({ error("connected") }, { it })
-            assertIs<Unreachable>(failure).why to at
+            assertIs<NotOpened>(failure).why to at
         }
 
     private fun unresolved(why: ResolveFailure) = TransportFailure.UnknownHost.ResolveFailed(Host("peer.example") as Host.Name, why)
@@ -67,7 +67,7 @@ class UdpNameTests {
             val own = config.withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(loopback)) })
             val peer =
                 bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {
-                    connectUdp(Dial("peer.example", localAddress.port), config = own) { peer }
+                    openUdp(Dial("peer.example", localAddress.port), config = own) { peer }
                 }.fold({ inner -> inner.fold({ it }, { error("not connected: $it") }) }, { error("not bound: $it") })
             assertEquals(loopback, peer.ip)
         }
@@ -77,7 +77,7 @@ class UdpNameTests {
     fun aNameThePlatformHasNoAddressForIsTheTypedFailure() =
         runTest {
             // RFC 6761 section 6.4: no resolver has an address for it, with a network or without one.
-            val none = assertIs<Unreachable>(UdpSocket.resolve(Host("nosuch.invalid"), Port(443)).refusal())
+            val none = assertIs<NotOpened>(UdpSocket.resolve(Host("nosuch.invalid"), Port(443)).refusal())
             assertEquals(Host("nosuch.invalid"), assertIs<TransportFailure.UnknownHost>(none.why).name)
         }
 }

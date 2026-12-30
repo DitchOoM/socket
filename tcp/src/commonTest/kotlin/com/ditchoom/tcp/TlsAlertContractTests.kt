@@ -12,10 +12,10 @@ import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.async
@@ -57,7 +57,7 @@ class TlsAlertContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             for (row in rows) {
-                val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(row.alert), row.meaning)
+                val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(row.alert), row.meaning)
                 val fault = assertIs<TlsFault.RefusedByPeer>(refused.why, "${row.meaning}: ${refused.why}")
                 assertEquals(TlsAlert(row.alert), fault.alert, row.meaning)
                 assertEquals<Retry>(row.retry, fault.kind.retry, row.meaning)

@@ -22,8 +22,8 @@ import com.ditchoom.io.loop.testkit.script.ScriptedLoop
 import com.ditchoom.io.loop.testkit.script.ScriptedSocket
 import com.ditchoom.io.loop.testkit.script.ScriptedSocketChannel
 import com.ditchoom.io.loop.testkit.script.ScriptedSystem
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
-import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReceiving
@@ -119,7 +119,8 @@ internal class ScriptedTcpLoop(
         val codec = codecOf(conduct)
         while (true) {
             connection.read(codec) { _: Tick -> }.getOrElse { return }
-            if (conduct != Conduct.Takes) connection.write(answer, codec).getOrElse { return }
+            // Queued: the answers to a flood leave together, once the loop's turn is over.
+            if (conduct != Conduct.Takes) connection.queue(answer, codec).getOrElse { return }
         }
     }
 

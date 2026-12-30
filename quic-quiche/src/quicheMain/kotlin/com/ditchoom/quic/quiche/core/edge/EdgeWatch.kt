@@ -16,6 +16,8 @@ import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicUnfinishedTold
 import com.ditchoom.quic.QuicViolation
+import com.ditchoom.quic.asEnd
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -74,7 +76,7 @@ internal class EdgeWatch(
                 is Watched.EndedUnwatched ->
                     if (state.compareAndSet(now, Watched.Told(watch, at))) {
                         // Its byte totals were not read: nobody watched when it ended, so they are told as none.
-                        told(watch, at, now.end, 0L, 0L, now.lifetime, memory)
+                        told(watch, at, publicEndOf(now.end).asEnd(), 0L, 0L, now.lifetime, memory)
                         return
                     }
                 is Watched.On, is Watched.Told -> return
@@ -136,13 +138,13 @@ internal class EdgeWatch(
     }
 
     /** Inside: the connection ended with [end], told with the totals read just before. */
-    fun ended(end: End) {
+    fun ended(end: ConnEnd) {
         while (true) {
             when (val now = state.load()) {
                 is Watched.On ->
                     when (val totals = now.totals) {
-                        is Totals.Read -> told(now, end, totals.received, totals.sent)
-                        Totals.None -> told(now, end, 0L, 0L)
+                        is Totals.Read -> told(now, publicEndOf(end).asEnd(), totals.received, totals.sent)
+                        Totals.None -> told(now, publicEndOf(end).asEnd(), 0L, 0L)
                     }
                 // Nobody watches yet: the end waits for whoever does, which is told it when it comes.
                 Watched.Off -> if (state.compareAndSet(now, Watched.EndedUnwatched(end, born.elapsedNow()))) return else continue
@@ -205,7 +207,7 @@ private sealed interface Watched {
 
     /** It ended before anyone watched: [end] after [lifetime] waits for [observe], which tells it. */
     class EndedUnwatched(
-        val end: End,
+        val end: ConnEnd,
         val lifetime: Duration,
     ) : Watched
 

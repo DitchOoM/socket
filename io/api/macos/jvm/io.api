@@ -145,13 +145,13 @@ public final class com/ditchoom/io/ByteOutVerbsKt {
 	public static synthetic fun flush$default (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun forwardTo (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun forwardTo$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun queue (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun queue$default (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun write (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun write (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun write (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun write (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun write$default (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun write-LYwIv6U (Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write-LYwIv6U$default (Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -209,8 +209,8 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/io/ThrownFailures;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/io/ThrownFailures;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
-	public final fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
+	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
 	public final fun chainDone ()V
 	public final fun close ()V
@@ -1114,6 +1114,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public fun sendRunNow-xMm7GQY (JILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public fun sendRunsNow-PUpKoNI (JLcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public abstract fun sendRunsWaiting-LYwIv6U (Ljava/lang/Object;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun sendUnqueued (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun turnDue ()Z
 	public abstract fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
@@ -1323,6 +1324,12 @@ public abstract interface class com/ditchoom/io/UniStreams {
 
 public final class com/ditchoom/io/UniStreams$DefaultImpls {
 	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/UnqueuedSends : com/ditchoom/io/ChunkedSends {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;)V
+	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
+	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/WindowsErrnoTable {

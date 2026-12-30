@@ -7,12 +7,10 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.asEnd
-import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.knownByCheck
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
@@ -59,14 +57,6 @@ class CoreClientCertificateRefusedTests {
         val end = endAfter(alert = 116, coreTestOptions)
         assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end)
         assertIs<End.PeerClosed>(end.asEnd())
-    }
-
-    /** Any check the options ask for makes the server known, and only that. */
-    @Test
-    fun aServerIsKnownOnlyByACheckTheOptionsAskFor() {
-        assertEquals(PeerKnown.NotChecked, knownByCheck(coreTestOptions))
-        assertEquals(PeerKnown.ServerChecked, knownByCheck(checking))
-        assertEquals(PeerKnown.ServerChecked, knownByCheck(coreTestOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)))
     }
 
     private val checking =

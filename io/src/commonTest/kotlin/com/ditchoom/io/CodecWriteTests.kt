@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * `write(value, codec)` on a link that batches: a burst is one operating-system call, a value over the room continues in a
+ * `queue(value, codec)` on a link that batches: a burst is one operating-system call, a value over the room continues in a
  * fresh run, a large value is written whole in its place in the order, and a writer past the budget waits for the drain.
  */
 class CodecWriteTests {
@@ -209,7 +209,7 @@ class CodecWriteTests {
             val out = link(route, scope = this)
             val codec = Message(64)
             launch {
-                repeat(100) { assertTrue(out.write(it, codec).isOk()) }
+                repeat(100) { assertTrue(out.queue(it, codec).isOk()) }
                 assertEquals(0, route.calls.size, "nothing leaves while the writer's turn runs")
             }
             advanceUntilIdle()
@@ -245,7 +245,7 @@ class CodecWriteTests {
             val codec = Message(64)
             val first = Closeable(StandardTestDispatcher(testScheduler))
             launch(first) {
-                assertTrue(out.write(1, codec).isOk())
+                assertTrue(out.queue(1, codec).isOk())
                 // The flush has its turn already; the write it starts comes to threads that are gone.
                 first.close()
             }.join()
@@ -332,7 +332,7 @@ class CodecWriteTests {
             // The default lets a turn's first run leave early; every run in one gather is EarlyRuns.Never.
             val out = link(route, SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never), scope = this)
             val codec = Message(5000)
-            launch { repeat(10) { assertTrue(out.write(it, codec).isOk()) } }
+            launch { repeat(10) { assertTrue(out.queue(it, codec).isOk()) } }
             advanceUntilIdle()
             assertEquals(1, route.calls.size, "one gather for the runs")
             assertEquals((0 until 10).toList(), indexesIn(route.calls.single(), 5000))
@@ -347,9 +347,9 @@ class CodecWriteTests {
             val small = Message(64)
             val large = Message(LARGE)
             launch {
-                repeat(3) { assertTrue(out.write(it, small).isOk()) }
-                assertTrue(out.write(3, large).isOk())
-                repeat(3) { assertTrue(out.write(4 + it, small).isOk()) }
+                repeat(3) { assertTrue(out.queue(it, small).isOk()) }
+                assertTrue(out.queue(3, large).isOk())
+                repeat(3) { assertTrue(out.queue(4 + it, small).isOk()) }
                 assertTrue(out.flush().isOk())
             }
             // The large one is encoded on the worker and written by route.writeGroup/write, which the fake holds.
@@ -385,7 +385,7 @@ class CodecWriteTests {
             val writer =
                 launch {
                     repeat(40) {
-                        assertTrue(out.write(it, codec).isOk())
+                        assertTrue(out.queue(it, codec).isOk())
                         written++
                     }
                 }
@@ -414,7 +414,7 @@ class CodecWriteTests {
             val out = link(route, scope = this)
             val codec = Message(64)
             launch {
-                assertTrue(out.write(1, codec).isOk())
+                assertTrue(out.queue(1, codec).isOk())
                 val plain = BufferFactory.Default.allocate(4.bytes)
                 plain.writeInt(2)
                 plain.resetForRead()
@@ -442,7 +442,7 @@ class CodecWriteTests {
             var closedAfter = -1
             var returned = false
             launch {
-                repeat(100) { assertTrue(out.write(it, codec).isOk()) }
+                repeat(100) { assertTrue(out.queue(it, codec).isOk()) }
                 // The link's close, in the same turn as the writes: it returns at once, the flush finishes in the background.
                 assertTrue(out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closedAfter = route.calls.sumOf { it.size } })
                 returned = true
@@ -453,7 +453,7 @@ class CodecWriteTests {
             assertEquals(100 * 64, closedAfter, "every byte was handed over before the link closed")
             assertEquals((0 until 100).toList(), indexesIn(route.calls.fold(ByteArray(0)) { a, b -> a + b }, 64))
             assertEquals(0, memory.outstanding, "every run went back")
-            assertFalse(out.write(1, codec).isOk(), "a write after the close fails")
+            assertFalse(out.queue(1, codec).isOk(), "a write after the close fails")
         }
 
     @Test
@@ -465,7 +465,7 @@ class CodecWriteTests {
             val codec = Message(64)
             var closes = 0
             launch {
-                repeat(10) { assertTrue(out.write(it, codec).isOk()) }
+                repeat(10) { assertTrue(out.queue(it, codec).isOk()) }
                 assertTrue(out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closes++ })
                 assertFalse(out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closes++ }, "a second close closes at once")
             }
@@ -518,7 +518,7 @@ class CodecWriteTests {
             val codec = Message(64)
             var closed = false
             launch {
-                repeat(50) { assertTrue(out.write(it, codec).isOk()) }
+                repeat(50) { assertTrue(out.queue(it, codec).isOk()) }
                 out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closed = true }
             }
             advanceUntilIdle()

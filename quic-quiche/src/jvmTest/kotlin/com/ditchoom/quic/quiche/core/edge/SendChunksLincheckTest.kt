@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.quic.quiche.rewriteLargeClasses
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.LincheckSettings.MemoryModel
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -17,6 +18,7 @@ import org.jetbrains.lincheck.datastructures.forClasses
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
 
 /**
@@ -45,11 +47,13 @@ class Piece(
  * happens-before edge from a thread that freed them (Lincheck 4.0 shows it a stale count), so a model whose loop thread
  * frees chunks and ends with that audit runs sequentially consistent.
  */
-internal fun sendChunksOptions(memory: MemoryModel = MemoryModel.RelaxedJava): ModelCheckingOptions =
-    ModelCheckingOptions()
+internal fun sendChunksOptions(memory: MemoryModel = MemoryModel.RelaxedJava): ModelCheckingOptions {
+    rewriteLargeClasses(memory)
+    return ModelCheckingOptions()
         .memoryModel(memory)
         // The buffer library's fields are the model's chunk memory, not what is checked.
         .addGuarantee(forClasses { it.startsWith("com.ditchoom.buffer.") }.allMethods().ignore())
+}
 
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
@@ -417,18 +421,22 @@ class SendChunksShutFromBothSidesLincheckTest : SendChunksModel(closeIgnoringThe
 }
 
 /** The control: a loop that loses a byte of an own chunk. The byte-order audit must catch it. */
-class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAnOwnChunkByte) {
+class SendChunksLosingAByteLincheckTest :
+    SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAnOwnChunkByte, memory = MemoryModel.SequentialConsistency) {
     @Test
     fun theModelCatchesAnOwnChunkByteNeverSent() {
-        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+        val found = assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+        assertContains(found.message.orEmpty(), "quiche was handed")
     }
 }
 
 /** The control: a close that frees while the sender or the loop is still inside. The model must catch it. */
-class SendChunksClosingUnderASideLincheckTest : SendChunksModel(closeIgnoringTheGate = true) {
+class SendChunksClosingUnderASideLincheckTest :
+    SendChunksModel(closeIgnoringTheGate = true, memory = MemoryModel.SequentialConsistency) {
     @Test
     fun theModelCatchesAFreeUnderASideStillInside() {
-        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+        val found = assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+        assertContains(found.message.orEmpty(), "went back")
     }
 }
 

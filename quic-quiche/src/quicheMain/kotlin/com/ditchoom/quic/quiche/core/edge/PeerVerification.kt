@@ -7,9 +7,12 @@ import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.core.conn.ChainSource
+import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.pinnedLeaves
 import com.ditchoom.quic.quiche.platformChainTrust
 import com.ditchoom.quic.quiche.verifiersOf
+import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.InsecureTlsApi
 
 /**
  * The calls a client config is built with from [options]: the shared option calls, with quiche's own chain check
@@ -38,3 +41,19 @@ internal fun chainSourceOf(
     options: QuicClientOptions,
     factory: BufferFactory,
 ): ChainSource = if (options.checksServerAfterHandshake()) ChainSource.Copied(factory) else ChainSource.NotAsked
+
+/** Who checks the server [options] ask for: the connect where it reads the [chain] the handshake copied, TLS where nothing is left to read. */
+@OptIn(InsecureTlsApi::class)
+internal fun serverCheckedBy(
+    options: QuicClientOptions,
+    chain: ChainSource,
+): ServerCheckedBy =
+    when (options.certificateCheck) {
+        QuicCertificateCheck.Skipped -> ServerCheckedBy.Nobody
+        is QuicCertificateCheck.PinnedOnly, is QuicCertificateCheck.VerifiersOnly -> ServerCheckedBy.TheConnect
+        is QuicCertificateCheck.Required ->
+            when (chain) {
+                is ChainSource.Copied -> ServerCheckedBy.TheConnect
+                is ChainSource.NotAsked -> ServerCheckedBy.Tls
+            }
+    }

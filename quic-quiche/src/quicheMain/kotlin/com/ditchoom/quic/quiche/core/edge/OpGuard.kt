@@ -42,6 +42,20 @@ internal inline fun outlivingTheEnd(
 }
 
 /**
+ * What an accept [take]s, or the connection's end as it is told now: the queues of [this] were closed with what was known of the peer as the
+ * connection ended, and the connect's check of the server may have passed since.
+ */
+internal inline fun <T> EdgeState.accepting(take: () -> T): T =
+    try {
+        take()
+    } catch (closed: QuicCloseException) {
+        when (val now = end()) {
+            is EdgeEnd.Ended -> raise(Raised.ConnEnded(now.end), QuicCloseCircumstance.Ended)
+            is EdgeEnd.Open -> rethrownUnchanged(closed)
+        }
+    }
+
+/**
  * The handler-tier containment site: runs [body], a stream handler of the application's; whatever it throws, `Error`
  * included, reaches [failed], which decides how far it goes by its tier and answers in [body]'s place, and nothing
  * propagates out of here.

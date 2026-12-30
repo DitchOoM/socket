@@ -308,7 +308,7 @@ internal open class NodeSocket(
     private var packedSocket: Socket? = null
     private val gatherSinks = ArrayList<NodeGatherSink>(1)
 
-    /** The writer for runs of codec writes: the open socket's. */
+    /** The writer for the queue's runs: the open socket's. */
     private fun packerNow(): PackingWriter? {
         val socket = netSocket
         return if (socket == null || !isOpen || ourDirection.isEnded()) null else packerFor(socket)
@@ -571,7 +571,7 @@ internal open class NodeSocket(
     }
 
     override suspend fun close() {
-        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        // What is queued leaves first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 

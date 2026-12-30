@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 
 // In `appleMain`, not `appleNativeImpl`, so `:quic`'s own `quicheAppleMain` resolves it
 // from metadata — see AppleUdpShared.kt. No platform-width types here.
@@ -14,6 +15,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  * The kind of interface an Apple [UdpSocket.connect] is confined to — Network.framework's
  * `nw_parameters_set_required_interface_type`.
  */
+@InternalSocketApi
 enum class NwRequiredInterface(
     /** The `nw_interface_type_t` value. */
     internal val nwInterfaceType: Int,
@@ -32,6 +34,7 @@ enum class NwRequiredInterface(
  * Such a connection goes around a VPN if the device has one, and nothing here knows whether it has: so the caller says [AroundVpn.Allowed], or takes
  * the [UdpSocket.connect] without an interface. A QUIC connection is told (`withNetworks`).
  */
+@InternalSocketApi
 @ExperimentalDatagramApi
 expect suspend fun UdpSocket.connect(
     to: Dial.HostPort,

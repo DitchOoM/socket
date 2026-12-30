@@ -183,6 +183,18 @@ public final class com/ditchoom/testsuite/harness/UdpToxiPorts {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testsuite/mainthread/HandOverThread : kotlinx/coroutines/CoroutineDispatcher, java/lang/AutoCloseable, java/util/concurrent/Executor {
+	public static final field Companion Lcom/ditchoom/testsuite/mainthread/HandOverThread$Companion;
+	public static final field IDLE_WAIT Ljava/lang/String;
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public fun close ()V
+	public fun dispatch (Lkotlin/coroutines/CoroutineContext;Ljava/lang/Runnable;)V
+	public fun execute (Ljava/lang/Runnable;)V
+}
+
+public final class com/ditchoom/testsuite/mainthread/HandOverThread$Companion {
+}
+
 public abstract interface class com/ditchoom/testsuite/quic/ImpairAction {
 }
 

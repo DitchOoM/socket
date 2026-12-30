@@ -29,6 +29,7 @@ import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.readEach
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
@@ -150,10 +151,12 @@ abstract class ForeignHttp3ServerTests(
             var counted = 0L
             val got =
                 http.get("$origin/big/$size") {
-                    body.readEach {
-                        counted += remaining
-                        skip()
-                    }
+                    val end =
+                        body.readEach {
+                            counted += remaining
+                            skip()
+                        }
+                    assertEquals<Any>(End.PeerFinished, end, "the content was cut after $counted bytes")
                     counted
                 }
             assertEquals(size, assertIs<HttpResult.Success<Long>>(got, "$got").value)
@@ -168,10 +171,12 @@ abstract class ForeignHttp3ServerTests(
                 http.get("$origin/big/$size") {
                     repeat(20) { assertEquals("ok", assertIs<HttpResult.Success<String>>(http.get("$origin/anything", Bodies.Text)).value) }
                     assertEquals(204, http.get("$origin/status/204", Bodies.Discard).status())
-                    body.readEach {
-                        counted += remaining
-                        skip()
-                    }
+                    val end =
+                        body.readEach {
+                            counted += remaining
+                            skip()
+                        }
+                    assertEquals<Any>(End.PeerFinished, end, "the content was cut after $counted bytes")
                     counted
                 }
             assertEquals(size, assertIs<HttpResult.Success<Long>>(got, "$got").value)

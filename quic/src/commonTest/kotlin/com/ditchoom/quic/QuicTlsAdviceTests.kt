@@ -10,10 +10,10 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.transport.HeardAlert
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsLoss
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -47,7 +47,7 @@ class QuicTlsAdviceTests {
     @Test
     fun anAlertThePeerSentSaysWhatTheTableSays() {
         for (alert in refusedForGood + mayPass) {
-            val dial = assertIs<Unreachable>(peerSent(alert), "alert $alert")
+            val dial = assertIs<NotOpened>(peerSent(alert), "alert $alert")
             val fault = assertIs<TlsFault.RefusedByPeer>(dial.why, "alert $alert")
             assertEquals(TlsAlert(alert), fault.alert)
             val expected: Retry = if (alert in refusedForGood) Retry.NotAsIs else Retry.Soon
@@ -62,7 +62,7 @@ class QuicTlsAdviceTests {
             when (val dial = weSent(alert)) {
                 // A certificate our library refused is the trust failure: never worth another try.
                 is Untrusted -> assertEquals(true, alert in listOf(42, 43, 44, 45, 46, 48), "alert $alert")
-                is Unreachable -> assertEquals<Retry>(expected, dial.kind.retry, "local alert $alert")
+                is NotOpened -> assertEquals<Retry>(expected, dial.kind.retry, "local alert $alert")
                 else -> error("alert $alert: $dial")
             }
         }
@@ -73,7 +73,7 @@ class QuicTlsAdviceTests {
     fun everyAlertByteComesOutTheSameAsTcpSaysIt() {
         for (number in 1..255) {
             if (number == 120) continue
-            val dial = assertIs<Unreachable>(peerSent(number), "alert $number")
+            val dial = assertIs<NotOpened>(peerSent(number), "alert $number")
             val fault = assertIs<TlsFault.RefusedByPeer>(dial.why, "alert $number")
             assertEquals(TlsAlert(number), fault.alert)
             assertEquals(TlsAlert(number).kindIn(com.ditchoom.transport.TlsIoPhase.Handshake), dial.kind, "alert $number")

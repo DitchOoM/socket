@@ -20,6 +20,7 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
@@ -27,7 +28,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ClientAuth
@@ -252,7 +252,7 @@ class AppleServerTlsTests {
                 key: String,
             ): TlsIdentityFault {
                 val failure = TcpConnection.connect(Dial(LOOPBACK, 1), client(pem(cert, key))).fold({ null }, { it })
-                return assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<Unreachable>(failure).why).fault
+                return assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<NotOpened>(failure).why).fault
             }
             val cert = MtlsTestMaterial.CLIENT_CERT
             val rsa = MtlsTestMaterial.RSA_CLIENT_CERT
@@ -293,7 +293,7 @@ class AppleServerTlsTests {
                 TcpConnection.connect(Dial(LOOPBACK, 1), client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
             assertEquals(
                 TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete),
-                assertIs<Unreachable>(failure).why,
+                assertIs<NotOpened>(failure).why,
             )
         }
 

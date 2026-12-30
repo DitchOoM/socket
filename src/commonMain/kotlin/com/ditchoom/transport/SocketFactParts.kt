@@ -127,11 +127,24 @@ fun FactWriter.put(
     when (failure) {
         is TransportFailure.Connect.Unclassified ->
             group(name, Shown("Unclassified")) {
-                if (failure.platform is PlatformDetail.Text) put("raw", Foreign(failure.platform.text))
+                put("raw", failure.platform)
             }
         is TransportFailure.Connect.NotAllowed -> group(name, Shown("NotAllowed")) { put("why", failure.why) }
         is TransportFailure.Connect.NoAllowedNetwork -> group(name, Shown("NoAllowedNetwork")) { put("why", Shown(failure.why.name)) }
         else -> put(name, Shown(failure.leafName()))
+    }
+}
+
+/** What the platform said beyond a leaf, when it said something: its words, and what it threw, are a [Foreign]; a number is shown. */
+private fun FactWriter.put(
+    name: String,
+    platform: PlatformDetail,
+) {
+    when (platform) {
+        PlatformDetail.None -> Unit
+        is PlatformDetail.Text -> put(name, Foreign(platform.text))
+        is PlatformDetail.Code -> put(name, Shown(platform.code.toString()))
+        is PlatformDetail.Thrown -> put(name, Foreign(platform.cause.toString()))
     }
 }
 
@@ -159,7 +172,7 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
     when (this) {
         is TransportFailure.Connect.Refused -> {
             out.put("dialed", Shown(dialed.toString()))
-            if (platform is PlatformDetail.Text) out.put("platformError", Foreign(platform.text))
+            out.put("platformError", platform)
         }
         is TransportFailure.Connect.NotAllowed -> {
             out.put("dialed", Shown(dialed.toString()))
@@ -188,12 +201,12 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
         is IoFault.Unmapped -> {
             out.put("site", Shown(site.phrase))
             out.put("code", Shown(code.toString()))
-            if (platform is PlatformDetail.Text) out.put("platform", Foreign(platform.text))
+            out.put("platform", platform)
         }
         is IoFault.CallRejected -> {
             out.put("operation", Shown(operation.phrase))
             out.put("code", Shown(code.toString()))
-            if (platform is PlatformDetail.Text) out.put("platform", Foreign(platform.text))
+            out.put("platform", platform)
         }
         is TransportFailure.Listen.AddressInUse -> out.put("port", Shown(port.toString()))
         is TransportFailure.Listen.PermissionDenied -> out.put("port", Shown(port.toString()))

@@ -45,6 +45,7 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
@@ -57,7 +58,6 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.dialEnd
@@ -129,10 +129,10 @@ class SocketTransportTests {
             TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text("bad certificate")))
         assertIs<Untrusted>(dialEnd(pinned))
         val handshake =
-            assertIs<Unreachable>(dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))))
+            assertIs<NotOpened>(dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))))
         assertIs<TlsFault.HandshakeFailed>(handshake.why)
         assertEquals<Retry>(Retry.Soon, handshake.kind.retry, "retried as any dial that failed")
-        assertIs<Unreachable>(
+        assertIs<NotOpened>(
             dialEnd(
                 TransportException(
                     IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("an I/O failure while dialing")),
@@ -198,7 +198,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed = session.runOn(net.transport(Dial(FAKE_SERVER, REFUSED_PORT), TransportConfig.Default.leaked()))
-            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
 

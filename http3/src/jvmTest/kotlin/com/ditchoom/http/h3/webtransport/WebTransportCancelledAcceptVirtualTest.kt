@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.queue
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -338,14 +339,14 @@ class WebTransportCancelledAcceptVirtualTest {
             expected = "in QUIC",
         )
 
-    /** The finish waits behind codec writes that are still owed, so QUIC was not asked for it yet. */
+    /** The finish waits behind messages that are still queued, so QUIC was not asked for it yet. */
     @Test
     fun anAnswerWhoseFinishWaitsBehindOwedWritesIsNotCutByACancel() =
         aFinishThatWaitsIsKept(
             write = {
                 var written = 0L
                 while (written < WINDOW + 65_536 + 2 * 16_384) {
-                    send.write(1, Filler).fold({ written += Filler.SIZE }, { why -> error("$why") })
+                    send.queue(1, Filler).fold({ written += Filler.SIZE }, { why -> error("$why") })
                     yield()
                 }
                 written

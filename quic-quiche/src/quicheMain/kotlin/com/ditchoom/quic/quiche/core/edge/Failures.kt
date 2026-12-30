@@ -175,14 +175,7 @@ internal fun connectEnded(end: ConnEnd): Raised =
 internal fun closeOf(
     end: ConnEnd,
     during: QuicCloseCircumstance,
-): QuicCloseException = closeOf(end, publicEndOf(end), during)
-
-/** [closeOf] for one who has [told], the public end of [end], already. */
-internal fun closeOf(
-    end: ConnEnd,
-    told: QuicConnectionEnd,
-    during: QuicCloseCircumstance,
-): QuicCloseException = QuicCloseException(end = told, circumstance = end.circumstance(during))
+): QuicCloseException = QuicCloseException(end = publicEndOf(end), circumstance = end.circumstance(during))
 
 /** The same exception a 4.x stream deadline raises, built where it is thrown from, so callers see one type. */
 @Suppress("UNUSED_PARAMETER") // the bound is the caller's; the exception type is the contract

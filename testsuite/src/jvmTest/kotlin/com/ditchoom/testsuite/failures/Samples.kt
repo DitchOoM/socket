@@ -22,13 +22,13 @@ import com.ditchoom.quic.QuicLoss
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import java.io.File
 import java.lang.reflect.Modifier
@@ -83,7 +83,7 @@ internal object Samples {
     /** A failure inside a failure: one that passes, one that another network may change, one that says no, and an end of ours. */
     private val inner: List<Sample> =
         listOf(
-            Sample("passes", Unreachable(TransportFailure.Connect.Refused(dialed), dialed)),
+            Sample("passes", NotOpened(TransportFailure.Connect.Refused(dialed), dialed)),
             Sample("notTrusted", Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier("no")))),
             Sample("saysNo", NoCommonProtocol(emptyList())),
             Sample("ours", End.WeFinished),
@@ -104,8 +104,9 @@ internal object Samples {
                     "none" to emptyList<TlsAlert>(),
                 ),
             "ConnectRejected.status" to listOf(401, 403, 404, 429, 500, 503).map { "$it" to Status(it) },
+            "AnsweredNo.status" to listOf(400, 401, 403, 404, 407, 500, 501, 511).map { "$it" to Status(it) },
             "Refused.status" to listOf(400, 401, 403, 404, 407, 500, 501, 511).map { "$it" to Status(it) },
-            "Later.status" to listOf(408, 425, 429, 502, 503, 504).map { "$it" to Status(it) },
+            "AnsweredLater.status" to listOf(408, 425, 429, 502, 503, 504).map { "$it" to Status(it) },
             "QuicConnectionNeverMade.end" to
                 listOf(
                     "HandshakeUnanswered" to End.Lost(LossKind.HandshakeUnanswered),
@@ -218,8 +219,8 @@ internal object Samples {
         numbers[key]?.let { all -> return all.map { Sample(it.first, it.second) } }
         val values = valuesOf(part.type, depth)
         // A wrapper is answered as what it holds is: one of each kind of answer will do, and the thing itself has its rows.
-        if (part.type.classifier == TransportFailure::class && owner != Unreachable::class) return values.filter { it.name in Few }
-        if (owner == Unreachable::class || depth > 0) return values
+        if (part.type.classifier == TransportFailure::class && owner != NotOpened::class) return values.filter { it.name in Few }
+        if (owner == NotOpened::class || depth > 0) return values
         return values.distinctBy { it.name.substringBefore('(') }
     }
 

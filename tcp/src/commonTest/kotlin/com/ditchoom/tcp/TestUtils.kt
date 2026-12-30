@@ -18,9 +18,9 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -287,7 +287,7 @@ private val BLACKHOLE_PROBE_BUDGET = 5.seconds
 
 /**
  * Send one SYN to `HarnessConfig.netemBlackholeHost:netemBlackholePort` and classify what happened.
- * A deadline expiry answers [Unreachable] with [ConnectionFailureReason.Timeout] on every platform.
+ * A deadline expiry answers [NotOpened] with [ConnectionFailureReason.Timeout] on every platform.
  */
 internal suspend fun probeNetemBlackhole(): BlackholeProbe =
     connectTcp(
@@ -298,7 +298,7 @@ internal suspend fun probeNetemBlackhole(): BlackholeProbe =
             { BlackholeProbe.Answered },
             { why ->
                 // The SYN-ACK is dropped: the connect's own deadline passes.
-                if (why is Unreachable &&
+                if (why is NotOpened &&
                     why.why is TransportFailure.Timeout
                 ) {
                     BlackholeProbe.Blackholing

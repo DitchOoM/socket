@@ -51,11 +51,11 @@ import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsLoss
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientAuth
@@ -276,7 +276,7 @@ class QuicMutualTlsTests {
                 is End.Lost -> assertIs<HeardAlert.Told>(TlsLoss.alertOf(failure.why)).alert
                 // A close received before the server is marked as checked carries the same TLS alert on the wire.
                 is End.PeerClosed -> TlsAlert(assertIs<QuicError.CryptoError>(assertIs<QuicErrorCode>(failure.code).error).tlsAlert)
-                is Unreachable -> assertIs<TlsFault.RefusedByPeer>(failure.why).alert
+                is NotOpened -> assertIs<TlsFault.RefusedByPeer>(failure.why).alert
                 else -> fail("expected $expected, got $failure")
             }
         assertEquals(expected, alert)

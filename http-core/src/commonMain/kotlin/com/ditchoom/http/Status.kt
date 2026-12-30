@@ -31,7 +31,7 @@ public value class Status(
 
     /**
      * A status that asks the client to try later rather than refusing the request: 408, 425, 429, 502, 503, 504. A call
-     * answered with one fails [Later]; any other non-success fails [Refused].
+     * answered with one fails [AnsweredLater]; any other non-success fails [AnsweredNo].
      */
     public val asksLater: Boolean get() = code == 408 || code == 425 || code == 429 || code in 502..504
 

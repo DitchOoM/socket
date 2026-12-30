@@ -12,12 +12,12 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.attemptLog
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.dialEnd
@@ -161,7 +161,7 @@ private fun attemptFailure(
     when (e) {
         is QuicCloseException -> e.end.dialFailure(emptyList(), dialed)
         is TransportException -> dialEnd(e, dialed)
-        else -> Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(e.toString())), dialed)
+        else -> NotOpened(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(e.toString())), dialed)
     }
 
 /** One candidate's attempt, carrying the slot it has to report its own fate into. */

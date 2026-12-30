@@ -74,19 +74,25 @@ internal class ConnLife(
     factory: BufferFactory,
     /** Where each close asked of quiche is recorded. */
     private val actions: DriverActions,
+    /** What is known of who the peer is. */
+    val proof: ServerProof = ServerProof(ServerCheckedBy.Nobody),
     private val idle: () -> ConnEnd.IdleTimeout,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
 
-    private val peer = PeersWord(q, factory)
-
-    /** This client is done with its check of the server, which is [known] by it from here on. */
-    fun serverPassed(known: PeerKnown) = peer.serverPassed(known)
+    private val peer = PeersWord(q, factory, proof)
 
     fun view(): Life = life.load()
 
     /** A datagram reached quiche: only one can bring the peer's CONNECTION_CLOSE. */
     fun heard() = linger.heard()
+
+    /** [read] hands quiche a datagram that anybody can have written: a CONNECTION_CLOSE it brings proves nothing of who sent it. */
+    inline fun hearsAnybody(read: () -> Unit) {
+        val closedBefore = q.api.connIsDraining(q.handle)
+        read()
+        if (!closedBefore && q.api.connIsDraining(q.handle)) peer.byAnybody()
+    }
 
     /**
      * The serve's one reading, before anything else is stepped: closed, or draining with no close of ours to send once

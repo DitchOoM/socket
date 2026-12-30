@@ -14,15 +14,13 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testsuite.mainthread.HandOverThread
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.LinkedTransferQueue
-import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -70,19 +68,12 @@ class CoreSetupLaneTests {
         recordedBlocking {
             withCoreEchoServer(realClock) { server ->
                 val mainThreads = ConcurrentLinkedQueue<Thread>()
-                // A queue without a lock: a loop that resumes a caller here never waits for the thread that takes from it.
-                val main =
-                    ThreadPoolExecutor(
-                        1,
-                        1,
-                        0L,
-                        TimeUnit.MILLISECONDS,
-                        LinkedTransferQueue(),
-                    ) { Thread(it, "core-main").also(mainThreads::add) }
+                // A loop resumes its callers here, so handing work over takes no lock, whatever the thread does meanwhile.
+                val main = HandOverThread { Thread(it, "core-main").also(mainThreads::add) }
                 val onMain = ConcurrentLinkedQueue<String>()
                 try {
                     val clients =
-                        withContext(main.asCoroutineDispatcher()) {
+                        withContext(main) {
                             List(MAIN_CONNECTS) {
                                 async {
                                     connectWith(server.port) { route ->
@@ -98,7 +89,7 @@ class CoreSetupLaneTests {
                         }
                     clients.forEach { it.connection.close(QuicError.NoError) }
                 } finally {
-                    main.shutdownNow()
+                    main.close()
                 }
                 assertEquals(emptyList(), onMain.toList(), "setup that ran on the main thread")
             }

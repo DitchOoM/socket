@@ -3,6 +3,7 @@ package com.ditchoom.http.api
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.BadUrl
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
@@ -12,7 +13,6 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.NoCodecFor
 import com.ditchoom.http.NotProcessed
-import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
@@ -111,7 +111,7 @@ class HttpResultTest {
         val result = of(101)
         assertIs<HttpResult.NoResponse>(result)
         val why = result.why
-        assertIs<Refused>(why)
+        assertIs<AnsweredNo>(why)
         assertEquals(Status.SwitchingProtocols, why.status)
     }
 

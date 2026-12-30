@@ -33,13 +33,13 @@ internal class ConnectionHalves(
     fun openedSendOnly(id: QuicStreamId): SendHalf = SendHalf(connection, id)
 
     /** The next stream the peer opened, of either kind. */
-    suspend fun accept(): IncomingStream = incomingOf(edge.incoming.receiveAny())
+    suspend fun accept(): IncomingStream = incomingOf(edge.accepting { edge.incoming.receiveAny() })
 
     /** The next bidirectional stream the peer opened; a unidirectional one is left for [acceptReceiveOnly]. */
-    suspend fun acceptBidirectional(): IncomingStream.Bidirectional = bidirectional(edge.incoming.bidirectional.take())
+    suspend fun acceptBidirectional(): IncomingStream.Bidirectional = bidirectional(edge.accepting { edge.incoming.bidirectional.take() })
 
     /** The next stream the peer opened to send only; a bidirectional one is left for [acceptBidirectional]. */
-    suspend fun acceptReceiveOnly(): IncomingStream.ReceiveOnly = receiveOnly(edge.incoming.unidirectional.take())
+    suspend fun acceptReceiveOnly(): IncomingStream.ReceiveOnly = receiveOnly(edge.accepting { edge.incoming.unidirectional.take() })
 
     fun incomingOf(peer: PeerStream): IncomingStream =
         when (kindOf(QuicStreamId(peer.id))) {

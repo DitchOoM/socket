@@ -12,12 +12,12 @@ dial check decides about the address that is really dialled, right before the di
 val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
 connectTcp(Dial("169.254.169.254", 80), config) { }.fold(
     { println("connected") },
-    { why -> println(why) }, // Unreachable(TransportFailure.Connect.NotAllowed), with DialRefusal.NotPublic(LinkLocal)
+    { why -> println(why) }, // NotOpened(TransportFailure.Connect.NotAllowed), with DialRefusal.NotPublic(LinkLocal)
 )
 ```
 
 - **Every address is asked about, IP literals included**, on every attempt of every connect made with the config: TCP, QUIC and
-  `connectUdp`. A name that resolves to something else a moment later is judged again, by its new address.
+  `openUdp`. A name that resolves to something else a moment later is judged again, by its new address.
 - **Only allowed addresses are dialled.** `Connect.NotAllowed` is the answer when every address was refused; when some were allowed, it is
   what dialing those came to. An observer sees each refused address as an attempt either way.
 - **A check that throws refuses.**
@@ -73,7 +73,7 @@ The check runs on a worker thread and may block briefly. `IpAddress.kind` says w
 
 | Transport | How long the check may take | What the connect fails with |
 |---|---|---|
-| TCP, `connectUdp` | one `connectTimeout` for each address; the dial that follows has its own, so one attempt can take twice as long | `Timeout.CheckingAddress` |
+| TCP, `openUdp` | one `connectTimeout` for each address; the dial that follows has its own, so one attempt can take twice as long | `Timeout.CheckingAddress` |
 | QUIC | what is left of the connect's one timeout, which covers the name, the check and the handshake | `Timeout.CheckingAddress` |
 
 Nothing is dialled after it. The check itself is not interrupted: one that never returns keeps its worker thread.
@@ -83,7 +83,7 @@ Nothing is dialled after it. The check itself is not interrupted: one that never
 | Where | What happens |
 |---|---|
 | The name lookup | A name is resolved before its addresses are checked. A stranger's name makes your resolver ask for anything, internal names included. |
-| `bindUdp` | Only `connectUdp` is checked. A `send` on a channel from `bindUdp` names its own peer and is never asked about. |
+| `bindUdp` | Only `openUdp` is checked. A `send` on a channel from `bindUdp` names its own peer and is never asked about. |
 | `Quiche.connectOver` | It takes a socket and an address of yours and no config, so no check is asked. |
 | A proxy | The check is asked about the address your code connects to. If that is a proxy, where the proxy connects is the proxy's to decide. |
 | Apple, TCP | With a check the library resolves the name itself and dials the address, instead of leaving both to Network.framework. TLS still sends and verifies the name. A system proxy or VPN that is chosen by domain name does not see the name and is bypassed. Without a check nothing changes. |

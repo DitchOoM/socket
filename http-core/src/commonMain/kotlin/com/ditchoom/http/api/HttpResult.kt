@@ -3,13 +3,13 @@
 package com.ditchoom.http.api
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.ContentUnreadable
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.RedirectChain
-import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.RetryHint
@@ -614,7 +614,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
 
         /**
          * The result for a response with [head]: [value] is called only for a 2xx, to make the content; any other status is the case
-         * that names it, holding [head] and [content]. A 1xx is never a final answer: it is a [NoResponse] whose [why] is [Refused].
+         * that names it, holding [head] and [content]. A 1xx is never a final answer: it is a [NoResponse] whose [why] is [AnsweredNo].
          */
         public inline fun <T> of(
             head: ResponseHead,
@@ -642,7 +642,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                 }
                 in 400..499 -> clientError(head, content)
                 in 500..599 -> serverError(head, content)
-                else -> NoResponse(Refused(head.status, content))
+                else -> NoResponse(AnsweredNo(head.status, content))
             }
 
         private fun clientError(

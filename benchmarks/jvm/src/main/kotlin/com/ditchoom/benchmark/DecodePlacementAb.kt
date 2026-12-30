@@ -20,8 +20,8 @@ import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
-import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -240,7 +240,7 @@ private fun tcpServer(
             try {
                 while (true) {
                     val seq = peer.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@serve })
-                    peer.write(Ping(seq), codec).fold({ }, { return@serve })
+                    peer.queue(Ping(seq), codec).fold({ }, { return@serve })
                 }
             } catch (_: Exception) {
             } finally {
@@ -333,7 +333,7 @@ private fun tcpClient(
     val ping = Ping(1)
 
     suspend fun trip() {
-        c.write(ping, codec).fold({ }, { error("send: $it") })
+        c.queue(ping, codec).fold({ }, { error("send: $it") })
         c.read(answer) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
     }
     repeat(warm) { trip() }
@@ -368,7 +368,7 @@ private fun quicServer(
                     } else {
                         while (true) {
                             val seq = stream.receive.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@acceptEachStream })
-                            stream.send.write(Ping(seq), codec).fold({ }, { return@acceptEachStream })
+                            stream.send.queue(Ping(seq), codec).fold({ }, { return@acceptEachStream })
                         }
                     }
                 }
@@ -401,7 +401,7 @@ private fun quicClient(
         val ping = Ping(1)
 
         suspend fun trip() {
-            stream.send.write(ping, codec).fold({ }, { error("send: $it") })
+            stream.send.queue(ping, codec).fold({ }, { error("send: $it") })
             stream.receive.read(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
         }
         repeat(warm) { trip() }

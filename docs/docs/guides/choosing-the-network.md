@@ -13,7 +13,7 @@ import com.ditchoom.transport.network.withNetworks
 val config = TransportConfig.Default.withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), config = config) { }.fold(
     { println("connected") },
-    { why -> println(why) }, // Unreachable(TransportFailure.Connect.NoAllowedNetwork) when there is no Wi-Fi
+    { why -> println(why) }, // NotOpened(TransportFailure.Connect.NoAllowedNetwork) when there is no Wi-Fi
 )
 ```
 
@@ -87,7 +87,7 @@ What cannot be chosen is refused with `NetworkRefusal.CannotChoose`, never ignor
 |---|---|---|---|---|---|
 | TCP, HTTP/1.1, HTTP/2, WebSocket | by kind or address | by kind or address | by name or address; by kind on native Linux | refused | |
 | QUIC, HTTP/3, WebTransport | by kind or address | by kind or address | as TCP | refused | refused |
-| `connectUdp` | by kind or address | by kind or address | as TCP | refused | |
+| `openUdp` | by kind or address | by kind or address | as TCP | refused | |
 | `bindUdp` | by kind or address | refused | as TCP | refused | |
 | `bindTcp`, `bindQuic` (also over a channel), `bindUdpMulticast`, `openDatagramLink` | refused: `Listen.ChoosesNoNetwork` | the same | the same | the same | |
 

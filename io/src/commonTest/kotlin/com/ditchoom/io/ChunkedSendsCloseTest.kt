@@ -192,9 +192,9 @@ class ChunkedSendsCloseTest {
                                 override val writePolicy: Deadline = Deadline.UntilClosed
                                 override val scopedSends: ScopedSends = sends
                             }
-                        if (wroteBefore) out.write(1, Filler(4)).fold({ }, { })
+                        if (wroteBefore) out.queue(1, Filler(4)).fold({ }, { })
                         sends.close()
-                        for (size in sizes) out.write(1, Filler(size)).fold({ }, { })
+                        for (size in sizes) out.queue(1, Filler(size)).fold({ }, { })
                         testScheduler.runCurrent()
                         sends.flushed(Deadline.UntilClosed)
                         val what = "$route $sizes, wrote before the close: $wroteBefore"

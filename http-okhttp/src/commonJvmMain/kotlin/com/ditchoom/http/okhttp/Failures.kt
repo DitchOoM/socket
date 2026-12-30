@@ -7,10 +7,10 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import okhttp3.HttpUrl
 import java.io.EOFException
@@ -64,7 +64,7 @@ internal fun ioFailure(
 ): IOException {
     val own = if (sent == Sent.Never) HttpCallFailure.NotSent(why) else HttpCallFailure.NoResponse(why)
     return when (why) {
-        is Unreachable -> transport(why.why, own)
+        is NotOpened -> transport(why.why, own)
         is Untrusted -> trust(why.why, own)
         is Silent -> SocketTimeoutException("timeout").apply { initCause(own) }
         is LengthMismatch -> ProtocolException("expected ${why.declared} bytes but received ${why.sent}").apply { initCause(own) }

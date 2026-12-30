@@ -5,9 +5,9 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -38,7 +38,7 @@ class DialCheckPoolTests {
             assertEquals(1, net.dials(ShopOrigin.host.toString()), "the first client keeps its connection")
 
             val failure = checked.orders(1).fold({ error("answered over a connection the check did not see") }, { it })
-            assertIs<TransportFailure.Connect.NotAllowed>(assertIs<Unreachable>(failure).why)
+            assertIs<TransportFailure.Connect.NotAllowed>(assertIs<NotOpened>(failure).why)
             assertEquals(1, net.dials(ShopOrigin.host.toString()))
         }
 }

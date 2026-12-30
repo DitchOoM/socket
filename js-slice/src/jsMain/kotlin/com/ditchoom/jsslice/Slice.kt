@@ -25,8 +25,8 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.ScopeEnded
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -162,7 +162,7 @@ fun connect(
 internal fun Failure.slice(): SliceFailure =
     SliceFailure(
         when (this) {
-            is Unreachable -> "unreachable"
+            is NotOpened -> "unreachable"
             is Untrusted -> "untrusted"
             is NoCommonProtocol -> "noCommonProtocol"
             is ScopeEnded -> "scopeEnded"

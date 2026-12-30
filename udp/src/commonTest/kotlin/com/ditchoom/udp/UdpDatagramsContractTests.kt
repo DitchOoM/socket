@@ -14,6 +14,7 @@ import com.ditchoom.io.testkit.contract.ReceiverPort
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -71,8 +72,11 @@ private class BoundReceiver(
     override suspend fun bindAgain() = UdpSocket.bind(at, bufferFactory = datagramMemory()).close()
 }
 
-/** The fabric's mailbox holds this many datagrams: a flood of sends past it is the full queue the contract forces. */
+/** The fabric's mailbox holds this many datagrams. */
 private const val MAILBOX = 16
+
+/** The sender's room is the receiver's mailbox, which only a receive empties: nothing drains it while the contract sends. */
+private val MAILBOX_FULL = FullQueue.CanBeForced(MAILBOX, EmptyCoroutineContext)
 
 internal class MemoryOnePeerDatagramsContractTests : DatagramsContract() {
     override suspend fun rig(): DatagramsRig {
@@ -83,7 +87,7 @@ internal class MemoryOnePeerDatagramsContractTests : DatagramsContract() {
             sender,
             receiver,
             senderAsSeenByReceiver = a,
-            fullQueue = FullQueue.CanBeForced,
+            fullQueue = MAILBOX_FULL,
             receiverPort = ReceiverPort.NoneOfItsOwn,
         )
     }
@@ -99,7 +103,7 @@ internal class MemoryAnyPeerDatagramsContractTests : DatagramsContract() {
             net.bind(b),
             to = b,
             senderAsSeenByReceiver = a,
-            fullQueue = FullQueue.CanBeForced,
+            fullQueue = MAILBOX_FULL,
             receiverPort = ReceiverPort.NoneOfItsOwn,
         )
     }

@@ -762,7 +762,11 @@ class PeerLeftARequestUnfinished:
     request, a short write it never resumed, so there was nothing complete for us to answer. What arrived of each
     unfinished stream is a nonempty prefix, shorter than every request line the runner reports it left empty (`GET
     /<file>` and a CRLF, the stock quiche client's HTTP/0.9 request). The runner compares the downloads in turn and stops
-    at the first wrong one (`_check_files`), so it names at least one empty download and never more than were cut."""
+    at the first wrong one (`_check_files`), so it names at least one empty download and never more than were cut.
+
+    The runner compares the downloads only when a container's exit with code 0 is in the output. This client exits 254, so
+    it does so only if our server's exit was printed before the containers were taken down. Where it did not, no download
+    is named, and each cut is held to the line the client's own log says it wrote on that stream."""
 
     kind = "peer-left-a-request-unfinished"
 
@@ -780,9 +784,15 @@ class PeerLeftARequestUnfinished:
             for c, n in zip(connections, unfinished)
         )
         files = test_evidence.get("runner", {}).get("empty_download_files", [])
-        shortest = min((len(f"GET /{name}\r\n") for name in files), default=0)
         cuts = [b for c in connections for b in c.get("peer_unfinished_stream_bytes", [])]
-        prefixes = 1 <= len(files) <= unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
+        exits = test_evidence.get("exits", {})
+        if files or not exits.get(peer_role) or 0 in exits.values():
+            shortest = min((len(f"GET /{name}\r\n") for name in files), default=0)
+            prefixes = 1 <= len(files) <= unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
+        else:
+            written = [r for c in connections for r in c.get("peer_unfinished_requests", [])]
+            shortest = min((r["line"] for r in written), default=0)
+            prefixes = unanswered == len(cuts) == len(written) and all(0 < r["bytes"] < r["line"] for r in written)
         if unanswered and accounted and prefixes:
             return Matched(
                 f"peer gave up on {unanswered} request(s) after its idle timeout; we answered the {connections[0]['fin_sent_streams']} "
@@ -1566,8 +1576,35 @@ class FrameEncodingErrorFromZeroLengthCidPeer:
         return NotMatched()
 
 
+# The results of a move our client let pass without opening a path, on what the peer told it: no probe is owed.
+REFUSED_BEFORE_A_PROBE = ("PeerForbids", "NoSpareConnectionId")
+MOVED = "Succeeded"
+
+
+def move_never_probed(test_evidence):
+    """Whether a move of ours was tried and not carried without the evidence showing a PATH_CHALLENGE sent for it: the peer
+    was never asked, so nothing it did after is why (runs 52707101044 and 52736480309)."""
+    moves = test_evidence.get("moves", [])
+    if not moves:
+        unmoved = [m["first_unmoved"] for m in test_evidence.get("migrations", []) if "first_unmoved" in m]
+        return any(result not in REFUSED_BEFORE_A_PROBE for result in unmoved)
+    tried = [m for m in moves if m["result"] != MOVED and m["result"] not in REFUSED_BEFORE_A_PROBE]
+    return any(m.get("path_challenges_tx", 0) == 0 for m in tried)
+
+
+def refusing_moves_never_probed(signature):
+    """[signature], matching no run with a move of ours that hung or failed unprobed: ours, whatever else the peer did."""
+    shown = signature.match
+
+    def match(self, test_evidence, peer_role):
+        return NotMatched() if move_never_probed(test_evidence) else shown(self, test_evidence, peer_role)
+
+    signature.match = match
+    return signature
+
+
 SIGNATURES = {
-    s.kind: s
+    s.kind: refusing_moves_never_probed(s)
     for s in (
         PeerExceededStreamLimit,
         PeerChallengeLostBeforeUs,

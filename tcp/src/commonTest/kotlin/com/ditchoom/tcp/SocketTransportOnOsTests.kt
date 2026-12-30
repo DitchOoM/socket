@@ -28,9 +28,9 @@ import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.testkit.view
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.sansio.Frames
 import com.ditchoom.transport.sansio.Send
@@ -86,7 +86,7 @@ class SocketTransportOnOsTests {
             clock.advance(150.milliseconds)
             val last = withTimeout(10.seconds) { closed.await() }.last
             assertEquals(3, ends, "dialled again after each wait until the plan gave up")
-            assertIs<Unreachable>(last, "was $last")
+            assertIs<NotOpened>(last, "was $last")
         }
 
     @Test
@@ -112,7 +112,7 @@ class SocketTransportOnOsTests {
                     TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked().withRedialHints(hints)),
                 )
             assertTrue(waits >= 2, "each wait between the three dials went to the config's hints: $waits")
-            assertIs<Unreachable>(closed.last, "was ${closed.last}")
+            assertIs<NotOpened>(closed.last, "was ${closed.last}")
         }
 
     @Test

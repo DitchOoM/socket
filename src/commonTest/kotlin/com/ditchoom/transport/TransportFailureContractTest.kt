@@ -90,7 +90,7 @@ class TransportFailureContractTest : FailureTreeContract() {
     fun aSessionDialsOnAtItsUsualPaceWhenTheNetworkSaidNothingOfTheAddress() {
         fun longest(why: DialRefusal): Duration =
             Reconnect.Exponential
-                .decide(Unreachable(notAllowed(why), ENDPOINT), 20, Nanos(0))
+                .decide(NotOpened(notAllowed(why), ENDPOINT), 20, Nanos(0))
                 .fold({ error("gave up") }, { it.raw.nanoseconds })
         assertTrue(longest(DialRefusal.TranslationUnknown(ResolveFailure.TimedOut)) in 15.seconds..30.seconds)
         assertTrue(longest(DialRefusal.CloudInternal) in 5.minutes..10.minutes)
@@ -243,6 +243,7 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Timeout.StreamOpen(1.seconds, STALL),
             TransportFailure.Resource.OutOfMemory(),
             TransportFailure.Resource.DescriptorsExhausted(EXHAUSTION),
+            TransportFailure.Resource.NoSocket(),
             TransportFailure.Tls.NoApplicationProtocol(emptyList<ApplicationProtocol>()),
             TransportFailure.Tls.CertificateHashPinning(CertificateHashPinningFailure.NoPeerCertificate),
             TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
@@ -329,6 +330,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Timeout.StreamOpen -> "TimeoutStreamOpen"
         is TransportFailure.Resource.OutOfMemory -> "ResourceOutOfMemory"
         is TransportFailure.Resource.DescriptorsExhausted -> "ResourceDescriptorsExhausted"
+        is TransportFailure.Resource.NoSocket -> "ResourceNoSocket"
         is TransportFailure.Tls.NoApplicationProtocol -> "NoApplicationProtocol"
         is TransportFailure.Tls.CertificateHashPinning -> "CertificateHashPinning"
         is TransportFailure.Tls.ServerCertificateRejected -> "ServerCertificateRejected"

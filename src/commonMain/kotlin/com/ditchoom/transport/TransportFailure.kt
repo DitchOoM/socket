@@ -35,7 +35,7 @@ import kotlin.time.Duration
  * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied, NoAllowedNetwork, ChoosesNoNetwork
  * ├── UnknownHost  NoAddress, ResolveFailed
  * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write, StreamOpen
- * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
+ * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial), NoSocket
  * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
  *               ClientCertificateRejected, IdentityUnusable
  * └── Io        IoFault.* (CallRejected and Unmapped among them)
@@ -349,8 +349,8 @@ sealed interface TransportFailure : Failure {
     }
 
     /**
-     * A listening socket could not be bound. Always the open phase: nothing was bound and nothing was accepted. [platform] is the
-     * platform's own words, diagnostic only.
+     * A socket could not be bound to the local address or port the call names: a listening one, a datagram one, or the `from` of an
+     * `openUdp`. Always the open phase: nothing was bound and nothing was accepted. [platform] is the platform's own words, diagnostic only.
      */
     sealed interface Listen : TransportFailure {
         /** What the platform said beyond the leaf. Diagnostic only. */
@@ -554,6 +554,15 @@ sealed interface TransportFailure : Failure {
             override val description: String get() = "Socket could not be created: ${exhaustion.description}" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.busy
         }
+
+        /** The system made no datagram socket, or none it could tell the address of, and did not say what it ran out of. It passes. */
+        @Value
+        class NoSocket(
+            override val platform: PlatformDetail = PlatformDetail.None,
+        ) : Resource {
+            override val description: String get() = "The system made no socket" + platform.suffix()
+            override val kind: FailureKind get() = FailureKind.busy
+        }
     }
 
     /** Certificate, handshake, ALPN, pinning, identity and trust failures. The leaves of the TLS stack's own faults are [TlsFault]. */
@@ -625,7 +634,7 @@ sealed interface TransportFailure : Failure {
 
 private fun reasonSuffix(reason: String): String = if (reason.isEmpty()) "" else " (\"$reason\")"
 
-/** What the platform said about a failure beyond its leaf: its own text, or nothing. Diagnostic only; never branch on it. */
+/** What the platform said about a failure beyond its leaf: its own text or number, what it threw, or nothing. Diagnostic only; never branch on it. */
 sealed interface PlatformDetail {
     /** The platform said nothing more. */
     data object None : PlatformDetail
@@ -636,16 +645,34 @@ sealed interface PlatformDetail {
         val text: String,
     ) : PlatformDetail
 
+    /** The number the platform gave: an errno, or an error of Network.framework. */
+    @Value
+    class Code(
+        val code: PlatformCode,
+    ) : PlatformDetail
+
+    /** What the platform threw and this library does not classify: the exception has the words. */
+    @Value
+    class Thrown(
+        val cause: Throwable,
+    ) : PlatformDetail
+
     companion object {
         /** What a platform call's message says: its words, or nothing when it gave none. */
         fun of(message: String?): PlatformDetail = if (message == null) None else Text(message)
     }
 
     /** The platform's words, or [default] when it said nothing. */
-    fun textOr(default: String): String = if (this is Text) text else default
+    fun textOr(default: String): String =
+        when (this) {
+            None -> default
+            is Text -> text
+            is Code -> code.toString()
+            is Thrown -> cause.toString()
+        }
 
     /** A message tail: ` (text)`, or nothing. */
-    fun suffix(): String = if (this is Text) " ($text)" else ""
+    fun suffix(): String = if (this is None) "" else " (${textOr("")})"
 }
 
 /**

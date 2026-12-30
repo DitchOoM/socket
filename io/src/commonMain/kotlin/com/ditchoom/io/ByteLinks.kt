@@ -27,8 +27,24 @@ interface ByteIn {
 }
 
 /**
- * The sending half of a link of ordered bytes. [send] from any number of coroutines: each call's bytes go out whole, and
- * one caller's calls in the order it made them.
+ * The sending half of a link of ordered bytes. [write], [queue] and [flush] from any number of coroutines: each call's bytes go out whole, and
+ * one caller's calls in the order it made them, whichever of the three they are. Between two callers the order is that of their calls when one
+ * returned before the other was made, and open when they ran at the same time.
+ *
+ * **What an answer says.** [queue]: the message is in our memory. [write], in every form: the link took it, and all that was queued before it.
+ * [flush]: the link took what was queued. The link taking a message is, by what is under it:
+ *
+ * - TCP, with TLS too: the operating system has the bytes (they are in its send buffer). On Apple that is Network.framework, which copied them
+ *   and may still send them later; a failure it meets then is answered by the next call.
+ * - a tunnel, and a stream of HTTP/2: the peer's windows let the bytes go, and the connection under it wrote them as above.
+ * - a stream over QUIC (WebTransport and HTTP/3 content over it too): the QUIC connection has them, in its send queue in this process. It sends
+ *   and repeats them with no further call; they reach the operating system as the peer's windows and the congestion control allow.
+ * - a stream of the browser: the browser has them. A file: the system has them, not the disk ([flush]).
+ *
+ * On none of them does it say that the peer has read the bytes, or has got them: only an answer of the peer says that.
+ *
+ * **What becomes of a queued message.** It leaves by itself, soon ([queue]). [SendStream.closeWrite] and a graceful close send it before our end. An immediate end (`abort`, a
+ * reset) drops it. When the connection dies it is dropped, and the next [queue], [write] or [flush] answers why. A cancelled caller changes nothing for it.
  *
  * One call is one message, however many buffers or pieces it was given. A write whose caller leaves, or whose deadline passes, before
  * any of it went sends nothing, and the link goes on. With a part of it gone, either the rest still goes or the direction is cut: the

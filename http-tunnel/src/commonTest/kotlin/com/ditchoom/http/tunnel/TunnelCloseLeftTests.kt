@@ -19,7 +19,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.EngineApi
 import kotlinx.coroutines.CoroutineStart
@@ -45,7 +45,7 @@ class TunnelCloseLeftTests {
         val writing =
             backgroundScope.launch(
                 start = CoroutineStart.UNDISPATCHED,
-            ) { repeat(5) { stream.write("four", FourLetters).let { } } }
+            ) { repeat(5) { stream.queue("four", FourLetters).let { } } }
         runCurrent()
         val closing = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { stream.close() }
         runCurrent()

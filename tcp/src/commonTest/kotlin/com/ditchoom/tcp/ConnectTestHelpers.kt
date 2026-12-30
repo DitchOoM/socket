@@ -6,10 +6,10 @@ import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.Tls
 import kotlin.test.assertTrue
@@ -39,7 +39,7 @@ internal suspend fun dialFailure(
 internal fun assertTlsRefused(why: Failure) {
     when (why) {
         is Untrusted -> Unit
-        is Unreachable ->
+        is NotOpened ->
             assertTrue(
                 why.why is TransportFailure.Tls ||
                     why.why is TlsFault.HandshakeFailed ||

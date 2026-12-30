@@ -1,0 +1,43 @@
+name: "Foreign servers and the harness certificates"
+description: >-
+  What a Linux lane needs before the suites that talk to servers we did not write: the harness TLS certificates, trusted by the system
+  and by the JDKs the tests run on, and (with `http3: true`) the HTTP/3 servers aioquic, quic-go and masque-go and the QPACK oracle
+  ls-qpack in Docker. The same scripts build-linux.yaml's lanes call. The QUIC harness of :quic-quiche:jvmTest starts itself (harnessUp).
+
+inputs:
+  http3:
+    description: "`true` also starts the HTTP/3 servers and the QPACK oracle"
+    required: false
+    default: "false"
+  jdk-homes:
+    description: "More JDK homes that must trust the certificates, separated by spaces (JAVA_HOME always does)"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Harness certificates, trusted by the system and the JDKs
+      shell: bash
+      env:
+        MORE_HOMES: ${{ inputs.jdk-homes }}
+      run: |
+        set -euo pipefail
+        bash test-harness/tls/gen-certs.sh
+        sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
+        sudo update-ca-certificates
+        # shellcheck disable=SC2086 # a list of paths without spaces
+        for home in ${JAVA_HOME:-} $MORE_HOMES; do
+          sudo keytool -delete -alias harness-root -keystore "$home/lib/security/cacerts" -storepass changeit > /dev/null 2>&1 || true # absent on a fresh runner
+          sudo keytool -importcert -trustcacerts -file test-harness/tls/certs/ca.crt -alias harness-root \
+            -keystore "$home/lib/security/cacerts" -storepass changeit -noprompt
+        done
+    - name: HTTP/3 servers and the QPACK oracle
+      if: ${{ inputs.http3 == 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        http3/docker-interop/run-server.sh start
+        http3/docker-interop/run-quicgo.sh start
+        http3/docker-interop/run-masquego.sh start
+        http3/qpack-diff/run-qpack-diff.sh start

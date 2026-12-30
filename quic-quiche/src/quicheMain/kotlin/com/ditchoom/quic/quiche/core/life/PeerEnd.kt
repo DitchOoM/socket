@@ -18,20 +18,21 @@ internal sealed interface PeerEnd {
     ) : PeerEnd
 }
 
-/** The peer's close of one connection, told with who was known to be the peer when it is read. */
+/** The peer's close of one connection, told with who can have sent it. */
 @Confined
 internal class PeersWord(
     private val q: QuicheConnRef,
     private val factory: BufferFactory,
+    proof: ServerProof,
 ) {
-    private var known = PeerKnown.NotChecked
+    private var sent: CloseSender = CloseSender.TheHandshakesPeer(proof)
 
-    /** Once, before the output held for the check leaves: a server's word on what we sent comes after it. [known] is what the check says. */
-    fun serverPassed(known: PeerKnown) {
-        this.known = known
+    /** The datagram that brought the close is one anybody can have written. */
+    fun byAnybody() {
+        sent = CloseSender.Anybody
     }
 
-    fun end(): PeerEnd = q.peerEnd(factory, known)
+    fun end(): PeerEnd = q.peerEnd(factory, sent)
 }
 
 /**
@@ -40,12 +41,12 @@ internal class PeersWord(
  */
 private fun QuicheConnRef.peerEnd(
     factory: BufferFactory,
-    known: PeerKnown,
+    sent: CloseSender,
 ): PeerEnd =
     when (val close = api.connPeerClose(handle, 0L, 0)) {
         is QuichePeerClose.NotClosed -> PeerEnd.NotClosed
         is QuichePeerClose.Transport ->
-            PeerEnd.Closed(ConnEnd.ByPeerTransport(close.error, close.frame, reasonOf(close.reasonLength, factory), known))
+            PeerEnd.Closed(ConnEnd.ByPeerTransport(close.error, close.frame, reasonOf(close.reasonLength, factory), sent))
         is QuichePeerClose.Application ->
             PeerEnd.Closed(ConnEnd.ByPeerApplication(close.code, reasonOf(close.reasonLength, factory)))
     }

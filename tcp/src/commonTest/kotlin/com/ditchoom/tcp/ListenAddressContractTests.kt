@@ -11,10 +11,10 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testshared.onAPortNoSystemHandsOut
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -192,7 +192,7 @@ class ListenAddressContractTests {
 
     /** Windows repeats a refused SYN for about 2 s, and a firewall may drop it: no answer there, a refusal elsewhere. */
     private fun notReached(why: Failure): NotReached =
-        when (val failure = (why as? Unreachable)?.why) {
+        when (val failure = (why as? NotOpened)?.why) {
             is TransportFailure.Connect.Refused -> NotReached.Refused
             is TransportFailure.Timeout.Connect, is TransportFailure.Connect.OsTimedOut -> NotReached.NoAnswer
             else -> fail("neither refused nor unanswered: $failure ($why)")

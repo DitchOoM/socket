@@ -609,7 +609,7 @@ internal class LinuxTcpConnection(
         buffers.movedPastWritten()
     }
 
-    /** The writer for runs of codec writes: the descriptor's while it is open, never under TLS (its writes wrap through SSL). */
+    /** The writer for the queue's runs: the descriptor's while it is open, never under TLS (its writes wrap through SSL). */
     private fun packerNow(): PackingWriter? = if (ssl == null && descriptor.isOpen) packer.value else null
 
     /**
@@ -930,7 +930,7 @@ internal class LinuxTcpConnection(
 
     override suspend fun close() {
         descriptor.askClose()
-        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        // What is queued leaves first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 

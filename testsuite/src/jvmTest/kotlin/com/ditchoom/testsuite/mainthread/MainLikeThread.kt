@@ -2,16 +2,12 @@ package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import reactor.blockhound.BlockHound
 import reactor.blockhound.BlockingOperationError
 import reactor.blockhound.integration.BlockHoundIntegration
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.LinkedTransferQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -62,9 +58,8 @@ object MainThreadSafety {
             builder
                 .nonBlockingThreadPredicate { current -> current.or { it is MainLikeThread } }
                 // The main-like thread's own machinery, not work it was given: its idle wait for the next
-                // task (a looper waiting for a message) and its exit when the test shuts it down.
-                .allowBlockingCallsInside("java.util.concurrent.ThreadPoolExecutor", "getTask")
-                .allowBlockingCallsInside("java.util.concurrent.ThreadPoolExecutor", "processWorkerExit")
+                // task (a looper waiting for a message).
+                .allowBlockingCallsInside(HandOverThread::class.java.name, HandOverThread.IDLE_WAIT)
                 // BlockHound's defaults cover file and socket I/O, sleeping and parking. These are the
                 // blocking calls it does not know about that a first network operation can make.
                 // DNS: every InetAddress lookup ends in one of these natives.
@@ -111,12 +106,12 @@ fun runOnMainLike(
 ) {
     MainThreadSafety.install()
     MainThreadSafety.drain()
-    // A queue without a lock: whoever resumes a coroutine here, a loop's thread too, never waits for the one that takes from it.
-    val executor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedTransferQueue()) { MainLikeThread(it) }
+    // Whoever resumes a coroutine here, a loop's thread too, takes no lock for it, whatever the main-like thread does meanwhile.
+    val main = HandOverThread { MainLikeThread(it) }
     var failure: Throwable? = null
     try {
         recordedBlocking {
-            withContext(executor.asCoroutineDispatcher()) {
+            withContext(main) {
                 check(Thread.currentThread() is MainLikeThread) { "not on the main-like thread" }
                 withTimeout(timeout) { block() }
             }
@@ -124,7 +119,7 @@ fun runOnMainLike(
     } catch (t: Throwable) {
         failure = t
     } finally {
-        executor.shutdownNow()
+        main.close()
     }
     val violations = MainThreadSafety.drain()
     if (violations.isNotEmpty()) {

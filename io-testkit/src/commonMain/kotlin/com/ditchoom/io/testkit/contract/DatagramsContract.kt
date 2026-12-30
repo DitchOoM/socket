@@ -19,6 +19,7 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.JupiterTest
+import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Runnable
@@ -43,10 +44,16 @@ import kotlin.time.Duration.Companion.seconds
 @ExperimentalIoApi
 sealed interface FullQueue {
     /**
-     * A flood of sends is certain to find the room full (a send queue with a fixed bound the sender can outrun): the contract
-     * asserts that one send answers [DatagramSend.Dropped.Full].
+     * The room is a queue of [bound] datagrams, empty when the rig is made, and nothing takes from it while the contract sends in
+     * [undrained]: the dispatcher of the one thread that drains it, or `EmptyCoroutineContext` where only a receive does. The contract
+     * asserts that [bound] sends are [DatagramSend.Sent] and the next one is [DatagramSend.Dropped.Full], then that room comes back
+     * ([DatagramsRig.awaitRoom]). A queue that is merely slower to drain than a sender is to fill is not this: that is a race.
      */
-    data object CanBeForced : FullQueue
+    @Value
+    class CanBeForced(
+        val bound: Int,
+        val undrained: CoroutineContext,
+    ) : FullQueue
 
     /**
      * The room is the host's (a kernel socket buffer on loopback never fills, because the receiver's drops are silent): the
@@ -55,11 +62,14 @@ sealed interface FullQueue {
     data object HostDecides : FullQueue
 
     /**
-     * A flood is certain to find the room full, as for [CanBeForced], but this rig cannot see the engine's room event: its queue is
-     * the one another rig's endpoint type shares and proves. The contract asserts that a send answers [DatagramSend.Dropped.Full]
-     * and nothing about when room is back.
+     * The room can be filled as for [CanBeForced], but this rig cannot see the engine's room event: its queue is the one another rig's
+     * endpoint type shares and proves. The contract asserts the full queue and nothing about when room is back.
      */
-    data object CanBeForcedRoomIsAnotherRigs : FullQueue
+    @Value
+    class CanBeForcedRoomIsAnotherRigs(
+        val bound: Int,
+        val undrained: CoroutineContext,
+    ) : FullQueue
 }
 
 /** What a rig's receiver holds of the system's, and how the contract gets it back. */
@@ -203,33 +213,36 @@ abstract class DatagramsContract {
     fun aFullQueueAnswersFullAndNeverWaits() =
         runTest {
             withRig { rig ->
-                var sawFull = false
-                var sends = 0
-                val payload = payloadOf(64, 2) // borrowed by every send: one buffer serves the whole flood
-                // A bound, not a race: every answer is read, and the loop ends at the first Full or after the bound.
-                while (sends < FLOOD && !sawFull) {
-                    val answer = sendWithoutSuspending(rig, payload)
-                    if (answer === DatagramSend.Dropped.Full) {
-                        sawFull = true
-                    } else {
-                        assertSame(DatagramSend.Sent, answer, "a flood answered $answer: only Sent and Full are the room running out")
-                    }
-                    sends++
-                }
-                when (rig.fullQueue) {
-                    FullQueue.CanBeForced -> {
-                        assertTrue(sawFull, "$FLOOD sends never found the room full")
+                val payload = payloadOf(64, 2) // borrowed by every send: one buffer serves them all
+                when (val queue = rig.fullQueue) {
+                    is FullQueue.CanBeForced -> {
+                        assertFullAfter(queue.bound, queue.undrained, rig, payload)
                         // Room comes back as the receiver takes a datagram, and as the engine drains its own queue: Full is a state
                         // of the moment, not an end. The rig names the engine's event, awaited once; then one send is asserted.
                         receiveOne(rig) { it.copy() }.freeIfNeeded()
                         withContext(kotlinx.coroutines.Dispatchers.Default) { rig.awaitRoom() }
                         assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payload), "a send after room was made")
                     }
-                    FullQueue.CanBeForcedRoomIsAnotherRigs -> assertTrue(sawFull, "$FLOOD sends never found the room full")
-                    FullQueue.HostDecides -> Unit
+                    is FullQueue.CanBeForcedRoomIsAnotherRigs -> assertFullAfter(queue.bound, queue.undrained, rig, payload)
+                    FullQueue.HostDecides ->
+                        repeat(FLOOD) {
+                            val answer = sendWithoutSuspending(rig, payload)
+                            assertTrue(answer === DatagramSend.Sent || answer === DatagramSend.Dropped.Full, "a flood answered $answer")
+                        }
                 }
             }
         }
+
+    /** One step in [undrained], which holds what drains the queue until the last answer is in. */
+    private suspend fun assertFullAfter(
+        bound: Int,
+        undrained: CoroutineContext,
+        rig: DatagramsRig,
+        payload: ReadBuffer,
+    ) = withContext(undrained) {
+        repeat(bound) { assertSame(DatagramSend.Sent, sendWithoutSuspending(rig, payload), "send ${it + 1} of the $bound that fit") }
+        assertSame(DatagramSend.Dropped.Full, sendWithoutSuspending(rig, payload), "the send after the $bound that fit")
+    }
 
     @Test
     @JupiterTest

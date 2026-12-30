@@ -18,10 +18,10 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ProtocolNegotiation
@@ -169,7 +169,7 @@ class ConnectShapeTests {
             var ran = false
             val why = connectTcp(Dial(LOOPBACK, REFUSED_PORT)) { ran = true }.fold({ fail("connected") }, { it })
             assertFalse(ran, "the block runs only on a connection")
-            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why).why)
         }
 
     @Test
@@ -177,12 +177,12 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val config = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
-            assertIs<TransportFailure.UnknownHost>(assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
+            assertIs<TransportFailure.UnknownHost>(assertIs<NotOpened>(dialFailure("nowhere.example", 9, config)).why)
         }
 
     /**
      * The shape, on the fake network in virtual time: a host that never answers ends the dial at its connect timeout as
-     * Unreachable(Timeout.Connect), never as a cancellation and never as anything the outside network decides. That a real
+     * NotOpened(Timeout.Connect), never as a cancellation and never as anything the outside network decides. That a real
      * engine enforces the limit is `ConnectTimeoutRealTests` (a destination on this machine that stays silent): JVM in `ConnectTimeoutRealTests`, Apple and Linux native in
      * `ConnectTimeoutRealNativeTests`. Node has none: it cannot bind a port without listening, and its listener accepts at once, so
      * no local destination stays silent there; its limit is the virtual-time row above plus Node's own timer in `NodeSocketClient`.
@@ -199,7 +199,7 @@ class ConnectShapeTests {
                 TcpConnection
                     .connect(Dial(SILENT_HOST, 9), config, ClientTls.Plaintext, TcpOptions.Default, Reach.Through(net))
                     .fold({ it.close().let { fail("connected") } }, { it })
-            val unreachable = assertIs<Unreachable>(why, "was $why")
+            val unreachable = assertIs<NotOpened>(why, "was $why")
             val timeout = assertIs<TransportFailure.Timeout.Connect>(unreachable.why, "was ${unreachable.why}")
             assertEquals(1.seconds, timeout.deadline)
             assertEquals(1000L, testScheduler.currentTime - started, "ended at the limit, in virtual time")
@@ -258,7 +258,7 @@ class ConnectShapeTests {
                     },
                 )
             for ((way, dial) in ways) {
-                val why = assertIs<Unreachable>(dial(Reach.Through(net)), way).why
+                val why = assertIs<NotOpened>(dial(Reach.Through(net)), way).why
                 assertEquals(1.seconds, assertIs<TransportFailure.Timeout.Connect>(why, way).deadline, way)
                 val inside = CancellationException("from inside")
                 assertSame(inside, assertIs<End.Threw>(dial(Reach.Through(EndsIn { inside })), way).cause, way)
@@ -315,7 +315,7 @@ class ConnectShapeTests {
                     it.close()
                     fail("still bound")
                 }, { it })
-            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why).why)
         }
 
     @Test

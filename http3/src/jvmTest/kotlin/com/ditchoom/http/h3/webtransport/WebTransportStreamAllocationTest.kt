@@ -17,6 +17,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
@@ -72,7 +73,7 @@ class WebTransportStreamAllocationTest {
     fun bytesSentOnASessionStreamAllocateTheCoresSendAndNoMore() =
         session { core, quic ->
             val send = core.openedUni()
-            send.write(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
+            send.queue(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
             val raw = quic.openUni().getOrElse { fail("no stream was opened: $it") }
             val bytes = BufferPool.io.allocate(TickCodec.SIZE.bytes)
             repeat(TickCodec.SIZE) { bytes.writeByte(it.toByte()) }
@@ -103,7 +104,7 @@ class WebTransportStreamAllocationTest {
         session { core, quic ->
             val stream = core.openedBidi()
             // Each stream's first value (ours with the header) has the peer answer with every frame of the test.
-            stream.send.write(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
+            stream.send.queue(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
             stream.send.closeWrite().fold({ }, { fail("not finished: $it") })
             val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
@@ -141,7 +142,7 @@ class WebTransportStreamAllocationTest {
     fun aReadOnASessionStreamAllocatesTheCoresReadAndOneContinuation() =
         session { core, quic ->
             val stream = core.openedBidi()
-            stream.send.write(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
+            stream.send.queue(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
             stream.send.closeWrite().fold({ }, { fail("not finished: $it") })
             val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)

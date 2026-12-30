@@ -124,8 +124,9 @@ private sealed interface NodeInterface {
     ) : NodeInterface
 }
 
-private fun nodeCodeOf(thrown: Throwable): PlatformCode.Node {
-    val code = thrown.asDynamic().code
+/** The `code` of an error Node gave, by its name. */
+internal fun nodeCodeOf(error: dynamic): PlatformCode.Node {
+    val code = error?.code
     return if (jsTypeOf(code) == "string") PlatformCode.Node.Code(code as String) else PlatformCode.Node.NoCode
 }
 

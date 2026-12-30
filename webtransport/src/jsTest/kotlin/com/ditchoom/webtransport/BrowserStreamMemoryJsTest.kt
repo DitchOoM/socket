@@ -3,6 +3,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.queue
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.testkit.flight.recordedTest
@@ -24,7 +25,7 @@ class BrowserStreamMemoryJsTest {
                 val memory = CountsOut()
                 val session = CompletableDeferred<End>()
                 val stream = BrowserSendStream(writer(refused), session, memory)
-                (if (codec) stream.write(7, Number) else stream.write { writeInt(7) }).fold({ }, { })
+                (if (codec) stream.queue(7, Number) else stream.write { writeInt(7) }).fold({ }, { })
                 stream.scopedSends.flushed(Deadline.UntilClosed)
                 end(stream, session)
                 assertTrue(memory.taken > 0, "the stream took no memory, so the test measures nothing")

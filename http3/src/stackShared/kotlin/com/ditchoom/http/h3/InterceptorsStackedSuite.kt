@@ -65,9 +65,9 @@ import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -230,7 +230,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         connectQuic(Quiche, Dial("localhost", gone), com.ditchoom.http.h3.client.H3, clientQuicOptions, config)
                             .fold({ fail("connected to nothing") }, { it })
                     }
-                assertIs<Unreachable>(why, "was $why")
+                assertIs<NotOpened>(why, "was $why")
                 assertEquals(2, inner.count("Dial"), "${inner.calls}")
             }
         }

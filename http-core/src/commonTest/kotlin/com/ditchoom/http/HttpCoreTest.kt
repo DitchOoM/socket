@@ -187,10 +187,10 @@ class HttpCoreTest {
     private fun said(why: HttpFailure): String =
         when (why) {
             is NotProcessed -> "not processed ${why.code.describe()}"
-            is Later -> "${why.status} ${why.hint}"
+            is AnsweredLater -> "${why.status} ${why.hint}"
             is NeitherConnected -> "neither ${why.http3} nor ${why.tcp}"
             is Silent -> "silent ${why.wait}"
-            is Refused -> "refused ${why.status}"
+            is AnsweredNo -> "refused ${why.status}"
             is HeadTooLarge -> "head ${why.asked} > ${why.allowed}"
             is ResponseTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
@@ -211,8 +211,8 @@ class HttpCoreTest {
     fun failuresHaveTheirKindAndBranchExhaustively() {
         fun text(f: Failure): String = "${f.kind.retry}: ${if (f is HttpFailure) said(f) else "$f"}"
         assertEquals("Soon: not processed NONE", text(NotProcessed(EndCode.None)))
-        assertEquals("After(2s): 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
-        assertEquals("NotAsIs: refused 404", text(Refused(Status.NotFound, Evidence.None)))
+        assertEquals("After(2s): 503 After(2s)", text(AnsweredLater(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
+        assertEquals("NotAsIs: refused 404", text(AnsweredNo(Status.NotFound, Evidence.None)))
         assertEquals("NotAsIs: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
         assertEquals("NotAsIs: content > 8", text(ResponseTooLarge(8.bytes, Evidence.None)))
         assertEquals("NotAsIs: interims > 100", text(TooManyInterimHeads(100)))
@@ -229,8 +229,8 @@ class HttpCoreTest {
     fun anErrorBodyIsLentToTheHandlingBlock() {
         val budget = EvidenceBudget()
         for (make in listOf<(Evidence) -> Failure>(
-            { Refused(Status.NotFound, it) },
-            { Later(Status.ServiceUnavailable, RetryHint.Unstated, it) },
+            { AnsweredNo(Status.NotFound, it) },
+            { AnsweredLater(Status.ServiceUnavailable, RetryHint.Unstated, it) },
             { Undecodable.WrongFormat(IllegalArgumentException("bad"), it) },
         )) {
             val failed: Outcome<Unit> = Outcome.failed(make(budget.capture(4, 4) { 'a'.code.toByte() }))

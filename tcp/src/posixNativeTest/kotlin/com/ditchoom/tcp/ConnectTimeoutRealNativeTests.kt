@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
@@ -52,7 +52,7 @@ class ConnectTimeoutRealNativeTests {
                     silent.awaitQueued()
                 }
                 val config = TransportConfig.Default.leaked().withConnectTimeout(1.seconds)
-                val why = assertIs<Unreachable>(dialFailure("127.0.0.1", silent.port, config))
+                val why = assertIs<NotOpened>(dialFailure("127.0.0.1", silent.port, config))
                 val timeout = assertIs<TransportFailure.Timeout.Connect>(why.why, "was ${why.why}")
                 assertEquals(1.seconds, timeout.deadline)
             } finally {

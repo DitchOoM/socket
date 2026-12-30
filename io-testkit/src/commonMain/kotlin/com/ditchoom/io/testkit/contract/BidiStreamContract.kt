@@ -12,6 +12,8 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.flush
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.JupiterTest
@@ -31,7 +33,9 @@ import kotlin.test.assertTrue
  *
  * - [com.ditchoom.io.SendStream.closeWrite] is a FIN: the peer reads every byte before it and then `PeerFinished`;
  * - the side that closed its write keeps reading, and the peer keeps writing;
- * - a codec write is a write: the FIN that follows it as the very last act leaves after its bytes, never before;
+ * - a `write` and a `flush` that answer success have handed over what was queued before them, in order, and the FIN that follows a queued message as
+ *   the very last act leaves after its bytes, never before;
+ * - after our own finish a queued message is refused, at once or by the flush after it, and a write of a value at once;
  * - our writes after it fail `WeFinished`, and closing twice is harmless;
  * - the two directions end independently, and bytes arrive in the order they were written;
  * - a clean end follows whole messages only, whichever coroutine wrote them, and whether their writes returned, were cancelled or ran out of
@@ -60,15 +64,47 @@ abstract class BidiStreamContract(
 
     @Test
     @JupiterTest
-    fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt() =
+    fun aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt() =
         runContractTest(factory) {
             val pair = factory.create()
-            pair.left.write("one ", FourLetters).mustSucceed()
-            pair.left.write("two!", FourLetters).mustSucceed()
+            pair.left.queue("one ", FourLetters).mustSucceed()
+            pair.left.queue("two!", FourLetters).mustSucceed()
             pair.left.closeWrite().mustSucceed()
             val read = pair.right.readToEnd()
             assertEquals("one two!", read.text)
             assertSame(End.PeerFinished, read.end)
+        }
+
+    /** The peer reads it all while our direction stays open: nothing of it waits for a finish. */
+    @Test
+    @JupiterTest
+    fun aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder() =
+        runContractTest(factory) {
+            val pair = factory.create()
+            pair.left.queue("one ", FourLetters).mustSucceed()
+            pair.left.queue("two ", FourLetters).mustSucceed()
+            pair.left.write("tri ", FourLetters).mustSucceed()
+            assertEquals("one two tri ", pair.right.read(atLeast = 12) { readString() }.fold({ it }, { "$it" }))
+            pair.left.queue("four", FourLetters).mustSucceed()
+            pair.left.write { writeText("five") }.mustSucceed()
+            assertEquals("fourfive", pair.right.read(atLeast = 8) { readString() }.fold({ it }, { "$it" }))
+            pair.left.queue("six ", FourLetters).mustSucceed()
+            pair.left.flush().mustSucceed()
+            assertEquals("six ", pair.right.read(atLeast = 4) { readString() }.fold({ it }, { "$it" }))
+            pair.left.closeWrite().mustSucceed()
+            assertSame(End.PeerFinished, pair.right.readToEnd().end)
+        }
+
+    /** A queue may take the message and leave the answer to the flush; no write may. */
+    @Test
+    @JupiterTest
+    fun aValueAfterCloseWriteFailsWeFinished() =
+        runContractTest(factory) {
+            val pair = factory.create()
+            pair.left.closeWrite().mustSucceed()
+            assertSame(End.WeFinished, pair.left.write("late", FourLetters).failureOrFail())
+            val refused = pair.left.queue("late", FourLetters).fold({ pair.left.flush().failureOrFail() }, { it })
+            assertSame(End.WeFinished, refused)
         }
 
     private object FourLetters : Codec<String> {

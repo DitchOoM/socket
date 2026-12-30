@@ -6,6 +6,7 @@ package com.ditchoom.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.chunk.NotNow
@@ -15,6 +16,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -115,7 +117,7 @@ class OneByOneSends internal constructor(
     private val writes: OutcomeWrites get() = route as OutcomeWrites
 
     /**
-     * Runs [finish], which ends the sink's direction, after everything written before it, codec writes that are owed too; no other write runs
+     * Runs [finish], which ends the sink's direction, after everything written before it, what is queued too; no other write runs
      * beside it. Every `closeWrite` over these sends goes through it, so that a clean end follows whole messages only.
      */
     suspend fun finishing(finish: suspend () -> Outcome<Unit>): Outcome<Unit> {
@@ -131,7 +133,7 @@ fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit>): OneByOne
     ScopedSends({ BufferFactory.Default }, clock = MonotonicClock, cut = { }, take = take)
 
 /**
- * The scoped sends of a stream that takes a buffer at a time ([take]), whose staging and codec writes take memory from [memoryOf], read at the
+ * The scoped sends of a stream that takes a buffer at a time ([take]), whose staging and queue take memory from [memoryOf], read at the
  * first one: the link's own factory (`TransportConfig.bufferFactory`), never a private allocator. A write of several buffers that stopped after
  * some of them runs [cut], which must end the direction with no clean end. [takeNow] is [take] for a stream that can take the bytes without
  * waiting: all of them, moved past, or none and false.
@@ -144,39 +146,70 @@ fun ScopedSends(
     cut: () -> Unit,
     takeNow: (ReadBuffer) -> Boolean = { false },
     take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
-): OneByOneSends =
-    OneByOneSends(
-        OutcomeWrites(
-            clock,
-            object : OneByOne {
-                override fun takeNow(bytes: ReadBuffer): Boolean = takeNow.invoke(bytes)
+): OneByOneSends = OneByOneSends(OutcomeWrites(clock, wholeBuffers(clock, cut, takeNow, take)), memoryOf)
 
-                override suspend fun take(
-                    bytes: ReadBuffer,
-                    deadline: Duration,
-                ) = take.invoke(bytes, deadline)
+/**
+ * The scoped sends of a sink that nobody closes and that may be gone when its caller goes on: a file. Nothing is queued: what `queue` was given
+ * is with the sink when it answers, as with a write, and a flush has nothing to wait for.
+ */
+@InternalIoApi
+class UnqueuedSends private constructor(
+    writes: OutcomeWrites,
+    memoryOf: () -> BufferFactory,
+) : ChunkedSends(writes, writes, memoryOf) {
+    constructor(
+        memoryOf: () -> BufferFactory,
+        clock: Clock,
+        take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+    ) : this(OutcomeWrites(clock, wholeBuffers(clock, { }, { false }, take)), memoryOf)
 
-                override suspend fun takeAll(
-                    buffers: List<ReadBuffer>,
-                    deadline: Duration,
-                ): Outcome<Unit> {
-                    val bound = CallBound.of(deadline, clock)
-                    var taken = 0
-                    var went = 0L
-                    try {
-                        while (taken < buffers.size) {
-                            val left = if (taken == 0) deadline else bound.left(clock)
-                            if (!left.isPositive()) return Outcome.failed(DeadlinePassed(went))
-                            val size = buffers[taken].remaining()
-                            take.invoke(buffers[taken], left).fold({ taken += 1 }, { return Outcome.failed(it.afterSending(went)) })
-                            went += size
-                        }
-                        return Outcome.Ok
-                    } finally {
-                        if (taken in 1 until buffers.size) cut()
-                    }
+    override fun <T> appendNow(
+        codec: Codec<T>,
+        value: T,
+        context: CoroutineContext,
+    ): Any = NotNow
+
+    override suspend fun <T> appendWaiting(
+        codec: Codec<T>,
+        value: T,
+        policy: Deadline,
+        context: CoroutineContext,
+    ): Any = sendUnqueued(codec, value, policy)
+}
+
+/** [OneByOne] over a [take] of one whole buffer: a message of several that stopped after some of them runs [cut]. */
+private fun wholeBuffers(
+    clock: Clock,
+    cut: () -> Unit,
+    takeNow: (ReadBuffer) -> Boolean,
+    take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+): OneByOne =
+    object : OneByOne {
+        override fun takeNow(bytes: ReadBuffer): Boolean = takeNow.invoke(bytes)
+
+        override suspend fun take(
+            bytes: ReadBuffer,
+            deadline: Duration,
+        ) = take.invoke(bytes, deadline)
+
+        override suspend fun takeAll(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ): Outcome<Unit> {
+            val bound = CallBound.of(deadline, clock)
+            var taken = 0
+            var went = 0L
+            try {
+                while (taken < buffers.size) {
+                    val left = if (taken == 0) deadline else bound.left(clock)
+                    if (!left.isPositive()) return Outcome.failed(DeadlinePassed(went))
+                    val size = buffers[taken].remaining()
+                    take.invoke(buffers[taken], left).fold({ taken += 1 }, { return Outcome.failed(it.afterSending(went)) })
+                    went += size
                 }
-            },
-        ),
-        memoryOf,
-    )
+                return Outcome.Ok
+            } finally {
+                if (taken in 1 until buffers.size) cut()
+            }
+        }
+    }

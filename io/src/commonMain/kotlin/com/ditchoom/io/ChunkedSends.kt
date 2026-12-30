@@ -43,9 +43,9 @@ import kotlin.time.Duration
 open class ChunkedSends(
     internal val route: WriteRoute,
     private val failures: ThrownFailures,
-    /** Where staging and codec writes take memory from, read at the first one: the link's own factory, never a private allocator. */
+    /** Where staging and the queue take memory from, read at the first one: the link's own factory, never a private allocator. */
     private val memoryOf: () -> BufferFactory = { BufferFactory.Default },
-    /** How much a link may owe the peer from codec writes before a writer waits. */
+    /** How much a link may hold queued before `queue` waits. */
     private val budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded. */
     private val worker: CoroutineDispatcher = ownWork,
@@ -79,10 +79,10 @@ open class ChunkedSends(
     // A builder writes into the same memory the link stages in.
     final override fun chain(): ChainedWriteBuffer = staging().chain()
 
-    /** How long the bytes of codec writes wait for the peer once they leave: nobody waits for them with a bound of his own. Forever, but where a link ends a peer that takes nothing. */
+    /** How long queued bytes wait for the peer once they leave: nobody waits for them with a bound of his own. Forever, but where a link ends a peer that takes nothing. */
     protected open val owedWait: Deadline get() = Deadline.UntilClosed
 
-    // Made by the first codec write: a link that never writes one holds nothing for it.
+    // Made by the first `queue`: a link that never has one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)
 
     private fun runs(): PendingRuns {
@@ -118,8 +118,8 @@ open class ChunkedSends(
         policy: Deadline,
     ): Any =
         when {
+            !allQueuedWent() -> NotNow // what was queued before this one leaves first, or [sendWaiting] says why it never will
             !bytes.hasRemaining() -> Unit
-            pending.load()?.owes() == true -> NotNow // bytes appended before this one leave first
             policy == Deadline.UntilClosed -> {
                 // Counted when the route took them: an answer of NotNow takes nothing, and [sendWaiting] counts them then.
                 val owed = bytes.remaining().toLong()
@@ -153,6 +153,7 @@ open class ChunkedSends(
                     sendBehind(bytes, policy).let { if (it is Failure) return it }
                 } else {
                     pending.load()?.drained(policy)?.let { if (it is Failure) return it }
+                    if (!bytes.hasRemaining()) return Unit
                     counted(bytes)
                     route.write(bytes, policy.toDuration())
                 }
@@ -162,15 +163,19 @@ open class ChunkedSends(
             failures.failure(e)
         }
 
+    /** [PendingRuns.allWent]. */
+    internal fun allQueuedWent(): Boolean = pending.load()?.allWent() ?: true
+
     private fun isOwing(): Boolean = pending.load()?.owes() == true
 
-    /** A bounded write behind what codec writes owe: one bound for both waits, from here on. [Unit], or the failure of what was ahead of it. */
+    /** A bounded write behind what is queued: one bound for both waits, from here on. [Unit], or the failure of what was ahead of it. */
     private suspend fun sendBehind(
         bytes: ReadBuffer,
         policy: Deadline.Within,
     ): Any {
         val bound = CallBound.of(policy.duration, route.clock)
         pending.load()?.drained(bound)?.let { if (it is Failure) return it }
+        if (!bytes.hasRemaining()) return Unit
         counted(bytes)
         route.write(bytes, bound.left(route.clock).coerceAtLeast(Duration.ZERO))
         return Unit
@@ -199,7 +204,7 @@ open class ChunkedSends(
         buffers: () -> List<ReadBuffer>,
         count: () -> Long,
     ): Any {
-        if (policy != Deadline.UntilClosed || pending.load()?.owes() == true) return NotNow
+        if (policy != Deadline.UntilClosed || !allQueuedWent()) return NotNow
         val answer = route.nowGroup(buffers())
         // A group in flight is waited for by [sendRunsWaiting], as one buffer is by [sendWaiting].
         if (answer !== NotNow && answer !is Throwable) counted(count())
@@ -251,7 +256,7 @@ open class ChunkedSends(
 
     private fun portionNow(portion: Portion): Any {
         if (portion.size == 0) return Unit
-        if (pending.load()?.owes() == true) return NotNow
+        if (!allQueuedWent()) return NotNow
         val answer = route.nowRuns(portion.segments)
         if (answer !== NotNow && answer !is Throwable) counted(portion.size.toLong())
         return settled(answer)
@@ -287,13 +292,13 @@ open class ChunkedSends(
         encoder: Encoder<T>,
     ): Any = staging().encoded(value, encoder)
 
-    final override fun <T> appendNow(
+    override fun <T> appendNow(
         codec: Codec<T>,
         value: T,
         context: CoroutineContext,
     ): Any = runs().appendNow(codec, value, context)
 
-    final override suspend fun <T> appendWaiting(
+    override suspend fun <T> appendWaiting(
         codec: Codec<T>,
         value: T,
         policy: Deadline,
@@ -316,7 +321,7 @@ open class ChunkedSends(
 
     final override fun close() {
         over = true
-        // The runs a codec write staged (idle, open or sealed) are freed before the staging's own pool is closed.
+        // The runs `queue` filled (idle, open or sealed) are freed before the staging's own pool is closed.
         pending.load()?.end()
         while (true) {
             when (val now = cell.load()) {

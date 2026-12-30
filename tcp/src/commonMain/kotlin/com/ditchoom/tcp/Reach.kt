@@ -15,11 +15,11 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkChoice
 import com.ditchoom.transport.NetworkHold
 import com.ditchoom.transport.NetworkTaken
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnNetwork
 import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.networkInTime
 import com.ditchoom.transport.on
 import kotlin.time.Duration.Companion.nanoseconds
@@ -65,7 +65,7 @@ internal suspend fun TcpConfig.dialed(
         }
     return when (taken) {
         NetworkTaken.OfTheSystem -> allocated(reach, DialRoute.OfTheSystem).opened(to, why)
-        is NetworkTaken.Refused -> Outcome.failed(Unreachable(TransportFailure.Connect.NoAllowedNetwork(dialed, taken.why), dialed))
+        is NetworkTaken.Refused -> Outcome.failed(NotOpened(TransportFailure.Connect.NoAllowedNetwork(dialed, taken.why), dialed))
         is NetworkTaken.On -> {
             // One connect timeout holds for both: the wait for the network, and the connect over it.
             val left = connectTimeout - (clock.now().raw - asked.raw).nanoseconds

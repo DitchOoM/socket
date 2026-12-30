@@ -255,12 +255,12 @@ cat >"$tmp/slots-exp.json" <<'EOF2'
 {"our-client-migrating": {"q": {"transfer": "pass", "active-migration-first-six": "pass",
   "active-migration": {"known-failure": {"why": "peer: keeps left paths", "signature": {"kind": "migration-peer-kept-left-path"}}}}}}
 EOF2
-slots_case() { # <name> <succeeded> <first unmoved> <relinked json> <expected rc> <line>
+slots_case() { # <name> <succeeded> <first unmoved> <relinked json> <expected rc> <line> [<PATH_CHALLENGEs of the move that hung>]
   rm -rf "$tmp/slots" && mkdir "$tmp/slots"
   runner "$tmp/slots/our-client-migrating__q.json" transfer:succeeded
   echo "MIGRATION-SUMMARY attempted=$(($2 + 1)) succeeded=$2 consecutive=$2 firstUnmoved=move $(($2 + 1)): $3" >"$tmp/slots/our-client-migrating__q.summary"
   evidence "$tmp/slots/our-client-migrating__q.evidence.json" our-client-migrating q transfer \
-    "{\"connections\":[{\"qlog\":\"q.sqlog\",\"remote_active_connection_id_limit\":8,\"path_challenges_tx\":70,\"path_challenges_rx\":$2,\"peer_closes\":[]}],\"exits\":{},\"peer_relinked_paths\":$4,\"migrations\":[{\"attempted\":$(($2 + 1)),\"succeeded\":$2,\"first_unmoved\":\"$3\"}]}"
+    "{\"connections\":[{\"qlog\":\"q.sqlog\",\"remote_active_connection_id_limit\":8,\"path_challenges_tx\":70,\"path_challenges_rx\":$2,\"peer_closes\":[]}],\"exits\":{},\"peer_relinked_paths\":$4,\"migrations\":[{\"attempted\":$(($2 + 1)),\"succeeded\":$2,\"first_unmoved\":\"$3\"}],\"moves\":[{\"move\":$(($2 + 1)),\"result\":\"$3\",\"path_challenges_tx\":${7:-6}}]}"
   out="$(python3 "$script" judge "$tmp/slots-exp.json" "$tmp/slots" --stale=fail)"
   expect_rc "$1" $? "$5"
   expect "$1 (shown)" "$out" "$6"
@@ -270,6 +270,8 @@ slots_case "the eighth move hung on a peer that kept a left path is the known fa
   "| known-failure (signature) | our-client-migrating | q | active-migration | failed | known-failure | the peer's log: path ID 0 changed DCID: old seq num 0 new seq num 8; its 8 path slots were full after 7 moves, and move 8 was Hung |"
 slots_case "the eighth move hung without the peer's log line is a regression" 7 Hung '[]' 1 \
   "| REGRESSION | our-client-migrating | q | active-migration | failed | known-failure | failed, but not as migration-peer-kept-left-path"
+slots_case "the eighth move hung without a probe of ours is a regression whatever the log says" 7 Hung "$relinked" 1 \
+  "| REGRESSION | our-client-migrating | q | active-migration | failed | known-failure | failed, but not as migration-peer-kept-left-path" 0
 slots_case "the fifth move hung is a regression whatever the log says" 4 Hung "$relinked" 1 \
   "| REGRESSION | our-client-migrating | q | active-migration-first-six | failed | pass | MIGRATION-SUMMARY attempted=5 succeeded=4"
 printf '[x TRACE quiche] c0 path ID 0 changed DCID: old seq num 0 new seq num 8\n[x TRACE quiche] c0 rx frm PING\n' >"$tmp/relinked.txt"
@@ -338,6 +340,22 @@ printf '[2026-11-18T22:04:46Z ERROR quiche_apps::common] connection timed out af
 python3 -I "$extract" "$tmp/logs2" our-server x "$tmp/ev2.json"
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["multiplexing"]; print(t["connections"][0]["peer_unfinished_streams"], t["peer_unanswered_requests"])' "$tmp/ev2.json")"
 expect "a finished, a reset and a continued stream are not unfinished; one never finished is" "$ev" "1 1"
+
+# Which line the stock quiche client wrote on an unfinished stream comes from its own log, one request per stream in order,
+# and only where every request that arrived whole is as long as its line.
+d2b="$tmp/logs2b/ditchoom_quiche/multiplexing"
+mkdir -p "$d2b/server/qlog" "$d2b/client"
+printf '{"name":"quic:packet_received","data":{"frames":[{"frame_type":"stream","stream_id":0,"offset":0,"fin":true,"raw":{"payload_length":8}},{"frame_type":"stream","stream_id":4,"offset":0,"raw":{"payload_length":7}},{"frame_type":"stream","stream_id":4,"offset":7,"raw":{"payload_length":1}}]}}\n' >"$d2b/server/qlog/quiche-server-1.sqlog"
+unfinished_requests() {
+  python3 -I "$extract" "$tmp/logs2b" our-server quiche "$tmp/ev2b.json"
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["multiplexing"]["connections"][0].get("peer_unfinished_requests"))' "$tmp/ev2b.json"
+}
+printf '[T DEBUG quiche_apps::common] sending HTTP request "GET /a\\r\\n"\n[T DEBUG quiche_apps::common] sending HTTP request "GET /bcd\\r\\n"\n' >"$d2b/client/log.txt"
+expect "the extractor names the line of a cut request from the client's log" "$(unfinished_requests)" "[{'bytes': 8, 'line': 10, 'stream_id': 4}]"
+printf '[T DEBUG quiche_apps::common] sending HTTP request "GET /bcd\\r\\n"\n[T DEBUG quiche_apps::common] sending HTTP request "GET /a\\r\\n"\n' >"$d2b/client/log.txt"
+expect "a log whose lines do not fit the requests that arrived whole names none" "$(unfinished_requests)" "None"
+printf '[T DEBUG quiche_apps::common] sending HTTP request "GET /a\\r\\n"\n' >"$d2b/client/log.txt"
+expect "a log with fewer requests than streams names none" "$(unfinished_requests)" "None"
 
 # A qlog quiche never finished writing (the process exited before the connection was freed, which is when quiche
 # flushes it) is told apart: its last record is cut mid-line, or nothing was written at all.
@@ -458,7 +476,7 @@ expect "lsquic handshakecorruption expects the cut-connection signature as well"
 # Run 46735687126, our client's active migration against nginx: five 1200-byte PATH_CHALLENGEs over 6.5 s, no
 # PATH_RESPONSE, the first move Hung while nginx went on sending to the old path.
 nopath='{"kind":"migration-peer-never-answered-path-challenge","min_challenges":3}'
-hung='"migrations":[{"attempted":1,"succeeded":0,"first_unmoved":"Hung"}]'
+hung='"migrations":[{"attempted":1,"succeeded":0,"first_unmoved":"Hung"}],"moves":[{"move":1,"result":"Hung","path_challenges_tx":5}]'
 check_kind "probes nginx never answered, the move Hung" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],$hung}" Matched
 check_kind "a PATH_RESPONSE that came back is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":1')],$hung}" NotMatched
 check_kind "fewer probes than the minimum is not the signature" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":2,"path_responses_rx":0')],$hung}" NotMatched
@@ -480,6 +498,32 @@ check_kind "a path well under the limit is not one held at it" "$unval" our-clie
 check_kind "too few bytes is not the signature" "$unval" our-client-migrating "$(held 3000 1000 true 20)" NotMatched
 check_kind "a path the peer left is not the last one" "$unval" our-client-migrating "$(held 112523 37552 false 20)" NotMatched
 expect "nginx's migrating transfer expects the reset after an unvalidated move" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["transfer"]["flaky"]["signature"]; print(s["kind"], s["min_kb"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-reset-path-it-never-validated 64"
+# Runs 52707101044 and 52736480309, the same cell: nginx reset the connection as above, but our sixth move was Hung without a
+# PATH_CHALLENGE ever sent for it (13 left, on the five ports the moves before it were carried to). That was our client's.
+np="$here/fixtures/quic-interop-move-never-probed"
+for run in 52707101044 52736480309; do
+  check_kind "run $run: a move of ours that hung unprobed is ours" "$unval" our-client-migrating "$(cat "$np/nginx-run-$run.evidence.json")" NotMatched
+done
+np="$np/nginx-run-52736480309.evidence.json"
+npmut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); last=t["moves"][-1]; exec(sys.argv[2]); print(json.dumps(t))' "$np" "$1"; }
+check_kind "the same run with the hung move's challenges sent and unanswered is nginx's" "$unval" our-client-migrating "$(npmut 'last["path_challenges_tx"]=3')" Matched
+check_kind "a move that failed another way unprobed is ours" "$unval" our-client-migrating "$(npmut 'last["result"]="LocalPathUnavailable"')" NotMatched
+check_kind "a move the peer's limits let pass owes no probe" "$unval" our-client-migrating "$(npmut 'last["result"]="NoSpareConnectionId"; del last["path_challenges_tx"]')" Matched
+check_kind "a hung move whose probes the captures could not show is not proven the peer's" "$unval" our-client-migrating "$(npmut 'del last["path_challenges_tx"]')" NotMatched
+check_kind "an unprobed move before one that was carried is ours too" "$unval" our-client-migrating "$(npmut 'last["result"]="Succeeded"; t["moves"][1].update(result="Hung", path_challenges_tx=0)')" NotMatched
+check_kind "a hung move only the summary names is not proven the peer's" "$nopath" our-client-migrating "{\"connections\":[$(hconn a '"peer_closes":[],"path_challenges_tx":5,"path_responses_rx":0')],\"migrations\":[{\"attempted\":1,\"succeeded\":0,\"first_unmoved\":\"Hung\"}]}" NotMatched
+# The rule is every signature's, whatever it looks at: each is asked on a stand-in that would match.
+expect "no signature matches a run with a move of ours that hung unprobed" "$(python3 - "$script" "$np" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("gate", sys.argv[1]); gate = importlib.util.module_from_spec(spec); spec.loader.exec_module(gate)
+run = json.load(open(sys.argv[2]))
+class Always:
+    kind = "always"
+    def match(self, test_evidence, peer_role): return gate.Matched("")
+print(type(gate.refusing_moves_never_probed(Always)().match(run, "server")).__name__,
+      [k for k, s in gate.SIGNATURES.items() if s.match.__qualname__ != "refusing_moves_never_probed.<locals>.match"])
+PY
+)" "NotMatched []"
 expect "xquic handshakecorruption expects the empty-download signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-request-never-arrived', 'runner-time-limit-while-we-answered']"
 # Run 49559431540: one connection of 50 lost every copy of the xquic client's request to the simulator (9 of 16 datagrams corrupted);
 # our server confirmed the handshake and read 5 packets, none opening a stream, and the client exited 0 with the download empty.
@@ -513,6 +557,17 @@ check_kind "two requests cut, only the first empty download named" "$unf" our-se
 check_kind "two requests cut, one of them unexplained by the client's count" "$unf" our-server "{\"connections\":[$(unfconn "$cut2")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"monstrous-savory-computer\"]}}" NotMatched
 check_kind "two empty downloads for one unfinished stream is another failure" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\",\"another\"]}}" NotMatched
 check_kind "the signature is about the peer client" "$unf" our-client "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
+# Run 52715401652, the same client, stream 2704: 31 of the 32 bytes of "GET /spicy-frightened-notebook\r\n". Only the client's exit
+# (254) was printed before the containers were taken down, so the runner compared no download; the client's log names the line.
+cut31='"fin_sent_streams":1998,"peer_bidi_streams_opened":1999,"peer_unfinished_streams":1,"peer_unfinished_stream_bytes":[31]'
+wrote31='"peer_unfinished_requests":[{"stream_id":2704,"bytes":31,"line":32}]'
+uncompared() { printf '{"connections":[%s],"exits":%s,"peer_unanswered_requests":1,"runner":{"scenario":"simple-p2p"}}' "$(unfconn "$1")" "$2"; }
+check_kind "a request cut one byte short, the downloads never compared" "$unf" our-server "$(uncompared "$cut31,$wrote31" '{"client":254}')" Matched
+check_kind "the whole line without its FIN is not a cut" "$unf" our-server "$(uncompared "${cut31/\[31\]/[32]},${wrote31/:31,/:32,}" '{"client":254}')" NotMatched
+check_kind "a cut whose line the client's log does not tell is not the signature" "$unf" our-server "$(uncompared "$cut31" '{"client":254}')" NotMatched
+check_kind "downloads that were compared and none found empty are not the signature" "$unf" our-server "$(uncompared "$cut31,$wrote31" '{"client":254,"server":0}')" NotMatched
+check_kind "a run whose output names no exit of the client is not the signature" "$unf" our-server "$(uncompared "$cut31,$wrote31" '{}')" NotMatched
+check_kind "a whole request of ours unanswered beside the cut is not the signature" "$unf" our-server "$(uncompared "${cut31/1998/1997},$wrote31" '{"client":254}')" NotMatched
 expect "quiche multiplexing expects the unfinished-request signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server-raised-streams"]["quiche"]["multiplexing"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-left-a-request-unfinished']"
 never='{"kind":"peer-request-never-arrived","min_packets":5}'
 # Run 49559431540: the simulator corrupted 9 of the 16 datagrams the xquic client sent from one port; the server
@@ -1117,15 +1172,38 @@ mkdir -p "$d5/sim" "$d5/client" "$tmp/fake-bin"
 cat >"$tmp/fake-bin/tshark" <<'SH'
 #!/bin/sh
 for a in "$@"; do case "$a" in
-  *trace_node_right.pcap) printf '193.167.100.100\te4baa78cd2f81de2\t\t0x1a\n193.167.100.100\tbb:25:af:2d:d8:75:1b:13\t\t0x1a\n193.167.0.71\t\tbb25af2dd8751b13\t0x02,0x1b\n' ;;
-  *trace_node_left.pcap) printf '193.167.100.100\tbb25af2dd8751b13\t\t0x1a\n193.167.0.100\t\tbb25af2dd8751b13\t0x02,0x1b\n193.167.100.100\taa11\t\t0x1a\n193.167.0.100\t\t\t0x000000000000001c\n193.167.100.100\tcc33\t\t0x1a\n' ;;
+  *trace_node_right.pcap) printf '193.167.100.100\te4baa78cd2f81de2\t\t0x1a\t443\n193.167.100.100\tbb:25:af:2d:d8:75:1b:13\t\t0x1a\t443\n193.167.0.71\t\tbb25af2dd8751b13\t0x02,0x1b\t40000\n' ;;
+  *trace_node_left.pcap) printf '193.167.100.100\tbb25af2dd8751b13\t\t0x1a\t443\n193.167.0.100\t\tbb25af2dd8751b13\t0x02,0x1b\t40000\n193.167.100.100\taa11\t\t0x1a\t443\n193.167.0.100\t\t\t0x000000000000001c\t40000\n193.167.100.100\tcc33\t\t0x1a\t443\n' ;;
 esac; done
 SH
 chmod +x "$tmp/fake-bin/tshark"
 PATH="$tmp/fake-bin:$PATH" python3 -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev5.json"
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["rebind-addr"]; print(t["runner"]["unanswered_path_challenge_data"], t["runner"]["download_checks_passed"], t["wire_path_frames"])' "$tmp/ev5.json")"
 expect "the extractor reads challenge data on each side of the link" "$ev" "['e4baa78cd2f81de2'] 1 {'challenges_reached_us': ['aa11', 'bb25af2dd8751b13', 'cc33'], 'open_and_unanswered': ['aa11'], 'our_responses': ['bb25af2dd8751b13'], 'peer_sent_challenges': ['bb25af2dd8751b13', 'e4baa78cd2f81de2']}"
+# A migrating client's moves: each by its printed result, and the challenges that left for one that was not carried, from the ports
+# that probed and that no carried move names. Move 2 hung after two, 4 was let pass, 5 hung after none, 7 after one.
+d7="$tmp/logs7/nginx_ditchoom/transfer"
+mkdir -p "$d7/sim" "$d7/client" "$tmp/moves-bin"
+: >"$d7/sim/trace_node_left.pcap"; : >"$d7/sim/trace_node_right.pcap"; : >"$d7/client/keys.log"
+echo "client  | MIGRATION move=1 afterBytes=9 result=Succeeded port=50001 attempts=1 tookMs=5" >"$d7/output.txt"
+printf 'MIGRATION move=%s tookMs=5\n' "1 afterBytes=9 result=Succeeded port=50001 attempts=1" "2 afterBytes=9 result=Hung (not carried within 20s; path marks [])" \
+  "3 afterBytes=9 result=Succeeded port=50003 attempts=2" "4 afterBytes=9 result=NoSpareConnectionId attempts=5" "5 afterBytes=9 result=Hung (x)" \
+  "6 afterBytes=9 result=Succeeded port=50006 attempts=1" "7 afterBytes=9 result=Hung (x)" >"$d7/client/container.log"
+cat >"$tmp/moves-bin/tshark" <<'SH'
+#!/bin/sh
+for port in 50001 50002 50002 50003 50006 50007; do printf '193.167.0.100\tab%s\t\t0x1a\t%s\n' "$port" "$port"; done
+printf '193.167.100.100\tcd50009\t\t0x1a\t443\n'
+SH
+chmod +x "$tmp/moves-bin/tshark"
+moves_seen() { # <PATH>
+  PATH="$1" "$(command -v python3)" -I "$extract" "$tmp/logs7" our-client-migrating nginx "$tmp/ev7.json"
+  python3 -c 'import json,sys; print([(m["result"], m.get("path_challenges_tx")) for m in json.load(open(sys.argv[1]))["tests"]["transfer"]["moves"]])' "$tmp/ev7.json"
+}
+expect "the extractor counts the challenges sent for each move that was not carried" "$(moves_seen "$tmp/moves-bin:$PATH")" \
+  "[('Succeeded', None), ('Hung', 2), ('Succeeded', None), ('NoSpareConnectionId', None), ('Hung', 0), ('Succeeded', None), ('Hung', 1)]"
 mkdir -p "$tmp/no-tshark"
+expect "without tshark a move's challenges are unknown, never none" "$(moves_seen "$tmp/no-tshark")" \
+  "[('Succeeded', None), ('Hung', None), ('Succeeded', None), ('NoSpareConnectionId', None), ('Hung', None), ('Succeeded', None), ('Hung', None)]"
 py="$(command -v python3)"
 PATH="$tmp/no-tshark" "$py" -I "$extract" "$tmp/logs5" our-client lsquic "$tmp/ev6.json"
 ev="$(python3 -c 'import json,sys; print("wire_path_frames" in json.load(open(sys.argv[1]))["tests"]["rebind-addr"])' "$tmp/ev6.json")"

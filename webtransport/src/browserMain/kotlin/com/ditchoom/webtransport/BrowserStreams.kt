@@ -106,7 +106,7 @@ internal class BrowserSendStream(
 
     override suspend fun closeWrite(): Outcome<Unit> {
         if (state === SendState.Open) state = SendState.Finishing
-        // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does. A call that is cancelled leaves
+        // What is queued leaves before our direction ends, as every stream's closeWrite does. A call that is cancelled leaves
         // the direction finishing: the block's end goes on with it.
         val owed = sends.flushed(Deadline.UntilClosed)
         if (owed is Failure && state === SendState.Finishing) {

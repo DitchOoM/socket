@@ -6,9 +6,9 @@
 
 package com.ditchoom.jsslice
 
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Origin
-import com.ditchoom.http.Refused
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Url
 import com.ditchoom.http.client.Bodies
@@ -61,5 +61,5 @@ private fun sliced(answer: com.ditchoom.http.api.HttpResult<String>): HttpResult
         is com.ditchoom.http.api.HttpResult.NotSent -> HttpFailed(answer.why.slice())
         is com.ditchoom.http.api.HttpResult.NoResponse -> HttpFailed(answer.why.slice())
         is com.ditchoom.http.api.HttpResult.Incomplete -> HttpFailed(answer.why.slice())
-        is com.ditchoom.http.api.HttpFailed -> HttpFailed(Refused(answer.status, answer.content).slice())
+        is com.ditchoom.http.api.HttpFailed -> HttpFailed(AnsweredNo(answer.status, answer.content).slice())
     }

@@ -114,8 +114,8 @@ Our typed failure is the `cause` of what an app catches, and an `HttpCallFailure
 
 | OkHttp's exception | Our failure |
 |---|---|
-| `UnknownHostException` | `Unreachable(TransportFailure.UnknownHost)` |
-| `ConnectException`, `NoRouteToHostException` | `Unreachable(TransportFailure.Connect.*)` |
+| `UnknownHostException` | `NotOpened(TransportFailure.UnknownHost)` |
+| `ConnectException`, `NoRouteToHostException` | `NotOpened(TransportFailure.Connect.*)` |
 | `SocketTimeoutException("timeout")` | `Silent` (read/write time without progress), `TransportFailure.Timeout.*`, `End.Lost(CallSilent)` |
 | `SSLPeerUnverifiedException` | a certificate that names another host, a pin that did not match |
 | `SSLHandshakeException` | every other TLS failure (`Untrusted`, `TransportFailure.Tls.*`) |

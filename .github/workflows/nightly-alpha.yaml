@@ -1,0 +1,635 @@
+name: Nightly alpha
+
+# One night of this alpha branch. `main` holds a small workflow of this same file name that finds the newest integrate/5.0-alphaNN
+# every night and dispatches this copy of the file on it (GitHub fires a schedule from the default branch only). So a night's content
+# lives beside the code it tests, and `main` needs no change when the next alpha branch is cut.
+#
+# Our bugs are timing bugs: one showed in one of two runs of a commit and in none of 2,200 repeats of the test alone. A night therefore
+# runs whole suites again and again on DIFFERENT machines under DIFFERENT load, and counts. Nothing is run again to see whether a red
+# goes away: every red iteration is in the report as test, platform, commit and rate, with its flight recordings kept 14 days.
+#
+#   stage 1  timing-*       :io, :tcp, :http, :http3, :udp and :quic-quiche over and over (timing-loop.py) on Linux x64 and arm64, Windows,
+#                           macOS and the iOS simulator, on JDK 17, 21 and 25 and as Kotlin/Native; plain, beside a busy process per
+#                           core, and on two cores
+#            named-suites   the suites with a known flake, 20 times under load (flake-hunt.yaml)
+#            slow-machine   the JVM suites once as they are and once on two cores: whose verdict changes (slow-machine.yaml)
+#   stage 2  deep           Lincheck at a larger budget, fuzzing, soaks, ThreadSanitizer, Android memory checks (nightly-deep-checks.yaml)
+#            bogo           BoringSSL's TLS suite against our TLS over TCP (bogo.yaml)
+#            browser        the JS and Wasm tests in headless Chrome (browser-tests.yaml)
+#   stage 3  interop        every foreign QUIC client and server (quic-interop.yaml)
+#            report         one page, and one tracking issue while a night is red
+#
+# A release goes first. Before each stage nightly-gate.sh asks whether a release or test run of this branch is waiting or running; if so
+# the stage is left out and the report says NOT RUN. No job here shares a concurrency group with a release or test run, so neither can
+# cancel the other. release-commit-runs.py does not wait for a night that still runs, but a RED night on the commit that is to be
+# published must be named with a reason, as any other red run.
+#
+# Nothing here publishes or tags, and no secret is used but the run's own token.
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes each timing leg repeats its suites (at most 120)"
+        required: false
+        default: "75"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+# The next night waits for this one instead of ending it.
+concurrency:
+  group: nightly-alpha-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # build.gradle.kts refuses a CI build with no version. Nothing here is published.
+  ORG_GRADLE_PROJECT_version: "0.0.0-nightly"
+  RUST_BACKTRACE: "1"
+  ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+  # The budget the test lanes run under (build-linux.yaml, build-apple.yaml), so a red here is one of theirs.
+  QUIC_TEST_TIME_SCALE: "3"
+  MINUTES: ${{ inputs.minutes || '75' }}
+
+jobs:
+  gate:
+    name: "Gate: timing"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check the minutes
+        run: |
+          case "$MINUTES" in '' | *[!0-9]*) echo "::error::minutes must be a whole number, got '$MINUTES'"; exit 1 ;; esac
+          [ "$MINUTES" -le 120 ] || { echo "::error::minutes must be at most 120 (the jobs' own limits are sized for it)"; exit 1; }
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/nightly-gate.sh "$GITHUB_REF_NAME"
+
+  # The quiche natives of THIS commit: another commit's may hold other patches. They are kept one day, so they are there after a day with
+  # a test run on this head; otherwise this run builds them with the lanes' own natives jobs.
+  natives:
+    name: Find natives
+    needs: gate
+    if: ${{ needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.find.outputs.linux }}
+      apple: ${{ steps.find.outputs.apple }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          newest() { # <artifact>...: the newest run of this commit that still holds all of them, or nothing
+            local name ids="" now
+            for name in "$@"; do
+              now=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${name}&per_page=100" \
+                --jq ".artifacts[] | select(.expired == false and .workflow_run.head_sha == \"${GITHUB_SHA}\") | .workflow_run.id" | sort -un)
+              if [ -z "$ids" ]; then ids="$now"; else ids=$(comm -12 <(sort <<< "$ids") <(sort <<< "$now")); fi
+              [ -n "$ids" ] || return 0
+            done
+            sort -n <<< "$ids" | tail -1
+          }
+          linux=$(newest quiche-linux-natives-full qnet-linux-natives tcpnat-linux-natives quiche-windows-test-natives)
+          apple=$(newest quiche-apple-natives qnet-apple-natives tcpnat-apple-natives)
+          { echo "linux=$linux"; echo "apple=$apple"; } >> "$GITHUB_OUTPUT"
+          echo "natives of $GITHUB_SHA: linux from run ${linux:-none, built here}, apple from run ${apple:-none, built here}"
+
+  natives-linux:
+    needs: natives
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives.outputs.linux == '' }}
+    uses: ./.github/workflows/build-linux.yaml
+    with:
+      version: "0.0.0-nightly"
+      natives-only: true
+
+  natives-apple:
+    needs: natives
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives.outputs.apple == '' }}
+    uses: ./.github/workflows/build-apple.yaml
+    with:
+      version: "0.0.0-nightly"
+      natives-only: true
+
+  # ── Stage 1: timing ─────────────────────────────────────────────────────────────────────────────
+  timing-linux:
+    name: "Timing: ${{ matrix.leg.name }}"
+    needs: [natives, natives-linux]
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives-linux.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    # 220 = 40 of setup and compile + the loop's 120 + one iteration that began just before its end (45) + 15 for the uploads.
+    timeout-minutes: 220
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          - name: "Linux x64, JDK 25"
+            slug: linux-jdk25
+            jdk: ""
+            http3: "true"
+            tasks: ":io:jvmTest :tcp:jvmTest :http:jvmTest :http3:jvmTest"
+            args: "-PlinuxTargets=false -PjfrEvidence"
+            conditions: "plain,busy"
+          - name: "Linux x64, JDK 21"
+            slug: linux-jdk21
+            jdk: "21"
+            http3: "true"
+            tasks: ":tcp:jvmTest :udp:jvmTest :http3:jvmTest"
+            args: "-PlinuxTargets=false -PjfrEvidence -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            conditions: "two-cores,plain,busy"
+          - name: "Linux x64, QUIC, JDK 25, FFM"
+            slug: linux-quic-jdk25
+            jdk: ""
+            http3: "false"
+            tasks: ":quic-quiche:jvmTest"
+            args: "-PlinuxTargets=false -PjfrEvidence"
+            conditions: "busy,plain"
+          - name: "Linux x64, QUIC, JDK 21, JNI"
+            slug: linux-quic-jdk21
+            jdk: "21"
+            http3: "false"
+            tasks: ":quic-quiche:jvmTest"
+            args: "-PlinuxTargets=false -PjfrEvidence -PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            conditions: "two-cores,busy"
+          # Without a flight recorder and without the leak kit: an instrument can hide the race it is there to show.
+          - name: "Linux x64, QUIC and UDP, JDK 17, JNI, untraced"
+            slug: linux-quic-jdk17
+            jdk: "17"
+            http3: "false"
+            tasks: ":udp:jvmTest :quic-quiche:jvmTest"
+            args: "-PlinuxTargets=false -PoomEvidence -PleakKit=false -PjvmTestLauncher=17 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
+            conditions: "plain,two-cores,busy"
+          - name: "Linux x64, Kotlin/Native"
+            slug: linux-native
+            jdk: ""
+            http3: "true"
+            tasks: ":io:linuxX64Test :tcp:linuxX64Test :udp:linuxX64Test :http:linuxX64Test :http3:linuxX64Test"
+            args: ""
+            conditions: "plain,two-cores,busy"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives-run-id: ${{ needs.natives.outputs.linux || github.run_id }}
+          github-token: ${{ github.token }}
+          test-launcher-jdk: ${{ matrix.leg.jdk }}
+      - uses: ./.github/actions/foreign-servers
+        with:
+          http3: ${{ matrix.leg.http3 }}
+          jdk-homes: ${{ matrix.leg.jdk == '21' && env.JAVA_HOME_21_X64 || matrix.leg.jdk == '17' && env.JAVA_HOME_17_X64 || '' }}
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+      # Not measured: an iteration's seconds are the tests'. The task names' own compile tasks are what each iteration finds up to date.
+      - name: Compile
+        timeout-minutes: 40
+        env:
+          TASKS: ${{ matrix.leg.tasks }}
+          ARGS: ${{ matrix.leg.args }}
+        run: |
+          # shellcheck disable=SC2001,SC2046,SC2086 # lists of words
+          .github/scripts/gradle-retry.sh $(sed -E 's/:jvmTest/:jvmTestClasses/g; s/:linuxX64Test/:linkDebugTestLinuxX64/g' <<< "$TASKS") $ARGS --no-configuration-cache
+      - name: Repeat
+        timeout-minutes: 170
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+          LEG: ${{ matrix.leg.name }}
+          TASKS: ${{ matrix.leg.tasks }}
+          ARGS: ${{ matrix.leg.args }}
+          CONDITIONS: ${{ matrix.leg.conditions }}
+          # jvmTest is followed by these unless told otherwise. They measure bytes and seconds on a quiet machine, or need the
+          # simulation library, and have lanes of their own.
+          QUIC_WITHOUT: "-x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"
+        run: |
+          case "$TASKS" in *:quic-quiche:jvmTest*) ARGS="$ARGS $QUIC_WITHOUT" ;; esac
+          # shellcheck disable=SC2086 # lists of words
+          python3 -I .github/scripts/timing-loop.py --leg "$LEG" --minutes "$MINUTES" --limit-minutes 45 --out "$RUNNER_TEMP/timing" \
+            --conditions "$CONDITIONS" -- gradle $TASKS -- $ARGS
+      - name: Upload the counts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-result-${{ matrix.leg.slug }}
+          path: ${{ runner.temp }}/timing/result.json
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Upload the red iterations' evidence
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-evidence-${{ matrix.leg.slug }}
+          path: |
+            ${{ runner.temp }}/timing/evidence/
+            ${{ runner.temp }}/timing/loop.log
+            build/core-flight/
+            */build/core-flight/
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: ./.github/actions/linux-native-crash
+        if: ${{ failure() || cancelled() }}
+        with:
+          mode: collect
+          artifact-name: native-crash-nightly-${{ matrix.leg.slug }}
+
+  # Kotlin/Native has no compiler for a Linux arm64 host: linked on x64, run on arm64, as build-linux.yaml does.
+  link-arm64:
+    name: Link the arm64 test binaries
+    needs: [natives, natives-linux]
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives-linux.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          natives-run-id: ${{ needs.natives.outputs.linux || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Link
+        run: >-
+          .github/scripts/gradle-retry.sh :io:linkDebugTestLinuxArm64 :tcp:linkDebugTestLinuxArm64 :udp:linkDebugTestLinuxArm64
+          :http:linkDebugTestLinuxArm64 :http3:linkDebugTestLinuxArm64 --no-configuration-cache
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nightly-arm64-binaries
+          path: "*/build/bin/linuxArm64/debugTest/test.kexe"
+          retention-days: 1
+          if-no-files-found: error
+
+  timing-linux-arm64:
+    name: "Timing: Linux arm64, Kotlin/Native"
+    needs: link-arm64
+    if: ${{ !cancelled() && needs.link-arm64.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 190
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: nightly-arm64-binaries
+      - uses: ./.github/actions/foreign-servers
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+      - name: Repeat
+        timeout-minutes: 170
+        run: |
+          chmod +x ./*/build/bin/linuxArm64/debugTest/test.kexe
+          python3 -I .github/scripts/timing-loop.py --leg "Linux arm64, Kotlin/Native" --minutes "$MINUTES" --limit-minutes 45 --out "$RUNNER_TEMP/timing" \
+            --conditions plain,two-cores,busy -- kexe 900 ./*/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Upload the counts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-result-linux-arm64
+          path: ${{ runner.temp }}/timing/result.json
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Upload the red iterations' evidence
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-evidence-linux-arm64
+          path: |
+            ${{ runner.temp }}/timing/evidence/
+            ${{ runner.temp }}/timing/loop.log
+            build/core-flight/
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: ./.github/actions/linux-native-crash
+        if: ${{ failure() || cancelled() }}
+        with:
+          mode: collect
+          artifact-name: native-crash-nightly-linux-arm64
+
+  timing-windows:
+    name: "Timing: ${{ matrix.leg.name }}"
+    needs: [natives, natives-linux]
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives-linux.result != 'failure' }}
+    runs-on: windows-latest
+    timeout-minutes: 230
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          - name: "Windows x64, JDK 25"
+            slug: windows-jdk25
+            tasks: ":io:jvmTest :tcp:jvmTest :udp:jvmTest :http:jvmTest"
+            args: "-PjfrEvidence"
+          # Untraced, as the plain Windows lane of review.yaml.
+          - name: "Windows x64, QUIC, JDK 21, JNI, untraced"
+            slug: windows-quic-jdk21
+            tasks: ":quic-quiche:jvmTest"
+            args: "-PoomEvidence -PleakKit=false -PjvmTestLauncher=21 -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 21 first, so that JAVA_HOME ends at 25; Gradle finds 21 by the variable (review.yaml's Windows lane says why).
+      - id: jdk21
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: "21"
+      - uses: ./.github/actions/setup-jdk
+        with:
+          java-version: "25"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: quiche-windows-test-natives
+          path: quic-quiche/libs/quiche/windows-x64/lib
+          run-id: ${{ needs.natives.outputs.linux || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Repeat
+        timeout-minutes: 200
+        env:
+          LEG: ${{ matrix.leg.name }}
+          TASKS: ${{ matrix.leg.tasks }}
+          ARGS: ${{ matrix.leg.args }}
+          TEST_LAUNCHER_JDK_HOME: ${{ steps.jdk21.outputs.path }}
+        run: |
+          test -s quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll
+          agent="$(cygpath -m "$RUNNER_TEMP/native-abort-agent.jar")"
+          .github/scripts/native-abort-agent.sh "$agent"
+          ARGS="$ARGS -PquicheJvmBackend=jni -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME -PtestJvmAgent=$agent"
+          # shellcheck disable=SC2001,SC2046,SC2086 # lists of words
+          ./gradlew $(sed 's/:jvmTest/:jvmTestClasses/g' <<< "$TASKS") $ARGS --no-configuration-cache
+          # shellcheck disable=SC2086 # lists of words
+          python -I .github/scripts/timing-loop.py --leg "$LEG" --minutes "$MINUTES" --limit-minutes 50 --out "$(cygpath -m "$RUNNER_TEMP/timing")" \
+            --conditions plain,busy -- gradle $TASKS -- $ARGS
+      - name: Upload the counts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-result-${{ matrix.leg.slug }}
+          path: ${{ runner.temp }}/timing/result.json
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Upload the red iterations' evidence
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-evidence-${{ matrix.leg.slug }}
+          path: |
+            ${{ runner.temp }}/timing/evidence/
+            ${{ runner.temp }}/timing/loop.log
+            build/core-flight/
+            */build/core-flight/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  timing-apple:
+    name: "Timing: ${{ matrix.leg.name }}"
+    needs: [natives, natives-apple]
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives-apple.result != 'failure' }}
+    runs-on: macos-26
+    # 240 = 60 of setup and link + the loop's 120 + one iteration that began just before its end (45) + 15 for the uploads.
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3 # a full test run was given 23 macOS runners at once (run 52715401652); a night stays far below
+      matrix:
+        leg:
+          - name: "macOS arm64, Kotlin/Native"
+            slug: macos-native
+            tasks: ":io:macosArm64Test :tcp:macosArm64Test :udp:macosArm64Test :http:macosArm64Test :http3:macosArm64Test"
+            link: ":io:linkDebugTestMacosArm64 :tcp:linkDebugTestMacosArm64 :udp:linkDebugTestMacosArm64 :http:linkDebugTestMacosArm64 :http3:linkDebugTestMacosArm64"
+            args: "-Psocket.skipNativeMetadata=true"
+            simulator: "false"
+          - name: "iOS simulator, Kotlin/Native"
+            slug: ios-simulator
+            tasks: ":io:iosSimulatorArm64Test :tcp:iosSimulatorArm64Test :http:iosSimulatorArm64Test :quic-quiche:iosSimulatorArm64Test"
+            link: ":io:linkDebugTestIosSimulatorArm64 :tcp:linkDebugTestIosSimulatorArm64 :http:linkDebugTestIosSimulatorArm64 :quic-quiche:linkDebugTestIosSimulatorArm64"
+            args: "-Psocket.skipNativeMetadata=true --max-workers=1"
+            simulator: "true"
+          - name: "macOS arm64, QUIC, JDK 25, FFM"
+            slug: macos-quic-jdk25
+            tasks: ":quic-quiche:jvmTest"
+            link: ":quic-quiche:jvmTestClasses"
+            args: "-PjfrEvidence -x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"
+            simulator: "false"
+    env:
+      HARNESS_DISABLED: "true" # no Docker on this runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
+      - uses: ./.github/actions/apple-quiche-env
+        with:
+          natives-run-id: ${{ needs.natives.outputs.apple || github.run_id }}
+          github-token: ${{ github.token }}
+      # The watchdog samples and ends a stuck simulator process, which is no child of Gradle's and so out of the loop's reach.
+      - uses: ./.github/actions/apple-failure-capture
+        with:
+          mode: start
+          quiet-minutes: "15"
+          quiet-log: ${{ runner.temp }}/timing-loop.log
+          kill-after-dump: "true"
+          trace-ring: sample
+      - name: Compile and link
+        timeout-minutes: 60
+        env:
+          LINK: ${{ matrix.leg.link }}
+          ARGS: ${{ matrix.leg.args }}
+        run: |
+          # shellcheck disable=SC2086 # lists of words
+          .github/scripts/gradle-retry.sh $LINK $ARGS "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" --no-configuration-cache
+      - name: Boot an iOS simulator
+        if: ${{ matrix.leg.simulator == 'true' }}
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')
+          [ -n "$UDID" ] || { echo "::error::no available iPhone simulator to boot"; exit 1; }
+          xcrun simctl boot "$UDID" || true # already booted is fine
+          xcrun simctl bootstatus "$UDID" -b
+          echo "IOS_SIMULATOR_BOOTED_UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Repeat
+        timeout-minutes: 170
+        env:
+          LEG: ${{ matrix.leg.name }}
+          TASKS: ${{ matrix.leg.tasks }}
+          ARGS: ${{ matrix.leg.args }}
+        run: |
+          # shellcheck disable=SC2086 # lists of words
+          python3 -I .github/scripts/timing-loop.py --leg "$LEG" --minutes "$MINUTES" --limit-minutes 45 --out "$RUNNER_TEMP/timing" \
+            --log "$RUNNER_TEMP/timing-loop.log" --quiet-minutes 20 --conditions plain,busy -- gradle $TASKS -- $ARGS "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
+      - name: Upload the counts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-result-${{ matrix.leg.slug }}
+          path: ${{ runner.temp }}/timing/result.json
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Capture system evidence
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/apple-failure-capture
+        with:
+          mode: collect
+          simulator-udid: ${{ env.IOS_SIMULATOR_BOOTED_UDID }}
+          artifact-name: apple-capture-nightly-${{ matrix.leg.slug }}
+      - name: Upload the red iterations' evidence
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-evidence-${{ matrix.leg.slug }}
+          path: |
+            ${{ runner.temp }}/timing/evidence/
+            ${{ runner.temp }}/timing-loop.log
+            build/core-flight/
+            */build/core-flight/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  named-suites:
+    name: "Named suites under load"
+    needs: [natives, natives-linux]
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives-linux.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { task: ":quic-quiche:jvmTest", filter: "com.ditchoom.quic.quiche.core.demux.CoreServerEchoTests" } # 356
+          - { task: ":http3:jvmTest", filter: "com.ditchoom.http.h3.JvmHttp3LoopbackTest" } # 450
+    uses: ./.github/workflows/flake-hunt.yaml
+    with:
+      ref: ${{ github.sha }}
+      iterations: "20"
+      gradle_task: ${{ matrix.suite.task }}
+      test_filter: ${{ matrix.suite.filter }}
+      extra_load: "4"
+      natives_run_id: ${{ needs.natives.outputs.linux || github.run_id }}
+
+  slow-machine:
+    name: Slow machine
+    needs: [natives, natives-linux]
+    if: ${{ !cancelled() && needs.natives.result == 'success' && needs.natives-linux.result != 'failure' }}
+    uses: ./.github/workflows/slow-machine.yaml
+    with:
+      ref: ${{ github.sha }}
+      natives_run_id: ${{ needs.natives.outputs.linux || github.run_id }}
+
+  # ── Stage 2: deep checks ────────────────────────────────────────────────────────────────────────
+  gate-deep:
+    name: "Gate: deep checks"
+    needs: [gate, natives, natives-linux, natives-apple, timing-linux, timing-linux-arm64, timing-windows, timing-apple, named-suites, slow-machine]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/nightly-gate.sh "$GITHUB_REF_NAME"
+
+  deep:
+    needs: [gate-deep, natives]
+    if: ${{ !cancelled() && needs.gate-deep.outputs.go == 'true' }}
+    uses: ./.github/workflows/nightly-deep-checks.yaml
+    with:
+      linux_natives_run_id: ${{ needs.natives.outputs.linux || github.run_id }}
+      apple_natives_run_id: ${{ needs.natives.outputs.apple || github.run_id }}
+
+  bogo:
+    needs: gate-deep
+    if: ${{ !cancelled() && needs.gate-deep.outputs.go == 'true' }}
+    uses: ./.github/workflows/bogo.yaml
+
+  browser:
+    needs: gate-deep
+    if: ${{ !cancelled() && needs.gate-deep.outputs.go == 'true' }}
+    uses: ./.github/workflows/browser-tests.yaml
+
+  # ── Stage 3: foreign QUIC endpoints ─────────────────────────────────────────────────────────────
+  gate-interop:
+    name: "Gate: interop"
+    needs: [gate, deep, bogo, browser]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/nightly-gate.sh "$GITHUB_REF_NAME"
+
+  interop:
+    needs: gate-interop
+    if: ${{ !cancelled() && needs.gate-interop.outputs.go == 'true' }}
+    uses: ./.github/workflows/quic-interop.yaml
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+
+  report:
+    name: Report
+    needs: [gate, natives, timing-linux, timing-linux-arm64, timing-windows, timing-apple, named-suites, slow-machine, deep, bogo, browser, interop]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write # the tracking issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true # a night without a timing leg has none; the jobs are reported all the same
+        with:
+          pattern: timing-result-*
+          path: ${{ runner.temp }}/results
+      - name: Write the night's page, and the tracking issue when something was red
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/results"
+          gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs[]' | jq -s . > "$RUNNER_TEMP/jobs.json"
+          gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" --jq '.artifacts[]' | jq -s . > "$RUNNER_TEMP/artifacts.json"
+          python3 -I .github/scripts/nightly-report.py --jobs "$RUNNER_TEMP/jobs.json" --artifacts "$RUNNER_TEMP/artifacts.json" \
+            --results "$RUNNER_TEMP/results" --run-url "$RUN_URL" --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
+            > "$RUNNER_TEMP/night.md" 2> "$RUNNER_TEMP/night.err" || { cat "$RUNNER_TEMP/night.err"; exit 1; }
+          red=$(sed -n 's/^red=//p' "$RUNNER_TEMP/night.err")
+          { echo "## Night of $(date -u +%Y-%m-%d)"; echo; cat "$RUNNER_TEMP/night.md"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$red" -gt 0 ] || exit 0
+          .github/scripts/nightly-issue.sh "$RUNNER_TEMP/night.md"

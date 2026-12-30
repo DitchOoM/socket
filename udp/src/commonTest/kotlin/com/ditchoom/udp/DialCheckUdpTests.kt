@@ -23,10 +23,10 @@ import com.ditchoom.transport.DialRefusal
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** [DialCheck] on `connectUdp`, over this platform's own sockets. */
+/** [DialCheck] on `openUdp`, over this platform's own sockets. */
 class DialCheckUdpTests {
     private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).leaked()
     private val loopback = IpAddress("127.0.0.1")
@@ -53,7 +53,7 @@ class DialCheckUdpTests {
     private fun failureOf(outcome: Outcome<*>): Failure = outcome.fold({ error("connected") }, { it })
 
     private fun notAllowed(failure: Failure): TransportFailure.Connect.NotAllowed =
-        assertIs<TransportFailure.Connect.NotAllowed>(assertIs<Unreachable>(failure).why)
+        assertIs<TransportFailure.Connect.NotAllowed>(assertIs<NotOpened>(failure).why)
 
     @Test
     fun aLiteralIsRefusedAndTheObserverIsTold() =
@@ -63,9 +63,9 @@ class DialCheckUdpTests {
                 config
                     .withDialCheck(DialCheck.PublicAddressesOnly)
                     .observe(DatagramLayer.Info, Observer { if (it is LinkDialRefused) told.complete(it) })
-            val failure = notAllowed(failureOf(connectUdp(Dial("127.0.0.1", 9), config = checked) { }))
+            val failure = notAllowed(failureOf(openUdp(Dial("127.0.0.1", 9), config = checked) { }))
             assertEquals(DialRefusal.NotPublic(IpKind.Loopback), failure.why)
-            assertEquals(failure, assertIs<Unreachable>(told.await().why).why)
+            assertEquals(failure, assertIs<NotOpened>(told.await().why).why)
         }
 
     @Test
@@ -81,7 +81,7 @@ class DialCheckUdpTests {
                     }
             val done =
                 bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {
-                    connectUdp(Dial("peer.example", localAddress.port), config = checked) { peer }
+                    openUdp(Dial("peer.example", localAddress.port), config = checked) { peer }
                 }
             val peer = done.fold({ inner -> inner.fold({ it }, { error("not connected: $it") }) }, { error("not bound: $it") })
             assertEquals(loopback, peer.ip)
@@ -93,9 +93,9 @@ class DialCheckUdpTests {
         onRealTime {
             val checked = config.withDialCheck(DialCheck.PublicAddressesOnly)
             val both = checked.withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(refused, loopback)) })
-            assertEquals(loopback, notAllowed(failureOf(connectUdp(Dial("peer.example", 9), config = both) { })).dialed.address.ip)
+            assertEquals(loopback, notAllowed(failureOf(openUdp(Dial("peer.example", 9), config = both) { })).dialed.address.ip)
             val none = checked.withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
-            val unknown = assertIs<Unreachable>(failureOf(connectUdp(Dial("peer.example", 9), config = none) { })).why
+            val unknown = assertIs<NotOpened>(failureOf(openUdp(Dial("peer.example", 9), config = none) { })).why
             assertIs<TransportFailure.UnknownHost.NoAddress>(unknown)
         }
 }

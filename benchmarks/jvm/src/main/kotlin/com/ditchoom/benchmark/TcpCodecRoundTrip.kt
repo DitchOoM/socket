@@ -16,8 +16,8 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
-import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
@@ -127,7 +127,7 @@ open class TcpCodecRoundTrip {
     @Benchmark
     fun roundTrip(): Int =
         runBlocking {
-            client.write(message, BlobCodec).orReturn { error("send failed: $it") }
+            client.queue(message, BlobCodec).orReturn { error("send failed: $it") }
             client.read(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
         }
 
@@ -135,7 +135,7 @@ open class TcpCodecRoundTrip {
         try {
             while (true) {
                 val got = peer.read(BlobCodec) { it }.fold({ it }, { break })
-                peer.write(got, BlobCodec).fold({ }, { break })
+                peer.queue(got, BlobCodec).fold({ }, { break })
             }
         } catch (_: Exception) {
             // Trial teardown closed the connection.

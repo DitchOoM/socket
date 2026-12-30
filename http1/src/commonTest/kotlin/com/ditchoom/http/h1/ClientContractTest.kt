@@ -2,11 +2,11 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.AnsweredLater
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Later
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
@@ -32,7 +32,7 @@ internal val contractSettings: H1Settings = H1Settings.Default.withHeadLimits(He
 internal val httpFailures: Failures =
     Failures.of(
         NotProcessed(EndCode.None),
-        Later(Status.ServiceUnavailable, RetryHint.Unstated, Evidence.None),
+        AnsweredLater(Status.ServiceUnavailable, RetryHint.Unstated, Evidence.None),
         End.Lost(LossKind.Other),
         HeadTooLarge(HttpLimit.HeadBytes, 300, 256),
         Unsupported(HttpVersion.Http10),

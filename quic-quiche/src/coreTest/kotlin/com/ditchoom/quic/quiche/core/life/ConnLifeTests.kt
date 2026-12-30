@@ -10,6 +10,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
+import com.ditchoom.quic.quiche.core.conn.DatagramWriter
 import com.ditchoom.quic.quiche.core.edge.publicEndOf
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
@@ -35,8 +36,10 @@ class ConnLifeTests {
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val counts = ConnCounts()
 
-    private fun lifeWith(noError: CloseChoice = NOW) =
-        ConnLife(q, Linger(BufferPool.io, counts), noError, BufferPool.io, testDriverActions()) { idleEnd }
+    private fun lifeWith(
+        noError: CloseChoice = NOW,
+        proof: ServerProof = ServerProof(ServerCheckedBy.Nobody),
+    ) = ConnLife(q, Linger(BufferPool.io, counts), noError, BufferPool.io, testDriverActions(), proof) { idleEnd }
 
     private val life = lifeWith()
 
@@ -60,25 +63,76 @@ class ConnLifeTests {
         assertIs<ConnEnd.IdleTimeout>(life.quicheEnd())
     }
 
+    /** Which of the two checks passed, and whether the end was read before or after it. */
+    private enum class Passes(
+        val by: ServerCheckedBy,
+        val pass: (ServerProof) -> Unit,
+    ) {
+        Neither(ServerCheckedBy.Nobody, {}),
+        InTls(ServerCheckedBy.Tls, ServerProof::handshakeCompleted),
+        InTheConnect(ServerCheckedBy.TheConnect, ServerProof::connectChecked),
+    }
+
     /**
-     * The peer's alert about our certificate is the server's refusal only once the server passed a check the client asked for. Any other alert is the peer's close at any time.
+     * The peer's alert about our certificate is the server's refusal only once the server passed the check the client asked for, whichever
+     * of the two came first, and never when anybody could have sent it. Any other alert is the peer's close at any time.
      */
     @Test
     fun aRefusedClientCertificateIsToldOnlyByAServerThatWasChecked() {
-        for (known in listOf(null, PeerKnown.NotChecked, PeerKnown.ServerChecked)) {
-            val checked = known == PeerKnown.ServerChecked
-            for (number in 1..255) {
-                val life = lifeWith()
-                if (known != null) life.serverPassed(known)
-                api.peerError = QuicError.fromTransportCode(0x100L + number)
-                val end = publicEndOf(life.quicheEnd())
-                val where = "alert $number, $known"
-                if (checked && number in setOf(42, 43, 44, 45, 46, 48, 49, 116)) {
-                    assertEquals(TlsAlert(number), assertIs<QuicConnectionEnd.Refused.Certificate.Ours>(end, where).alert, where)
-                } else {
-                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, where)
+        for (asked in ServerCheckedBy.entries) {
+            for (passes in Passes.entries) {
+                for (sender in DatagramWriter.entries) {
+                    for (number in 1..255) {
+                        val checked = passes != Passes.Neither && passes.by == asked && sender == DatagramWriter.TheHandshakesPeer
+                        val refuses = checked && number in setOf(42, 43, 44, 45, 46, 48, 49, 116)
+                        val first = ServerProof(asked).also(passes.pass)
+                        toldAs(refuses, number, publicEndOf(closedBy(sender, number, first)), "check first: $asked, $passes, $sender")
+                        val later = ServerProof(asked)
+                        val end = closedBy(sender, number, later)
+                        toldAs(false, number, publicEndOf(end), "no check yet: $asked, $passes, $sender")
+                        passes.pass(later)
+                        toldAs(refuses, number, publicEndOf(end), "close first: $asked, $passes, $sender")
+                    }
                 }
             }
+        }
+    }
+
+    /** Only the datagram that brought the close counts: one anybody could have written, before it or behind it, changes nothing. */
+    @Test
+    fun aDatagramOfAnybodysBesideTheServersCloseTakesNothingFromIt() {
+        val life = lifeWith(proof = ServerProof(ServerCheckedBy.Tls).also { it.handshakeCompleted() })
+        life.hearsAnybody { }
+        api.peerError = QuicError.CryptoError(116)
+        life.hearsAnybody { }
+        toldAs(true, 116, publicEndOf(life.quicheEnd()), "the server's close came between them")
+    }
+
+    private fun closedBy(
+        sender: DatagramWriter,
+        number: Int,
+        proof: ServerProof,
+    ): ConnEnd {
+        val life = lifeWith(proof = proof)
+        api.peerError = null
+        val closes = { api.peerError = QuicError.fromTransportCode(0x100L + number) }
+        when (sender) {
+            DatagramWriter.TheHandshakesPeer -> closes()
+            DatagramWriter.Anybody -> life.hearsAnybody(closes)
+        }
+        return life.quicheEnd()
+    }
+
+    private fun toldAs(
+        refuses: Boolean,
+        number: Int,
+        end: QuicConnectionEnd,
+        where: String,
+    ) {
+        if (refuses) {
+            assertEquals(TlsAlert(number), assertIs<QuicConnectionEnd.Refused.Certificate.Ours>(end, "$where, alert $number").alert)
+        } else {
+            assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, "$where, alert $number")
         }
     }
 

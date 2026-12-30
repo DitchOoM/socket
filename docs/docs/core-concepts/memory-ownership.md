@@ -15,6 +15,7 @@ the library or you. If you only use the first three rows of the table, you free 
 | `write { … }` | The library | Build a message in place. The default choice. |
 | `write(segments)` | The library; it takes them over at the call | Send bytes you already hold as `ByteSegments`, such as bytes you kept from a read. |
 | `write(value, encoder)` | The library | Send a typed value. |
+| `queue(value, codec)` | The library | Send many small typed values. "Ok" says that our queue has it, not that it was sent: see [Sending](./sending). |
 | `write(buffer)` | You | Send a buffer you own and want to reuse or keep. The library only borrows it until the call returns. |
 | `read { … }`, `readEach { … }`, `read(decoder) { … }` | The library | Read bytes in place. They are valid only inside the block. |
 | `Lent.copy()` | You | Keep read bytes after the block. |
@@ -58,7 +59,7 @@ If you never write them, close them: `kept.close()`.
 ## Sending a typed value
 
 `write(value, encoder)` encodes the value into memory the library owns and sends it. You free nothing. The encoder runs
-once, on your thread, and what it throws is thrown unchanged with nothing sent.
+once, on your thread. When it throws, nothing is sent and the answer is `NotEncoded`. A codec is an encoder too.
 
 ```kotlin
 suspend fun sendTyped(socket: TcpConnection): Outcome<Unit> = socket.write(Ping(7), PingEncoder)

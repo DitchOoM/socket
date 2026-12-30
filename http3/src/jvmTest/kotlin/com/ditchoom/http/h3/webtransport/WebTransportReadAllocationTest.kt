@@ -17,7 +17,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -103,7 +103,7 @@ class WebTransportReadAllocationTest {
     fun aReadCostsTheCoresReadAndNoMoreThanItsLayers() =
         session { core, quic ->
             val stream = core.openedBidi()
-            stream.send.write(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
+            stream.send.queue(Tick, TickCodec).fold({ }, { fail("not sent: $it") })
             stream.send.closeWrite().fold({ }, { fail("not finished: $it") })
             val (rawSend, raw) = quic.open().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)

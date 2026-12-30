@@ -1959,6 +1959,34 @@ final class com.ditchoom.http/AbsoluteTarget { // com.ditchoom.http/AbsoluteTarg
     }
 }
 
+final class com.ditchoom.http/AnsweredLater : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/AnsweredLater|null[0]
+    constructor <init>(com.ditchoom.http/Status, com.ditchoom.http/RetryHint, com.ditchoom.outcome/Evidence) // com.ditchoom.http/AnsweredLater.<init>|<init>(com.ditchoom.http.Status;com.ditchoom.http.RetryHint;com.ditchoom.outcome.Evidence){}[0]
+
+    final val evidence // com.ditchoom.http/AnsweredLater.evidence|{}evidence[0]
+        final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/AnsweredLater.evidence.<get-evidence>|<get-evidence>(){}[0]
+    final val hint // com.ditchoom.http/AnsweredLater.hint|{}hint[0]
+        final fun <get-hint>(): com.ditchoom.http/RetryHint // com.ditchoom.http/AnsweredLater.hint.<get-hint>|<get-hint>(){}[0]
+    final val kind // com.ditchoom.http/AnsweredLater.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/AnsweredLater.kind.<get-kind>|<get-kind>(){}[0]
+    final val status // com.ditchoom.http/AnsweredLater.status|{}status[0]
+        final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/AnsweredLater.status.<get-status>|<get-status>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/AnsweredLater.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/AnsweredNo : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/AnsweredNo|null[0]
+    constructor <init>(com.ditchoom.http/Status, com.ditchoom.outcome/Evidence) // com.ditchoom.http/AnsweredNo.<init>|<init>(com.ditchoom.http.Status;com.ditchoom.outcome.Evidence){}[0]
+
+    final val evidence // com.ditchoom.http/AnsweredNo.evidence|{}evidence[0]
+        final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/AnsweredNo.evidence.<get-evidence>|<get-evidence>(){}[0]
+    final val kind // com.ditchoom.http/AnsweredNo.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/AnsweredNo.kind.<get-kind>|<get-kind>(){}[0]
+    final val status // com.ditchoom.http/AnsweredNo.status|{}status[0]
+        final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/AnsweredNo.status.<get-status>|<get-status>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/AnsweredNo.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http/BadUrl : com.ditchoom.http/HttpFailure { // com.ditchoom.http/BadUrl|null[0]
     constructor <init>(com.ditchoom.http/UrlProblem) // com.ditchoom.http/BadUrl.<init>|<init>(com.ditchoom.http.UrlProblem){}[0]
 
@@ -2103,21 +2131,6 @@ final class com.ditchoom.http/InvalidUrl : kotlin/IllegalArgumentException { // 
     final fun toString(): kotlin/String // com.ditchoom.http/InvalidUrl.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/Later : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Later|null[0]
-    constructor <init>(com.ditchoom.http/Status, com.ditchoom.http/RetryHint, com.ditchoom.outcome/Evidence) // com.ditchoom.http/Later.<init>|<init>(com.ditchoom.http.Status;com.ditchoom.http.RetryHint;com.ditchoom.outcome.Evidence){}[0]
-
-    final val evidence // com.ditchoom.http/Later.evidence|{}evidence[0]
-        final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Later.evidence.<get-evidence>|<get-evidence>(){}[0]
-    final val hint // com.ditchoom.http/Later.hint|{}hint[0]
-        final fun <get-hint>(): com.ditchoom.http/RetryHint // com.ditchoom.http/Later.hint.<get-hint>|<get-hint>(){}[0]
-    final val kind // com.ditchoom.http/Later.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Later.kind.<get-kind>|<get-kind>(){}[0]
-    final val status // com.ditchoom.http/Later.status|{}status[0]
-        final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/Later.status.<get-status>|<get-status>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.http/Later.toString|toString(){}[0]
-}
-
 final class com.ditchoom.http/LengthMismatch : com.ditchoom.http/HttpFailure { // com.ditchoom.http/LengthMismatch|null[0]
     constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http/LengthMismatch.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
@@ -2239,19 +2252,6 @@ final class com.ditchoom.http/Redirected { // com.ditchoom.http/Redirected|null[
         final fun <get-to>(): com.ditchoom.http/Url // com.ditchoom.http/Redirected.to.<get-to>|<get-to>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/Redirected.toString|toString(){}[0]
-}
-
-final class com.ditchoom.http/Refused : com.ditchoom.http/HttpFailure, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Refused|null[0]
-    constructor <init>(com.ditchoom.http/Status, com.ditchoom.outcome/Evidence) // com.ditchoom.http/Refused.<init>|<init>(com.ditchoom.http.Status;com.ditchoom.outcome.Evidence){}[0]
-
-    final val evidence // com.ditchoom.http/Refused.evidence|{}evidence[0]
-        final fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http/Refused.evidence.<get-evidence>|<get-evidence>(){}[0]
-    final val kind // com.ditchoom.http/Refused.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/Refused.kind.<get-kind>|<get-kind>(){}[0]
-    final val status // com.ditchoom.http/Refused.status|{}status[0]
-        final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/Refused.status.<get-status>|<get-status>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.http/Refused.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/ReplayedContent : com.ditchoom.http/MessageContent { // com.ditchoom.http/ReplayedContent|null[0]

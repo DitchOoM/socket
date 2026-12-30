@@ -28,7 +28,7 @@ import kotlin.contracts.contract
 /**
  * Connects to [to] with [config] (TLS when [tls] is a [TlsConfig]) and answers the connection, which belongs to
  * this owner: it ends with the owner's shutdown, or earlier through [close] with a [Shutdown], and a connection that ended by
- * itself (the peer closed it, an error) leaves the owner too. Or answers why there is none: [com.ditchoom.transport.Unreachable]
+ * itself (the peer closed it, an error) leaves the owner too. Or answers why there is none: [com.ditchoom.transport.NotOpened]
  * (refused, no route, no such name, no answer within [TransportConfig.connectTimeout], a handshake that failed),
  * [com.ditchoom.transport.Untrusted] (the certificate), [com.ditchoom.transport.NoCommonProtocol] (the server took none of the
  * offered ALPN protocols), or [com.ditchoom.transport.ScopeEnded] (this owner began to end, so nothing was dialled). Only a

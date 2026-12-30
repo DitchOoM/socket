@@ -23,9 +23,9 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.networkMonitorScript
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworkMonitor
 import com.ditchoom.transport.network.withNetworks
@@ -54,7 +54,7 @@ class AllowedNetworksHttp3Test {
 
     private fun whyNot(outcome: Outcome<*>): NetworkRefusal {
         val failure = outcome.fold({ error("connected") }, { it })
-        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<Unreachable>(failure).why).why
+        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
     }
 
     @Test

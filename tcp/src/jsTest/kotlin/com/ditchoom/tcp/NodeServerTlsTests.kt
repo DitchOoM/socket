@@ -19,13 +19,13 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -325,7 +325,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping {
             val junk = TlsIdentity.pem(pem("not a certificate"), pem(NodeTlsFixtures.CLIENT_KEY_PEM))
             val failure = TcpConnection.connect(Dial("127.0.0.1", 1), client(junk)).fold({ null }, { it })
-            assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<Unreachable>(failure).why)
+            assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<NotOpened>(failure).why)
         }
 
     @Test

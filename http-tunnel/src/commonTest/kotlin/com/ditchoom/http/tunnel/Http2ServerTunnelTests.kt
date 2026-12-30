@@ -36,6 +36,7 @@ import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.io.BidiStream
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -167,7 +168,7 @@ class Http2ServerTunnelTests {
                     // A reset before the client has its stream would answer its open instead.
                     opened.await()
                     coroutineScope {
-                        val writing = launch { repeat(2) { tunnel.write("four", FourLetters).let { } } }
+                        val writing = launch { repeat(2) { tunnel.queue("four", FourLetters).let { } } }
                         // Six bytes went, which is all the window has.
                         while (writing.isActive && tunnel.scopedSends.owedBytes() != 2L) yield()
                         launch(start = CoroutineStart.UNDISPATCHED) { tunnel.close() }.cancelAndJoin()

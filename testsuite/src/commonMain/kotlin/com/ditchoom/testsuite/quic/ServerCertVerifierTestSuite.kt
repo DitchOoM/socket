@@ -23,11 +23,11 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.awaitCancellation
@@ -223,7 +223,7 @@ abstract class ServerCertVerifierTestSuite {
 
     /**
      * The post-handshake chain check is part of the handshake, so it spends the handshake's budget: a verifier that
-     * never answers ends the connect as an unanswered handshake does, [com.ditchoom.transport.Unreachable] with a timeout, rather than
+     * never answers ends the connect as an unanswered handshake does, [com.ditchoom.transport.NotOpened] with a timeout, rather than
      * leaving a connect waiting on it forever. The platform trust store (Apple SecTrust) is consulted from the same place,
      * so it is bound the same way.
      */
@@ -251,7 +251,7 @@ abstract class ServerCertVerifierTestSuite {
                                 )
                             }
                         assertTrue(outcome != null, "the connect was still waiting on the verifier 10 s after its $budget budget")
-                        val failed = assertIs<Unreachable>(outcome.failure(), "a verifier that never answers does not connect")
+                        val failed = assertIs<NotOpened>(outcome.failure(), "a verifier that never answers does not connect")
                         assertIs<TransportFailure.Timeout>(failed.why, "the handshake's budget ended the connect")
                     } finally {
                         serving.cancel()

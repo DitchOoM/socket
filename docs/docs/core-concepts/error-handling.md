@@ -262,10 +262,10 @@ sealed TransportFailure                        — one tree, coarse to fine; thr
 │                        OsTimedOut (the system's TCP gave up connecting), NoLocalPort (no local port to connect from),
 │                        NotAllowed (the config's DialCheck refused every address: DialRefusal),
 │                        NoAllowedNetwork (the config's choice of networks left none: NetworkRefusal), Unclassified
-├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port), ChoosesNoNetwork: a bind or listen that failed
+├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port), ChoosesNoNetwork: a bind or listen that failed, or the `from` of an `openUdp`
 ├── sealed UnknownHost — NoAddress, ResolveFailed
 ├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write, StreamOpen
-├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial
+├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial, NoSocket (no datagram socket, and the system did not say why)
 ├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
 │                        ClientCertificateRejected, IdentityUnusable
 └── sealed Io          — IoFault.*: CallRejected(operation, code), Unmapped(site, code) and the rest
@@ -295,7 +295,7 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
     { response -> println(response) },
     { why ->
         when (why) {
-            is Unreachable -> println("cannot connect: ${why.why}")      // refused, no route, unknown host, timed out
+            is NotOpened -> println("cannot connect: ${why.why}")      // refused, no route, unknown host, timed out
             is Untrusted -> println("certificate refused: ${why.why}")   // PeerCertificateRejection
             is NoCommonProtocol -> println("no ALPN in common: ${why.offered}")
             else -> println(why)
@@ -306,15 +306,34 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 
 | Failure | When |
 |---|---|
-| `Unreachable(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
-| `Unreachable(TransportFailure.UnknownHost)` | the name came to no address; [why](#why-a-name-came-to-no-address) is in the case |
-| `Unreachable(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
-| `Unreachable(TransportFailure.UnknownHost.ResolveFailed)` with `ResolveFailure.TimedOut` | the resolver gave no address within `TransportConfig.connectTimeout`: TCP, QUIC and `connectUdp` |
-| `Unreachable(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
-| `Unreachable(TransportFailure.Connect.NoAllowedNetwork)` | the config's [choice of networks](../guides/choosing-the-network) left none to dial over; nothing was sent |
+| `NotOpened(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
+| `NotOpened(TransportFailure.UnknownHost)` | the name came to no address; [why](#why-a-name-came-to-no-address) is in the case |
+| `NotOpened(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
+| `NotOpened(TransportFailure.UnknownHost.ResolveFailed)` with `ResolveFailure.TimedOut` | the resolver gave no address within `TransportConfig.connectTimeout`: TCP, QUIC and `openUdp` |
+| `NotOpened(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
+| `NotOpened(TransportFailure.Connect.NoAllowedNetwork)` | the config's [choice of networks](../guides/choosing-the-network) left none to dial over; nothing was sent |
 | `Untrusted(why)` | the server's certificate chain, name or pin was not trusted. It fails the dial; a session with a reconnect plan [dials on](#a-server-that-is-not-trusted) |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered. It fails the dial; a session with a reconnect plan dials on, more and more slowly, up to every 10 minutes |
-| `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
+| `NotBound(at, why)` | `bindTcp`, `bindQuic`, `bindUdp`: the port could not be had |
+
+### UDP answers the same
+
+UDP has no connection. `openUdp` gives a socket one fixed peer and sends nothing, so a success does not say that anybody listens there.
+What it answers when no socket was opened is what a TCP or QUIC dial answers for the same reason, and a `bindUdp` fails as a `bindTcp`
+does. So a port in use, or a permission that is missing, is handled once:
+
+```kotlin
+fun whyNot(why: Failure): String =
+    when (val cause = (why as? NotOpened)?.why ?: (why as? NotBound)?.why) {
+        is TransportFailure.Listen.AddressInUse -> "Port ${cause.port} is in use"
+        is TransportFailure.Listen.PermissionDenied -> "Not allowed to use port ${cause.port}"
+        is TransportFailure.Connect.AccessDenied -> cause.access.description
+        else -> textFor(why.kind)
+    }
+```
+
+`platform` in such a failure holds what the system said: `PlatformDetail.Code` with the errno, or `PlatformDetail.Thrown` with an exception
+that nobody classified. It is for a log.
 
 ### Why a name came to no address
 
@@ -352,7 +371,7 @@ What answers with a wrong certificate may not be your server: the login page of 
 A pinned certificate that did match and that pinning does not allow (valid for more than 14 days, not ECDSA P-256) ends the session: only another pin helps. So does a
 server you verified that refuses your client certificate. A login page that answers in plain HTTP where TLS was expected presented no certificate, so it is `Untrusted` too
 (`PeerCertificateRejection.NoPeerCertificate`) on the JVM, Android, Linux and Node. Apple's system does not tell that answer from a server with no TLS version in common: both are
-`Unreachable` there, and are dialed again more and more slowly, up to every 10 minutes.
+`NotOpened` there, and are dialed again more and more slowly, up to every 10 minutes.
 
 Calls you make on the session wait meanwhile, and are sent on the next connection. **A call whose caller stopped waiting may still be sent then**: it depends on the
 protocol (see the release notes of 5.0.0-alpha13), so do not repeat a call that must not run twice only because you gave up on it. What waits is bounded by `Limits.maxInFlightOps` and, for a protocol
@@ -373,7 +392,7 @@ val endsWhenUntrusted: Reconnect =
 
 ### Why a QUIC connect to a closed port ends in a timeout
 
-A TCP connect to a closed port is refused at once: the peer's kernel answers with a reset. UDP has no such answer. A closed UDP port may produce an ICMP "port unreachable" message, and that message is unauthenticated: anyone on the path can forge it, and a port that is closed now may be open a moment later. A network signal is a hint here, never a verdict, so `connectQuic` does not end the connect on it. A QUIC connect to a closed port therefore ends as `Unreachable(TransportFailure.Timeout.Handshake)`, once `TransportConfig.connectTimeout` has passed.
+A TCP connect to a closed port is refused at once: the peer's kernel answers with a reset. UDP has no such answer. A closed UDP port may produce an ICMP "port unreachable" message, and that message is unauthenticated: anyone on the path can forge it, and a port that is closed now may be open a moment later. A network signal is a hint here, never a verdict, so `connectQuic` does not end the connect on it. A QUIC connect to a closed port therefore ends as `NotOpened(TransportFailure.Timeout.Handshake)`, once `TransportConfig.connectTimeout` has passed.
 
 The hint still does one useful thing. When a name has several addresses and the attempt on one of them hears port-unreachable, the next address starts at once instead of after the attempt delay (RFC 8305 section 5). The first attempt keeps running. When no address is left to start, the hint changes nothing, and the connect keeps its own time limit.
 
@@ -476,7 +495,7 @@ table's `"Address already in use"`, `"Cannot assign requested address"` and `"Pe
 
 ### Bind failures: `Listen`
 
-A server that cannot bind or listen fails with a `Listen` leaf (inside `NotBound` from `bindTcp`), by the platform's errno or code, never by
+A server that cannot bind or listen fails with a `Listen` leaf (inside `NotBound` from `bindTcp` and `bindUdp`), by the platform's errno or code, never by
 its words: `AddressInUse(port)` (`EADDRINUSE`: it may be free later, `Busy`), `AddressNotLocal` (`EADDRNOTAVAIL`: the address is
 not assigned to this host, `WrongCall`) and `PermissionDenied(port)` (`EACCES`: a reserved port without the privilege, or a
 security module; `Declined`). A connect that finds no local port to connect from

@@ -15,7 +15,7 @@ val response: Outcome<String> =
     connectTcp(Dial("example.com", 443), tls = tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
-    }.orReturn { return Outcome.failed(it) }  // Unreachable, Untrusted or NoCommonProtocol
+    }.orReturn { return Outcome.failed(it) }  // NotOpened, Untrusted or NoCommonProtocol
 ```
 
 The socket closes when the block returns, throws or is cancelled.

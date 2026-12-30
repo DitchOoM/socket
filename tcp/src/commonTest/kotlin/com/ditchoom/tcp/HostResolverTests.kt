@@ -14,11 +14,11 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -136,7 +136,7 @@ class HostResolverTests {
                 TransportConfig.Default
                     .leaked()
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("::1"), loopback)) })
-            assertIs<TransportFailure.Connect.Refused>(assertIs<Unreachable>(dialFailure("refused.example", REFUSED_PORT, config)).why)
+            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(dialFailure("refused.example", REFUSED_PORT, config)).why)
         }
 
     @Test
@@ -144,7 +144,7 @@ class HostResolverTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val config = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
-            assertIs<TransportFailure.UnknownHost>(assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
+            assertIs<TransportFailure.UnknownHost>(assertIs<NotOpened>(dialFailure("nowhere.example", 9, config)).why)
         }
 }
 

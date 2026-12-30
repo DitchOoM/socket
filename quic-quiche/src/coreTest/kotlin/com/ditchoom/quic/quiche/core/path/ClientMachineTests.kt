@@ -115,6 +115,36 @@ class ClientMachineTests {
         assertEquals(listOf("ask 1"), rig.on(PathEvent.Served).filter { it.startsWith("ask") })
     }
 
+    /**
+     * A move that has no id yet is tried again: no probe is open, so an id of the client's own that a path it left still holds may be
+     * asked back, as when the socket was opened. The peer can have been late to retire then (interop run 52743318367).
+     */
+    @Test
+    fun aMoveWithoutAnIdAsksForALeftPathsIdEachTimeItIsTried() {
+        rig.on(PathEvent.Wanted(OVER))
+        rig.asks = PathAnswer.Refused(QUICHE_ERR_OUT_OF_IDENTIFIERS)
+        rig.machine.arrived(Nanos(rig.now), SocketTicket.FIRST)
+        rig.on(PathEvent.Opened(FIRST_MOVE, OTHER, RttPrior.CONFIGURED))
+        repeat(2) {
+            rig.now += 60_000_000_000L
+            rig.machine.arrived(Nanos(rig.now), SocketTicket.FIRST)
+            val done = rig.on(PathEvent.Served).filter { it.startsWith("ids") || it.startsWith("ask") || it == "mark push" }
+            assertEquals(listOf("ids AndPushOut", "ask 1", "mark push"), done, "try ${it + 1}")
+        }
+    }
+
+    /** A path whose validation failed keeps its id, which may be the lowest: a try of it asks for none back. */
+    @Test
+    fun aPathThatFailedIsAskedAgainWithNoIdAskedBack() {
+        rig.on(PathEvent.Wanted(OVER))
+        rig.on(PathEvent.Opened(FIRST_MOVE, OTHER, RttPrior.CONFIGURED))
+        rig.verdict = PathVerdict.Failed
+        assertTrue("mark ${PathMark.ProbeFailed}" in rig.on(PathEvent.Served))
+        rig.verdict = PathVerdict.Undecided
+        rig.now += 60_000_000_000L
+        assertEquals(listOf("ids Only", "ask 1"), rig.on(PathEvent.Served).filter { it.startsWith("ids") || it.startsWith("ask") })
+    }
+
     /** A move waits for an id of the peer's and the process is stopped: nobody listened, so the peer is asked and has its whole time again. */
     @Test
     fun aMoveThatWaitsForAnIdIsNotFinalForTheTimeNobodyListened() {

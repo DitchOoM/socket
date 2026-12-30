@@ -17,6 +17,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -35,9 +37,15 @@ import java.util.concurrent.atomic.LongAdder
  *   the CPU was awake (uptime / elapsed realtime: 1.0 means the device never suspended). The window ends when the
  *   host sends [IDLE_END_ACTION], so the test itself sets no timer that could wake the device.
  *
+ * Measured by hand only: a host ends the idle window, and many connections can take the whole heap. Without the instrumentation
+ * argument `tcpab=true` every test here is skipped, so a run of all benchmarks, as CI makes, never waits for a host that is not there.
+ *
  * Every result goes out as an instrumentation status line `TCPAB key=value …` (and to logcat under the tag TCPAB).
  */
 abstract class TcpLoadAndIdle {
+    @Before
+    fun onlyWhereAHostMeasures() = assumeTrue("no tcpab argument", argument("tcpab") == "true")
+
     @Test
     fun many64() = many(64)
 

@@ -20,13 +20,13 @@ import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
 import kotlinx.coroutines.CancellationException
@@ -37,7 +37,7 @@ import kotlin.time.Duration
 
 /**
  * Connects to [to] with [config], completing [tls] first when it is a [TlsConfig], and answers the socket, which is the
- * caller's to [close][TcpConnection.close]; or why there is none: [Unreachable] (refused, no route, no such name, no answer
+ * caller's to [close][TcpConnection.close]; or why there is none: [NotOpened] (refused, no route, no such name, no answer
  * within [TransportConfig.connectTimeout], a handshake that failed), [Untrusted] (the certificate), or [NoCommonProtocol]
  * (the server took none of the offered ALPN protocols). [options] are the socket's TCP options. Only a cancellation raises.
  *

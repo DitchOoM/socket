@@ -15,7 +15,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.net.FakeNetwork
@@ -73,7 +73,7 @@ class LastWriteDeliveryTests {
 
     /** Writes every message with the codec and returns without flush or close: the block's or handler's end is the only close. */
     private suspend fun TcpConnection.sendAll(messages: Messages) {
-        for (i in 0 until messages.count) write(i, messages).orReturn { fail("write $i failed: $it") }
+        for (i in 0 until messages.count) queue(i, messages).orReturn { fail("write $i failed: $it") }
     }
 
     /** Reads to the peer's end: the bytes counted, each one checked against the message it belongs to. */

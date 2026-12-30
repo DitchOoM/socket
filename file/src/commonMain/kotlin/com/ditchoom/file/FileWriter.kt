@@ -12,14 +12,20 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.UnqueuedSends
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 
 /**
- * A byte sink into a file: every [com.ditchoom.io.send] lands after the one before, from [position], and is whole. Sends
- * from many coroutines each go out whole, one after another. A send fails as the file's write does (the volume full is
- * [FileFailure.NoSpace]); a file never makes a send wait, so [writePolicy] does not bound a disk.
+ * A byte sink into a file: every [write][com.ditchoom.io.write] lands after the one before, from [position], and is whole. Writes
+ * from many coroutines each go out whole, one after another. Success says that the system has the bytes: a crash of the app loses nothing of them.
+ * It does not say that they are safely on the disk, and a power loss may lose them: that is what [WriteScope.sync] and [AppendScope.sync] are for,
+ * with a [Durability].
+ *
+ * A file has no queue of ours. [com.ditchoom.io.queue] does here what a write does, and [com.ditchoom.io.flush] answers at once: it puts nothing
+ * on the disk. A write fails as the file's write does (the volume full is
+ * [FileFailure.NoSpace]); a file never makes a write wait, so [writePolicy] does not bound a disk.
  */
 @ExperimentalIoApi
 class FileWriter internal constructor(
@@ -35,7 +41,7 @@ class FileWriter internal constructor(
 
     @InternalIoApi
     override val scopedSends: ScopedSends =
-        ScopedSends({ memory }, clock = MonotonicClock, cut = { }) { bytes, _ ->
+        UnqueuedSends({ memory }, clock = MonotonicClock) { bytes, _ ->
             put(position, bytes).fold({
                 position = it
                 Outcome.Ok

@@ -1553,6 +1553,17 @@ public final class com/ditchoom/transport/NotBound : com/ditchoom/outcome/Failur
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/NotOpened : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described {
+	public fun <init> (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/ObserverDrains : com/ditchoom/sansio/DrainStart, com/ditchoom/sansio/RecorderWorker {
 	public static final field INSTANCE Lcom/ditchoom/transport/ObserverDrains;
 	public final fun on (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/sansio/DrainStart;
@@ -1875,6 +1886,16 @@ public abstract interface class com/ditchoom/transport/PlatformDetail {
 	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/PlatformDetail$Code : com/ditchoom/transport/PlatformDetail {
+	public fun <init> (Lcom/ditchoom/transport/PlatformCode;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Lcom/ditchoom/transport/PlatformCode;
+	public fun hashCode ()I
+	public fun suffix ()Ljava/lang/String;
+	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/PlatformDetail$Companion {
 	public final fun of (Ljava/lang/String;)Lcom/ditchoom/transport/PlatformDetail;
 }
@@ -1897,6 +1918,16 @@ public final class com/ditchoom/transport/PlatformDetail$Text : com/ditchoom/tra
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun suffix ()Ljava/lang/String;
+	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/PlatformDetail$Thrown : com/ditchoom/transport/PlatformDetail {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Ljava/lang/Throwable;
 	public fun hashCode ()I
 	public fun suffix ()Ljava/lang/String;
 	public fun textOr (Ljava/lang/String;)Ljava/lang/String;
@@ -3299,6 +3330,18 @@ public final class com/ditchoom/transport/TransportFailure$Resource$DescriptorsE
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TransportFailure$Resource$NoSocket : com/ditchoom/transport/TransportFailure$Resource {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TransportFailure$Resource$OutOfMemory : com/ditchoom/transport/TransportFailure$Resource {
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
@@ -3551,17 +3594,6 @@ public final class com/ditchoom/transport/TrustStoreUsed$UnreadableKeyStoreFile 
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getFile-4gSFs_A ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/Unreachable : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described {
-	public fun <init> (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)V
-	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

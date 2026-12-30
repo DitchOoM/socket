@@ -39,6 +39,7 @@ import com.ditchoom.http.testkit.server.ServerRig
 import com.ditchoom.http.testkit.server.UnreadAnswer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.queue
 import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
@@ -224,7 +225,7 @@ class Http3ServerContractTest {
 
     @Test fun aStreamedAnswerIsEndedByTheReturnOfItsBlock() = contract { aStreamedAnswerIsEndedByTheReturnOfItsBlock() }
 
-    @Test fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() = contract { aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() }
+    @Test fun aStreamedAnswerThatEndsWithAQueuedMessageIsComplete() = contract { aStreamedAnswerThatEndsWithAQueuedMessageIsComplete() }
 
     @Test fun aRequestsContentReachesItsHandler() = contract { aRequestsContentReachesItsHandler() }
 
@@ -278,13 +279,13 @@ class Http3ServerContractTest {
 
     @Test fun aWriteUnderAnAnswerTheClientGaveUpSaysSo() = contract { aWriteUnderAnAnswerTheClientGaveUpSaysSo() }
 
-    /** What codec writes owe leaves in the background: a client that reads nothing for the server's own bound loses it, and hears a cut. */
+    /** What is queued leaves in the background: a client that reads nothing for the server's own bound loses it, and hears a cut. */
     @Test
     fun anAnswerWhoseCodecWritesCouldNotLeaveHasNoCleanEnd() =
         neverClean {
             respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty)) {
                 var why: Failure? = null
-                repeat(MORE_THAN_HELD) { if (why == null) why = write(CHUNK, Block).fold({ null }, { it }) }
+                repeat(MORE_THAN_HELD) { if (why == null) why = queue(CHUNK, Block).fold({ null }, { it }) }
             }
         }
 
@@ -334,7 +335,7 @@ class Http3ServerContractTest {
         }
     }
 
-    /** So many bytes, for a codec write. */
+    /** So many bytes, for a message. */
     private object Block : Codec<Int> {
         override val wireSize: WireSize = WireSize.exact(CHUNK.bytes)
 

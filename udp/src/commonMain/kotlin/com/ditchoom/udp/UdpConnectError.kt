@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Why [UdpSocket.connect] could not produce a connected channel — the socket could not be created,
@@ -34,7 +35,10 @@ import com.ditchoom.outcome.Value
  * [OsError] is never constructed on JVM/Android or Node (an unrecognised phrase or name has no
  * number to give; their raw member is [Transport]); [PlatformError] only on Apple; [Transport] never
  * on the POSIX backends.
+ *
+ * An engine's own words: an app reads the [com.ditchoom.transport.TransportFailure] of [com.ditchoom.transport.NotOpened].
  */
+@InternalSocketApi
 sealed interface UdpConnectError {
     /**
      * The endpoint this socket needed is held by another socket: the requested local port (`bind`), or
@@ -138,6 +142,7 @@ sealed interface UdpConnectError {
 }
 
 /** What a user's settings can withhold from an app, each a switch the user turns in the system's settings. */
+@InternalSocketApi
 enum class DeniedAccess {
     /** Reaching devices on the local network: Apple's Local Network privacy grant. */
     LocalNetwork,
@@ -159,9 +164,9 @@ enum class DeniedAccess {
 
 /**
  * Thrown by [UdpSocket.connect] when no connected channel could be produced; [error] says why, as a
- * value a caller can branch on. Public so a consumer in another module can catch it and map it — the
- * QUIC connect ladder and its route probe do.
+ * value a caller can branch on. The QUIC connect ladder and its route probe catch it and map it.
  */
+@InternalSocketApi
 class UdpConnectException(
     val error: UdpConnectError,
     cause: Throwable? = (error as? UdpConnectError.Transport)?.cause,

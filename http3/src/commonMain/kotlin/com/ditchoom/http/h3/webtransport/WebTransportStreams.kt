@@ -190,7 +190,7 @@ internal class SessionSendStream(
             is Sending.Over -> if (now.end === End.WeFinished) FinishAsked.Yes else FinishAsked.No
         }
 
-    /** What a codec write still owes leaves, however slow the peer, as [closeWrite] does; what cannot leave cuts the direction. The session's end ends the wait. */
+    /** What is queued leaves, however slow the peer, as [closeWrite] does; what cannot leave cuts the direction. The session's end ends the wait. */
     suspend fun flush(cutWith: Long) {
         if (sends.flushed(Deadline.UntilClosed) is Failure) live.cutSend(cutWith)
     }
