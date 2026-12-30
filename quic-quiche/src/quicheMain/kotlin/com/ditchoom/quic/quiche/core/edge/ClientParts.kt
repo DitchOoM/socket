@@ -200,8 +200,14 @@ internal class ClientParts(
                     w.access,
                     chainSource,
                     SilenceRule(w.silence, probeCapOf(w.options), news, w.spread, w.pin),
-                    earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
-                    ticket = if (w.tickets == TicketHome.Disabled) TicketSeen.Taken else TicketSeen.NotYet,
+                    earlyPlanOf(
+                        QuicheConnRef(w.api, w.handle),
+                        w.offer,
+                        w.options.resumption,
+                        w.tickets.wonUnder(),
+                        nativeOf(w.memory.factory()),
+                    ),
+                    ticket = if (w.tickets is ClientTicketHome.Disabled) TicketSeen.Taken else TicketSeen.NotYet,
                 ),
             address =
                 ConnAddress(

@@ -2,12 +2,14 @@ package com.ditchoom.quic.session
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -32,19 +34,42 @@ import com.ditchoom.transport.tls.ApplicationProtocol
  * application protocol, and it is the ticket — never a caller-supplied string — that names the
  * protocol a [QuicResumption.ResumeWithEarlyData] connection offers.
  *
+ * So does the server name and the [certificate check][com.ditchoom.quic.trust.QuicCertificateCheck] of the session's first, full
+ * handshake, as a fingerprint: resuming skips the certificate, so a connection to another name or with another check does not offer the
+ * ticket and makes a full handshake ([QuicFullHandshakeReason.TicketNotOffered]).
+ *
  * A connection hands each ticket its server issues to a [QuicSessionStore.Supplied] cache's [QuicSessionCache.keep];
  * offer it with [QuicResumption.Resume] or [QuicResumption.ResumeWithEarlyData].
  */
 class QuicSessionTicket private constructor(
     /** The application protocol (RFC 7301 ALPN) this session speaks. */
     val protocol: ApplicationProtocol,
+    /** The serialized form: a [TicketForm] head, then the engine's session. */
     private val bytes: ReadBuffer,
+    private val wonUnder: WonUnder,
 ) {
     /** The serialized form, for storage: a read-only view positioned at its first byte. */
     fun serialized(): ReadBuffer = bytes.slice()
 
+    /** The session, for the engine of a connection with [trust]; or why that connection does not offer it. */
+    @InternalQuicApi
+    fun offerUnder(trust: SessionTrust): TicketOffer =
+        when (wonUnder) {
+            is WonUnder.Known ->
+                if (wonUnder.trust == trust) {
+                    TicketOffer.Session(TicketForm.session(bytes))
+                } else {
+                    TicketOffer.Withheld(QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck)
+                }
+            WonUnder.VerifiersNotWritten -> TicketOffer.Withheld(QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck)
+            WonUnder.NotSaid -> TicketOffer.Withheld(QuicFullHandshakeReason.TicketNotOffered.Unreadable)
+        }
+
     override fun equals(other: Any?): Boolean =
-        other is QuicSessionTicket && protocol == other.protocol && bytes.slice().contentEquals(other.bytes.slice())
+        other is QuicSessionTicket &&
+            protocol == other.protocol &&
+            wonUnder == other.wonUnder &&
+            bytes.slice().contentEquals(other.bytes.slice())
 
     override fun hashCode(): Int {
         var result = protocol.hashCode()
@@ -58,9 +83,9 @@ class QuicSessionTicket private constructor(
         /**
          * A ticket from its [serialized] form and the [protocol] it was stored with — store the two
          * together, since offering a session says which protocol the connection speaks. Copies the
-         * remaining bytes of [serialized] without consuming them. Bytes that are not a ticket are not
-         * rejected here — the engine reports them when they are offered, as
-         * [QuicFullHandshakeReason.TicketUnusable].
+         * remaining bytes of [serialized] without consuming them. Bytes that are not a ticket, or were written before 5.0.0-alpha19, are not
+         * rejected here: a connection does not offer them and says so, as [QuicFullHandshakeReason.TicketNotOffered.Unreadable] or, when only
+         * the engine can tell, [QuicFullHandshakeReason.TicketUnusable].
          */
         fun restore(
             serialized: ReadBuffer,
@@ -69,9 +94,88 @@ class QuicSessionTicket private constructor(
             val copy = BufferFactory.managed().allocate(serialized.remaining().bytes)
             serialized.copyRemainingTo(copy)
             copy.resetForRead()
-            return QuicSessionTicket(protocol, copy)
+            return QuicSessionTicket(protocol, copy, TicketForm.wonUnder(copy))
+        }
+
+        /** The ticket of [session], the engine's own form of it, that a connection with [trust] received. Copies its remaining bytes. */
+        @InternalQuicApi
+        fun issued(
+            session: ReadBuffer,
+            protocol: ApplicationProtocol,
+            trust: SessionTrust,
+        ): QuicSessionTicket {
+            val form = BufferFactory.managed().allocate((TicketForm.HEAD + session.remaining()).bytes)
+            TicketForm.writeHead(form, trust)
+            session.copyRemainingTo(form)
+            form.resetForRead()
+            return QuicSessionTicket(protocol, form, WonUnder.Known(trust))
         }
     }
+}
+
+/** What a connection does with a [QuicSessionTicket]. */
+@InternalQuicApi
+sealed interface TicketOffer {
+    /** It offers the session whose engine form [serialized] is, from its position to its limit. */
+    @Value
+    class Session(
+        val serialized: ReadBuffer,
+    ) : TicketOffer
+
+    /** It offers none and makes a full handshake, for [why]. */
+    @Value
+    class Withheld(
+        val why: QuicFullHandshakeReason.TicketNotOffered,
+    ) : TicketOffer
+}
+
+/** What is known of the check a ticket was won under. */
+private sealed interface WonUnder {
+    @Value
+    class Known(
+        val trust: SessionTrust,
+    ) : WonUnder
+
+    /** Restored, and won under a check with verifiers, which the form cannot say. */
+    data object VerifiersNotWritten : WonUnder
+
+    /** Restored from bytes that are not this form. */
+    data object NotSaid : WonUnder
+}
+
+/**
+ * A ticket's serialized form: [MARK], whether the check had verifiers, the [SessionTrust]'s fingerprint, then the engine's session. The form
+ * before it was the session alone, which begins with its length in eight bytes: a zero byte, which [MARK] is not.
+ */
+private object TicketForm {
+    /** "QST" and the form's number. */
+    private const val MARK = 0x51535401
+    private const val ALL_WRITTEN: Byte = 0
+    private const val HAD_VERIFIERS: Byte = 1
+
+    /** The bytes before the engine's session. */
+    const val HEAD = Int.SIZE_BYTES + 1 + SessionTrust.BYTES
+
+    fun writeHead(
+        out: WriteBuffer,
+        trust: SessionTrust,
+    ) {
+        out.writeInt(MARK)
+        out.writeByte(if (trust.isWritable) ALL_WRITTEN else HAD_VERIFIERS)
+        trust.writeTo(out)
+    }
+
+    fun wonUnder(form: ReadBuffer): WonUnder {
+        val from = form.slice()
+        if (from.remaining() < HEAD || from.readInt() != MARK) return WonUnder.NotSaid
+        return when (from.readByte()) {
+            ALL_WRITTEN -> WonUnder.Known(SessionTrust.read(from))
+            HAD_VERIFIERS -> WonUnder.VerifiersNotWritten
+            else -> WonUnder.NotSaid
+        }
+    }
+
+    fun session(form: ReadBuffer): ReadBuffer = form.slice().also { it.position(HEAD) }.slice()
 }
 
 /** Whether a server has issued this client connection a [QuicSessionTicket]. */
@@ -112,6 +216,10 @@ sealed interface QuicResumption {
      * Offer [ticket] for resumption (RFC 8446 §2.2) and send nothing before the handshake completes.
      * Resuming still skips the certificate exchange. The connection offers its connect's [com.ditchoom.quic.Alpn],
      * as any other connection does — nothing is written before the protocol is negotiated.
+     *
+     * A connection to another server name, or with another [com.ditchoom.quic.trust.QuicCertificateCheck] than the one the ticket was won
+     * under, does not offer it: the handshake is full, the certificate is checked, and [QuicHandshakeFacts.resumption] says
+     * [QuicFullHandshakeReason.TicketNotOffered].
      */
     @Value
     class Resume(
@@ -126,6 +234,10 @@ sealed interface QuicResumption {
      * An attacker who captures a client's first flight can deliver it to the server again, and the
      * server cannot tell (RFC 8446 §8, RFC 9001 §9.2). Nothing is sent as 0-RTT unless it is written
      * here, and everything written here must be safe for the server to act on more than once.
+     *
+     * ## One certificate check
+     * As with [Resume], a ticket won under another check is not offered. No byte goes as 0-RTT then: [write] runs once the server passed its
+     * check, and never when it did not.
      *
      * ## One protocol, by construction
      * A connection built from this offers exactly one application protocol —

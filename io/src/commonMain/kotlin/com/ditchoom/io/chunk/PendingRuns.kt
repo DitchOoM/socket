@@ -193,7 +193,7 @@ internal class PendingRuns(
         stuck.load()?.let { return it }
         if (closed.load()) return failures.afterOurClose()
         if (heldBytes() >= budget.highBytes) return NotNow
-        val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
+        if (!armed.load() && !dispatches(context)) return NotNow
         if (codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()) return NotNow
         if (!lock.compareAndSet(expectedValue = false, newValue = true)) return NotNow
         val written: Long
@@ -211,8 +211,29 @@ internal class PendingRuns(
             release()
         }
         appended(written)
-        if (dispatcher != null) arm(context, dispatcher)
+        seeOff(context)
         return Unit
+    }
+
+    /**
+     * What was just appended leaves with the flush on its way, or, when none is, with one asked for now: on the caller's dispatcher, or here
+     * for a caller who has none. Looked at after the append, never before it alone: a flush that was on its way then may have run
+     * without these bytes. One still on its way now takes what is owed after it cleared [armed], so these are in it.
+     */
+    private fun seeOff(context: CoroutineContext) {
+        if (armed.load()) return
+        val dispatcher = context[ContinuationInterceptor]
+        if (dispatcher is CoroutineDispatcher && dispatcher.isDispatchNeeded(context)) {
+            arm(context, dispatcher)
+        } else if (take() > 0) {
+            startWriting()
+        }
+    }
+
+    /** Whether a flush asked for in [context] comes once its caller's turn is over. */
+    private fun dispatches(context: CoroutineContext): Boolean {
+        val dispatcher = context[ContinuationInterceptor]
+        return dispatcher is CoroutineDispatcher && dispatcher.isDispatchNeeded(context)
     }
 
     /** [value]'s bytes in [run], or -1 when it does not fit what is left (nothing is left of it in [run]). */

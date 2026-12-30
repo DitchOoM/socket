@@ -25,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class JvmLocks(
     private val lane: FileLane,
+    /** What a file is, whatever name it was reached by. */
+    private val identity: (Path) -> Any = ::identityOf,
 ) {
     private sealed interface Slot {
         /** Held through this engine. Keeping [lock], and with it its channel, is what keeps a lock whose [FileLock] was dropped. */
@@ -107,6 +109,10 @@ internal class JvmLocks(
                 identity(file)
             } catch (_: NoSuchFileException) {
                 null
+            } catch (e: Throwable) {
+                // Nobody could find this lock again, to be told of it or to end it.
+                drop(key, channel)
+                throw e
             }
         if (now != key) {
             drop(key, channel)
@@ -142,10 +148,6 @@ internal class JvmLocks(
         }
     }
 
-    /** What [file] is, whatever name it was reached by: device and inode, or the resolved path on Windows, which gives no such key. */
-    private fun identity(file: Path): Any =
-        Files.readAttributes(file, BasicFileAttributes::class.java).fileKey() ?: file.toRealPath().toString()
-
     /** `ENOLCK`, `ENOTSUP` and `EOPNOTSUPP`, as `strerror` words them: the JDK gives no number. */
     private fun IOException.saysNoLocks(): Boolean {
         val said = message.orEmpty()
@@ -157,3 +159,7 @@ internal class JvmLocks(
         val slots = ConcurrentHashMap<Any, Slot>()
     }
 }
+
+/** What [file] is, whatever name it was reached by: device and inode, or the resolved path on Windows, which gives no such key. */
+internal fun identityOf(file: Path): Any =
+    Files.readAttributes(file, BasicFileAttributes::class.java).fileKey() ?: file.toRealPath().toString()

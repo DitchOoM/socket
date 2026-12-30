@@ -5,7 +5,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Url
-import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.connectHttp3
@@ -17,7 +16,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
@@ -193,15 +191,16 @@ private class OwnedHttp3Session(
 ) : Owned {
     /**
      * Asks for the session to be wound down and waits for its end; the owner cancels the wait at its limit. A session that either side closed
-     * is clean. One that the peer reset, or that was lost with its connection, was not wound down, and is told ([WebTransportSessionCut]): the
-     * connection is somebody else's, and so is the report of its end. A connection that its own side closed is told by that close.
+     * is clean. One that the peer reset, that was lost with its connection, or that was given up because the ask itself could not be written, was
+     * not wound down, and is told ([WebTransportSessionCut]): the connection is somebody else's, and so is the report of its end. A connection
+     * that its own side closed is told by that close.
      */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
         session.core.askDrain().let { }
-        return leftBy(session.awaitEnd())
+        return leftBy(session.core.awaitOver())
     }
 
     /** Closes the session. One that was still running then was cut, by the limit of the graceful end or because the owner asked for it. */
@@ -211,11 +210,14 @@ private class OwnedHttp3Session(
     ): OwnedEnd =
         when (val settled = session.core.closeNow()) {
             Settled.Won -> unfinished(why)
-            is Settled.Lost -> leftBy(settled.over.end)
+            is Settled.Lost -> leftBy(settled.over)
         }
 
-    private fun leftBy(end: End): OwnedEnd =
-        if (end is End.Lost || end is End.PeerReset || end is Http3Violation) unfinished(UnfinishedWhy.PeerGone(end)) else OwnedEnd.Clean
+    private fun leftBy(over: SessionOver): OwnedEnd =
+        when (val left = over.leftAs) {
+            SessionLeftAs.InOrder -> OwnedEnd.Clean
+            is SessionLeftAs.CutShort -> unfinished(left.why)
+        }
 
     // The bytes of its streams are the connection's to count: it goes on, and lists at its own end what was cut and never acknowledged.
     private fun unfinished(why: UnfinishedWhy): OwnedEnd = OwnedEnd.of(WebTransportSessionCut(at, why))

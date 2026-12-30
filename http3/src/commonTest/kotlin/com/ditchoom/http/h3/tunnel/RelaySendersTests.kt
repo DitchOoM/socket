@@ -102,14 +102,18 @@ class RelaySendersTests {
             always("no more are remembered than may be") { socket.size <= senders }
         }
 
-    @Test
-    fun nobodyGetsMoreThanTheRuleOwesThem() {
-        for (senders in listOf(1, 2)) {
-            val run = orders(senders)
-            println("[relay senders, $senders remembered] $run")
-            run.assertComplete()
-        }
+    private fun everyOrderWith(senders: Int) {
+        val run = orders(senders)
+        println("[relay senders, $senders remembered] $run")
+        run.assertComplete()
     }
+
+    // Two tests: each is 28,395 orders, and a test's time limit is for one of them.
+    @Test
+    fun nobodyGetsMoreThanTheRuleOwesThemWithOneRemembered() = everyOrderWith(senders = 1)
+
+    @Test
+    fun nobodyGetsMoreThanTheRuleOwesThemWithBothRemembered() = everyOrderWith(senders = 2)
 
     /** The control: a relay that sends where it is told breaks the ledger at once. */
     @Test

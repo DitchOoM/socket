@@ -179,7 +179,14 @@ internal class Choices(
     ): Choices = Choices(replay, pump, tls, connectors, stages)
 
     companion object {
-        val Default = Choices(ReplayKept.Off, PumpChoice.Default, TlsByOrigin(TlsConfig.Default, emptyMap()), Connectors.None, emptyList())
+        val Default =
+            Choices(
+                ReplayKept.Off,
+                PumpChoice.Default,
+                TlsByOrigin(OriginTls.Config(TlsConfig.Default), emptyMap()),
+                Connectors.None,
+                emptyList(),
+            )
     }
 }
 
@@ -290,14 +297,31 @@ public class HttpSettings private constructor(
     /** These settings sending requests again as [resend] says ([Resend.SafeMethods] by default). */
     public fun withResend(resend: Resend): HttpSettings = with(resend = resend)
 
-    /** These settings opening every `https` origin with [config], except those given their own. The protocols it offers are the client's to choose. */
-    public fun withTls(config: TlsConfig): HttpSettings = with(choices = choices.with(tls = choices.tls.withRest(config)))
+    /**
+     * These settings opening every `https` origin with [config], except those given their own. The protocols it offers are the client's to choose.
+     *
+     * It holds for every HTTP version. HTTP/3 cannot show a client certificate and cannot leave the name alone unchecked
+     * ([HostnameCheck.Skipped][com.ditchoom.transport.tls.HostnameCheck.Skipped]): an origin whose [config] asks for that is reached over TCP,
+     * and [TlsNotPossible][com.ditchoom.http.TlsNotPossible] says so where a call may use HTTP/3 only.
+     */
+    public fun withTls(config: TlsConfig): HttpSettings = withTls(OriginTls.Config(config))
 
-    /** These settings opening [origin] with [config]: its client certificate, its trust. */
+    /** These settings opening [origin] with [config], over every HTTP version as [withTls] says: its client certificate, its check. */
     public fun withTls(
         origin: Origin.Https,
         config: TlsConfig,
-    ): HttpSettings = with(choices = choices.with(tls = choices.tls.with(origin, config)))
+    ): HttpSettings = withTls(origin, OriginTls.Config(config))
+
+    /** [withTls] for what the module of an HTTP version says of its own. */
+    @InternalHttpApi
+    public fun withTls(tls: OriginTls): HttpSettings = with(choices = choices.with(tls = choices.tls.withRest(tls)))
+
+    /** [withTls] for what the module of an HTTP version says of its own. */
+    @InternalHttpApi
+    public fun withTls(
+        origin: Origin.Https,
+        tls: OriginTls,
+    ): HttpSettings = with(choices = choices.with(tls = choices.tls.with(origin, tls)))
 
     /** These settings with [connector] dialing the version it makes: HTTP/3 is added to a client by its module's connector. */
     @InternalHttpApi
@@ -399,13 +423,15 @@ public class HttpSettings private constructor(
 
 /** A setting of the client was given a value it cannot have: [setting] was given [given], and takes [allowed]. */
 @ExperimentalHttpApi
-public class HttpSettingOutOfRange internal constructor(
-    public val setting: String,
-    public val given: String,
-    public val allowed: String,
-) : IllegalArgumentException() {
-    override fun toString(): String = "HttpSettingOutOfRange($setting was given $given: it takes $allowed)"
-}
+public class HttpSettingOutOfRange
+    @InternalHttpApi
+    constructor(
+        public val setting: String,
+        public val given: String,
+        public val allowed: String,
+    ) : IllegalArgumentException() {
+        override fun toString(): String = "HttpSettingOutOfRange($setting was given $given: it takes $allowed)"
+    }
 
 /**
  * What a client says it is, in the `User-Agent` field of each request that has none of its own ([HttpRequest.withField], a step). Some servers

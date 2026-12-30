@@ -195,6 +195,7 @@ class HttpCoreTest {
             is ResponseTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
+            is TlsNotPossible -> "TLS asks ${why.asked}"
             is VersionNotSpoken -> "no ${why.version} there"
             is FieldNotAllowed -> "field ${why.name.text}"
             is LengthMismatch -> "length ${why.declared} != ${why.sent}"

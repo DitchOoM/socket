@@ -30,7 +30,11 @@ import platform.Network.nw_connection_t
  * The engine over Network.framework: one UDP `nw_connection_t` per [open], connected to one peer, as an [NwDatagramLink]. It keeps what
  * the direct Apple client has: the device's path awareness (Network.framework follows Wi-Fi and cellular moves of the interface it is
  * on), and it gives up what a descriptor would add: no chosen local port, no packet info, no ECN. The connection's path picks the address it
- * leaves from, unless the bind names one ([LinkBind.At]): then it leaves from that one alone, and follows no path to another. A [NetworkPin.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
+ * leaves from, unless the bind names one ([LinkBind.At]): then it leaves from that one alone, and follows no path to another. Where
+ * Network.framework passes over the address it was given (a simulator's does, as it passes over a port), and the path's own is another, there
+ * is no link ([DatagramRefusal.LinkRefusal.Broken.Unsupported]).
+ *
+ * A [NetworkPin.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
  * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.LinkRefusal.NetworkGone]); any other binding is not pinnable.
  *
  * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.LinkRefusal.Broken.Invalid]: that is [PosixDatagramEngine]'s), a
@@ -83,12 +87,13 @@ internal class NwDatagramEngine(
         val host = hostOf(peer)
         val port = peer.port.toString()
         val df = spec.fragmentation == Fragmentation.Forbidden
+        val from = leavesFrom(spec.bind, peer)
         val connection =
-            when (val from = leavesFrom(spec.bind, peer)) {
+            when (from) {
                 is LeavesFrom.Refused -> return Connecting.Refused(from.refusal)
                 is LeavesFrom.One ->
                     nw_udp_create_from(
-                        from.host,
+                        hostOf(from.end),
                         host,
                         port,
                         df,
@@ -96,7 +101,7 @@ internal class NwDatagramEngine(
                     )
                 is LeavesFrom.ItsPaths -> along(required, host, port, df)
             } ?: return Connecting.Refused(DatagramRefusal.LinkRefusal.Broken.Io)
-        return Connecting.Made(NwDatagramLink(connection, peer, spec.fragmentation))
+        return Connecting.Made(NwDatagramLink(connection, peer, spec.fragmentation, from))
     }
 
     /** Which address of this host [bind] has a connection to [peer] leave from: one no interface holds is refused, as a socket's bind refuses it. */
@@ -111,7 +116,7 @@ internal class NwDatagramEngine(
             is Opened.Refused -> LeavesFrom.Refused(held.refusal)
             is Opened.Link ->
                 when (val closed = held.link.close()) {
-                    is LinkClosed.Closed -> LeavesFrom.One(hostOf(end))
+                    is LinkClosed.Closed -> LeavesFrom.One(end)
                     is LinkClosed.Failed -> LeavesFrom.Refused(closed.refusal.forOpen())
                 }
         }
@@ -148,18 +153,28 @@ internal class NwDatagramEngine(
 }
 
 /** Which of this host's addresses a connection leaves from. */
-private sealed interface LeavesFrom {
+internal sealed interface LeavesFrom {
     /** The one its path has, whichever that is. */
     data object ItsPaths : LeavesFrom
 
+    /** [end]'s, whose port is the system's to choose. */
     class One(
-        val host: String,
+        val end: PeerKey,
     ) : LeavesFrom
 
     class Refused(
         val refusal: DatagramRefusal.OpenRefusal,
     ) : LeavesFrom
 }
+
+/** Whether a connection that is ready and leaves from [local] is the one that was asked for. */
+internal fun LeavesFrom.isMetBy(local: PeerKey): Boolean =
+    when (this) {
+        is LeavesFrom.ItsPaths -> true
+        is LeavesFrom.One ->
+            local.family == end.family && local.hi == end.hi && local.lo == end.lo && (end.scope == 0 || local.scope == end.scope)
+        is LeavesFrom.Refused -> false
+    }
 
 /** A connection of one peer, or why none was made. */
 private sealed interface Connecting {
@@ -202,8 +217,8 @@ internal sealed interface NwStanding {
 }
 
 /**
- * What [state] makes of this link's open: a ready one is armed and carries the address its path named, an ended one is let go, and one whose
- * path has named none yet is not open ([NwLinkState.Unlocated]).
+ * What [state] makes of this link's open: a ready one is armed and carries the address its path named, an ended one is let go, as is one that is
+ * ready from another address than it was asked to leave from, and one whose path has named none yet is not open ([NwLinkState.Unlocated]).
  */
 internal fun NwDatagramLink.standingAt(state: NwLinkState): NwStanding =
     when (state) {
@@ -214,9 +229,14 @@ internal fun NwDatagramLink.standingAt(state: NwLinkState): NwStanding =
         }
         is NwLinkState.Ready -> {
             val local = localAddress()
-            limitPayloadAt(local)
-            arm()
-            NwStanding.Done(Opened.Link(this, NwLinkPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported))
+            if (from.isMetBy(local)) {
+                limitPayloadAt(local)
+                arm()
+                NwStanding.Done(Opened.Link(this, NwLinkPaths, LinkGroups.None, local, GrantedSocketBuffers.NotReported))
+            } else {
+                abandon()
+                NwStanding.Done(Opened.Refused(DatagramRefusal.LinkRefusal.Broken.Unsupported))
+            }
         }
     }
 

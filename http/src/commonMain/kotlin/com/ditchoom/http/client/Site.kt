@@ -15,6 +15,8 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
+import com.ditchoom.http.TlsDemand
+import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.VersionNotSpoken
 import com.ditchoom.http.Versions
@@ -117,6 +119,7 @@ internal class Site(
                 HttpVersion.Http3,
                 makings.state.owner,
                 makings.settings.connect.applyTo(makings.state.owner.config),
+                makings.settings.tls::of,
             )
         // HTTP/3 has no cleartext form.
         if (found !is Connectors.Found.One || origin !is Origin.Https) return Http3Seat.None
@@ -126,13 +129,14 @@ internal class Site(
 
     /** A TCP connection to the origin, dialled when there is none. */
     private suspend fun overTcp(): Came =
-        if (learns === Learns.ByAssumption ||
-            knowsHttp11()
-        ) {
-            Came.Http11
-        } else {
-            picked.dialled(CallMeter.Off)
+        when {
+            isHttp3Alone -> Came.Failed(HTTP3_ALONE)
+            learns === Learns.ByAssumption || knowsHttp11() -> Came.Http11
+            else -> picked.dialled(CallMeter.Off)
         }
+
+    /** The origin's server is checked as HTTP/3 alone can: no connection over TCP is made to it, or lent. */
+    private val isHttp3Alone = origin is Origin.Https && makings.settings.tls.of(origin) is OriginTls.Http3Alone
 
     private sealed interface Http3Seat {
         object None : Http3Seat
@@ -186,6 +190,7 @@ internal class Site(
         fresh: Boolean,
     ): Acquired =
         when {
+            isHttp3Alone -> Acquired.MustWait
             learns === Learns.ByAssumption || knowsHttp11() -> Acquired.of(own.tryAcquire(into, fresh))
             picked.tryTake(into) -> Acquired.Got
             else -> Acquired.MustWait
@@ -225,6 +230,9 @@ internal class Site(
     }
 
     private fun lanesFor(versions: Versions): Lanes =
+        if (isHttp3Alone && versions != Versions.Only(HttpVersion.Http3)) Lanes.Never(HTTP3_ALONE) else lanesOf(versions)
+
+    private fun lanesOf(versions: Versions): Lanes =
         when (versions) {
             Versions.Auto, Versions.Http3First ->
                 if (learns === Learns.ByAssumption || knowsHttp11()) Lanes.Own else Lanes.Shared(picked)
@@ -419,6 +427,7 @@ internal class Site(
     override fun toString(): String = "Site($origin)"
 
     private companion object {
+        val HTTP3_ALONE = TlsNotPossible(TlsDemand.Http3Check)
         val BOTH = listOf(Http2Alpn, Http1Alpn)
 
         /** A connection that ended before its first call could go on it is dialled once more, and no more. */

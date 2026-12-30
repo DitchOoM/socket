@@ -58,6 +58,37 @@ suspend fun fetch(owner: ConnectionScope) {
 
 `withHttp3Only(Quiche)` is the same without the fallback: every call goes over HTTP/3, and a server that cannot be reached over QUIC is `NotSent`.
 
+## Which servers it trusts
+
+What `HttpSettings.withTls` says, for every origin or for one, holds over HTTP/3 as it does over TCP. `withHttp3` takes `QuicClientOptions` for the
+rest of what QUIC can be told, and refuses options with a certificate check of their own (`HttpSettingOutOfRange`): there is one place to say it.
+
+Two things that TCP can do, QUIC cannot: show a client certificate, and check the chain but not the name (`HostnameCheck.Skipped`). An origin whose
+settings ask for either is reached over TCP, and never over HTTP/3 with another check. Where a call finds no way, the failure says so:
+`TlsNotPossible`, as `NeitherConnected.http3`, or as the call's own failure under `withHttp3Only`.
+
+The other way round, QUIC can be limited to an authority of your own, a pin or a verifier, and TCP cannot. `withHttp3Check` says that, and an origin
+with such a check is reached over HTTP/3 alone:
+
+```kotlin
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.quic.withHttp3
+import com.ditchoom.http.quic.withHttp3Check
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.ClientTrust
+
+fun settings(
+    internal: Origin.Https,
+    ourAuthority: ClientTrust.Anchors,
+): HttpSettings =
+    HttpSettings.Default
+        .withHttp3(Quiche)
+        .withHttp3Check(internal, QuicCertificateCheck.Required.Default.withRoots(ourAuthority))
+```
+
+`withTls` and `withHttp3Check` are two ways to say one thing: for every origin and for each, the last word is the only one.
+
 ## Switch it off
 
 For the client, leave `withHttp3` out of its settings, or name the versions it may use, here HTTP/1.1 and HTTP/2 only (`Versions.Auto`). The versions are a setting of the client, not of one request: a client for the calls that may use HTTP/3 and a second one for the rest share nothing but their owner.

@@ -62,6 +62,12 @@ internal class SilenceThreshold private constructor(
             else -> Span(roundTrip.nanos * OVERDUE_ROUND_TRIPS)
         }
 
+    /**
+     * How long an ask counts for nothing with a peer that may hold an acknowledgement for [ackDelay] (RFC 9000 §18.2 allows sixteen seconds): only
+     * then, and [LATE_FLOOR] for the way, is it unanswered. Under the [floor] for every peer that acknowledges within a second and a half.
+     */
+    fun heldFor(ackDelay: Span): Span = Span(ackDelay.nanos + LATE_FLOOR.nanos)
+
     /** New sends closer than this to the last counted one are one try: a burst says no more than one packet. */
     val tryApart: Span = Span(floor.nanos / (2 * expiries))
 

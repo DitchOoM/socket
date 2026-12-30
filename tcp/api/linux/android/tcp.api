@@ -1094,6 +1094,37 @@ public final class com/ditchoom/tcp/TlsAgreedKt {
 	public static final fun noneAgreed (Lcom/ditchoom/tcp/TlsConfig;)Lcom/ditchoom/transport/tls/ProtocolNegotiation;
 }
 
+public abstract interface class com/ditchoom/tcp/TlsAsked {
+}
+
+public final class com/ditchoom/tcp/TlsAsked$ChainAndName : com/ditchoom/tcp/TlsAsked {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TlsAsked$ChainAndName;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/TlsAsked$ChainWithAnyName : com/ditchoom/tcp/TlsAsked {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TlsAsked$ChainWithAnyName;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/TlsAsked$ClientCertificate : com/ditchoom/tcp/TlsAsked {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TlsAsked$ClientCertificate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/TlsAsked$Nothing : com/ditchoom/tcp/TlsAsked {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TlsAsked$Nothing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/tcp/TlsConfig : com/ditchoom/tcp/ClientTls {
 	public static final field Companion Lcom/ditchoom/tcp/TlsConfig$Companion;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1110,6 +1141,10 @@ public final class com/ditchoom/tcp/TlsConfig : com/ditchoom/tcp/ClientTls {
 public final class com/ditchoom/tcp/TlsConfig$Companion {
 	public final fun getDefault ()Lcom/ditchoom/tcp/TlsConfig;
 	public final fun getInsecure ()Lcom/ditchoom/tcp/TlsConfig;
+}
+
+public final class com/ditchoom/tcp/TlsConfigKt {
+	public static final fun asked (Lcom/ditchoom/tcp/TlsConfig;)Lcom/ditchoom/tcp/TlsAsked;
 }
 
 public final class com/ditchoom/tcp/TlsServerConfig : com/ditchoom/tcp/ServerTls {

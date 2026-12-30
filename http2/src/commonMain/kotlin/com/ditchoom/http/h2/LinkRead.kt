@@ -445,6 +445,16 @@ internal fun H2Link.peerFinishedAt(
     return Want.More
 }
 
+// The header block just decoded is nobody's: it was read for the table alone. One whose section is over [from] octets counts as an empty frame
+// does, since its work follows the section's size and not the octets it came in.
+internal fun H2Link.unwantedBlock(from: Long): Int = if (decoder.listBytes <= from || emptyMeter.spend(nowRaw)) STEP_ON else trippedEmpty()
+
+/** For a stream that is over, or an interim head: what trailers and a hint take is less. */
+internal const val UNWANTED_BLOCK = 1024L
+
+/** For a request that is not taken: a head with its cookies is less, and a client may have sent many before it knew. */
+internal const val UNWANTED_REQUEST = 16 * 1024L
+
 // An empty frame found the bucket empty (CVE-2019-9518): the connection ends.
 internal fun H2Link.trippedEmpty(): Int {
     tripped(H2Flood.EmptyFrames, emptyMeter.events, emptyMeter.limit)

@@ -61,7 +61,10 @@ internal class WebTransportSessionCore(
     }
 
     /** Suspends until the session has ended, and answers how. */
-    suspend fun awaitEnd(): End = ended.await().end
+    suspend fun awaitEnd(): End = awaitOver().end
+
+    /** [awaitEnd], with what the end is to the session's owner. */
+    suspend fun awaitOver(): SessionOver = ended.await()
 
     /** Suspends until either side asks to drain, or the session ends first, which is the failure. */
     suspend fun awaitDrain(): Outcome<Unit> =

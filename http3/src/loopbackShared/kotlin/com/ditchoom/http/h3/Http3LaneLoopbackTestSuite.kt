@@ -30,10 +30,15 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Silent
 import com.ditchoom.http.SilentWait
+import com.ditchoom.http.TlsDemand
+import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpContent
+import com.ditchoom.http.client.HttpSettingOutOfRange
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Silence
 import com.ditchoom.http.client.get
@@ -42,6 +47,7 @@ import com.ditchoom.http.client.post
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.quic.withHttp3
+import com.ditchoom.http.quic.withHttp3Check
 import com.ditchoom.http.quic.withHttp3Only
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
@@ -50,14 +56,21 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialCheck
+import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.HostnameCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -69,6 +82,7 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -80,6 +94,12 @@ import kotlin.time.Duration.Companion.milliseconds
  * events, a second call uses the same connection, and the connection drains. A platform subclasses it as it does [Http3LoopbackTestSuite].
  */
 abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
+    /** The settings of a client that takes the loopback server's certificate, over every version. */
+    private val trusting = HttpSettings.Default.withTls(TlsConfig.Insecure)
+
+    /** [clientQuicOptions] for such a client, whose settings say how the server is checked. */
+    private val tunedOptions = clientQuicOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)
+
     /** What one call heard, whole: its status, its body text, and how it ended. */
     private class Heard : CallEvents {
         val last = CompletableDeferred<Failure>()
@@ -157,7 +177,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                     try {
-                        val http = owner.httpClient(HttpSettings.Default.withHttp3(Quiche, clientQuicOptions))
+                        val http = owner.httpClient(trusting.withHttp3(Quiche, tunedOptions))
                         val result = http.get("https://localhost:$port/x", Bodies.Discard)
                         assertEquals(201, assertIs<HttpResult.Success<*>>(result, "$result").status.code)
                     } finally {
@@ -198,8 +218,8 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                     try {
                         val http =
                             owner.httpClient(
-                                HttpSettings.Default
-                                    .withHttp3Only(Quiche, clientQuicOptions)
+                                trusting
+                                    .withHttp3Only(Quiche, tunedOptions)
                                     .withSilence(Silence.After.of(500.milliseconds)),
                             )
                         val silent = async { http.get("https://localhost:$port/stalls", Bodies.Discard) }
@@ -240,14 +260,14 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                         val url = "https://127.0.0.1:$port/x"
                         val only =
                             owner
-                                .httpClient(HttpSettings.Default.withHttp3Only(Quiche, clientQuicOptions))
+                                .httpClient(trusting.withHttp3Only(Quiche, tunedOptions))
                                 .get(url, Bodies.Discard)
                         val refused = assertIs<HttpResult.NotSent>(only, "$only")
                         assertTrue("NotPublic" in refused.why.toString(), "the check's reason: ${refused.why}")
 
                         val first =
                             owner
-                                .httpClient(HttpSettings.Default.withHttp3(Quiche, clientQuicOptions))
+                                .httpClient(trusting.withHttp3(Quiche, tunedOptions))
                                 .get(url, Bodies.Discard)
                         val both = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(first, "$first").why)
                         assertTrue("NotPublic" in both.http3.toString(), "HTTP/3 refused by the check: ${both.http3}")
@@ -350,7 +370,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                         for (sent in listOf("GET ", "POST order")) {
                             val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
                             try {
-                                val http = owner.httpClient(HttpSettings.Default.withHttp3Only(Quiche, clientQuicOptions))
+                                val http = owner.httpClient(trusting.withHttp3Only(Quiche, tunedOptions))
                                 val url = "https://localhost:$port/x"
                                 val got =
                                     if (sent == "GET ") {
@@ -370,6 +390,99 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                 }
             }
         }
+
+    /** What `withTls` says holds over QUIC: with nothing checked, the server's own certificate is taken, though no system knows it. */
+    @Test
+    fun whatWithTlsSaysHoldsForHttp3() =
+        answersOf(TestAuthorities.other.server()) { http, origin ->
+            assertEquals(
+                200,
+                statusOf(
+                    http(HttpSettings.Default.withTls(TlsConfig.Insecure).withHttp3Only(Quiche)).get(Url.Https(origin), Bodies.Discard),
+                ),
+            )
+            // Whichever is said first, and for one origin alone.
+            assertEquals(
+                200,
+                statusOf(
+                    http(HttpSettings.Default.withHttp3Only(Quiche).withTls(TlsConfig.Insecure)).get(Url.Https(origin), Bodies.Discard),
+                ),
+            )
+            val one = HttpSettings.Default.withHttp3Only(Quiche).withTls(origin, TlsConfig.Insecure)
+            assertEquals(200, statusOf(http(one).get(Url.Https(origin), Bodies.Discard)))
+            val strictHere = HttpSettings.Default.withTls(TlsConfig.Insecure).withTls(origin, TlsConfig.Default)
+            assertIs<Untrusted>(
+                assertIs<HttpResult.NotSent>(http(strictHere.withHttp3Only(Quiche)).get(Url.Https(origin), Bodies.Discard)).why,
+            )
+        }
+
+    /** What QUIC cannot do is not done in another way: the origin is not dialled over it, and the call says which setting asks for it. */
+    @Test
+    fun whatQuicCannotDoKeepsTheOriginOffHttp3() =
+        answersOf(TestAuthorities.other.server()) { http, origin ->
+            val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+            val shown = TlsConfig.Insecure.withClientIdentity(TestAuthorities.named.identity())
+            for ((tls, asked) in listOf(anyName to TlsDemand.AnyName, shown to TlsDemand.ClientCertificate)) {
+                val only = http(HttpSettings.Default.withTls(tls).withHttp3Only(Quiche)).get(Url.Https(origin), Bodies.Discard)
+                assertEquals(asked, assertIs<TlsNotPossible>(assertIs<HttpResult.NotSent>(only).why).asked)
+                // Nothing listens on TCP here: both ways are named.
+                val first = http(HttpSettings.Default.withTls(tls).withHttp3(Quiche)).get(Url.Https(origin), Bodies.Discard)
+                val neither = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(first).why)
+                assertEquals(asked, assertIs<TlsNotPossible>(neither.http3).asked)
+            }
+        }
+
+    /** An origin limited to its own authority takes a server of that one, and of no other, whatever the rest of the client takes. */
+    @Test
+    fun anOriginLimitedToItsAuthorityTakesNoServerOfAnother() =
+        answersOf(TestAuthorities.other.server()) { http, origin ->
+            val rest = HttpSettings.Default.withTls(TlsConfig.Insecure).withHttp3(Quiche)
+
+            fun limitedTo(authority: TestAuthorities.Authority) =
+                rest.withHttp3Check(origin, QuicCertificateCheck.Required.Default.withRoots(authority.trusted()))
+            val own = http(limitedTo(TestAuthorities.other))
+            // The second call goes on the connection of the first, which a call after it dialled.
+            repeat(2) { assertEquals(200, statusOf(own.get(Url.Https(origin), Bodies.Discard))) }
+            val refused =
+                assertIs<NeitherConnected>(
+                    assertIs<HttpResult.NotSent>(http(limitedTo(TestAuthorities.named)).get(Url.Https(origin), Bodies.Discard)).why,
+                )
+            assertIs<Untrusted>(refused.http3)
+            assertEquals(TlsDemand.Http3Check, assertIs<TlsNotPossible>(refused.tcp).asked)
+            // The session the first client won under its own check, in the process's store, is not the second one's: it was refused above.
+            assertEquals(200, statusOf(http(limitedTo(TestAuthorities.other)).get(Url.Https(origin), Bodies.Discard)))
+        }
+
+    /** Two words on how a server is checked cannot be said: the options that would be the second are refused where the settings are built. */
+    @Test
+    fun optionsWithACheckOfTheirOwnAreRefusedWhereTheSettingsAreBuilt() {
+        val checking = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3(Quiche, checking) }
+        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3Only(Quiche, checking) }
+    }
+
+    /** Runs [ask] against a server of [tls] that answers 200 to everything: it makes clients of an owner that ends with it, and has the server's origin. */
+    private fun answersOf(
+        tls: QuicTlsConfig,
+        ask: suspend (http: (HttpSettings) -> HttpClient, origin: Origin.Https) -> Unit,
+    ) = runHttp3LoopbackTest {
+        wrapTestBody {
+            val server =
+                Http3LoopbackServer(connectionOptions, diagnostics = diagnostics) { Http3LoopbackServer.Response(200, body = "fine") }
+            withLoopbackQuicServer(port = 0, tlsConfig = tls, quicOptions = serverQuicOptions) {
+                val serverJob = launch { connections { server.serve(this) } }
+                val owner = ConnectionScope(CoroutineScope(Job()), config = connectionOptions)
+                try {
+                    ask({ owner.httpClient(it) }, Origin.Https("localhost", port))
+                } finally {
+                    serverJob.cancel()
+                    owner.shutdown()
+                }
+            }
+        }
+    }
+
+    private fun statusOf(result: HttpResult<*>): Int = assertIs<HttpResult.Success<*>>(result, "$result").status.code
 
     /** quiche's streams and connection, held to the rows the fakes are held to ([CancelledWaitContract]). */
     @Test

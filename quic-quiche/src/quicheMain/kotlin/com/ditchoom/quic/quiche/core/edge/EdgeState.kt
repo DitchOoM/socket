@@ -88,7 +88,7 @@ internal class EdgeState(
     /** Where the connection copies the negotiated ALPN; read here once, at establishment. */
     private val alpn: PlatformBuffer,
     private val capture: TraceCapture,
-    /** Where a client's ticket is kept for its next connection to the same server. */
+    /** Where a client's ticket is kept for its next connection to the same server, and the check it is won under. */
     private val home: TicketHome,
     /** Where a client's server certificates are kept for its check. */
     private val chain: ChainHome,
@@ -227,6 +227,11 @@ internal class EdgeState(
         bytes: NativeBytes,
         length: Int,
     ) {
+        val won =
+            when (home) {
+                is ClientTicketHome -> home.wonUnder()
+                is TicketHome.NoneCome -> return
+            }
         val protocol =
             when (val now = state.value) {
                 is ConnectionPhase.Established -> now.applicationProtocol
@@ -235,7 +240,7 @@ internal class EdgeState(
         val serialized = bytes.owner
         serialized.position(0)
         serialized.setLimit(length)
-        tickets.issued(QuicSessionTicket.restore(serialized, protocol))
+        tickets.issued(QuicSessionTicket.issued(serialized, protocol, won))
     }
 
     /** A client's: its server passed its check, so its tickets are kept and published. */
@@ -245,7 +250,7 @@ internal class EdgeState(
     fun serverRefused() = tickets.refused()
 
     private fun kept(issued: QuicSessionTicket) {
-        home.keep(issued)
+        if (home is ClientTicketHome) home.keep(issued)
         ticket.value = QuicSessionTicketState.Issued(issued)
     }
 

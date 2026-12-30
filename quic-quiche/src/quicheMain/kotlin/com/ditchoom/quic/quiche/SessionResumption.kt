@@ -7,7 +7,6 @@ import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicEarlyDataRejection
-import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 
 /**
@@ -43,13 +42,10 @@ internal object QuicEarlyDataReason {
         }
 
     /**
-     * The handshake's resumption outcome for [role]. `is_resumed` is the one fact both ends always have.
-     * For a full handshake a client knows what it [offer]ed; a server reads TLS's reason chain, which
-     * stops at "0-RTT disabled" before it reaches whether a ticket was offered.
+     * A server's resumption outcome. `is_resumed` is the one fact both ends always have. For a full handshake a server reads TLS's reason
+     * chain, which stops at "0-RTT disabled" before it reaches whether a ticket was offered.
      */
-    fun outcome(
-        role: QuicRole,
-        offer: SessionOffer,
+    fun serverOutcome(
         resumed: Boolean,
         reason: Int,
     ): QuicResumptionOutcome =
@@ -57,83 +53,13 @@ internal object QuicEarlyDataReason {
             QuicResumptionOutcome.Resumed(earlyData(reason))
         } else {
             QuicResumptionOutcome.FullHandshake(
-                when (role) {
-                    QuicRole.Client ->
-                        when (offer) {
-                            SessionOffer.None -> QuicFullHandshakeReason.NoTicketOffered
-                            is SessionOffer.Unusable -> QuicFullHandshakeReason.TicketUnusable(offer.quicheError)
-                            is SessionOffer.Offered -> QuicFullHandshakeReason.TicketNotResumed
-                        }
-                    QuicRole.Server ->
-                        when (reason) {
-                            NO_SESSION_OFFERED -> QuicFullHandshakeReason.NoTicketOffered
-                            SESSION_NOT_RESUMED -> QuicFullHandshakeReason.TicketNotResumed
-                            else -> QuicFullHandshakeReason.NotReported
-                        }
+                when (reason) {
+                    NO_SESSION_OFFERED -> QuicFullHandshakeReason.NoTicketOffered
+                    SESSION_NOT_RESUMED -> QuicFullHandshakeReason.TicketNotResumed
+                    else -> QuicFullHandshakeReason.NotReported
                 },
             )
         }
-}
-
-/**
- * The session a client offered before its first flight. A server driver takes [None]: its handshake
- * answers the peer's offer, which TLS reports to it directly.
- */
-internal sealed interface SessionOffer {
-    /** When the first flight may leave. Only a session quiche took can carry 0-RTT, so only it can be held. */
-    val firstFlight: FirstFlight
-
-    /** No session: a client without a ticket, and every server. */
-    data object None : SessionOffer {
-        override val firstFlight = FirstFlight.Immediate
-    }
-
-    /** quiche refused the ticket (`quiche_conn_set_session` returned [quicheError]), so none was offered. */
-    data class Unusable(
-        val quicheError: Int,
-    ) : SessionOffer {
-        override val firstFlight = FirstFlight.Immediate
-    }
-
-    /** quiche took the ticket. */
-    data class Offered(
-        override val firstFlight: FirstFlight,
-    ) : SessionOffer
-}
-
-/** When a client driver may send its first flight. */
-internal sealed interface FirstFlight {
-    /** As soon as the driver starts. */
-    data object Immediate : FirstFlight
-}
-
-/**
- * Offer [resumption]'s ticket on [conn] — a client connection quiche has created and not yet sent or
- * received on — and say what was offered. Runs on the connect path before the driver starts, the only
- * moment `quiche_conn_set_session` is valid and nothing else can touch [conn].
- */
-internal fun QuicheApi.offerSession(
-    conn: QuicheConn,
-    resumption: QuicResumption,
-    bufferFactory: BufferFactory,
-): SessionOffer {
-    val (ticket, firstFlight) =
-        when (resumption) {
-            QuicResumption.None -> return SessionOffer.None
-            is QuicResumption.Resume -> resumption.ticket to FirstFlight.Immediate
-            // Refused by [clientAlpnOffer] before the connection is made.
-            is QuicResumption.ResumeWithEarlyData -> resumption.ticket to FirstFlight.Immediate
-        }
-    val serialized = ticket.serialized()
-    val native = bufferFactory.allocate(serialized.remaining().bytes)
-    return try {
-        native.write(serialized)
-        native.resetForRead()
-        val rc = connSetSession(conn, native.driverOwnedNativeAddress(), native.remaining())
-        if (rc < 0) SessionOffer.Unusable(rc) else SessionOffer.Offered(firstFlight)
-    } finally {
-        native.freeNativeMemory()
-    }
 }
 
 /**

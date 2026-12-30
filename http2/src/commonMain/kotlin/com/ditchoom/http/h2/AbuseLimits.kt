@@ -113,7 +113,10 @@ public class H2AbuseLimits private constructor(
     public val resets: H2Rate,
     /** Whether a stream's place is held until its handler returned. */
     public val resetAccounting: ResetAccounting,
-    /** Zero-length DATA without END_STREAM, and zero-length HEADERS or CONTINUATION fragments (CVE-2019-9518). */
+    /**
+     * Zero-length DATA without END_STREAM, and zero-length HEADERS or CONTINUATION fragments (CVE-2019-9518); and the header blocks that nobody
+     * gets: over 1 KiB decoded on a stream that is over, over 16 KiB of a request that is refused.
+     */
     public val emptyFrames: H2Rate,
     /** PRIORITY frames, which this side reads and ignores (CVE-2019-9513). */
     public val priorityFrames: H2Rate,

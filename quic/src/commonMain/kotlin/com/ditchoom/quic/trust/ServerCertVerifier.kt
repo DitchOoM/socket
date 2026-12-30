@@ -15,8 +15,9 @@ import kotlin.time.Instant
  * that was validated. To require a CA, use [QuicCertificateCheck.Required.withRoots]. In a [QuicCertificateCheck.VerifiersOnly] the
  * verifiers are the only check.
  *
- * A rejection throws [ServerCertificateRejectedException]. A resumed connection presents no certificate,
- * so verifiers are not consulted for it.
+ * A rejection throws [ServerCertificateRejectedException]. A resumed connection's server sends no certificate: the verifiers are asked again,
+ * about the chain that the session's first handshake received. A session is resumed only by a connection with the same verifiers (by `equals`),
+ * so give the same verifier to each connection to the same server: a new lambda each time makes each handshake a full one.
  */
 fun interface ServerCertVerifier {
     suspend fun verify(chain: PeerCertificateChain): ServerCertVerdict

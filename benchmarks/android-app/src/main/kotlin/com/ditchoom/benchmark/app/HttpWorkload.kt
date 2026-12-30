@@ -51,6 +51,7 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.tcp.TcpConnection
@@ -88,7 +89,7 @@ internal class HttpWorkload(
     /** A new identity of the benchmark certificate each time: one that was handed to a server is consumed. */
     private val identity: () -> TlsIdentity,
     private val quicTls: () -> QuicTlsConfig,
-    private val quicOptions: QuicClientOptions,
+    quicOptions: QuicClientOptions,
     private val served: QuicServerOptions,
 ) {
     private val seen = Web.entries.associateWith { AtomicInteger() }
@@ -123,9 +124,12 @@ internal class HttpWorkload(
         for (web in Web.entries) run(web, rounds)
     }
 
+    /** Without a check of their own: the client's `withTls` says it for every version. */
+    private val http3Options = quicOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)
+
     private fun client(web: Web): HttpClient {
         val settings = HttpSettings.Default.withTls(TlsConfig.Insecure)
-        return owner.httpClient(if (web == Web.Http3) settings.withHttp3Only(Quiche, quicOptions) else settings)
+        return owner.httpClient(if (web == Web.Http3) settings.withHttp3Only(Quiche, http3Options) else settings)
     }
 
     private suspend fun get(

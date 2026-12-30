@@ -120,9 +120,31 @@ static nw_endpoint_t _Nonnull nw_udp_peer_to_reach(nw_connection_t _Nonnull conn
     return nw_connection_copy_endpoint(conn);
 }
 
+static int32_t nw_udp_copy_endpoint_addr(nw_endpoint_t _Nullable ep, void * _Nonnull out, int32_t cap)
+{
+    if (ep == NULL) return -1;
+    const struct sockaddr *sa = nw_endpoint_get_address(ep);
+    if (sa == NULL) return -1;
+    int len = sa->sa_len; // BSD/Darwin sockaddr carries its own length in byte 0
+    if (len <= 0 || len > cap) return -1;
+    memcpy(out, sa, (size_t)len);
+    return (int32_t)len;
+}
+
+// The address [params] have a connection leave from, whatever its port, into [out]: false when they name none, or any of a family.
+static bool nw_udp_named_local_address(nw_parameters_t _Nonnull params, struct sockaddr_storage * _Nonnull out)
+{
+    __attribute__((objc_precise_lifetime)) nw_endpoint_t named = nw_parameters_copy_local_endpoint(params);
+    if (nw_udp_copy_endpoint_addr(named, out, (int32_t)sizeof(*out)) < 0) return false;
+    if (out->ss_family == AF_INET6) return !IN6_IS_ADDR_UNSPECIFIED(&((struct sockaddr_in6 *)out)->sin6_addr);
+    return ((struct sockaddr_in *)out)->sin_addr.s_addr != INADDR_ANY;
+}
+
 nw_connection_t _Nullable nw_udp_create_in_place_of(nw_connection_t _Nonnull conn, bool keep_port)
 {
     nw_parameters_t params = nw_connection_copy_parameters(conn);
+    struct sockaddr_storage named;
+    bool from_one = nw_udp_named_local_address(params, &named);
     nw_parameters_set_local_endpoint(params, NULL);
     // Both live to the end of the call: an address is read out of them.
     __attribute__((objc_precise_lifetime)) nw_endpoint_t peer = nw_udp_peer_to_reach(conn);
@@ -131,11 +153,19 @@ nw_connection_t _Nullable nw_udp_create_in_place_of(nw_connection_t _Nonnull con
     const struct sockaddr *address = local == NULL ? NULL : nw_endpoint_get_address(local);
     if (address == NULL && !keep_port) address = nw_endpoint_get_address(peer); // for its family
     if (address != NULL) {
-        // The port alone: with the address named, the connection could not follow the route to another interface. Any port is named as well, by
-        // 0: with nothing named, Network.framework takes the port the last connection to that peer had, in use or not.
-        char port[8];
-        snprintf(port, sizeof(port), "%u", keep_port ? (unsigned)nw_endpoint_get_port(local) : 0u);
-        nw_parameters_set_local_endpoint(params, nw_endpoint_create_host(address->sa_family == AF_INET6 ? "::" : "0.0.0.0", port));
+        // The port alone, unless [conn] was asked to leave from one address: with the address named, the connection could not follow the route to
+        // another interface. Any port is named as well, by 0: with nothing named, Network.framework takes the port the last connection to that
+        // peer had, in use or not.
+        uint16_t port = keep_port ? nw_endpoint_get_port(local) : 0;
+        if (from_one) {
+            // The port lies at the same place in both families.
+            ((struct sockaddr_in *)&named)->sin_port = htons(port);
+            nw_parameters_set_local_endpoint(params, nw_endpoint_create_address((const struct sockaddr *)&named));
+        } else {
+            char text[8];
+            snprintf(text, sizeof(text), "%u", (unsigned)port);
+            nw_parameters_set_local_endpoint(params, nw_endpoint_create_host(address->sa_family == AF_INET6 ? "::" : "0.0.0.0", text));
+        }
         if (@available(macOS 11.0, iOS 14.0, watchOS 7.0, tvOS 14.0, *)) {
             nw_parameters_set_privacy_context(params, nw_udp_takeover_context());
         }
@@ -199,17 +229,6 @@ void nw_udp_start(nw_connection_t _Nonnull conn)
 void nw_udp_cancel(nw_connection_t _Nonnull conn)
 {
     nw_connection_cancel(conn);
-}
-
-static int32_t nw_udp_copy_endpoint_addr(nw_endpoint_t _Nullable ep, void * _Nonnull out, int32_t cap)
-{
-    if (ep == NULL) return -1;
-    const struct sockaddr *sa = nw_endpoint_get_address(ep);
-    if (sa == NULL) return -1;
-    int len = sa->sa_len; // BSD/Darwin sockaddr carries its own length in byte 0
-    if (len <= 0 || len > cap) return -1;
-    memcpy(out, sa, (size_t)len);
-    return (int32_t)len;
 }
 
 int32_t nw_udp_copy_local_sockaddr(nw_connection_t _Nonnull conn, void * _Nonnull out, int32_t cap)

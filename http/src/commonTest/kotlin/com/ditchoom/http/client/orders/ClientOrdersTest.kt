@@ -13,7 +13,7 @@ import kotlin.test.Test
 /**
  * An HTTP client's calls against a server that may answer, finish, reset or vanish at any moment, a caller that may leave, and timers that may
  * go off before what is on its way: every call is answered once, nothing is kept, and no end names a side that ended nothing. The orders run
- * here are those in which the fewest events had to wait; `:http:ordersDeepTest` runs more.
+ * here are those in which the fewest events had to wait; the JVM runs more of them (`ClientOrdersWideTest`), `:http:ordersDeepTest` most.
  */
 internal object ClientWorlds {
     /** Two callers one after the other on HTTP/1.1; the second may leave. */
@@ -65,8 +65,13 @@ internal object ClientWorlds {
     }
 }
 
+/**
+ * The first few hundred orders of each world, on every platform. The same test runs the same orders everywhere, and the client in these worlds is
+ * common code on the world's turns, so what another platform adds is its compiler, not another order. An order costs 1 to 2 ms on Node, and
+ * more than ten times that beside other work: thousands of them took longer than a test there may.
+ */
 class ClientOrdersTest {
-    private val quick = Effort.Default.withRuns(4_000)
+    private val quick = Effort.Default.withRuns(300).withSamples(50)
 
     @Test
     fun http1CallsEndOnceInEveryOrder() = everyOrder(quick, ClientWorlds.http1).let { }

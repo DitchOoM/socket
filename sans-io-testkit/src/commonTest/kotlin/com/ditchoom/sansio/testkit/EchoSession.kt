@@ -40,11 +40,13 @@ import com.ditchoom.sansio.Where
  */
 class EchoMachine(
     private val log: StringBuilder,
+    /** What it writes in the first turn of its link that has room, for code that answers otherwise than the recorded one did. */
+    greeting: String = "",
 ) : Machine {
     val owed = ArrayDeque<Pair<Reply<Long>, String>>()
     private val kept = ArrayList<ByteSegments>()
     private val credit = Credit()
-    private val echo = ArrayDeque<String>()
+    private val echo = ArrayDeque(listOf(greeting).filter { it.isNotEmpty() })
     private var due = 100L
 
     override fun onBytes(
@@ -111,6 +113,7 @@ class Echoes(
     private val runsOn: (Transport) -> Transport = { it },
     /** Runs as a session makes the machine of a link, in the link's first turn. */
     private val asMade: (Session) -> Unit = {},
+    private val greeting: String = "",
 ) : Protocol("echo/1") {
     val log = StringBuilder()
     private val machines = HashMap<Session, EchoMachine>()
@@ -134,7 +137,7 @@ class Echoes(
             session: Session,
             link: LinkAttempt,
         ): Machine =
-            EchoMachine(log).also {
+            EchoMachine(log, greeting).also {
                 machine = it
                 machines[session] = it
                 asMade(session)

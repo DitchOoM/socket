@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalNativeApi::class, InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class)
 
 package com.ditchoom.udp
 
@@ -18,8 +18,10 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -111,20 +113,49 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
             Unit
         }
 
-    /** An address of this host's named with any port is the one the connection leaves from, though its path would have taken another. */
+    /**
+     * An address of this host's named with any port is the one the connection leaves from, though its path would have taken another. A
+     * simulator's Network.framework passes over the address it is given, as it passes over a port: there is no link then, never one from
+     * another address.
+     */
     @Test
     fun aConnectedLinkLeavesFromTheAddressItWasAskedFor() =
         tidy {
             val peer = rig(PeerKey.v6(0, 0L, 0L))
             val linkLocal = PeerKey.v6(0, LINK_LOCAL, 1L, LOOPBACK_INTERFACE)
             val to = PeerKey.v6(peer.local.port, 0L, 1L)
-            val made =
-                assertIs<Opened.Link>(
-                    engine.open(LinkSpec.of(LinkBind.At(linkLocal), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(to))),
-                )
-            assertEquals(LINK_LOCAL, made.local.hi, "${made.local}")
+            val opened = engine.open(LinkSpec.of(LinkBind.At(linkLocal), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(to)))
+            if (Platform.osFamily == OsFamily.MACOSX) {
+                val made = assertIs<Opened.Link>(opened)
+                assertEquals(LINK_LOCAL, made.local.hi, "${made.local}")
+                made.link.close()
+            } else {
+                assertSame(DatagramRefusal.LinkRefusal.Broken.Unsupported, assertIs<Opened.Refused>(opened).refusal)
+            }
+        }
+
+    /** Its path's own address, asked for by name, is one that every system's connection leaves from. */
+    @Test
+    fun aConnectedLinkAskedForItsPathsOwnAddressIsMade() =
+        tidy {
+            val peer = rig(PeerKey.v6(0, 0L, 0L))
+            val to = PeerKey.v6(peer.local.port, 0L, 1L)
+            val spec = LinkSpec.of(LinkBind.At(PeerKey.v6(0, 0L, 1L)), NetworkBinding.DefaultRoute).withPeering(Peering.OnePeer(to))
+            val made = assertIs<Opened.Link>(engine.open(spec))
+            assertTrue(made.local.hi == 0L && made.local.lo == 1L, "${made.local}")
             made.link.close()
         }
+
+    @Test
+    fun aConnectionThatLeavesFromAnotherAddressThanItWasAskedToIsNotTheOneAskedFor() {
+        val asked = LeavesFrom.One(PeerKey.v6(0, LINK_LOCAL, 1L, LOOPBACK_INTERFACE))
+        assertTrue(asked.isMetBy(PeerKey.v6(4433, LINK_LOCAL, 1L, LOOPBACK_INTERFACE)))
+        assertFalse(asked.isMetBy(PeerKey.v6(4433, 0L, 1L)), "another address")
+        assertFalse(asked.isMetBy(PeerKey.v6(4433, LINK_LOCAL, 2L, LOOPBACK_INTERFACE)), "another address of the same prefix")
+        assertFalse(asked.isMetBy(PeerKey.v6(4433, LINK_LOCAL, 1L, LOOPBACK_INTERFACE + 1)), "the same address of another interface")
+        assertFalse(LeavesFrom.One(PeerKey.v4(0, 1L)).isMetBy(PeerKey.v6(4433, 0L, 1L)), "the same digits of the other family")
+        assertTrue(LeavesFrom.ItsPaths.isMetBy(PeerKey.v6(4433, 0L, 1L)))
+    }
 
     /** One no interface holds, or of the other family, is refused at once, as a socket's bind refuses it: never another address in its place. */
     @Test

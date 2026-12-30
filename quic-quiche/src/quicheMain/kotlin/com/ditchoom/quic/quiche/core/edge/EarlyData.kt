@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
@@ -17,30 +18,45 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.session.QuicEarlyDataScope
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
+import com.ditchoom.quic.session.SessionTrust
+import com.ditchoom.quic.session.TicketOffer
 
 /**
- * Offers [resumption]'s ticket on a client connection quiche created and has not sent on. With early data the first
+ * Offers [resumption]'s ticket on a client connection quiche created and has not sent on, whose server is checked as [trust] says: a ticket
+ * won under another check is kept from quiche. With early data the first
  * flight is held until the caller's 0-RTT block returns, so its writes leave with the ClientHello;
  * without it the parameters the ticket remembers are not offered, being 0-RTT's alone.
  */
 internal fun offerOf(
     q: QuicheConnRef,
     resumption: QuicResumption,
+    trust: SessionTrust,
     factory: BufferFactory,
 ): Offer =
     when (resumption) {
         QuicResumption.None -> Offer.NoTicket
-        is QuicResumption.Resume -> offered(q, resumption.ticket, FirstFlight.Immediate, factory)
-        is QuicResumption.ResumeWithEarlyData -> offered(q, resumption.ticket, FirstFlight.HeldForEarlyData, factory)
+        is QuicResumption.Resume -> offered(q, resumption.ticket, trust, FirstFlight.Immediate, factory)
+        is QuicResumption.ResumeWithEarlyData -> offered(q, resumption.ticket, trust, FirstFlight.HeldForEarlyData, factory)
     }
 
 private fun offered(
     q: QuicheConnRef,
     ticket: QuicSessionTicket,
+    trust: SessionTrust,
+    flight: FirstFlight,
+    factory: BufferFactory,
+): Offer =
+    when (val offer = ticket.offerUnder(trust)) {
+        is TicketOffer.Withheld -> Offer.Withheld(offer.why)
+        is TicketOffer.Session -> offeredTo(q, offer.serialized, flight, factory)
+    }
+
+private fun offeredTo(
+    q: QuicheConnRef,
+    serialized: ReadBuffer,
     flight: FirstFlight,
     factory: BufferFactory,
 ): Offer {
-    val serialized = ticket.serialized()
     val buffer = factory.allocate(serialized.remaining().bytes)
     try {
         buffer.write(serialized)
@@ -85,7 +101,7 @@ internal suspend fun CoreConnection.runEarlyData(
             }
             awaitEstablished()
         }
-        // quiche refused the ticket, so there is no 0-RTT: the block's bytes are ordinary data.
+        // The ticket was not offered, so there is no 0-RTT: the block's bytes are ordinary data.
         FirstFlight.Immediate -> {
             awaitEstablished()
             outlivingTheEnd({ end() is EdgeEnd.Ended }) { scope.block() }
@@ -112,7 +128,7 @@ private class CoreEarlyDataScope(
 private fun flightOf(offer: Offer): FirstFlight =
     when (offer) {
         is Offer.Offered -> offer.flight
-        is Offer.NoTicket, is Offer.Unusable -> FirstFlight.Immediate
+        is Offer.NoTicket, is Offer.Withheld, is Offer.Unusable -> FirstFlight.Immediate
     }
 
 /**

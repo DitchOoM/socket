@@ -1646,6 +1646,20 @@ sealed interface com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait|
     }
 }
 
+sealed interface com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand|null[0]
+    final object AnyName : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.AnyName|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.AnyName.toString|toString(){}[0]
+    }
+
+    final object ClientCertificate : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.ClientCertificate|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.ClientCertificate.toString|toString(){}[0]
+    }
+
+    final object Http3Check : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.Http3Check|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.Http3Check.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers|null[0]
     final class Received : com.ditchoom.http/Trailers { // com.ditchoom.http/Trailers.Received|null[0]
         constructor <init>(com.ditchoom.sansio/Fields) // com.ditchoom.http/Trailers.Received.<init>|<init>(com.ditchoom.sansio.Fields){}[0]
@@ -2356,6 +2370,17 @@ final class com.ditchoom.http/StatusOutOfRange : kotlin/IllegalArgumentException
         final fun <get-code>(): kotlin/Int // com.ditchoom.http/StatusOutOfRange.code.<get-code>|<get-code>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/StatusOutOfRange.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/TlsNotPossible : com.ditchoom.http/HttpFailure { // com.ditchoom.http/TlsNotPossible|null[0]
+    constructor <init>(com.ditchoom.http/TlsDemand) // com.ditchoom.http/TlsNotPossible.<init>|<init>(com.ditchoom.http.TlsDemand){}[0]
+
+    final val asked // com.ditchoom.http/TlsNotPossible.asked|{}asked[0]
+        final fun <get-asked>(): com.ditchoom.http/TlsDemand // com.ditchoom.http/TlsNotPossible.asked.<get-asked>|<get-asked>(){}[0]
+    final val kind // com.ditchoom.http/TlsNotPossible.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/TlsNotPossible.kind.<get-kind>|<get-kind>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/TlsNotPossible.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/TooManyInterimHeads : com.ditchoom.http/HttpFailure { // com.ditchoom.http/TooManyInterimHeads|null[0]

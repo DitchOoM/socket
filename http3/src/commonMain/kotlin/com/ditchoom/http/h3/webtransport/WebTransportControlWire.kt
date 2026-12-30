@@ -10,6 +10,10 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.TooLarge
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
@@ -116,9 +120,14 @@ internal class ControlWire(
             // Our FIN already went: this side closed the session cleanly.
             Gone.Finished -> SessionOver.WeClosedClean
             // The capsule did not go, and the stream is left as it was: the session cannot say what it meant to.
-            NotNow.SenderBusy, is NeverThis.TooLarge -> SessionOver.weReset(Http3ErrorCode.INTERNAL_ERROR)
+            NotNow.SenderBusy -> SessionOver.notWritten(Http3ErrorCode.INTERNAL_ERROR, Busy(BusyKind.Sender))
+            is NeverThis.TooLarge ->
+                SessionOver.notWritten(
+                    Http3ErrorCode.INTERNAL_ERROR,
+                    TooLarge(refused.neededBytes.inWholeBytes, refused.maxBytes.inWholeBytes),
+                )
             is Gone.PeerStopped -> SessionOver.peerReset(refused.code)
             is Gone.ConnectionEnded -> SessionOver.connectionEnded(refused.end)
-            is Gone.DeadlinePassed -> SessionOver.weReset(Http3ErrorCode.REQUEST_CANCELLED)
+            is Gone.DeadlinePassed -> SessionOver.notWritten(Http3ErrorCode.REQUEST_CANCELLED, DeadlinePassed(refused.bytesTaken))
         }
 }

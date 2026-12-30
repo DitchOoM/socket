@@ -844,8 +844,9 @@ public class Session internal constructor(
             kind = if (slowed) Dial.Sooner else Dial.Afresh
         }
         while (true) {
-            if (life.load() !is Life.Running) return kind
+            // Forgets the ring first and looks at everything it may have been for after: what comes later rings again.
             redial.rest()
+            if (life.load() !is Life.Running) return kind
             offline.rethrow()
             val t = clock.now().raw
             when (val heard = redial.listen()) {

@@ -368,7 +368,13 @@ val options =
 Verifiers are **additive**. With `QuicCertificateCheck.Required` (the default), they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
 connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
-handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
+handed to your block, so no application data is sent.
+
+A resumed connection's trust was settled by the connection that issued its ticket, so a ticket carries the server name and the certificate check it was won under.
+A connection to another name or with another check does not offer it, whether the library's store kept it or your own code: the handshake is full, the
+certificate is checked, nothing goes as 0-RTT, and `connection.handshake.resumption` says `FullHandshake(TicketNotOffered.WonUnderAnotherCheck)`. Discard the ticket then. A
+verifier is compared by `equals`, so keep one instance for all connections to a server: with a new lambda each time no session is resumed. A ticket you
+store as bytes loses its verifiers, which are code: under a check with verifiers it resumes only in the process that won it, as the object it was.
 
 ### Client certificates on a server
 
@@ -493,7 +499,7 @@ connection.answering.collect { now ->
 }
 ```
 
-It turns to `NotSince` two to four seconds after the first question that nobody answered, once, however many networks the client tries meanwhile, and back to `Yes` with the
+It turns to `NotSince` two to four seconds after the first question that nobody answered, once for each path that carries meanwhile (`since` stays the first question), and back to `Yes` with the
 first answer. A connection that is idle waits for no answer, so it is not silent, and nothing is sent to find out. Where a second path is ready
 (`QuicMultipath.OneSpare`) that one takes over, and nothing is told unless it is silent too. A server's connection, one on a channel you lent, and one that never moves are `NotWatched`.
 

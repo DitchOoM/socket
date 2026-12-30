@@ -176,6 +176,8 @@ internal class NwDatagramLink(
     first: nw_connection_t,
     private val peer: PeerKey,
     fragmentation: Fragmentation,
+    /** Which address [first] was asked to leave from. */
+    val from: LeavesFrom,
 ) : DatagramLink,
     NwReceiveSink {
     // Network.framework tells nothing of a datagram but its bytes, and takes nothing for one but its bytes.

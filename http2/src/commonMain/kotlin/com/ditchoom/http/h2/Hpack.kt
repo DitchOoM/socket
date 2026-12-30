@@ -447,7 +447,7 @@ internal class HpackDecoder(
     /**
      * [Owed.Yes] for a server: a section over the list size or the field count is decoded to its end all the same (the table must follow the
      * encoder's: RFC 9113 §4.3) with its fields dropped, and [decode] answers [TOO_LARGE] for the 431 (RFC 9113 §10.5.1). [Owed.No]: it
-     * stops at the bound with [OVERRUN].
+     * stops at the bound with [OVERRUN]. A section of [DROPPED_TIMES] times the list size is stopped with [OVERRUN] for a server too.
      */
     private val discards: Owed = Owed.No,
     /** What a recording of the connection is told of each block. */
@@ -459,6 +459,9 @@ internal class HpackDecoder(
     var sizeLimit = tableCapacity
 
     private val listLimit = limits.maxHeadBytes.toIntClamped()
+
+    /** The list size at which a section that is only decoded for the table ends the connection: the work on it is no larger. */
+    private val dropLimit = listLimit * DROPPED_TIMES
     private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes)
 
     /** The connection ended: the table's and the arena's memory goes back to the factory it came from. */
@@ -673,6 +676,7 @@ internal class HpackDecoder(
                     val step = emit(ns, ne, ne, ve, kind, regular, id)
                     if (step == STEP_OVERRUN) {
                         if (discards == Owed.No) return OVERRUN
+                        if (listSize > dropLimit) return OVERRUN
                         overflowed = Owed.Yes
                     }
                     if (step == STEP_REGULAR) regular = true
@@ -897,6 +901,9 @@ internal class HpackDecoder(
         /** The section was over the list size or the field count, and was decoded to its end with its fields dropped (a server's). */
         const val TOO_LARGE = -3
         const val NO_RULE = -1
+
+        /** How many times the list size a section that is only decoded for the table may have. */
+        const val DROPPED_TIMES = 8L
         const val NO_STATUS = 0
         const val INVALID_STATUS = -1
         const val RESPONSE = 0
