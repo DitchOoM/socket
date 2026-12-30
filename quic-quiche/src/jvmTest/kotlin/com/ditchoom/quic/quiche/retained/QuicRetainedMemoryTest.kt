@@ -483,7 +483,7 @@ class QuicRetainedMemoryTest {
         // docs/perf-log.md has the values over time.
         // The resident set is reported, not gated: it moves
         // 170 - 230 KB a client connection between runs with the allocator's mood.
-        private const val GATE_CLIENT_HEAP = 29_120L // measured 28,828 on Linux; 64 B of it are ServerProof, 24 B what the handshake says of moving
+        private const val GATE_CLIENT_HEAP = 29_120L // measured 28,828 on Linux; ServerProof 64 B, the migration fact 24 B
         private val GATE_CLIENT_NATIVE = onMacOrLinux(62_620L, 56_790L) // measured 61,996 and 55,667
         private const val GATE_SERVER_HEAP = 22_380L // measured 22,124
         private val GATE_SERVER_NATIVE = onMacOrLinux(42_900L, 38_710L) // measured 42,473 and 37,941
