@@ -58,21 +58,25 @@ public sealed class CallResult<out T> {
     }
 
     public companion object {
-        private val OkUnit = Ok(Unit)
-        private val OkNull = Ok(null)
-
         /** The call happened and answered [value]. A success of `Unit` or `null` is a shared instance. */
         @Suppress("UNCHECKED_CAST")
         public fun <T> ok(value: T): CallResult<T> =
             when {
-                value === Unit -> OkUnit as CallResult<T>
-                value == null -> OkNull as CallResult<T>
+                value === Unit -> SharedOk.OfUnit as CallResult<T>
+                value == null -> SharedOk.OfNull as CallResult<T>
                 else -> Ok(value)
             }
 
         /** The call did not happen, for [failure]. */
         public fun failed(failure: Failure): CallResult<Nothing> = Failed(failure)
     }
+}
+
+/** The shared answers: made by [CallResult]'s initialiser, their class and [CallResult] would each initialise the other. */
+@ExperimentalSansIoApi
+private object SharedOk {
+    val OfUnit = CallResult.Ok(Unit)
+    val OfNull = CallResult.Ok(null)
 }
 
 /** Why a call of any protocol was not made, decided on this side. */

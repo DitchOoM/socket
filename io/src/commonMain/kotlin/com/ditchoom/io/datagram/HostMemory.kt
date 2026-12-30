@@ -70,7 +70,7 @@ interface LinkSeats {
 
     /** Nobody is told: whoever drives the host waits on its links itself. */
     @InternalIoApi
-    companion object Nobody : LinkSeats {
+    object Nobody : LinkSeats {
         override fun seat(link: DatagramLink): Seated = Seated.Yes
 
         override fun unseat(link: DatagramLink) = Unit

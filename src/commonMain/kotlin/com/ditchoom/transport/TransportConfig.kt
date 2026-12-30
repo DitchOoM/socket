@@ -622,17 +622,20 @@ fun interface RedialHints {
 
     companion object {
         /** Nothing heard: sleeps until the plan's next dial, or until the session is closed. */
-        val None: RedialHints =
-            object : RedialHints {
-                override suspend fun idle(
-                    clock: Clock,
-                    until: Nanos,
-                    redial: Redial,
-                ) = clock.sleepUntilOrRung(until, redial)
-
-                override fun toString(): String = "RedialHints.None"
-            }
+        val None: RedialHints get() = NoRedialHints
     }
+}
+
+/** An object of its own: made by [RedialHints]' initialiser, it and [RedialHints] would each initialise the other. */
+@ExperimentalSansIoApi
+private object NoRedialHints : RedialHints {
+    override suspend fun idle(
+        clock: Clock,
+        until: Nanos,
+        redial: Redial,
+    ) = clock.sleepUntilOrRung(until, redial)
+
+    override fun toString(): String = "RedialHints.None"
 }
 
 /**

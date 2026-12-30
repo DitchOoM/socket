@@ -170,16 +170,7 @@ interface NetworkMonitor {
          * which it could not detect while this claimed plain availability. A consumer that just wants to
          * opt out of monitoring still gets [canRouteOffLink] `== true` and proceeds.
          */
-        val AlwaysAvailable: NetworkMonitor =
-            object : NetworkMonitor {
-                override val state: StateFlow<NetworkState> =
-                    MutableStateFlow(NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Unobserved))
-
-                override val capability: MonitorCapability =
-                    MonitorCapability(MonitorMechanism.Static, ReachResolution.Asserted)
-
-                override fun close() {}
-            }
+        val AlwaysAvailable: NetworkMonitor get() = AlwaysAvailableMonitor
 
         /**
          * Process-wide override installed via [installProcessDefault]; null → use the platform default.
@@ -226,6 +217,16 @@ interface NetworkMonitor {
          */
         fun installedProcessDefaultOrNull(): NetworkMonitor? = installed
     }
+}
+
+/** An object of its own: made by [NetworkMonitor]'s initialiser, it and [NetworkMonitor] would each initialise the other. */
+private object AlwaysAvailableMonitor : NetworkMonitor {
+    override val state: StateFlow<NetworkState> =
+        MutableStateFlow(NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Unobserved))
+
+    override val capability: MonitorCapability = MonitorCapability(MonitorMechanism.Static, ReachResolution.Asserted)
+
+    override fun close() {}
 }
 
 /**

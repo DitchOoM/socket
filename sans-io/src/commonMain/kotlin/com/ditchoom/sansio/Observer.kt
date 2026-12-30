@@ -29,13 +29,16 @@ public fun interface Observer {
 
     public companion object {
         /** Sees nothing; a config holding it pays nothing. The default. */
-        public val None: Observer =
-            object : Observer {
-                override fun seen(event: Observed) = Unit
-
-                override fun toString(): String = "Observer.None"
-            }
+        public val None: Observer get() = NoObserver
     }
+}
+
+/** An object of its own: made by [Observer]'s initialiser, it and [Observer] would each initialise the other. */
+@ExperimentalSansIoApi
+private object NoObserver : Observer {
+    override fun seen(event: Observed) = Unit
+
+    override fun toString(): String = "Observer.None"
 }
 
 @ExperimentalSansIoApi

@@ -4030,6 +4030,42 @@ gradle.projectsEvaluated {
     }
 }
 
+// ─── checkClassInit ─────────────────────────────────────────────────────────────────────────────
+//
+// No two classes of the published jars initialise each other: two threads that begin at the two ends wait for each other for ever. The rules
+// are scripts/ClassInitCheck.java (self-test: .github/scripts/tests/class-init.test.sh). The Android archives are read where they are staged
+// for publication (validate-artifacts.yaml).
+val checkClassInit =
+    tasks.register<Exec>("checkClassInit") {
+        group = "verification"
+        description = "Fails when two classes of the published jars initialise each other"
+        outputs.upToDateWhen { false }
+        workingDir = layout.projectDirectory.asFile
+    }
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    checkClassInit.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        val jars =
+            jarTasks.map {
+                it.archiveFile
+                    .get()
+                    .asFile.path
+            }
+        // The class file API came with JDK 24, as for checkFfmFirstUse.
+        val java =
+            project.extensions
+                .getByType<JavaToolchainService>()
+                .launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+                .get()
+                .executablePath
+        commandLine(listOf(java.asFile.path, "scripts/ClassInitCheck.java") + jars)
+    }
+}
+
 // ─── checkAndroidApi ────────────────────────────────────────────────────────────────────────────
 //
 // The classes of the published Android archives name no java.* or javax.* member that the oldest Android supported (minSdk 28) has not,

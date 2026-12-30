@@ -67,14 +67,14 @@ class DatagramCapabilities private constructor(
     }
 
     override fun toString(): String =
-        DatagramCapability.all.joinToString(prefix = "DatagramCapabilities(", postfix = ")") {
+        DatagramCapabilityKeys.all.joinToString(prefix = "DatagramCapabilities(", postfix = ")") {
             "${it.name}=${values[it.index]}"
         }
 
     /** Builds a [DatagramCapabilities] when an endpoint opens: every key not [set] answers its absent state. */
     @ExperimentalDatagramApi
     class Builder internal constructor() {
-        private val values: Array<Any> = Array(DatagramCapability.all.size) { DatagramCapability.all[it].absent }
+        private val values: Array<Any> = Array(DatagramCapabilityKeys.all.size) { DatagramCapabilityKeys.all[it].absent }
 
         /** [key] answers [value]. */
         fun <T : Any> set(
@@ -175,20 +175,24 @@ sealed class DatagramCapability<T : Any>(
      * saying anything.
      */
     data object SendBuffers : DatagramCapability<BufferMemory>(9, "sendBuffers", BufferMemory.AnyBuffer)
+}
 
-    internal companion object {
-        val all: List<DatagramCapability<*>> =
-            listOf(
-                EcnSend,
-                EcnReceive,
-                DscpSend,
-                DontFragment,
-                HopLimitSend,
-                HopLimitReceive,
-                LocalAddressReceive,
-                SourceAddressSelect,
-                Multicast,
-                SendBuffers,
-            )
-    }
+/**
+ * Every key, by its index. Not in [DatagramCapability] itself: its initialiser would then make its subclasses, each of which initialises it
+ * first, and a thread that reads one key while another opens an endpoint would each hold the class the other waits for, for ever.
+ */
+internal object DatagramCapabilityKeys {
+    val all: List<DatagramCapability<*>> =
+        listOf(
+            DatagramCapability.EcnSend,
+            DatagramCapability.EcnReceive,
+            DatagramCapability.DscpSend,
+            DatagramCapability.DontFragment,
+            DatagramCapability.HopLimitSend,
+            DatagramCapability.HopLimitReceive,
+            DatagramCapability.LocalAddressReceive,
+            DatagramCapability.SourceAddressSelect,
+            DatagramCapability.Multicast,
+            DatagramCapability.SendBuffers,
+        )
 }

@@ -1219,6 +1219,14 @@ jobs:
         continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
         run: ./gradlew checkFfmFirstUse --no-scan
 
+      # No two published classes initialise each other: two threads that begin at the two ends wait for each other for ever
+      # (scripts/ClassInitCheck.java, read from the built jars; the Android archives are read in validate-artifacts.yaml).
+      - name: No two classes initialise each other
+        if: ${{ matrix.shard.slug == 'android' }}
+        id: pre_class_init
+        continue-on-error: true # reported by the step that gathers these, after the tests: one stale line must not cost the test results
+        run: ./gradlew checkClassInit --no-scan
+
       # No resource path (a notice, a native library) is in two published jars: Android refuses an app that uses two such
       # libraries, a jvm app silently takes one. The aars are read from the merged maven-local in the Android consumer job.
       - name: No resource path in two jars
@@ -1593,13 +1601,14 @@ jobs:
         uses: ./.github/actions/evidence-gap
 
       - name: Checks that run before the tests ended red
-        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_ffm.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.pre_seven.outcome == 'failure' || steps.pre_split.outcome == 'failure' || steps.pre_jars.outcome == 'failure' || steps.pre_resources.outcome == 'failure' || steps.pre_ffm.outcome == 'failure' || steps.pre_class_init.outcome == 'failure' || steps.pre_android28.outcome == 'failure') }}
         run: |
           [ "${{ steps.pre_seven.outcome }}" != failure ] || echo "::error::the check 'pre_seven' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_split.outcome }}" != failure ] || echo "::error::the check 'pre_split' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_jars.outcome }}" != failure ] || echo "::error::the check 'pre_jars' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_resources.outcome }}" != failure ] || echo "::error::the check 'pre_resources' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_ffm.outcome }}" != failure ] || echo "::error::the check 'pre_ffm' failed (its own step has the log); the tests ran regardless"
+          [ "${{ steps.pre_class_init.outcome }}" != failure ] || echo "::error::the check 'pre_class_init' failed (its own step has the log); the tests ran regardless"
           [ "${{ steps.pre_android28.outcome }}" != failure ] || echo "::error::the check 'pre_android28' failed (its own step has the log); the tests ran regardless"
           exit 1
 

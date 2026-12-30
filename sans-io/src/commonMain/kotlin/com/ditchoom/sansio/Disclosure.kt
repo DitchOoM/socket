@@ -215,8 +215,14 @@ public sealed class Disclosure {
 
     public companion object {
         /** A real network's, showing no query or header value that is not in [Names.SafeHeaders]. */
-        public val Default: Production = Production(emptySet(), emptySet())
+        public val Default: Production get() = DefaultDisclosure.hidesAll
     }
+}
+
+/** Holds [Disclosure.Default]: made by [Disclosure]'s initialiser, its class and [Disclosure] would each initialise the other. */
+@ExperimentalSansIoApi
+private object DefaultDisclosure {
+    val hidesAll: Disclosure.Production = Disclosure.Production(emptySet(), emptySet())
 }
 
 /** The one place that decides which names are credentials and which header values are safe to show. */

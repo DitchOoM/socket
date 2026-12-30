@@ -3128,7 +3128,6 @@ public final class com/ditchoom/io/datagram/LinkOpened : com/ditchoom/sansio/Fac
 }
 
 public abstract interface class com/ditchoom/io/datagram/LinkSeats {
-	public static final field Nobody Lcom/ditchoom/io/datagram/LinkSeats$Nobody;
 	public fun readAgain (Lcom/ditchoom/io/datagram/DatagramLink;)V
 	public fun rest (Lcom/ditchoom/io/datagram/DatagramLink;)V
 	public abstract fun seat (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/Seated;
@@ -3141,6 +3140,7 @@ public final class com/ditchoom/io/datagram/LinkSeats$DefaultImpls {
 }
 
 public final class com/ditchoom/io/datagram/LinkSeats$Nobody : com/ditchoom/io/datagram/LinkSeats {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkSeats$Nobody;
 	public fun readAgain (Lcom/ditchoom/io/datagram/DatagramLink;)V
 	public fun rest (Lcom/ditchoom/io/datagram/DatagramLink;)V
 	public fun seat (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/Seated;
