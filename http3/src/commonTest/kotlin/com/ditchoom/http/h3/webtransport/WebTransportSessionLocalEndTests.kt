@@ -109,7 +109,7 @@ class WebTransportSessionLocalEndTests {
             assertFailsWith<CancellationException> { running.end.await() }
 
             val code = Http3ErrorCode.REQUEST_CANCELLED
-            assertTells(SessionState.Ended(SessionOver.weReset(code)), running.session.state())
+            assertTells(SessionState.Ended(SessionOver.cancelled(code)), running.session.state())
             assertEquals(listOf(EndpointDid.Reset(code), EndpointDid.Stopped(code)), running.peer.did)
             assertEquals(0, running.table.size)
         }

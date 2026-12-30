@@ -284,6 +284,41 @@ public class VersionNotSpoken(
     override fun toString(): String = "Failure/Http/VersionNotSpoken(version=$version)"
 }
 
+/**
+ * What the client's settings ask of the origin's TLS, [asked], is not possible on this way to it: nothing was sent, and the client never
+ * connects with a weaker check, or without the certificate, instead. As [NeitherConnected.http3] it says why HTTP/3 was not used.
+ */
+@ExperimentalHttpApi
+public class TlsNotPossible(
+    public val asked: TlsDemand,
+) : HttpFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Http/TlsNotPossible(asked=$asked)"
+}
+
+/** What an origin's TLS settings ask that only some HTTP versions can do ([TlsNotPossible]). */
+@ExperimentalHttpApi
+public sealed interface TlsDemand {
+    /** A client certificate (`TlsConfig.withClientIdentity`). A connection of HTTP/3 shows none, so the origin is reached over TCP alone. */
+    public object ClientCertificate : TlsDemand {
+        override fun toString(): String = "ClientCertificate"
+    }
+
+    /**
+     * A checked chain with any name (`HostnameCheck.Skipped`). HTTP/3 checks the name whenever it checks the chain, so the origin is reached
+     * over TCP alone.
+     */
+    public object AnyName : TlsDemand {
+        override fun toString(): String = "AnyName"
+    }
+
+    /** A check that HTTP/3 alone can make (`HttpSettings.withHttp3Check`), so the origin is never reached over TCP. */
+    public object Http3Check : TlsDemand {
+        override fun toString(): String = "Http3Check"
+    }
+}
+
 /** The request carries the field [name], which its version cannot carry (a connection-specific field in HTTP/2 or HTTP/3, a pseudo-field in trailers). */
 @ExperimentalHttpApi
 public class FieldNotAllowed(

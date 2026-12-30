@@ -73,6 +73,18 @@ internal fun CoroutineScope.connectOf(
     return connect
 }
 
+/**
+ * One verifier to the library, whatever it answers: a ticket is offered under the verifiers it was won under, and a test of what a later answer
+ * does to a resumed connection needs one that changed its mind.
+ */
+internal class ChangingVerifier(
+    private val answer: ServerCertVerifier,
+) : ServerCertVerifier by answer {
+    override fun equals(other: Any?): Boolean = other is ChangingVerifier
+
+    override fun hashCode(): Int = 1
+}
+
 /** A verifier that answers [verdict] and records what it was handed. */
 internal class RecordingVerifier(
     private val verdict: ServerCertVerdict,

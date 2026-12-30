@@ -42,7 +42,7 @@ internal suspend fun WebTransportSessionCore.run(
             over
         }
     } catch (cancelled: CancellationException) {
-        val cancel = SessionOver.weReset(Http3ErrorCode.REQUEST_CANCELLED)
+        val cancel = SessionOver.cancelled(Http3ErrorCode.REQUEST_CANCELLED)
         wire.abandon(
             when (val settled = settle(cancel)) {
                 Settled.Won -> cancel.owes
@@ -109,7 +109,7 @@ private suspend fun blockEnd(block: suspend () -> Unit): SessionOver =
         block()
         SessionOver.WeClosedClean
     } catch (cancelled: CancellationException) {
-        SessionOver.weReset(Http3ErrorCode.REQUEST_CANCELLED)
+        SessionOver.cancelled(Http3ErrorCode.REQUEST_CANCELLED)
     } catch (thrown: Throwable) {
         SessionOver.threw(thrown)
     }

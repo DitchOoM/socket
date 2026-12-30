@@ -14,6 +14,8 @@ import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.CallBuilder
+import com.ditchoom.sansio.FlushEnded
+import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -28,6 +30,7 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.finish
@@ -274,11 +277,111 @@ class PlayTest {
         assertIs<Handed.CutAt>(small.recording().handed)
         val played = play(small.recording(), Echoes(), memory)
         assertIs<Handed.CutAt>(played.handed)
-        assertTrue("to its cut" in "$played" || played.result != ReplayResult.Same, "$played")
+        assertEquals(ReplayResult.Same, played.result, "$played")
+        assertTrue("to its cut" in "$played", "$played")
         played.close()
         small.release()
         recorder.release()
         memory.assertNoneLive()
         assertEquals(segments, openSegmentCount())
+    }
+
+    /** Thirty words echoed, with a call and a redial between them, in a recording with room for [entries] facts. */
+    private fun cutAfter(
+        entries: Int,
+        sent: SentBytes,
+    ): Recorder<FromStart> {
+        val small = Recorder((entries * Recorder.ENTRY_BYTES).bytes, WhenFull.Stop)
+        val clock = VirtualClock()
+        val transport = VirtualTransport(clock, memory).also { it.replaying = Replaying.of(small, clock, memory, sent) }
+        val old = Echoes(RetryAfter50)
+        val session = old.session()
+        session.startOn(transport)
+        val first = transport.open()
+        repeat(5) {
+            transport.advance(10)
+            first.feed("wxyz")
+        }
+        val _ = old.say(session, "hello")
+        transport.advance(10)
+        first.end(End.Lost(LossKind.NetworkGone))
+        transport.advance(50)
+        val second = transport.open()
+        repeat(25) {
+            transport.advance(10)
+            second.feed("wxyz")
+        }
+        second.end(End.PeerFinished)
+        return small
+    }
+
+    @Test
+    fun aCutRecordingOfTheSameCodeIsTheSameWhereverItIsCut() {
+        val wrong = ArrayList<String>()
+        for (sent in listOf(SentBytes.Checksum, SentBytes.Keep)) {
+            for (entries in 4..90) {
+                val small = cutAfter(entries, sent)
+                val recording = small.recording()
+                assertIs<Handed.CutAt>(recording.handed)
+                val played = play(recording, Echoes(RetryAfter50), memory)
+                if (played.result !=
+                    ReplayResult.Same
+                ) {
+                    wrong += "$sent, $entries entries, last ${recording.all.last().fact}: ${played.result}"
+                }
+                played.close()
+                small.release()
+            }
+        }
+        assertEquals(emptyList(), wrong, wrong.joinToString("\n"))
+        recorder.release()
+        memory.assertNoneLive()
+    }
+
+    /**
+     * The other code greets in the first turn that has room, where the recorded one wrote its first echo: as soon as the recording holds the
+     * end of that turn, the cut hides the difference no more.
+     */
+    @Test
+    fun aDifferenceBeforeTheCutIsToldWhereverTheRecordingIsCut() {
+        var hidden = 0
+        var told = 0
+        for (entries in 4..90) {
+            val small = cutAfter(entries, SentBytes.Checksum)
+            val recording = small.recording()
+            val played = play(recording, Echoes(RetryAfter50, greeting = "hi"), memory)
+            if (recording.all.any { entry -> entry.fact.let { it is FlushEnded && it.wrote > 0 } }) {
+                val result = assertIs<ReplayResult.Different>(played.result, "$entries entries: $played")
+                assertTrue(result.recorded.startsWith("wrote 4 B") && result.played.startsWith("wrote 6 B"), "$played")
+                told++
+            } else {
+                assertEquals(ReplayResult.Same, played.result, "$entries entries: $played")
+                hidden++
+            }
+            played.close()
+            small.release()
+        }
+        assertTrue(hidden > 0 && told > 0, "$hidden cuts before the end of that turn, $told after it")
+        recorder.release()
+        memory.assertNoneLive()
+    }
+
+    /** A recording that is whole forgives nothing. */
+    @Test
+    fun aDifferenceInTheLastTurnOfAWholeRecordingIsTold() {
+        val transport = transport()
+        val session = Echoes().session()
+        session.startOn(transport)
+        val link = transport.open()
+        transport.advance(10)
+        link.feed("wxyz")
+        val whole = recorder.recording()
+        assertEquals(Handed.Whole, whole.handed)
+        val played = play(whole, Echoes(greeting = "hi"), memory)
+        assertIs<ReplayResult.Different>(played.result, "$played")
+        played.close()
+        link.end(End.PeerFinished)
+        recorder.release()
+        memory.assertNoneLive()
     }
 }

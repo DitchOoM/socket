@@ -7,8 +7,8 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
@@ -91,14 +91,16 @@ interface QuicSessionCache {
 
 /**
  * Which server a ticket resumes: the name TLS sent, the port, the application protocols offered, and everything that
- * decides whether the server's certificate is trusted. Resuming skips the certificate, so a ticket from a connection
- * that checked less is never offered by one that checks more. Equal only within one process.
+ * decides whether the server's certificate is trusted. Resuming skips the certificate, so a ticket is offered only under the
+ * check it was won under; the ticket carries that check too, whatever a cache answers for a key. A key with verifiers of the
+ * app's own is equal only within one process, and only to one with the same verifiers.
  */
 class QuicSessionKey private constructor(
     val serverName: String,
     val port: Int,
     val applicationProtocols: List<ApplicationProtocol>,
-    private val trust: QuicCertificateCheck,
+    /** The name and how the certificate is checked: what a ticket kept under this key carries too. */
+    @InternalQuicApi val trust: SessionTrust,
 ) {
     override fun equals(other: Any?): Boolean =
         other is QuicSessionKey &&
@@ -122,7 +124,7 @@ class QuicSessionKey private constructor(
                 identity.certificateHost,
                 port.number,
                 options.applicationProtocols,
-                options.certificateCheck,
+                SessionTrust.of(identity, options.certificateCheck),
             )
     }
 }

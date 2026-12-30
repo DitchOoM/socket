@@ -84,6 +84,9 @@ class NettyInteropTest {
 
     /** `/hold`'s answer, run when the test says: the server keeps that stream open until then. */
     private val held = CompletableDeferred<() -> Unit>()
+
+    /** `/late`'s body, sent when the test says: from the request on until then, the server reads nothing of its connection. */
+    private val late = CompletableDeferred<() -> Unit>()
     private val server: Channel =
         ServerBootstrap()
             .group(group)
@@ -92,11 +95,12 @@ class NettyInteropTest {
                 object : ChannelInitializer<SocketChannel>() {
                     override fun initChannel(ch: SocketChannel) {
                         ch.pipeline().addLast(
+                            Unread(),
                             Http2FrameCodecBuilder.forServer().initialSettings(Http2Settings().maxConcurrentStreams(100)).build(),
                             Http2MultiplexHandler(
                                 object : ChannelInitializer<Http2StreamChannel>() {
                                     override fun initChannel(stream: Http2StreamChannel) {
-                                        stream.pipeline().addLast(StreamHandler(held))
+                                        stream.pipeline().addLast(StreamHandler(held, late))
                                     }
                                 },
                             ),
@@ -124,9 +128,40 @@ class NettyInteropTest {
         group.shutdownGracefully(0, 1, java.util.concurrent.TimeUnit.SECONDS).sync()
     }
 
+    /** First on a connection of the server: what arrives while it is [closed] is read by nobody until it opens. On the event loop. */
+    private class Unread : ChannelInboundHandlerAdapter() {
+        private val waiting = ArrayDeque<Any>()
+        private var closed = false
+
+        fun close() {
+            closed = true
+        }
+
+        fun open(ctx: ChannelHandlerContext) {
+            closed = false
+            while (waiting.isNotEmpty()) ctx.fireChannelRead(waiting.removeFirst())
+            ctx.fireChannelReadComplete()
+        }
+
+        override fun channelRead(
+            ctx: ChannelHandlerContext,
+            msg: Any,
+        ) {
+            if (closed) waiting.addLast(msg) else ctx.fireChannelRead(msg)
+        }
+
+        override fun handlerRemoved(ctx: ChannelHandlerContext) {
+            while (waiting.isNotEmpty()) {
+                io.netty.util.ReferenceCountUtil
+                    .release(waiting.removeFirst())
+            }
+        }
+    }
+
     /** One stream of the server: reads the request whole, then answers by path. */
     private class StreamHandler(
         private val held: CompletableDeferred<() -> Unit>,
+        private val late: CompletableDeferred<() -> Unit>,
     ) : ChannelInboundHandlerAdapter() {
         private var path = ""
         private var received = 0L
@@ -194,6 +229,21 @@ class NettyInteropTest {
                     repeat(BIG / chunk.length - 1) { data(chunk, false) }
                     data(chunk, true)
                 }
+                "/late" -> {
+                    val unread = ch.parent().pipeline().context(Unread::class.java)
+                    (unread.handler() as Unread).close()
+                    head()
+                    val chunk = "l".repeat(16_384)
+                    val window = H2Settings.Default.streamWindow.inWholeBytes / chunk.length
+                    late.complete {
+                        ch.eventLoop().execute {
+                            // A whole window. Once the last of it is out, the server reads what the client sent meanwhile.
+                            for (i in 1 until window) data(chunk, false)
+                            data(chunk, false).addListener { unread.executor().execute { (unread.handler() as Unread).open(unread) } }
+                            ch.flush()
+                        }
+                    }
+                }
                 "/upload" -> {
                     head()
                     data(received.toString(), true)
@@ -220,13 +270,15 @@ class NettyInteropTest {
 
     // ── the client side ──────────────────────────────────────────────────────────────────────────────────────────
 
-    private class Factory : MachineFactory {
+    private class Factory(
+        private val settings: H2Settings,
+    ) : MachineFactory {
         lateinit var client: H2Client
 
         override fun machine(
             session: Session,
             link: LinkAttempt,
-        ): Machine = H2Client(H2Settings.Default, Scheme.Http, BufferFactory.managed()).also { client = it }
+        ): Machine = H2Client(settings, Scheme.Http, BufferFactory.managed()).also { client = it }
 
         override fun verdict(end: Failure): Failure = client.verdict(end)
     }
@@ -323,8 +375,9 @@ class NettyInteropTest {
 
     private class Connection(
         port: Int,
+        settings: H2Settings = H2Settings.Default,
     ) {
-        val factory = Factory()
+        val factory = Factory(settings)
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
@@ -449,10 +502,12 @@ class NettyInteropTest {
     @Test
     fun aCancelledTransferWhoseDataIsStillInFlightLeavesTheConnectionServing() =
         runBlocking<Unit> {
-            // RFC 9113 §5.1: Netty keeps writing the 4 MiB body while the RST_STREAM(CANCEL) travels to it. Those frames are ignored and
-            // their flow control credited: the connection (and its window) must carry the next requests, and close in order.
-            val c = Connection(port)
-            val big = c.exchange(get("/big"))
+            // RFC 9113 §5.1: the server reads the RST_STREAM(CANCEL) only once it has sent a whole window of DATA after it. Those frames are
+            // ignored and their flow control credited: the connection (and its window) must carry the next requests, and close in order.
+            // The connection's window is a stream's here, so what comes late uses it up: one that is not credited back lets nothing more in.
+            val c = Connection(port, H2Settings.Default.withConnectionWindow(H2Settings.Default.streamWindow))
+            val big = c.exchange(get("/late"))
+            val sendTheBody = withTimeout(10.seconds) { late.await() }
             val stream = withTimeout(10.seconds) { big.opened.await() }.fold({ it }, { error("busy") }, { error("closed") })
             val cancel =
                 object : Op() {
@@ -469,7 +524,7 @@ class NettyInteropTest {
             check(c.session.submit(seq) == Submit.Queued)
             val r = withTimeout(10.seconds) { big.done.await() }
             assertIs<End.WeReset>(r.end)
-            // More than the connection window (1 MiB) of late DATA would break a client that did not credit it back.
+            sendTheBody()
             repeat(8) {
                 val hello = withTimeout(10.seconds) { c.exchange(get("/hello")).done.await() }
                 assertEquals("hello", hello.body, "request $it after the cancel: ended ${hello.end}")

@@ -120,7 +120,7 @@ class PathFailed
         override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
     }
 
-/** The peer does not answer on the path that carries, asked for the first time [silentFor] ago ([PeerAnswering.NotSince]): told once for each silence. */
+/** The peer does not answer on the path that carries, asked for the first time [silentFor] ago ([PeerAnswering.NotSince]): told once for each path that carried in one silence. */
 @Value
 class PeerNotAnswering
     @InternalQuicApi

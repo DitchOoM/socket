@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -29,6 +30,7 @@ import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.session.SessionTrust
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
@@ -59,7 +61,7 @@ class CoreServerCheckVirtualTests {
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withSessionStore(QuicSessionStore.NotKept)
-            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(RecordingVerifier(verdict)))
+            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(ChangingVerifier(RecordingVerifier(verdict))))
 
     @Test
     fun anEarlyDataBlockThatRunsAfterTheHandshakeNeverRunsForAServerThatFailsItsCheck() =
@@ -100,7 +102,7 @@ class CoreServerCheckVirtualTests {
             val refusing =
                 options(
                     REJECTED,
-                ).withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(slow)).withResumption(early(ticket) {})
+                ).withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(ChangingVerifier(slow))).withResumption(early(ticket) {})
             val client = pair.reconnect(refusing)
             assertIs<Offer.Offered>(client.offer, "quiche took the ticket: the request goes as 0-RTT")
             val connect = connectOf(client, refusing)
@@ -143,7 +145,9 @@ class CoreServerCheckVirtualTests {
             val resumed =
                 options(
                     TRUSTED,
-                ).withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(verifier)).withResumption(QuicResumption.Resume(ticket))
+                ).withCertificateCheck(
+                    QuicCertificateCheck.VerifiersOnly.of(ChangingVerifier(verifier)),
+                ).withResumption(QuicResumption.Resume(ticket))
             val client = pair.reconnect(resumed)
             val connect = connectOf(client, resumed)
             pair.runUntil { connect.done() }
@@ -234,7 +238,12 @@ class CoreServerCheckVirtualTests {
     }
 
     /** Bytes that are not a ticket: quiche refuses them, so there is no 0-RTT. */
-    private fun unusableTicket(): QuicSessionTicket = QuicSessionTicket.restore(text("not a ticket"), ApplicationProtocol("test"))
+    private fun unusableTicket(): QuicSessionTicket =
+        QuicSessionTicket.issued(
+            text("not a ticket"),
+            ApplicationProtocol("test"),
+            SessionTrust.of(Host("localhost"), options(TRUSTED).certificateCheck),
+        )
 
     /**
      * An early-data block that writes [REQUEST] on a stream of its own and finishes it, after [also]. A connection that

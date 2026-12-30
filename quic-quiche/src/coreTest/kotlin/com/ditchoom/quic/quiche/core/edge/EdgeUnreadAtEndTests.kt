@@ -32,7 +32,7 @@ class EdgeUnreadAtEndTests {
             EdgeState(
                 BufferFactory.deterministic().allocate(ALPN.bytes),
                 TraceCapture.Off,
-                TicketHome.NotKept,
+                TicketHome.NoneCome,
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
@@ -53,7 +53,7 @@ class EdgeUnreadAtEndTests {
             EdgeState(
                 BufferFactory.deterministic().allocate(ALPN.bytes),
                 TraceCapture.Off,
-                TicketHome.NotKept,
+                TicketHome.NoneCome,
                 ChainHome.NotKept,
                 watch = EdgeWatch(Clocks.System.marks),
             )
@@ -79,7 +79,7 @@ class EdgeUnreadAtEndTests {
         EdgeState(
             BufferFactory.deterministic().allocate(ALPN.bytes),
             TraceCapture.Off,
-            TicketHome.NotKept,
+            TicketHome.NoneCome,
             ChainHome.NotKept,
             watch = EdgeWatch(Clocks.System.marks),
         )

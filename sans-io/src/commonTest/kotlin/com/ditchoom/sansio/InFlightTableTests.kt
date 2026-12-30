@@ -456,6 +456,70 @@ class InFlightTableTests {
         }
     }
 
+    /** Waits until 5, and says how often it was asked. */
+    private class DueAtFive : Op() {
+        val log = StringBuilder()
+
+        override fun save(into: CallBuilder) = Unit
+
+        override fun run(now: Nanos) = Unit
+
+        override fun settled(outcome: OpResult) = Unit
+
+        override fun ended(end: Failure) = Unit
+
+        override fun offline(now: Nanos): Due {
+            log.append("asked@${now.raw};")
+            return if (now.raw < 5) Due.at(Nanos(5)) else Due.Never
+        }
+
+        override fun cancelled(now: Nanos) {
+            log.append("cancelled;")
+        }
+    }
+
+    /** Ends a pass that meets one given-up operation again and again: it would never end by itself. */
+    private class MetOnce : Takes() {
+        var missed = 0
+
+        override fun took(
+            seq: Long,
+            fate: Int,
+        ) = Unit
+
+        override fun passedOver(seq: Long) = Unit
+
+        override fun missed(seq: Long) {
+            missed++
+            check(missed == 1) { "the pass meets the cancelled operation for ever" }
+        }
+
+        override fun stored(
+            place: Long,
+            how: Settlement,
+        ) = Unit
+    }
+
+    @Test
+    fun aCancelAsADueOperationIsAskedAgainEndsThePassAndTheNextOneTellsTheOperation() {
+        val at = At(Interleave.TAKE_READ)
+        val table = InFlightTable(4, at)
+        val op = DueAtFive()
+        val seq = table.queued(op)
+        table.offline(Nanos(0), table.ready())
+        assertEquals(5L, table.earliestDue())
+        val meets = MetOnce().also { table.takes = it }
+        at.race = { assertEquals(QueuedCancel.Cancelled, table.cancelQueued(seq, wakes)) }
+        table.offline(Nanos(5), 0)
+        assertEquals(1, meets.missed)
+        assertEquals(Due.NEVER, table.earliestDue(), "nothing is due any more")
+        assertEquals("asked@0;", op.log.toString())
+        // The pass that the cancel's wake asked for.
+        table.offline(Nanos(5), 0)
+        assertEquals("asked@0;cancelled;", op.log.toString())
+        assertEquals(0, table.inFlight, "its place is free")
+    }
+
     @Test
     fun aLinkThatRunsTheOpBetweenACancelsReadAndItsDecisionIsFaster() {
         val at = At(Interleave.CANCEL_READ)

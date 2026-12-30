@@ -146,7 +146,7 @@ private fun linkTo(peer: PeerKey): Opened.Link {
     }
     val host = if (peer.family == PeerFamily.V6) "::1" else "127.0.0.1"
     return onAPortNoSystemHandsOut { port ->
-        val link = NwDatagramLink(connectionFrom(host, port, peer.port), peer, Fragmentation.Allowed)
+        val link = NwDatagramLink(connectionFrom(host, port, peer.port), peer, Fragmentation.Allowed, LeavesFrom.ItsPaths)
         val standing = link.standingAt(link.start(NwDatagramEngine.OPEN_BOUND_NANOS))
         val opened = assertIs<Opened.Link>(assertIs<NwStanding.Done>(standing).opened)
         if (opened.local.port != port) {

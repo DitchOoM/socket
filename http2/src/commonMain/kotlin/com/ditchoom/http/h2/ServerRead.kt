@@ -63,7 +63,7 @@ internal fun H2Server.onBlock(
     if (decoded != HpackDecoder.OK) return link.fail(Rule.violations[decoded])
     if (live) return onTrailers(slot, flags)
     // A block on a stream already answered, finished or reset: decoded for the table, nothing more.
-    if (slot !== NoServerSlot || stream <= highest) return STEP_ON
+    if (slot !== NoServerSlot || stream <= highest) return link.unwantedBlock(UNWANTED_BLOCK)
     return admit(stream, flags)
 }
 
@@ -78,13 +78,13 @@ internal fun H2Server.tooLarge(
     link.tripped(H2Flood.HeaderList, link.decoder.listBytes, link.decoder.listBound)
     if (live) return streamError(slot, H2Violation.Frame.HeaderBlockTooLarge)
     // A block on a stream already answered, finished or reset: dropped, as any block there.
-    if (slot !== NoServerSlot || stream <= highest) return STEP_ON
+    if (slot !== NoServerSlot || stream <= highest) return link.unwantedBlock(UNWANTED_BLOCK)
     highest = stream
     // The client was told (the last GOAWAY): this stream is above what was taken, and it retries it elsewhere (§6.8). What it sends on it
     // in the meantime (its DATA, its trailers) is ignored.
     if (link.goodbye == Goodbye.Final) {
         noteReset(stream)
-        return STEP_ON
+        return link.unwantedBlock(UNWANTED_REQUEST)
     }
     if (owedLargeCount == H2Server.OWED_RESETS) {
         link.tripped(H2Flood.ResetsOwed, owedLargeCount.toLong(), H2Server.OWED_RESETS.toLong())
@@ -121,7 +121,7 @@ internal fun H2Server.admit(
     // in the meantime (its DATA, its trailers) is ignored.
     if (link.goodbye == Goodbye.Final) {
         noteReset(stream)
-        return STEP_ON
+        return link.unwantedBlock(UNWANTED_REQUEST)
     }
     val decoder = link.decoder
     if (decoder.malformed != HpackDecoder.NO_RULE) return refuse(stream, Rule.violations[decoder.malformed])
@@ -133,7 +133,10 @@ internal fun H2Server.admit(
     if (declared.isInvalid || (endStream && declared.fitAtEnd(0) != BodyFit.Fits)) return refuse(stream, H2Violation.Message.ContentLength)
     if (!view.settleAuthority()) return refuse(stream, H2Violation.Message.MalformedHost)
     if (view.kind !== RequestKind.Plain && !connectTargetOk()) return refuse(stream, H2Violation.Message.MalformedHost)
-    if (active >= slots.size) return refuseForRoom(stream)
+    if (active >= slots.size) {
+        val step = link.unwantedBlock(UNWANTED_REQUEST)
+        return if (step == STEP_ON) refuseForRoom(stream) else step
+    }
     val slot = freeSlot()
     slot.id = stream
     slot.send = Send.Head

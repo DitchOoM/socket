@@ -49,6 +49,8 @@ abstract interface com.ditchoom.http.client/HttpResponse { // com.ditchoom.http.
     abstract fun trailers(): com.ditchoom.http/Trailers // com.ditchoom.http.client/HttpResponse.trailers|trailers(){}[0]
 }
 
+abstract interface com.ditchoom.http.client/OwnCheck // com.ditchoom.http.client/OwnCheck|null[0]
+
 abstract interface com.ditchoom.http.client/RequestBody : com.ditchoom.io/SendStream { // com.ditchoom.http.client/RequestBody|null[0]
     abstract val upload // com.ditchoom.http.client/RequestBody.upload|{}upload[0]
         abstract fun <get-upload>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/RequestBody.upload.<get-upload>|<get-upload>(){}[0]
@@ -252,6 +254,22 @@ sealed interface com.ditchoom.http.client/OpenedCall { // com.ditchoom.http.clie
     }
 }
 
+sealed interface com.ditchoom.http.client/OriginTls { // com.ditchoom.http.client/OriginTls|null[0]
+    final class Config : com.ditchoom.http.client/OriginTls { // com.ditchoom.http.client/OriginTls.Config|null[0]
+        constructor <init>(com.ditchoom.tcp/TlsConfig) // com.ditchoom.http.client/OriginTls.Config.<init>|<init>(com.ditchoom.tcp.TlsConfig){}[0]
+
+        final val config // com.ditchoom.http.client/OriginTls.Config.config|{}config[0]
+            final fun <get-config>(): com.ditchoom.tcp/TlsConfig // com.ditchoom.http.client/OriginTls.Config.config.<get-config>|<get-config>(){}[0]
+    }
+
+    final class Http3Alone : com.ditchoom.http.client/OriginTls { // com.ditchoom.http.client/OriginTls.Http3Alone|null[0]
+        constructor <init>(com.ditchoom.http.client/OwnCheck) // com.ditchoom.http.client/OriginTls.Http3Alone.<init>|<init>(com.ditchoom.http.client.OwnCheck){}[0]
+
+        final val check // com.ditchoom.http.client/OriginTls.Http3Alone.check|{}check[0]
+            final fun <get-check>(): com.ditchoom.http.client/OwnCheck // com.ditchoom.http.client/OriginTls.Http3Alone.check.<get-check>|<get-check>(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend|null[0]
     final object Never : com.ditchoom.http.client/Resend { // com.ditchoom.http.client/Resend.Never|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http.client/Resend.Never.toString|toString(){}[0]
@@ -428,10 +446,10 @@ final class com.ditchoom.http.client/Caller { // com.ditchoom.http.client/Caller
 
 final class com.ditchoom.http.client/ConnectorOf { // com.ditchoom.http.client/ConnectorOf|null[0]
     constructor <init>(com.ditchoom.http/HttpVersion, kotlin/Function1<com.ditchoom.transport/ConnectionScope, com.ditchoom.http/ClientConnector>) // com.ditchoom.http.client/ConnectorOf.<init>|<init>(com.ditchoom.http.HttpVersion;kotlin.Function1<com.ditchoom.transport.ConnectionScope,com.ditchoom.http.ClientConnector>){}[0]
-    constructor <init>(com.ditchoom.http/HttpVersion, kotlin/Function2<com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/TransportConfig, com.ditchoom.http/ClientConnector>) // com.ditchoom.http.client/ConnectorOf.<init>|<init>(com.ditchoom.http.HttpVersion;kotlin.Function2<com.ditchoom.transport.ConnectionScope,com.ditchoom.transport.TransportConfig,com.ditchoom.http.ClientConnector>){}[0]
+    constructor <init>(com.ditchoom.http/HttpVersion, kotlin/Function3<com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/TransportConfig, kotlin/Function1<com.ditchoom.http/Origin.Https, com.ditchoom.http.client/OriginTls>, com.ditchoom.http/ClientConnector>) // com.ditchoom.http.client/ConnectorOf.<init>|<init>(com.ditchoom.http.HttpVersion;kotlin.Function3<com.ditchoom.transport.ConnectionScope,com.ditchoom.transport.TransportConfig,kotlin.Function1<com.ditchoom.http.Origin.Https,com.ditchoom.http.client.OriginTls>,com.ditchoom.http.ClientConnector>){}[0]
 
     final val make // com.ditchoom.http.client/ConnectorOf.make|{}make[0]
-        final fun <get-make>(): kotlin/Function2<com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/TransportConfig, com.ditchoom.http/ClientConnector> // com.ditchoom.http.client/ConnectorOf.make.<get-make>|<get-make>(){}[0]
+        final fun <get-make>(): kotlin/Function3<com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/TransportConfig, kotlin/Function1<com.ditchoom.http/Origin.Https, com.ditchoom.http.client/OriginTls>, com.ditchoom.http/ClientConnector> // com.ditchoom.http.client/ConnectorOf.make.<get-make>|<get-make>(){}[0]
     final val version // com.ditchoom.http.client/ConnectorOf.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.client/ConnectorOf.version.<get-version>|<get-version>(){}[0]
 }
@@ -545,6 +563,8 @@ final class com.ditchoom.http.client/HttpRequest { // com.ditchoom.http.client/H
 }
 
 final class com.ditchoom.http.client/HttpSettingOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.http.client/HttpSettingOutOfRange|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String) // com.ditchoom.http.client/HttpSettingOutOfRange.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
+
     final val allowed // com.ditchoom.http.client/HttpSettingOutOfRange.allowed|{}allowed[0]
         final fun <get-allowed>(): kotlin/String // com.ditchoom.http.client/HttpSettingOutOfRange.allowed.<get-allowed>|<get-allowed>(){}[0]
     final val given // com.ditchoom.http.client/HttpSettingOutOfRange.given|{}given[0]
@@ -598,6 +618,8 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
     final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/SentBytes = ..., com.ditchoom.http/SecretFields = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.SentBytes;com.ditchoom.http.SecretFields){}[0]
     final fun withResend(com.ditchoom.http.client/Resend): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withResend|withResend(com.ditchoom.http.client.Resend){}[0]
     final fun withSilence(com.ditchoom.http.client/Silence): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withSilence|withSilence(com.ditchoom.http.client.Silence){}[0]
+    final fun withTls(com.ditchoom.http.client/OriginTls): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.http.client.OriginTls){}[0]
+    final fun withTls(com.ditchoom.http/Origin.Https, com.ditchoom.http.client/OriginTls): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.http.Origin.Https;com.ditchoom.http.client.OriginTls){}[0]
     final fun withTls(com.ditchoom.http/Origin.Https, com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.http.Origin.Https;com.ditchoom.tcp.TlsConfig){}[0]
     final fun withTls(com.ditchoom.tcp/TlsConfig): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withTls|withTls(com.ditchoom.tcp.TlsConfig){}[0]
     final fun withUserAgent(com.ditchoom.http.client/UserAgent): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withUserAgent|withUserAgent(com.ditchoom.http.client.UserAgent){}[0]

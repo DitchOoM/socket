@@ -96,8 +96,9 @@ void nw_udp_set_path_handler(
     nw_udp_path_handler_t _Nonnull handler);
 
 // A new connection to [conn]'s peer with its parameters, not started: from [conn]'s local port when [keep_port], which it is refused
-// (`waiting`, EADDRINUSE) until the system has let go of [conn]'s own socket, a moment after `cancelled`; else from a port that is free. [conn] is
-// not cancelled yet: its path tells the address family. NULL when none can be made.
+// (`waiting`, EADDRINUSE) until the system has let go of [conn]'s own socket, a moment after `cancelled`; else from a port that is free. One
+// that [conn] was asked to leave from (nw_udp_create_from) is the new one's address too. [conn] is not cancelled yet: its path tells the address
+// family. NULL when none can be made.
 nw_connection_t _Nullable nw_udp_create_in_place_of(nw_connection_t _Nonnull conn, bool keep_port);
 
 // Has a connection that is `waiting` try at once (nw_connection_restart).

@@ -1108,6 +1108,30 @@ sealed interface com.ditchoom.quic.session/QuicSessionTicketState { // com.ditch
     }
 }
 
+sealed interface com.ditchoom.quic.session/TicketOffer { // com.ditchoom.quic.session/TicketOffer|null[0]
+    final class Session : com.ditchoom.quic.session/TicketOffer { // com.ditchoom.quic.session/TicketOffer.Session|null[0]
+        constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.quic.session/TicketOffer.Session.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val serialized // com.ditchoom.quic.session/TicketOffer.Session.serialized|{}serialized[0]
+            final fun <get-serialized>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.quic.session/TicketOffer.Session.serialized.<get-serialized>|<get-serialized>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.session/TicketOffer.Session.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic.session/TicketOffer.Session.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic.session/TicketOffer.Session.toString|toString(){}[0]
+    }
+
+    final class Withheld : com.ditchoom.quic.session/TicketOffer { // com.ditchoom.quic.session/TicketOffer.Withheld|null[0]
+        constructor <init>(com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered) // com.ditchoom.quic.session/TicketOffer.Withheld.<init>|<init>(com.ditchoom.quic.QuicFullHandshakeReason.TicketNotOffered){}[0]
+
+        final val why // com.ditchoom.quic.session/TicketOffer.Withheld.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered // com.ditchoom.quic.session/TicketOffer.Withheld.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.session/TicketOffer.Withheld.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic.session/TicketOffer.Withheld.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic.session/TicketOffer.Withheld.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic.trace/NetworkObservations { // com.ditchoom.quic.trace/NetworkObservations|null[0]
     final object Omitted : com.ditchoom.quic.trace/NetworkObservations { // com.ditchoom.quic.trace/NetworkObservations.Omitted|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/NetworkObservations.Omitted.equals|equals(kotlin.Any?){}[0]
@@ -3175,6 +3199,20 @@ sealed interface com.ditchoom.quic/QuicFrameFailure : com.ditchoom.outcome/Failu
 }
 
 sealed interface com.ditchoom.quic/QuicFullHandshakeReason { // com.ditchoom.quic/QuicFullHandshakeReason|null[0]
+    sealed interface TicketNotOffered : com.ditchoom.quic/QuicFullHandshakeReason { // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered|null[0]
+        final object Unreadable : com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered { // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.Unreadable|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.Unreadable.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.Unreadable.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.Unreadable.toString|toString(){}[0]
+        }
+
+        final object WonUnderAnotherCheck : com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered { // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck.toString|toString(){}[0]
+        }
+    }
+
     final class TicketUnusable : com.ditchoom.quic/QuicFullHandshakeReason { // com.ditchoom.quic/QuicFullHandshakeReason.TicketUnusable|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.quic/QuicFullHandshakeReason.TicketUnusable.<init>|<init>(kotlin.Int){}[0]
 
@@ -4290,6 +4328,8 @@ final class com.ditchoom.quic.session/QuicSessionKey { // com.ditchoom.quic.sess
         final fun <get-port>(): kotlin/Int // com.ditchoom.quic.session/QuicSessionKey.port.<get-port>|<get-port>(){}[0]
     final val serverName // com.ditchoom.quic.session/QuicSessionKey.serverName|{}serverName[0]
         final fun <get-serverName>(): kotlin/String // com.ditchoom.quic.session/QuicSessionKey.serverName.<get-serverName>|<get-serverName>(){}[0]
+    final val trust // com.ditchoom.quic.session/QuicSessionKey.trust|{}trust[0]
+        final fun <get-trust>(): com.ditchoom.quic.session/SessionTrust // com.ditchoom.quic.session/QuicSessionKey.trust.<get-trust>|<get-trust>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.session/QuicSessionKey.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic.session/QuicSessionKey.hashCode|hashCode(){}[0]
@@ -4325,11 +4365,23 @@ final class com.ditchoom.quic.session/QuicSessionTicket { // com.ditchoom.quic.s
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.session/QuicSessionTicket.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic.session/QuicSessionTicket.hashCode|hashCode(){}[0]
+    final fun offerUnder(com.ditchoom.quic.session/SessionTrust): com.ditchoom.quic.session/TicketOffer // com.ditchoom.quic.session/QuicSessionTicket.offerUnder|offerUnder(com.ditchoom.quic.session.SessionTrust){}[0]
     final fun serialized(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.quic.session/QuicSessionTicket.serialized|serialized(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic.session/QuicSessionTicket.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.quic.session/QuicSessionTicket.Companion|null[0]
+        final fun issued(com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.tls/ApplicationProtocol, com.ditchoom.quic.session/SessionTrust): com.ditchoom.quic.session/QuicSessionTicket // com.ditchoom.quic.session/QuicSessionTicket.Companion.issued|issued(com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.tls.ApplicationProtocol;com.ditchoom.quic.session.SessionTrust){}[0]
         final fun restore(com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.tls/ApplicationProtocol): com.ditchoom.quic.session/QuicSessionTicket // com.ditchoom.quic.session/QuicSessionTicket.Companion.restore|restore(com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.tls.ApplicationProtocol){}[0]
+    }
+}
+
+final class com.ditchoom.quic.session/SessionTrust { // com.ditchoom.quic.session/SessionTrust|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.session/SessionTrust.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic.session/SessionTrust.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic.session/SessionTrust.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.quic.session/SessionTrust.Companion|null[0]
+        final fun of(com.ditchoom.address/Host, com.ditchoom.quic.trust/QuicCertificateCheck): com.ditchoom.quic.session/SessionTrust // com.ditchoom.quic.session/SessionTrust.Companion.of|of(com.ditchoom.address.Host;com.ditchoom.quic.trust.QuicCertificateCheck){}[0]
     }
 }
 

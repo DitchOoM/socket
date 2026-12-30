@@ -75,7 +75,14 @@ class TunnelPipe(
     /** The one write in flight: the handle of the lent segments, or 0. */
     private val slot = AtomicLong(0L)
 
-    /** Raised once the lent segments were let go of (the connection wrote them, or dropped them): whether they were is what [endAtLetGo] says. */
+    /**
+     * Raised once the lent segments were let go of (the connection wrote them, or dropped them). Every wait for that asks [endAtLetGo] whether they
+     * were and only waits for the raise: a wait that gave up may have used up the raise in the moment it was ended, and one that found the piece out
+     * may have left the raise for the next wait to find.
+     *
+     * A write that waits writes that loop out: a function of its own is one more continuation for each of them, and an inlined one a reference more
+     * in the write's.
+     */
     private val letGo = Signal()
 
     /**
@@ -278,7 +285,6 @@ class TunnelPipe(
         var answer: Any = Lent
         try {
             while (answer === Lent) {
-                // [lentIsLetGoOf], written out: the inlined call kept a reference more in the continuation of every write that waits.
                 while (endAtLetGo === WriteEnd.StillLent) letGo.await()
                 answer = pieceLetGo(bytes)
                 if (answer === Unit) answer = lendWhileLetGo(bytes)
@@ -409,9 +415,9 @@ class TunnelPipe(
                 try {
                     val left = bound.left(clock)
                     if (left.isInfinite()) {
-                        lentIsLetGoOf()
+                        while (endAtLetGo === WriteEnd.StillLent) letGo.await()
                     } else {
-                        clock.within(left, { }) { lentIsLetGoOf() }
+                        clock.within(left, { }) { while (endAtLetGo === WriteEnd.StillLent) letGo.await() }
                         // The lane may have let go of the piece as the bound passed: it went, and only a piece still lent is late.
                         if (endAtLetGo === WriteEnd.StillLent) {
                             leaveMessage(bytes)
@@ -474,11 +480,8 @@ class TunnelPipe(
         withContext(NonCancellable) { lentIsLetGoOf() }
     }
 
-    /**
-     * Whether the piece is out is asked, and the raise only waited for: a wait that gave up may have used up the raise in the moment it was ended, and one
-     * that found the piece out may have left the raise for the next wait to find.
-     */
-    private suspend inline fun lentIsLetGoOf() {
+    /** Not inlined: Lincheck cannot follow a wait that is, in a lambda (LincheckInlinedWaitLincheckTest), and [cut] has its models. */
+    private suspend fun lentIsLetGoOf() {
         while (endAtLetGo === WriteEnd.StillLent) letGo.await()
     }
 

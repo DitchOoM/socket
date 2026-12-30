@@ -321,6 +321,30 @@ sealed interface com.ditchoom.http.h3.client/Http3GoAway { // com.ditchoom.http.
     }
 }
 
+sealed interface com.ditchoom.http.h3.client/Http3OriginCheck { // com.ditchoom.http.h3.client/Http3OriginCheck|null[0]
+    final class By : com.ditchoom.http.h3.client/Http3OriginCheck { // com.ditchoom.http.h3.client/Http3OriginCheck.By|null[0]
+        constructor <init>(com.ditchoom.quic.trust/QuicCertificateCheck) // com.ditchoom.http.h3.client/Http3OriginCheck.By.<init>|<init>(com.ditchoom.quic.trust.QuicCertificateCheck){}[0]
+
+        final val check // com.ditchoom.http.h3.client/Http3OriginCheck.By.check|{}check[0]
+            final fun <get-check>(): com.ditchoom.quic.trust/QuicCertificateCheck // com.ditchoom.http.h3.client/Http3OriginCheck.By.check.<get-check>|<get-check>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/Http3OriginCheck.By.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/Http3OriginCheck.By.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.client/Http3OriginCheck.By.toString|toString(){}[0]
+    }
+
+    final class NotPossible : com.ditchoom.http.h3.client/Http3OriginCheck { // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible|null[0]
+        constructor <init>(com.ditchoom.http/TlsDemand) // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible.<init>|<init>(com.ditchoom.http.TlsDemand){}[0]
+
+        final val why // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.http/TlsDemand // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.client/Http3OriginCheck.NotPossible.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http.h3.tunnel/UdpProxyPathParse { // com.ditchoom.http.h3.tunnel/UdpProxyPathParse|null[0]
     final class Invalid : com.ditchoom.http.h3.tunnel/UdpProxyPathParse { // com.ditchoom.http.h3.tunnel/UdpProxyPathParse.Invalid|null[0]
         constructor <init>(kotlin/String, com.ditchoom.http.h3.tunnel/UdpProxyTemplateProblem) // com.ditchoom.http.h3.tunnel/UdpProxyPathParse.Invalid.<init>|<init>(kotlin.String;com.ditchoom.http.h3.tunnel.UdpProxyTemplateProblem){}[0]
@@ -1782,7 +1806,7 @@ final class com.ditchoom.http.h3.client/Http3Connection { // com.ditchoom.http.h
 }
 
 final class com.ditchoom.http.h3.client/Http3Connector : com.ditchoom.http/ClientConnector { // com.ditchoom.http.h3.client/Http3Connector|null[0]
-    constructor <init>(com.ditchoom.transport/ConnectionScope, com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicClientOptions, com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.http.h3.client/Http3Connector.<init>|<init>(com.ditchoom.transport.ConnectionScope;com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicClientOptions;com.ditchoom.transport.TransportConfig){}[0]
+    constructor <init>(com.ditchoom.transport/ConnectionScope, com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicClientOptions, com.ditchoom.transport/TransportConfig = ..., kotlin/Function1<com.ditchoom.http/Origin.Https, com.ditchoom.http.h3.client/Http3OriginCheck> = ...) // com.ditchoom.http.h3.client/Http3Connector.<init>|<init>(com.ditchoom.transport.ConnectionScope;com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicClientOptions;com.ditchoom.transport.TransportConfig;kotlin.Function1<com.ditchoom.http.Origin.Https,com.ditchoom.http.h3.client.Http3OriginCheck>){}[0]
 
     final val version // com.ditchoom.http.h3.client/Http3Connector.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.h3.client/Http3Connector.version.<get-version>|<get-version>(){}[0]

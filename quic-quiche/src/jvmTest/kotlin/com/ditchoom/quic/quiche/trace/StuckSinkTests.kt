@@ -97,7 +97,7 @@ class StuckSinkTests {
                     EdgeState(
                         BufferFactory.deterministic().allocate(ALPN.bytes),
                         capture,
-                        TicketHome.NotKept,
+                        TicketHome.NoneCome,
                         ChainHome.NotKept,
                         watch = EdgeWatch(Clocks.System.marks),
                     )

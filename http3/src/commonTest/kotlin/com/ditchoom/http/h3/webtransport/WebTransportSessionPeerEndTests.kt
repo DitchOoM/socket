@@ -9,6 +9,8 @@ import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.http.h3.varint
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
@@ -89,7 +91,7 @@ class WebTransportSessionPeerEndTests {
             running.stream.send.refuseWith = NotNow.SenderBusy
             assertEquals(Outcome.Ok, running.control.await().askDrain())
 
-            assertTells(SessionOver.weReset(Http3ErrorCode.INTERNAL_ERROR), running.end.await())
+            assertTells(SessionOver.notWritten(Http3ErrorCode.INTERNAL_ERROR, Busy(BusyKind.Sender)), running.end.await())
             val internal = Http3ErrorCode.INTERNAL_ERROR
             assertEquals(listOf(EndpointDid.Reset(internal), EndpointDid.Stopped(internal)), running.peer.did)
         }

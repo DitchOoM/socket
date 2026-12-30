@@ -1,12 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.address.Host
-import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.copyRemainingTo
-import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -38,16 +35,14 @@ internal sealed interface TokenHome {
     ) : TokenHome
 
     companion object {
-        /** The home of a connection to [identity]:[port] with [options], keyed as its session ticket is. */
+        /** The home of the tokens a connection to the server of [key] receives, which its session ticket is kept under too. */
         fun of(
             tokens: ClientTokens,
-            identity: Host,
-            port: Port,
-            options: QuicClientOptions,
+            key: QuicSessionKey,
         ): TokenHome =
             when (tokens) {
                 is ClientTokens.NotKept -> NotKept
-                is ClientTokens.Kept -> Memory(tokens.memory, QuicSessionKey.of(identity, port, options))
+                is ClientTokens.Kept -> Memory(tokens.memory, key)
             }
     }
 }

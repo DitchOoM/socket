@@ -91,12 +91,19 @@ internal class Shelf(
         }
     }
 
-    /** Calls [each] for every slot due by [now], earliest first; it must [drop] the slot it is given or [date] it later than [now]. */
+    /**
+     * Calls [each] for every slot due by [now], earliest first. The slot it is given has no time any more, so the pass is over whatever [each]
+     * makes of it: one that is to be met again gets a new time ([date]), later than [now].
+     */
     inline fun due(
         now: Long,
         each: (slot: Int) -> Unit,
     ) {
-        while (earliest <= now) each(heap[0])
+        while (earliest <= now) {
+            val slot = heap[0]
+            date(slot, Due.Never)
+            each(slot)
+        }
     }
 
     private fun before(

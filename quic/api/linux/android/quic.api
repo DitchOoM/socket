@@ -2404,6 +2404,23 @@ public final class com/ditchoom/quic/QuicFullHandshakeReason$NotReported : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered : com/ditchoom/quic/QuicFullHandshakeReason {
+}
+
+public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered$Unreadable : com/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered$Unreadable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered$WonUnderAnotherCheck : com/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered$WonUnderAnotherCheck;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketNotResumed : com/ditchoom/quic/QuicFullHandshakeReason {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketNotResumed;
 	public fun equals (Ljava/lang/Object;)Z
@@ -4657,6 +4674,7 @@ public final class com/ditchoom/quic/session/QuicSessionKey {
 	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getPort ()I
 	public final fun getServerName ()Ljava/lang/String;
+	public final fun getTrust ()Lcom/ditchoom/quic/session/SessionTrust;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -4716,11 +4734,13 @@ public final class com/ditchoom/quic/session/QuicSessionTicket {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getProtocol ()Lcom/ditchoom/transport/tls/ApplicationProtocol;
 	public fun hashCode ()I
+	public final fun offerUnder (Lcom/ditchoom/quic/session/SessionTrust;)Lcom/ditchoom/quic/session/TicketOffer;
 	public final fun serialized ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/session/QuicSessionTicket$Companion {
+	public final fun issued (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/tls/ApplicationProtocol;Lcom/ditchoom/quic/session/SessionTrust;)Lcom/ditchoom/quic/session/QuicSessionTicket;
 	public final fun restore (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/tls/ApplicationProtocol;)Lcom/ditchoom/quic/session/QuicSessionTicket;
 }
 
@@ -4761,6 +4781,36 @@ public final class com/ditchoom/quic/session/QuicSessionTicketState$Issued : com
 public final class com/ditchoom/quic/session/QuicSessionTicketState$NotIssued : com/ditchoom/quic/session/QuicSessionTicketState {
 	public static final field INSTANCE Lcom/ditchoom/quic/session/QuicSessionTicketState$NotIssued;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/session/SessionTrust {
+	public static final field Companion Lcom/ditchoom/quic/session/SessionTrust$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/session/SessionTrust$Companion {
+	public final fun of (Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/trust/QuicCertificateCheck;)Lcom/ditchoom/quic/session/SessionTrust;
+}
+
+public abstract interface class com/ditchoom/quic/session/TicketOffer {
+}
+
+public final class com/ditchoom/quic/session/TicketOffer$Session : com/ditchoom/quic/session/TicketOffer {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSerialized ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/session/TicketOffer$Withheld : com/ditchoom/quic/session/TicketOffer {
+	public fun <init> (Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/quic/QuicFullHandshakeReason$TicketNotOffered;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

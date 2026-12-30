@@ -618,6 +618,9 @@ TlsFault.SetupFailed(step=ServerMethod)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-
 TlsFault.SetupFailed(step=SocketAttach)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.SetupFailed(step=SslObject)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.TrustStoreNotLoaded	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
+TlsNotPossible(asked=TlsDemand.AnyName)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+TlsNotPossible(asked=TlsDemand.ClientCertificate)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+TlsNotPossible(asked=TlsDemand.Http3Check)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TooLarge	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TooManyInterimHeads	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TransportFailure.Closed.BrokenPipe	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-

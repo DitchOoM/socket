@@ -29,6 +29,23 @@ sealed interface QuicFullHandshakeReason {
     data object NoTicketOffered : QuicFullHandshakeReason
 
     /**
+     * The client passed a ticket and did not offer it: the certificate was checked as for a client without one, nothing went as 0-RTT, and a
+     * [com.ditchoom.quic.session.QuicResumption.ResumeWithEarlyData] block ran after the server passed its check, as ordinary data. Discard
+     * the ticket. Reported by the client only.
+     */
+    sealed interface TicketNotOffered : QuicFullHandshakeReason {
+        /**
+         * The ticket was won for another server name or under another [com.ditchoom.quic.trust.QuicCertificateCheck] than this connection's.
+         * Also a ticket restored from its serialized form that was won under a check with
+         * [ServerCertVerifier][com.ditchoom.quic.trust.ServerCertVerifier]s: code cannot be written, so nobody can say that they are the same.
+         */
+        data object WonUnderAnotherCheck : TicketNotOffered
+
+        /** The serialized form does not say which check the ticket was won under: it was written before 5.0.0-alpha19, or it is no ticket. */
+        data object Unreadable : TicketNotOffered
+    }
+
+    /**
      * The client passed a ticket the engine could not load — [engineError] is its error code — so no
      * session was offered. Discard the stored ticket. Reported by the client only.
      */

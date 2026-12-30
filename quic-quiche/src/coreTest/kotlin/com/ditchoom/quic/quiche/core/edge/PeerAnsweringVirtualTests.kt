@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicPath
 import com.ditchoom.quic.QuicPathUse
 import com.ditchoom.quic.QuicRoundTrip
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.toSocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -72,6 +73,39 @@ class PeerAnsweringVirtualTests {
             run.pair.runFor(30.seconds)
             assertEquals(PeerAnswering.Yes, heard.last().now)
             assertEquals(3, heard.size, "$heard")
+            run.pair.client.connection
+                .closeNow(com.ditchoom.quic.QuicError.NoError)
+            run.pair.runFor(1.seconds)
+        }
+
+    /**
+     * Both networks are dark, and mobile comes back for one question, so the connection moves there and is not answered again. That is one silence, since the first
+     * question on Wi-Fi, and what the application holds names the path the connection is on.
+     */
+    @Test
+    fun aMoveInSilenceIsToldWithThePathItWentTo() =
+        standbyRun(LONG_IDLE) { run ->
+            run.pair.runFor(3.seconds)
+            val heard = watch(run)
+            run.pair.defaultDark = true
+            run.pair.pinnedDark = true
+            run.pair.runUntil(within = 10.seconds) { heard.size == 2 }
+            run.pair.pinnedDark = false
+            run.pair.runUntil(within = 30.seconds) { run.carried.pin is SocketPin.Network }
+            run.pair.pinnedDark = true
+            val first = assertIs<PeerAnswering.NotSince>(heard.last().now, "$heard")
+            assertEquals(STANDBY_WIFI, first.path.network)
+            val since = began(run, first)
+            run.pair.runFor(20.seconds)
+            val told = assertIs<PeerAnswering.NotSince>(heard.last().now, "$heard")
+            assertEquals(3, heard.size, "$heard")
+            assertEquals(STANDBY_CELLULAR, told.path.network, "$heard")
+            assertEquals(run.carried.local.toSocketAddress(), told.path.local, "$heard")
+            assertEquals(since, began(run, told), "one silence, since the first question")
+            run.pair.pinnedDark = false
+            run.pair.runFor(60.seconds)
+            assertEquals(PeerAnswering.Yes, heard.last().now)
+            assertEquals(4, heard.size, "$heard")
             run.pair.client.connection
                 .closeNow(com.ditchoom.quic.QuicError.NoError)
             run.pair.runFor(1.seconds)

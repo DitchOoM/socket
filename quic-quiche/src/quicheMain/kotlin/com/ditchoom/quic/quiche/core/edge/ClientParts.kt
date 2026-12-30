@@ -199,7 +199,13 @@ internal class ClientParts(
                     w.access,
                     chainSource,
                     SilenceRule(w.silence, probeCapOf(w.options), news, w.spread, w.pin),
-                    earlyPlanOf(QuicheConnRef(w.api, w.handle), w.offer, w.options.resumption, nativeOf(w.memory.factory())),
+                    earlyPlanOf(
+                        QuicheConnRef(w.api, w.handle),
+                        w.offer,
+                        w.options.resumption,
+                        w.tickets.wonUnder(),
+                        nativeOf(w.memory.factory()),
+                    ),
                 ),
             address =
                 ConnAddress(

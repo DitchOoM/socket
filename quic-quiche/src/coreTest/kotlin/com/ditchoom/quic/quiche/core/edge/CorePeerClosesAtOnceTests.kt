@@ -167,7 +167,7 @@ class CorePeerClosesAtOnceTests {
                 var ran = false
                 val streams = AtomicInt(0)
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
-                // Bytes that are not a ticket: quiche refuses them, so the block runs after the handshake, not as 0-RTT.
+                // Bytes that are not a ticket: they are not offered, so the block runs after the handshake, not as 0-RTT.
                 val unusable =
                     QuicSessionTicket.restore(
                         BufferFactory.deterministic().allocate(8.bytes).also { it.resetForRead() },

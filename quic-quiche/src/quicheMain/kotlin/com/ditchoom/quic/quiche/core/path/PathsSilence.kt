@@ -259,6 +259,7 @@ internal class PathSilence(
             is Run.SocketGone, is Run.Declared, is Run.Unreached -> return
             is Run.None, is Run.Building -> Unit
         }
+        if (now.value - proof.since.fold(nothingOpen = { now.value }, at = { it.raw }) < threshold.heldFor(peer.ackDelay).nanos) return
         if (proof.reached(now, acks) == Reached.Yes) return
         run = Run.Unreached
         tell(PathNews.Silent)
@@ -318,6 +319,11 @@ internal class PathSilence(
         // Nothing is read before the floor, so a path that answers costs no call.
         if (o !is Owed.Owing || now.value - o.at < threshold.floor.nanos) return
         val age = Span(now.value - o.at)
+        val held = threshold.heldFor(peer.ackDelay)
+        if (age < held) {
+            o.due = o.at + held.nanos
+            return
+        }
         val roundTrip = roundTrip()
         val overdue = threshold.overdue(roundTrip)
         if (sends.silentAt(overdue.nanos.nanoseconds).isBy(now.sansio())) return declare()

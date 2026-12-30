@@ -1008,7 +1008,7 @@ private class Playing(
                 .recording()
                 .all
                 .map { it.fact }
-                .filterIsInstance<ReplayAnswer>()
+                .filterIsInstance<ReplayFact>()
                 .groupBy { it.at.name }
         for (lane in lanes.values) {
             val now = played[lane.played].orEmpty().groupBy { source(it) }
@@ -1021,14 +1021,16 @@ private class Playing(
         lane: Lane,
         source: Source,
         was: List<Pair<Int, ReplayAnswer>>,
-        now: List<ReplayAnswer>,
+        played: List<ReplayFact>,
     ) {
+        val now = played.filterIsInstance<ReplayAnswer>()
         for (k in 0 until maxOf(now.size, was.size)) {
             val recordedAnswer = was.getOrNull(k)?.second
             val playedAnswer = now.getOrNull(k)
             val recordedText = recordedAnswer?.let { answerText(it, playedAnswer ?: it, recorded = true) }
             val playedText = playedAnswer?.let { answerText(it, recordedAnswer ?: it, recorded = false) }
             if (recordedText == playedText) continue
+            if (recordedAnswer == null && isCutAway(lane, source, k, played)) return
             val at = was.getOrNull(k)?.first
             // An answer the recording has not: it belongs after the last input of what gave it.
             val last = lastInputOf(lane, source)
@@ -1047,6 +1049,33 @@ private class Playing(
             return
         }
     }
+
+    /**
+     * Whether the recording was cut while [source] was still answering its last input, and its [k]th answer in the replay is one to that input:
+     * the recording could not hold it. An answer to an earlier input is not, nor is any once the recording has the end of the last answer.
+     */
+    private fun isCutAway(
+        lane: Lane,
+        source: Source,
+        k: Int,
+        played: List<ReplayFact>,
+    ): Boolean {
+        if (recording.handed !is Handed.CutAt) return false
+        val wasAnswering =
+            facts
+                .map { it.fact as ReplayFact }
+                .lastOrNull { (it.isAnswered() || it.endsAnAnswer()) && it.at == lane.at && lane.links.asPlayed(it) == source }
+                ?.isAnswered() ?: false
+        if (!wasAnswering) return false
+        val last = played.indexOfLast { it.isAnswered() }
+        return last >= 0 && k >= played.subList(0, last).count { it is ReplayAnswer }
+    }
+
+    /** Whether a machine, or the session, answers this with facts of its own. */
+    private fun ReplayFact.isAnswered(): Boolean = this is Arrived || this is FlushBegan || this is OfflinePassBegan
+
+    /** Whether nothing more of an answer follows this: its last fact, or the end of the link (a machine that threw gave none). */
+    private fun ReplayFact.endsAnAnswer(): Boolean = this is Wanted || this is FlushEnded || this is OfflinePassEnded || this is LinkEnded
 
     /** The index of the last input of [lane] in the recording that [source] can have answered. */
     private fun lastInputOf(

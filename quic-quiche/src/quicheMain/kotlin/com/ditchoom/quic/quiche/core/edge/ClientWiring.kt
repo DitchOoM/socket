@@ -66,7 +66,7 @@ internal class ClientWiring(
     /** The session ticket offered before the first flight, and whether that flight waits for 0-RTT. */
     val offer: Offer = Offer.NoTicket,
     /** Where the ticket the server issues is kept for the next connection to it. */
-    val tickets: TicketHome = TicketHome.NotKept,
+    val tickets: ClientTicketHome,
     /** What [offer] took from the stores (ticket, token), which goes back if the connection never sends. */
     val kept: KeptTicket = KeptTicket.None,
     /** Where the NEW_TOKEN token the server issues is kept for the next connection to it. */

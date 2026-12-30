@@ -65,7 +65,7 @@ class RealEdgeUnreadModel : EdgeUnreadModel() {
         EdgeState(
             BufferFactory.deterministic().allocate(32.bytes),
             TraceCapture.Off,
-            TicketHome.NotKept,
+            TicketHome.NoneCome,
             ChainHome.NotKept,
             watch = EdgeWatch(TestTimeSource()),
         )

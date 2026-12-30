@@ -16,6 +16,8 @@ import com.ditchoom.quic.quiche.core.stream.senderOfWritten
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.quic.session.SessionTrust
+import com.ditchoom.quic.session.TicketOffer
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Runnable
 
@@ -64,12 +66,13 @@ internal fun earlyPlanOf(
     q: QuicheConnRef,
     offer: Offer,
     resumption: QuicResumption,
+    trust: SessionTrust,
     allocate: (Int) -> NativeBytes,
 ): EarlyPlan {
     val held =
         when (offer) {
             is Offer.Offered -> offer.flight == FirstFlight.HeldForEarlyData
-            is Offer.NoTicket, is Offer.Unusable -> false
+            is Offer.NoTicket, is Offer.Withheld, is Offer.Unusable -> false
         }
     val ticket =
         when (resumption) {
@@ -77,7 +80,12 @@ internal fun earlyPlanOf(
             is QuicResumption.None, is QuicResumption.Resume -> return EarlyPlan.None
         }
     if (!held) return EarlyPlan.None
-    return when (val read = ticketParamsOf(ticket.serialized())) {
+    val session =
+        when (val offered = ticket.offerUnder(trust)) {
+            is TicketOffer.Session -> offered.serialized
+            is TicketOffer.Withheld -> return EarlyPlan.None
+        }
+    return when (val read = ticketParamsOf(session)) {
         is TicketRead.Unreadable -> EarlyPlan.None
         is TicketRead.Read -> {
             resetStreamsOnEarlyDataReject(q)

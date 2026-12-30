@@ -41,7 +41,7 @@ internal fun H2Client.onBlock(
         return link.overrun()
     }
     if (decoded != HpackDecoder.OK) return link.fail(Rule.violations[decoded])
-    if (slot === NoSlot || slot.receive == Receive.Done) return STEP_ON
+    if (slot === NoSlot || slot.receive == Receive.Done) return link.unwantedBlock(UNWANTED_BLOCK)
     val endStream = flags and END_STREAM != 0
     if (link.decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, Rule.violations[link.decoder.malformed])
     if (slot.receive == Receive.Body) {
@@ -55,7 +55,7 @@ internal fun H2Client.onBlock(
     if (code < 200) {
         if (endStream) return streamError(slot, H2Violation.Message.MalformedStatus)
         slot.events.head(head)
-        return STEP_ON
+        return link.unwantedBlock(UNWANTED_BLOCK)
     }
     val expected = expectedLength()
     if (expected.isInvalid) return streamError(slot, H2Violation.Message.ContentLength)

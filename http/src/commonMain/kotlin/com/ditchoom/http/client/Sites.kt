@@ -120,10 +120,13 @@ internal class Sites(
 @InternalHttpApi
 public class ConnectorOf(
     public val version: HttpVersion,
-    /** Made for the owner of the client and the config its connections dial with ([HttpSettings.connect] applied). */
-    public val make: (ConnectionScope, TransportConfig) -> ClientConnector,
+    /**
+     * Made for the owner of the client, the config its connections dial with ([HttpSettings.connect] applied) and what the client's settings
+     * say of each origin's TLS, which holds for this version too.
+     */
+    public val make: (ConnectionScope, TransportConfig, (Origin.Https) -> OriginTls) -> ClientConnector,
 ) {
-    public constructor(version: HttpVersion, make: (ConnectionScope) -> ClientConnector) : this(version, { owner, _ -> make(owner) })
+    public constructor(version: HttpVersion, make: (ConnectionScope) -> ClientConnector) : this(version, { owner, _, _ -> make(owner) })
 }
 
 /** The connectors a client was given, by the version each makes. */
@@ -145,8 +148,9 @@ internal class Connectors(
         version: HttpVersion,
         owner: ConnectionScope,
         config: TransportConfig,
+        tls: (Origin.Https) -> OriginTls,
     ): Found {
-        for (c in all) if (c.version == version) return Found.One(c.make(owner, config))
+        for (c in all) if (c.version == version) return Found.One(c.make(owner, config, tls))
         return Found.None
     }
 

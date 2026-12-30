@@ -51,10 +51,7 @@ object MonotonicClock : TimerClock {
 
     override fun now(): Nanos = Nanos(origin.elapsedNow().inWholeNanoseconds)
 
-    override suspend fun sleepUntil(time: Nanos) {
-        val wait = time.raw - now().raw
-        if (wait > 0) delay(wait.nanoseconds)
-    }
+    override suspend fun sleepUntil(time: Nanos): Unit = delayUntil(time)
 
     override fun wakeAt(
         time: Nanos,
@@ -62,6 +59,24 @@ object MonotonicClock : TimerClock {
         wake: LaneWake,
     ): OneShot = droppableShot(time, on, wake)
 }
+
+/**
+ * [Clock.sleepUntil] for a clock whose sleep is a `delay`. One can be over a moment early (its timer counts whole milliseconds, on a clock of
+ * its own): then the rest is slept as well. A delay that leaves more than that ran on another time than this clock's, the virtual one of a
+ * test: it is over when that says so, for sleeping again there would turn without a pause until this clock got to [time].
+ */
+internal suspend fun Clock.delayUntil(time: Nanos) {
+    val wait = time.raw - now().raw
+    if (wait > 0) delay(wait.nanoseconds)
+    while (true) {
+        val rest = time.raw - now().raw
+        if (rest !in 1..EARLY_AT_MOST) return
+        delay(rest.nanoseconds)
+    }
+}
+
+/** How early a platform's timer can be: it counts whole milliseconds, and so may what it compares them with. */
+private const val EARLY_AT_MOST = 2_000_000L
 
 /** [Clock.wakeAt] for a clock whose sleep is a `delay`: a cancel ends the coroutine and its timer at once. */
 @InternalIoApi

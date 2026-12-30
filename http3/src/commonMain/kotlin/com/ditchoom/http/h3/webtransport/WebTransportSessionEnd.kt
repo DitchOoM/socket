@@ -1,4 +1,4 @@
-@file:OptIn(InternalQuicApi::class)
+@file:OptIn(InternalQuicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -7,18 +7,36 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.asHttp3End
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
 
 // How a WebTransport session ends (draft-ietf-webtrans-http3-17 section 6): the end its app is told, and what that end asks of the wire.
 
-/** A session's end, set once: the [end] everyone is answered, and what this side still [owes] the CONNECT stream for it. */
+/** What a session that ended is in the report of an owner whose end it did not wait for. */
+internal sealed interface SessionLeftAs {
+    /** Wound down, or told otherwise already: a side closed it, its block threw, or this side closed the connection under it. */
+    data object InOrder : SessionLeftAs
+
+    /** Cut short, for [why]. */
+    class CutShort(
+        val why: UnfinishedWhy,
+    ) : SessionLeftAs
+}
+
+/**
+ * A session's end, set once: the [end] everyone is answered, what this side still [owes] the CONNECT stream for it, and what it is [leftAs] in its
+ * owner's report. An [End] alone does not say the last: this side resets a session that it closed the connection of, and one that it gave up.
+ */
 internal class SessionOver private constructor(
     val end: End,
     val owes: ConnectOwes,
+    val leftAs: SessionLeftAs,
 ) {
     override fun toString(): String = "SessionOver($end, $owes)"
 
@@ -27,7 +45,7 @@ internal class SessionOver private constructor(
         fun weClosed(
             code: UInt,
             reason: String,
-        ): SessionOver = SessionOver(End.WeClosed(RawCode(code.toLong())), ConnectOwes.Close(code, reason))
+        ): SessionOver = SessionOver(End.WeClosed(RawCode(code.toLong())), ConnectOwes.Close(code, reason), SessionLeftAs.InOrder)
 
         /** This side closed with nothing to say: its block returned. */
         val WeClosedClean: SessionOver = weClosed(0u, "")
@@ -36,23 +54,47 @@ internal class SessionOver private constructor(
         fun peerClosed(
             code: UInt,
             reason: String,
-        ): SessionOver = SessionOver(End.PeerClosed(RawCode(code.toLong()), PeerReason.of(reason)), ConnectOwes.Finish)
+        ): SessionOver =
+            SessionOver(End.PeerClosed(RawCode(code.toLong()), PeerReason.of(reason)), ConnectOwes.Finish, SessionLeftAs.InOrder)
 
         /** The peer reset the CONNECT stream, or stopped it, with [code]. */
         fun peerReset(code: QuicAppErrorCode): SessionOver =
-            SessionOver(End.PeerReset(code), ConnectOwes.Reset(WebTransportWire.WT_SESSION_GONE))
+            cutShort(End.PeerReset(code), ConnectOwes.Reset(WebTransportWire.WT_SESSION_GONE))
 
-        /** This side gives the session up with the HTTP/3 [code]: it was cancelled, or a capsule of its own could not be written. */
-        fun weReset(code: Long): SessionOver = SessionOver(End.WeReset(QuicAppErrorCode(code)), ConnectOwes.Reset(code))
+        /** This side gives the session up with the HTTP/3 [code] because it was cancelled: with its connection, or by the app's own block. */
+        fun cancelled(code: Long): SessionOver =
+            SessionOver(End.WeReset(QuicAppErrorCode(code)), ConnectOwes.Reset(code), SessionLeftAs.InOrder)
+
+        /** A capsule of this side could not be written, for [why], so the session is given up with the HTTP/3 [code]. */
+        fun notWritten(
+            code: Long,
+            why: Failure,
+        ): SessionOver =
+            SessionOver(
+                End.WeReset(QuicAppErrorCode(code)),
+                ConnectOwes.Reset(code),
+                SessionLeftAs.CutShort(UnfinishedWhy.CloseFailed(why)),
+            )
 
         /** The session's block threw [thrown]. */
-        fun threw(thrown: Throwable): SessionOver = SessionOver(End.Threw(thrown), ConnectOwes.Reset(Http3ErrorCode.INTERNAL_ERROR))
+        fun threw(thrown: Throwable): SessionOver =
+            SessionOver(End.Threw(thrown), ConnectOwes.Reset(Http3ErrorCode.INTERNAL_ERROR), SessionLeftAs.InOrder)
 
         /** The peer broke [rule] on the CONNECT stream. */
-        fun violated(rule: Http3Violation): SessionOver = SessionOver(rule, ConnectOwes.Reset(rule.errorCode))
+        fun violated(rule: Http3Violation): SessionOver = cutShort(rule, ConnectOwes.Reset(rule.errorCode))
 
         /** The QUIC connection ended under the session, as [end] says. */
-        fun connectionEnded(end: QuicConnectionEnd): SessionOver = SessionOver(end.underSession(), ConnectOwes.Nothing)
+        fun connectionEnded(end: QuicConnectionEnd): SessionOver =
+            when (val under = end.underSession()) {
+                // A connection that its own side closed is told by that close.
+                is End.ByUs -> SessionOver(under, ConnectOwes.Nothing, SessionLeftAs.InOrder)
+                else -> cutShort(under, ConnectOwes.Nothing)
+            }
+
+        private fun cutShort(
+            end: End,
+            owes: ConnectOwes,
+        ): SessionOver = SessionOver(end, owes, SessionLeftAs.CutShort(UnfinishedWhy.PeerGone(end)))
     }
 }
 

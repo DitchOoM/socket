@@ -2,10 +2,12 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InsecureTlsApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.InvalidApplicationProtocol
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.ProtocolNegotiation
@@ -85,3 +87,36 @@ internal sealed interface ClientIdentityUse {
         val identity: TlsIdentity,
     ) : ClientIdentityUse
 }
+
+/** What a [TlsConfig] asks of the check of the server and of the client's own proof, for a transport with a TLS of its own. Not what it offers. */
+@InternalSocketApi
+sealed interface TlsAsked {
+    /** The chain and the name are checked, against the platform's trust. */
+    data object ChainAndName : TlsAsked
+
+    /** The chain is checked, and any name is taken. */
+    data object ChainWithAnyName : TlsAsked
+
+    /** Nothing is checked. */
+    data object Nothing : TlsAsked
+
+    /** The client shows a certificate, whatever is checked besides. */
+    data object ClientCertificate : TlsAsked
+}
+
+/** All that this config asks: a part it gets one day is named here too, or another transport would do less than it says (a test counts them). */
+@InternalSocketApi
+@InsecureTlsApi
+fun TlsConfig.asked(): TlsAsked =
+    when (clientIdentity) {
+        is ClientIdentityUse.Presents -> TlsAsked.ClientCertificate
+        ClientIdentityUse.None ->
+            when (val check = certificateCheck) {
+                CertificateCheck.Skipped -> TlsAsked.Nothing
+                is CertificateCheck.Required ->
+                    when (check.hostname) {
+                        HostnameCheck.Required -> TlsAsked.ChainAndName
+                        HostnameCheck.Skipped -> TlsAsked.ChainWithAnyName
+                    }
+            }
+    }

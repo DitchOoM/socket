@@ -19,28 +19,45 @@ import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.quic.session.SessionTrust
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
 
-/** Where a client connection's session ticket goes once its server issues it. */
+/** What becomes of the session tickets a connection receives. */
 internal sealed interface TicketHome {
-    /** Nowhere: the caller reads it from the connection, or the connection is a server's. */
-    data object NotKept : TicketHome
+    /** A server's: it receives none. */
+    data object NoneCome : TicketHome
+}
+
+/** Where a client connection's session ticket goes once its server issues it, with the check it is won under ([wonUnder]). */
+internal sealed interface ClientTicketHome : TicketHome {
+    /** Nowhere: the caller reads it from the connection. */
+    class NotKept(
+        val trust: SessionTrust,
+    ) : ClientTicketHome
 
     /** The library's memory, kept on the connection's own thread: lock-free, and no caller code. */
     class Memory(
         val memory: QuicSessionMemory,
         val key: QuicSessionKey,
-    ) : TicketHome
+    ) : ClientTicketHome
 
     /** The app's cache, kept on a background dispatcher: never caller code on the connection's thread. */
     class Supplied(
         val cache: QuicSessionCache,
         val key: QuicSessionKey,
-    ) : TicketHome
+    ) : ClientTicketHome
 }
+
+/** The check the connection's tickets are won under: the one its key of the kept sessions goes by. */
+internal fun ClientTicketHome.wonUnder(): SessionTrust =
+    when (this) {
+        is ClientTicketHome.NotKept -> trust
+        is ClientTicketHome.Memory -> key.trust
+        is ClientTicketHome.Supplied -> key.trust
+    }
 
 /** Whether a client connection offers a ticket it took from its store, which goes back there if it is never sent. */
 internal sealed interface Taken {
@@ -56,7 +73,7 @@ internal sealed interface Taken {
 internal class SessionPlan(
     val resumption: QuicResumption,
     val taken: Taken,
-    val home: TicketHome,
+    val home: ClientTicketHome,
     val tokens: TokenHome,
 )
 
@@ -67,7 +84,7 @@ internal class Planned(
 )
 
 /**
- * Offers [plan]'s session and kept token on [q], a client connection not yet sent on. A ticket quiche refused is dropped;
+ * Offers [plan]'s session and kept token on [q], a client connection not yet sent on. A ticket that was withheld or that quiche refused is dropped;
  * one it took, and a token, are [KeptTicket.Unsent] until the connection writes a datagram. If the offer throws, both go
  * back at once; a token quiche refused goes back too, since no datagram can carry it.
  */
@@ -81,11 +98,11 @@ internal fun offerPlanned(
             is Taken.NoneTaken -> KeptTicket.None
             is Taken.Offering -> KeptTicket.Unsent(Runnable { plan.home.restore(taken.ticket) })
         }
-    val offer = unsent.backIfThrows { offerOf(q, plan.resumption, factory) }
+    val offer = unsent.backIfThrows { offerOf(q, plan.resumption, plan.home.wonUnder(), factory) }
     val kept =
         when (offer) {
             is Offer.Offered -> unsent
-            is Offer.Unusable, is Offer.NoTicket -> KeptTicket.None
+            is Offer.Unusable, is Offer.Withheld, is Offer.NoTicket -> KeptTicket.None
         }
     return Planned(offer, plan.tokens.offered(q, factory, kept))
 }
@@ -156,24 +173,21 @@ internal fun sessionPlan(
     port: Port,
     tokens: ClientTokens = ClientTokens.NotKept,
 ): SessionPlan {
-    val tokenHome = TokenHome.of(tokens, identity, port, options)
+    val key = QuicSessionKey.of(identity, port, options)
+    val tokenHome = TokenHome.of(tokens, key)
     return when (val store = options.sessionStore) {
-        is QuicSessionStore.NotKept -> SessionPlan(options.resumption, Taken.NoneTaken, TicketHome.NotKept, tokenHome)
-        is QuicSessionStore.InMemory -> {
-            val key = QuicSessionKey.of(identity, port, options)
-            planned(options.resumption, store.memory.take(key), TicketHome.Memory(store.memory, key), tokenHome)
-        }
-        is QuicSessionStore.Supplied -> {
-            val key = QuicSessionKey.of(identity, port, options)
-            planned(options.resumption, store.cache.take(key), TicketHome.Supplied(store.cache, key), tokenHome)
-        }
+        is QuicSessionStore.NotKept -> SessionPlan(options.resumption, Taken.NoneTaken, ClientTicketHome.NotKept(key.trust), tokenHome)
+        is QuicSessionStore.InMemory ->
+            planned(options.resumption, store.memory.take(key), ClientTicketHome.Memory(store.memory, key), tokenHome)
+        is QuicSessionStore.Supplied ->
+            planned(options.resumption, store.cache.take(key), ClientTicketHome.Supplied(store.cache, key), tokenHome)
     }
 }
 
 private fun planned(
     own: QuicResumption,
     kept: QuicSessionTicketState,
-    home: TicketHome,
+    home: ClientTicketHome,
     tokens: TokenHome,
 ): SessionPlan =
     when (own) {
@@ -192,19 +206,19 @@ private fun planned(
     }
 
 /** Keeps [ticket] for the next connection to its server; called on the connection's thread. */
-internal fun TicketHome.keep(ticket: QuicSessionTicket) {
+internal fun ClientTicketHome.keep(ticket: QuicSessionTicket) {
     when (this) {
-        is TicketHome.NotKept -> Unit
-        is TicketHome.Memory -> memory.keep(key, ticket)
-        is TicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.keep(key, ticket) }
+        is ClientTicketHome.NotKept -> Unit
+        is ClientTicketHome.Memory -> memory.keep(key, ticket)
+        is ClientTicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.keep(key, ticket) }
     }
 }
 
 /** Hands back [ticket], taken for a connection that never sent it; on the connect's or the connection's thread. */
-private fun TicketHome.restore(ticket: QuicSessionTicket) {
+private fun ClientTicketHome.restore(ticket: QuicSessionTicket) {
     when (this) {
-        is TicketHome.NotKept -> Unit
-        is TicketHome.Memory -> memory.restore(key, ticket)
-        is TicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.restore(key, ticket) }
+        is ClientTicketHome.NotKept -> Unit
+        is ClientTicketHome.Memory -> memory.restore(key, ticket)
+        is ClientTicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.restore(key, ticket) }
     }
 }

@@ -7,8 +7,6 @@ import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.QuicEarlyDataReason
-import com.ditchoom.quic.quiche.QuicRole
-import com.ditchoom.quic.quiche.SessionOffer
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.stream.ReplayStart
@@ -29,6 +27,11 @@ internal enum class FirstFlight {
 internal sealed interface Offer {
     /** No ticket. */
     data object NoTicket : Offer
+
+    /** The ticket was won under another check, or does not say under which: quiche never saw it. */
+    class Withheld(
+        val why: QuicFullHandshakeReason.TicketNotOffered,
+    ) : Offer
 
     /** quiche refused the ticket with [quicheError], so none was offered. */
     class Unusable(
@@ -122,7 +125,7 @@ internal class ClientSession(
                     FirstFlight.Immediate -> FlightGate.Open
                     FirstFlight.HeldForEarlyData -> FlightGate.Held
                 }
-            is Offer.NoTicket, is Offer.Unusable -> FlightGate.Open
+            is Offer.NoTicket, is Offer.Withheld, is Offer.Unusable -> FlightGate.Open
         }
     private var seen = TicketSeen.NotYet
     private var tokenSeen =
@@ -146,6 +149,7 @@ internal class ClientSession(
             QuicResumptionOutcome.FullHandshake(
                 when (offer) {
                     is Offer.NoTicket -> QuicFullHandshakeReason.NoTicketOffered
+                    is Offer.Withheld -> offer.why
                     is Offer.Unusable -> QuicFullHandshakeReason.TicketUnusable(offer.quicheError)
                     is Offer.Offered -> QuicFullHandshakeReason.TicketNotResumed
                 },
@@ -190,7 +194,7 @@ internal class ClientSession(
     private fun sentEarlyData(): Boolean =
         when (offer) {
             is Offer.Offered -> offer.flight == FirstFlight.HeldForEarlyData
-            is Offer.NoTicket, is Offer.Unusable -> false
+            is Offer.NoTicket, is Offer.Withheld, is Offer.Unusable -> false
         }
 
     /** The connection ended having written [out]: a kept ticket no datagram carried goes back to its store. */
@@ -294,5 +298,5 @@ internal class ServerSession(
 
     /** Read at establishment, or when 0-RTT is accepted, which settles it. */
     fun outcome(): QuicResumptionOutcome =
-        QuicEarlyDataReason.outcome(QuicRole.Server, SessionOffer.None, q.api.connIsResumed(q.handle), q.api.connEarlyDataReason(q.handle))
+        QuicEarlyDataReason.serverOutcome(q.api.connIsResumed(q.handle), q.api.connEarlyDataReason(q.handle))
 }
