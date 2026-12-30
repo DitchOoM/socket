@@ -50,6 +50,7 @@ import com.ditchoom.http.h3.tunnel.UdpTunnelCore
 import com.ditchoom.http.h3.tunnel.UdpTunnelHolder
 import com.ditchoom.http.h3.tunnel.UdpTunnelOpened
 import com.ditchoom.http.h3.tunnel.UdpTunnelRefusal
+import com.ditchoom.http.h3.tunnel.UdpTunnelTally
 import com.ditchoom.http.h3.tunnel.UdpTunnelTargets
 import com.ditchoom.http.h3.tunnel.UdpTunnels
 import com.ditchoom.http.h3.tunnel.saysBind
@@ -347,6 +348,8 @@ internal class UdpProxyServing(
         private val rates: TunnelRates,
         private val activity: TunnelActivity,
     ) : PayloadSink {
+        override val tally = UdpTunnelTally()
+
         override fun take(payload: ReadBuffer): PayloadTaken {
             activity.seen()
             if (rates.ask(payload.remaining()) == RateAnswer.TooFast) return PayloadTaken.Dropped

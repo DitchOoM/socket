@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.udp.AnyPeerDatagramChannel
@@ -161,7 +162,7 @@ class LentClaimLincheckTest {
             .actorsPerThread(2)
             .actorsBefore(0)
             .actorsAfter(0)
-            .iterations(40)
-            .invocationsPerIteration(2_000)
+            .iterations(LincheckBudget.scaled(40))
+            .invocationsPerIteration(LincheckBudget.scaled(2_000))
             .check(model)
 }

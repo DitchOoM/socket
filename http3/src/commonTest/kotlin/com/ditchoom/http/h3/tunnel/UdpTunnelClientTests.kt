@@ -41,6 +41,7 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
@@ -144,6 +145,17 @@ class UdpTunnelClientTests {
             peer.send(dataFrame(capsule(0, listOf(0) + List(2_047) { 2 })))
             assertEquals(2_047, received(tunnel).size)
             assertEquals(1, tunnel.counts.receivesDropped)
+        }
+
+    /** The reader runs inside the hand-over, as one on another thread can before the hand-over returns. */
+    @Test
+    fun aDatagramIsCountedBeforeItsReaderHasIt() =
+        open { tunnel, _, rig ->
+            val seen = async(UnconfinedTestDispatcher(testScheduler)) { tunnel.receive { tunnel.counts.received } }
+            rig.datagrams.arrive(wired(httpDatagram(0, listOf(0, 5))))
+            runCurrent()
+            assertEquals(1L, assertIs<DatagramReceipt.Received<Long>>(seen.await()).value)
+            assertEquals(1L, tunnel.counts.received)
         }
 
     @Test

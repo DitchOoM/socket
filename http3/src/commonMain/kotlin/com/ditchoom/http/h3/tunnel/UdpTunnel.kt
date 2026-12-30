@@ -157,25 +157,23 @@ internal class TunnelInbox(
     factory: BufferFactory,
 ) : PayloadSink {
     val peer: SocketAddress = SocketAddress(target.host.standInAddress(), target.port)
-    val ring = SessionDatagramRing(bound, factory)
+    override val tally = UdpTunnelTally()
+    val ring = SessionDatagramRing(bound, factory, tally)
 
     override fun take(payload: ReadBuffer): PayloadTaken = ring.takes(payload, peer)
 
     override fun over() = ring.close()
 }
 
-/** Queues [payload], [from] that peer, for the app. */
+/** Queues [payload], [from] that peer, for the app; the ring counts what it queues. */
 internal fun SessionDatagramRing.takes(
     payload: ReadBuffer,
     from: SocketAddress,
-): PayloadTaken {
-    val before = dropped
-    return when (offer(payload, from)) {
-        // Queued, in the place of the oldest when the ring was full: one of the two is lost.
-        RingOffer.Queued -> if (dropped == before) PayloadTaken.Taken else PayloadTaken.Dropped
+): PayloadTaken =
+    when (offer(payload, from)) {
+        RingOffer.Queued -> PayloadTaken.Counted
         RingOffer.DroppedNewest, RingOffer.Closed -> PayloadTaken.Dropped
     }
-}
 
 /** The address a literal is; for a name, one that stands for it. */
 private fun Host.standInAddress(): IpAddress =

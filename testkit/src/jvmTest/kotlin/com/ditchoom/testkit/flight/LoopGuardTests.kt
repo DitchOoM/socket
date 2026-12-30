@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -562,6 +563,42 @@ class LoopGuardTests {
             ),
         )
         assertEquals(2, watch.found().size, "another place of the code is another finding")
+    }
+
+    /**
+     * The Windows red: one look read the loop's thread while `runBlocking` still ran its coroutine, the next one while it waited, and
+     * the guard told the one call twice. Forced: one look in the coroutine, one once the thread waits.
+     */
+    @Test
+    fun aRunBlockingSeenInItsCoroutineAndThenWaitingIsOneFinding() {
+        val running = AtomicBoolean()
+        val waits = AtomicBoolean()
+        val (loop, ticket) =
+            loopThread("run-blocking-loop") {
+                runBlocking {
+                    running.set(true)
+                    while (!waits.get()) Thread.onSpinWait()
+                    awaitCancellation()
+                }
+            }
+        val sampler = LoopSampler()
+        val watch = JvmLoopWatch({}, sampler).also { sampler.list(it) }
+        val found = { watch.found().filter { it.loop == "run-blocking-loop" } }
+        loop.start()
+        try {
+            while (!running.get()) Thread.onSpinWait()
+            sampler.sampleOnce()
+            assertEquals(listOf<BlockingCall>(BlockingCall.RunBlocking), found().map { it.call }, "seen in its coroutine")
+            waits.set(true)
+            while (loop.state != Thread.State.WAITING && loop.state != Thread.State.TIMED_WAITING) Thread.onSpinWait()
+            sampler.sampleOnce()
+            assertEquals(1, found().size, "one call is one finding: ${found()}")
+        } finally {
+            waits.set(true)
+            loop.interrupt()
+            loop.join(30_000)
+            ticket.stopped()
+        }
     }
 
     /** A block the guard does not see ends the test at this bound, as a failure, and never hangs it. */

@@ -33,6 +33,21 @@ internal enum class RingOffer {
     Closed,
 }
 
+/** Told of each datagram [SessionDatagramRing.offer] queues, before a reader can have it: a reader never holds one that is not counted. */
+internal interface RingTally {
+    fun queued()
+
+    /** Queued in the place of the oldest, which is lost. */
+    fun queuedForTheOldest()
+
+    /** Nobody counts what is queued. */
+    data object None : RingTally {
+        override fun queued() = Unit
+
+        override fun queuedForTheOldest() = Unit
+    }
+}
+
 /** No one: whose the datagram in a slot is before there was one. */
 private val NOBODY = SocketAddress(IpAddress.V4(0), Port(1))
 
@@ -79,6 +94,7 @@ private sealed interface Waiter {
 internal class SessionDatagramRing(
     bound: DatagramQueueBound,
     private val factory: BufferFactory,
+    private val tally: RingTally = RingTally.None,
 ) {
     internal val capacity: Int = bound.datagrams
     private val parts = AtomicReference<RingParts>(RingParts.Unmade)
@@ -109,6 +125,8 @@ internal class SessionDatagramRing(
             val slots = made(lent.remaining())
             val at = tail
             val slot = slots[slotIndex(at)]
+            // The producer alone counts drops.
+            val before = dropped
             if (!claim(slot, at)) {
                 drops.addAndFetch(1L).let { }
                 return RingOffer.DroppedNewest
@@ -120,6 +138,7 @@ internal class SessionDatagramRing(
             bytes.write(lent)
             slot.length = length
             slot.from = from
+            if (dropped == before) tally.queued() else tally.queuedForTheOldest()
             slot.sequence.store(at + 1)
             tail = at + 1
         } finally {

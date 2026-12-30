@@ -118,7 +118,7 @@ internal class RelayInbox(
     bound: DatagramQueueBound,
     factory: BufferFactory,
 ) : RelayForm<RelayPeer>(RelayContexts(H3Role.Client, quarterId, MOST_PEERS)) {
-    val ring = SessionDatagramRing(bound, factory)
+    val ring = SessionDatagramRing(bound, factory, tally)
 
     /** The last [MOST_PEERS] met, the newest last: a cache and no limit, for one that fell out is met again. */
     private val met = AtomicReference<List<RelayPeer>>(emptyList())

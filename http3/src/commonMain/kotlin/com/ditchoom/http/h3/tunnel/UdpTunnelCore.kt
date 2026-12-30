@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.tooManyGivenUp
 import com.ditchoom.http.h3.webtransport.DatagramHandoff
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.RawStream
+import com.ditchoom.http.h3.webtransport.RingTally
 import com.ditchoom.http.h3.webtransport.SessionPrefixed
 import com.ditchoom.http.h3.webtransport.connectionError
 import com.ditchoom.http.h3.webtransport.sendDatagram
@@ -59,12 +60,18 @@ internal enum class PayloadTaken : DatagramTaken {
     Taken,
     Dropped,
 
+    /** Taken or dropped, and counted in the form's tally before its reader could have it. */
+    Counted,
+
     /** Dropped, and no later one will be taken: the target cannot be reached any more, so the tunnel is over. */
     TargetGone,
 }
 
 /** Where the UDP payloads that come out of a tunnel go. Called by one caller at a time; it must not suspend, block, or keep the bytes. */
 internal interface PayloadSink {
+    /** Of the tunnel this is the end of. */
+    val tally: UdpTunnelTally
+
     fun take(payload: ReadBuffer): PayloadTaken
 
     /** Nothing more comes. */
@@ -73,6 +80,9 @@ internal interface PayloadSink {
 
 /** What the HTTP datagrams and the capsules of a tunnel mean, and what this end says on its request stream meanwhile. */
 internal interface TunnelForm {
+    /** Of the tunnel this is the form of. */
+    val tally: UdpTunnelTally
+
     /** The octets in front of a UDP payload, behind the stream's own id. */
     val ahead: ByteCount
 
@@ -99,6 +109,7 @@ internal interface TunnelForm {
 internal class ToOneTarget(
     private val into: PayloadSink,
 ) : TunnelForm {
+    override val tally: UdpTunnelTally get() = into.tally
     override val ahead: ByteCount get() = UDP_CONTEXT_BYTES.bytes
 
     override fun take(datagram: ReadBuffer): DatagramTaken =
@@ -123,13 +134,18 @@ internal class ToOneTarget(
 }
 
 /** The datagrams of one tunnel, counted by whoever handles them. */
-internal class UdpTunnelTally {
+internal class UdpTunnelTally : RingTally {
     val sent = AtomicLong(0)
     val sendsDropped = AtomicLong(0)
     val sendsTooBig = AtomicLong(0)
     val received = AtomicLong(0)
     val receivesDropped = AtomicLong(0)
     val unknownContext = AtomicLong(0)
+
+    override fun queued() = received.addAndFetch(1L).let { }
+
+    // One of the two is lost.
+    override fun queuedForTheOldest() = receivesDropped.addAndFetch(1L).let { }
 
     fun counts(): UdpTunnelCounts =
         UdpTunnelCounts(
@@ -168,7 +184,7 @@ internal open class TunnelCore(
     private val carried: LinkDatagrams.Negotiated,
     private val form: TunnelForm,
 ) {
-    val tally = UdpTunnelTally()
+    val tally: UdpTunnelTally = form.tally
     private val ending = CompletableDeferred<TunnelOver>()
     private val route = HttpDatagramRoute(streamId.id) { fromDatagram(it) }
 
@@ -263,6 +279,7 @@ internal open class TunnelCore(
             when (val taken = form.take(datagram)) {
                 PayloadTaken.Taken -> tally.received.addAndFetch(1L).let { }
                 PayloadTaken.Dropped -> tally.receivesDropped.addAndFetch(1L).let { }
+                PayloadTaken.Counted -> Unit
                 PayloadTaken.TargetGone -> {
                     tally.receivesDropped.addAndFetch(1L).let { }
                     settle(TunnelOver.targetGone(LinkFailures.networkGone))

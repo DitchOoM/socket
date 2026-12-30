@@ -762,7 +762,11 @@ class PeerLeftARequestUnfinished:
     request, a short write it never resumed, so there was nothing complete for us to answer. What arrived of each
     unfinished stream is a nonempty prefix, shorter than every request line the runner reports it left empty (`GET
     /<file>` and a CRLF, the stock quiche client's HTTP/0.9 request). The runner compares the downloads in turn and stops
-    at the first wrong one (`_check_files`), so it names at least one empty download and never more than were cut."""
+    at the first wrong one (`_check_files`), so it names at least one empty download and never more than were cut.
+
+    The runner compares the downloads only when a container's exit with code 0 is in the output. This client exits 254, so
+    it does so only if our server's exit was printed before the containers were taken down. Where it did not, no download
+    is named, and each cut is held to the line the client's own log says it wrote on that stream."""
 
     kind = "peer-left-a-request-unfinished"
 
@@ -780,9 +784,15 @@ class PeerLeftARequestUnfinished:
             for c, n in zip(connections, unfinished)
         )
         files = test_evidence.get("runner", {}).get("empty_download_files", [])
-        shortest = min((len(f"GET /{name}\r\n") for name in files), default=0)
         cuts = [b for c in connections for b in c.get("peer_unfinished_stream_bytes", [])]
-        prefixes = 1 <= len(files) <= unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
+        exits = test_evidence.get("exits", {})
+        if files or not exits.get(peer_role) or 0 in exits.values():
+            shortest = min((len(f"GET /{name}\r\n") for name in files), default=0)
+            prefixes = 1 <= len(files) <= unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
+        else:
+            written = [r for c in connections for r in c.get("peer_unfinished_requests", [])]
+            shortest = min((r["line"] for r in written), default=0)
+            prefixes = unanswered == len(cuts) == len(written) and all(0 < r["bytes"] < r["line"] for r in written)
         if unanswered and accounted and prefixes:
             return Matched(
                 f"peer gave up on {unanswered} request(s) after its idle timeout; we answered the {connections[0]['fin_sent_streams']} "

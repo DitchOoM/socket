@@ -57,6 +57,9 @@ last one), for a peer connection it closed on its idle or handshake timer, found
 such close has the handshake limit of PEER_HANDSHAKE_IDLE_MS (a table by peer, only for a connection of ours that never held 1-RTT
 keys); a peer in neither has none, and the verdict then judges it by the connection's own limit.
 
+"peer_unfinished_requests" (the stock quiche client, a run of one connection) lists each request stream that never got its FIN: the bytes
+of it that arrived and the length of the request line that client's own log says it wrote there.
+
 A test run under a scenario that drops or corrupts datagrams at random (the runner's "Using scenario:" line) also gets a
 "ledger" (quic-interop-ledger.py): every datagram each side sent per connection, what the link did with it, and the frames it
 carried, read from both captures with the key logs; "late_probe_windows" and the wire's "capture_minus_qlog_ms" tie our qlog
@@ -105,6 +108,7 @@ OUR_ADDRESS = {"client": "193.167.0.100", "server": "193.167.100.100"}
 PEER_ADDRESS = {"client": OUR_ADDRESS["server"], "server": OUR_ADDRESS["client"]}
 MIGRATION_SUMMARY = re.compile(r"MIGRATION-SUMMARY attempted=(\d+) succeeded=(\d+)(?:.*?firstUnmoved=move \d+: (\w+))?")
 PEER_IDLE_TIMEOUT = re.compile(r"connection timed out after [\d.]+s and only completed (\d+)/(\d+) requests")
+QUICHE_CLIENT_REQUEST = re.compile(r'sending HTTP request "(GET /\S+?)\\r\\n"')
 PEER_IDLE_REQUEST_FAILED = re.compile(r"Request \S+ failed: .*IdleTimerExpired")
 PEER_FAILED_REQUEST_PATH = re.compile(r"Request (/\S+) failed: .*IdleTimerExpired")
 ONE_RTT_OVERRUN = re.compile(r"Client sent too much data in 1-RTT packets")
@@ -460,6 +464,11 @@ def connection_facts(path, side):
         for s in first_rx
         if s % 4 == remainder and s not in fin_rx and s not in reset_rx
     )
+    # The size of each request that did arrive whole, by stream: checks which request of the peer's log a stream carries.
+    facts["_request_sizes"] = {s: end for s, end in rx_final.items() if s % 4 == remainder}
+    facts["_unfinished_requests"] = {
+        s: contiguous_end(rx_ranges.get(s, [])) for s in first_rx if s % 4 == remainder and s not in fin_rx and s not in reset_rx
+    }
     # The byte ranges a finished stream of the peer's lacks below its final size: data the peer never delivered. The
     # packet numbers behind "_" names stay in this process: gap_sends() turns them into what the peer's own qlog says.
     gaps = []
@@ -1060,6 +1069,29 @@ def peer_idle_timeouts(log_txt, output_txt):
     return unanswered
 
 
+def quiche_client_requests(log_txt):
+    """The length of each request line the stock quiche client's log says it wrote, in the order of its streams."""
+    if not os.path.exists(log_txt):
+        return []
+    with open(log_txt, errors="replace") as f:
+        return [len(m.group(1)) + 2 for m in (QUICHE_CLIENT_REQUEST.search(line) for line in f) if m]
+
+
+def attach_unfinished_requests(connections, lines):
+    """For each request stream of a run's one connection that the peer never finished, the bytes of it we hold and the
+    length of the request line the peer's own log says it wrote there. The stock quiche client writes its n-th request
+    on its n-th stream; that is taken from its log only where the log names one request per stream it opened and every
+    request that did arrive whole is as long as its line."""
+    for c in connections:
+        whole, unfinished = c.pop("_request_sizes"), c.pop("_unfinished_requests")
+        if len(connections) != 1 or not lines or len(lines) != c["peer_bidi_streams_opened"]:
+            continue
+        if all(size == lines[s // 4] for s, size in whole.items()):
+            c["peer_unfinished_requests"] = [
+                {"stream_id": s, "bytes": held, "line": lines[s // 4]} for s, held in sorted(unfinished.items())
+            ]
+
+
 def gave_up_by_session(output_txt):
     """{our server's session id: requests the peer reports giving up on}: the s2n-quic client names each failed request's
     path, and our server names each request's path with its connection's session id."""
@@ -1565,6 +1597,9 @@ def evidence(logs, direction, peer):
         handshake_timeouts = peer_handshake_timeouts(os.path.join(test_dir, "client" if side == "server" else "server"))
         theirs = peer_connections(os.path.join(test_dir, "client", "log.txt")) if side == "server" else []
         connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts, theirs) for q in qlogs]
+        attach_unfinished_requests(
+            connections, quiche_client_requests(os.path.join(test_dir, "client", "log.txt")) if side == "server" else []
+        )
         attach_gap_sends(connections, os.path.join(test_dir, "server" if side == "client" else "client", "qlog"))
         attach_peer_idle_limits(connections, os.path.join(test_dir, "server" if side == "client" else "client", "qlog"), peer)
         tokens = {t: s for q in qlogs for t, s in peer_reset_tokens(qlog_records(os.path.join(qlog_dir, q))).items()}

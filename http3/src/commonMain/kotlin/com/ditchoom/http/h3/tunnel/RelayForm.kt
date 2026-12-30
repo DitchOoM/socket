@@ -20,6 +20,8 @@ import com.ditchoom.quic.QuicVarInt
 internal abstract class RelayForm<P : RelayPeer>(
     protected val contexts: RelayContexts<P>,
 ) : TunnelForm {
+    final override val tally = UdpTunnelTally()
+
     /** For the most a datagram can have in front: the context that names its peer, the first a client allocates, and an IPv6 address. */
     final override val ahead: ByteCount get() = (1 + AddressForm.V6.octets).bytes
 

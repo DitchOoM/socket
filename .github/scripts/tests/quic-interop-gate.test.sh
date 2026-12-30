@@ -339,6 +339,22 @@ python3 -I "$extract" "$tmp/logs2" our-server x "$tmp/ev2.json"
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["multiplexing"]; print(t["connections"][0]["peer_unfinished_streams"], t["peer_unanswered_requests"])' "$tmp/ev2.json")"
 expect "a finished, a reset and a continued stream are not unfinished; one never finished is" "$ev" "1 1"
 
+# Which line the stock quiche client wrote on an unfinished stream comes from its own log, one request per stream in order,
+# and only where every request that arrived whole is as long as its line.
+d2b="$tmp/logs2b/ditchoom_quiche/multiplexing"
+mkdir -p "$d2b/server/qlog" "$d2b/client"
+printf '{"name":"quic:packet_received","data":{"frames":[{"frame_type":"stream","stream_id":0,"offset":0,"fin":true,"raw":{"payload_length":8}},{"frame_type":"stream","stream_id":4,"offset":0,"raw":{"payload_length":7}},{"frame_type":"stream","stream_id":4,"offset":7,"raw":{"payload_length":1}}]}}\n' >"$d2b/server/qlog/quiche-server-1.sqlog"
+unfinished_requests() {
+  python3 -I "$extract" "$tmp/logs2b" our-server quiche "$tmp/ev2b.json"
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["multiplexing"]["connections"][0].get("peer_unfinished_requests"))' "$tmp/ev2b.json"
+}
+printf '[T DEBUG quiche_apps::common] sending HTTP request "GET /a\\r\\n"\n[T DEBUG quiche_apps::common] sending HTTP request "GET /bcd\\r\\n"\n' >"$d2b/client/log.txt"
+expect "the extractor names the line of a cut request from the client's log" "$(unfinished_requests)" "[{'bytes': 8, 'line': 10, 'stream_id': 4}]"
+printf '[T DEBUG quiche_apps::common] sending HTTP request "GET /bcd\\r\\n"\n[T DEBUG quiche_apps::common] sending HTTP request "GET /a\\r\\n"\n' >"$d2b/client/log.txt"
+expect "a log whose lines do not fit the requests that arrived whole names none" "$(unfinished_requests)" "None"
+printf '[T DEBUG quiche_apps::common] sending HTTP request "GET /a\\r\\n"\n' >"$d2b/client/log.txt"
+expect "a log with fewer requests than streams names none" "$(unfinished_requests)" "None"
+
 # A qlog quiche never finished writing (the process exited before the connection was freed, which is when quiche
 # flushes it) is told apart: its last record is cut mid-line, or nothing was written at all.
 ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["multiplexing"]["connections"][0]["qlog_end"])' "$tmp/ev.json")"
@@ -513,6 +529,17 @@ check_kind "two requests cut, only the first empty download named" "$unf" our-se
 check_kind "two requests cut, one of them unexplained by the client's count" "$unf" our-server "{\"connections\":[$(unfconn "$cut2")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"monstrous-savory-computer\"]}}" NotMatched
 check_kind "two empty downloads for one unfinished stream is another failure" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\",\"another\"]}}" NotMatched
 check_kind "the signature is about the peer client" "$unf" our-client "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
+# Run 52715401652, the same client, stream 2704: 31 of the 32 bytes of "GET /spicy-frightened-notebook\r\n". Only the client's exit
+# (254) was printed before the containers were taken down, so the runner compared no download; the client's log names the line.
+cut31='"fin_sent_streams":1998,"peer_bidi_streams_opened":1999,"peer_unfinished_streams":1,"peer_unfinished_stream_bytes":[31]'
+wrote31='"peer_unfinished_requests":[{"stream_id":2704,"bytes":31,"line":32}]'
+uncompared() { printf '{"connections":[%s],"exits":%s,"peer_unanswered_requests":1,"runner":{"scenario":"simple-p2p"}}' "$(unfconn "$1")" "$2"; }
+check_kind "a request cut one byte short, the downloads never compared" "$unf" our-server "$(uncompared "$cut31,$wrote31" '{"client":254}')" Matched
+check_kind "the whole line without its FIN is not a cut" "$unf" our-server "$(uncompared "${cut31/\[31\]/[32]},${wrote31/:31,/:32,}" '{"client":254}')" NotMatched
+check_kind "a cut whose line the client's log does not tell is not the signature" "$unf" our-server "$(uncompared "$cut31" '{"client":254}')" NotMatched
+check_kind "downloads that were compared and none found empty are not the signature" "$unf" our-server "$(uncompared "$cut31,$wrote31" '{"client":254,"server":0}')" NotMatched
+check_kind "a run whose output names no exit of the client is not the signature" "$unf" our-server "$(uncompared "$cut31,$wrote31" '{}')" NotMatched
+check_kind "a whole request of ours unanswered beside the cut is not the signature" "$unf" our-server "$(uncompared "${cut31/1998/1997},$wrote31" '{"client":254}')" NotMatched
 expect "quiche multiplexing expects the unfinished-request signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server-raised-streams"]["quiche"]["multiplexing"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-left-a-request-unfinished']"
 never='{"kind":"peer-request-never-arrived","min_packets":5}'
 # Run 49559431540: the simulator corrupted 9 of the 16 datagrams the xquic client sent from one port; the server
