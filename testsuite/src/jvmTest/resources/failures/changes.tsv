@@ -44,13 +44,13 @@ IoFault.ConnectionNotCreated	retry: Soon > NotAsIs	NO_NETWORK_CURES_IT
 IoFault.ListenerNotConfigured	retry: Soon > NotAsIs	NO_NETWORK_CURES_IT
 IoFault.StreamFailed(failure=notTrusted)	retry: NotAsIs > WhenNetworkChanges, race: TryOthers > Fatal	AS_WHAT_IT_HOLDS
 IoFault.StreamFailed(failure=passes)	retry: NotAsIs > Soon	AS_WHAT_IT_HOLDS
-Later(hint=RetryHint.After)	retry: After > Soon	HTTP_STATUS
-Later(status=408)	retry: After > Soon	HTTP_STATUS
-Later(status=425)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
-Later(status=429)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
-Later(status=502)	retry: After > Soon	HTTP_STATUS
-Later(status=503)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
-Later(status=504)	retry: After > Soon	HTTP_STATUS
+AnsweredLater(hint=RetryHint.After)	retry: After > Soon	HTTP_STATUS
+AnsweredLater(status=408)	retry: After > Soon	HTTP_STATUS
+AnsweredLater(status=425)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
+AnsweredLater(status=429)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
+AnsweredLater(status=502)	retry: After > Soon	HTTP_STATUS
+AnsweredLater(status=503)	plan: fast > fast after 5s, half hour: 83 > 69, link: Soon/WhenSafe/fast > After/WhenSafe/fast after 5s	HTTP_STATUS
+AnsweredLater(status=504)	retry: After > Soon	HTTP_STATUS
 LinkNotOpened(refusal=DatagramRefusal.Address.DualStackOnly)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
 LinkNotOpened(refusal=DatagramRefusal.Address.NotPermitted)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
 LinkNotOpened(refusal=DatagramRefusal.Address.Unavailable)	retry: Soon > NotAsIs, http: WhenSafe > Never, plan: fast > slow, half hour: 83 > 15, link: Soon/WhenSafe/fast > NotAsIs/Never/ends	A_DIAL_THAT_WAS_REFUSED
@@ -128,8 +128,8 @@ QuicConnectionNeverMade(end=ServerCertificateRefused)	retry: NotAsIs > WhenNetwo
 QuicFrameFailure.Truncated	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
 QuicRejected(refusal=QuicRefusal.CaptureMemory(why=QuicRefusal.CaptureMemory.Why.FactoryThrew))	link: NotAsIs/Never/ends > NotAsIs/WhenSafe/fast	UNNAMED_AS_THE_END_OF_A_LINK
 QuicRejected(refusal=QuicRefusal.InUse.Channel)	retry: NotAsIs > Soon, http: Never > WhenSafe, plan: ends > fast, half hour: 1 > 83, asked: 1 > 61, link: NotAsIs/Never/ends > Soon/WhenSafe/fast, level: Warning/Info/Problem > Warning/Info/Warning	ITS_OWN_KIND
-Refused(status=407)	retry: NotAsIs > AfterUser, plan: ends > slow, half hour: 1 > 15, asked: 1 > 61, link: NotAsIs/Never/ends > AfterUser/Never/slow	HTTP_STATUS
-Refused(status=511)	retry: NotAsIs > AfterUser, plan: ends > slow, half hour: 1 > 15, asked: 1 > 61, link: NotAsIs/Never/ends > AfterUser/Never/slow	HTTP_STATUS
+AnsweredNo(status=407)	retry: NotAsIs > AfterUser, plan: ends > slow, half hour: 1 > 15, asked: 1 > 61, link: NotAsIs/Never/ends > AfterUser/Never/slow	HTTP_STATUS
+AnsweredNo(status=511)	retry: NotAsIs > AfterUser, plan: ends > slow, half hour: 1 > 15, asked: 1 > 61, link: NotAsIs/Never/ends > AfterUser/Never/slow	HTTP_STATUS
 TlsFault.CertificateInvalid	retry: NotAsIs > WhenNetworkChanges	NOBODY_PROVED
 TlsFault.CertificateTooLarge	retry: NotAsIs > WhenNetworkChanges, race: TryOthers > Fatal	NOBODY_PROVED
 TransportFailure.Closed.LinkLost	retry: WhenNetworkChanges > Soon	NOT_THIS_DEVICE

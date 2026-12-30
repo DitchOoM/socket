@@ -335,14 +335,14 @@ IoFault.Unmapped(site=Open)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 IoFault.Unmapped(site=Read)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 IoFault.Unmapped(site=Shutdown)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 IoFault.Unmapped(site=Write)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
-Later(hint=RetryHint.After)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-Later(hint=RetryHint.Unstated)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-Later(status=408)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-Later(status=425)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
-Later(status=429)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
-Later(status=502)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-Later(status=503)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
-Later(status=504)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+AnsweredLater(hint=RetryHint.After)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+AnsweredLater(hint=RetryHint.Unstated)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+AnsweredLater(status=408)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+AnsweredLater(status=425)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
+AnsweredLater(status=429)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
+AnsweredLater(status=502)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+AnsweredLater(status=503)	Busy(AtLeast(5s))	After	WhenSafe	Never	-	fast after 5s	69	61	After/WhenSafe/fast after 5s	same	Warning/Info/Warning
+AnsweredLater(status=504)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 LengthMismatch	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 LentThrew	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 LimitExceeded	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -767,14 +767,14 @@ QuicStreamRefused(why=StreamOpen.NotOpened.ConnectionEnded(end=reset))	Busy(Unst
 QuicStreamRefused(why=StreamOpen.NotOpened.DeadlinePassed)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 QuicStreamRefused(why=StreamOpen.NotOpened.Intercepted(failure=passes))	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 QuicViolation.EngineClosed	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
-Refused(status=400)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-Refused(status=401)	Declined.LoginNeeded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-Refused(status=403)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-Refused(status=404)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-Refused(status=407)	NeedsUser(SignInToNetwork)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Problem
-Refused(status=500)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-Refused(status=501)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-Refused(status=511)	NeedsUser(SignInToNetwork)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Problem
+AnsweredNo(status=400)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+AnsweredNo(status=401)	Declined.LoginNeeded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+AnsweredNo(status=403)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+AnsweredNo(status=404)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+AnsweredNo(status=407)	NeedsUser(SignInToNetwork)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Problem
+AnsweredNo(status=500)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+AnsweredNo(status=501)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+AnsweredNo(status=511)	NeedsUser(SignInToNetwork)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Problem
 ReofferSpin	Unexpected	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 ResponseTooLarge	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 RetryBudgetSpent	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
