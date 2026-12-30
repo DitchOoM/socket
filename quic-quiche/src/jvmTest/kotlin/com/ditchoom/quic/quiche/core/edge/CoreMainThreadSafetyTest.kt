@@ -7,9 +7,9 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testsuite.mainthread.HandOverThread
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
@@ -17,9 +17,6 @@ import reactor.blockhound.BlockHound
 import reactor.blockhound.BlockingOperationError
 import reactor.blockhound.integration.BlockHoundIntegration
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.LinkedTransferQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -49,9 +46,9 @@ class CoreMainThreadSafetyTest {
                     withContext(Dispatchers.Default) { assertContentEquals(payload, echoOver(client.connection.openStream(), payload)) }
                     violations.clear()
 
-                    // A queue without a lock: a loop that resumes a caller here never waits for the thread that takes from it.
-                    val main = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedTransferQueue()) { MainLike(it) }
-                    Dispatchers.setMain(main.asCoroutineDispatcher())
+                    // A loop resumes its callers here, so handing work over takes no lock, whatever the thread does meanwhile.
+                    val main = HandOverThread { MainLike(it) }
+                    Dispatchers.setMain(main)
                     val echoed =
                         try {
                             withContext(Dispatchers.Main) {
@@ -68,7 +65,7 @@ class CoreMainThreadSafetyTest {
                             }
                         } finally {
                             Dispatchers.resetMain()
-                            main.shutdownNow()
+                            main.close()
                         }
                     assertContentEquals(payload, echoed, "the echo on the main dispatcher")
                     val report =
@@ -92,11 +89,11 @@ class CoreMainThreadSafetyTest {
         recordedBlocking {
             if (!blockHoundInstalled) return@recordedBlocking
             violations.clear()
-            val main = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedTransferQueue()) { MainLike(it) }
+            val main = HandOverThread { MainLike(it) }
             try {
-                withContext(main.asCoroutineDispatcher()) { runCatching { Thread.sleep(1) } }
+                withContext(main) { runCatching { Thread.sleep(1) } }
             } finally {
-                main.shutdownNow()
+                main.close()
             }
             assertTrue(violations.isNotEmpty(), "BlockHound did not report a sleep on the main-like thread")
         }
@@ -109,9 +106,8 @@ class CoreMainThreadSafetyTest {
         override fun applyTo(builder: BlockHound.Builder) {
             builder
                 .nonBlockingThreadPredicate { current -> current.or { it is MainLike } }
-                // The main-like thread's own machinery: its idle wait for the next task and its exit.
-                .allowBlockingCallsInside("java.util.concurrent.ThreadPoolExecutor", "getTask")
-                .allowBlockingCallsInside("java.util.concurrent.ThreadPoolExecutor", "processWorkerExit")
+                // The main-like thread's own machinery: its idle wait for the next task.
+                .allowBlockingCallsInside(HandOverThread::class.java.name, HandOverThread.IDLE_WAIT)
                 .blockingMethodCallback { method ->
                     val error = BlockingOperationError(method)
                     if (Thread.currentThread() is MainLike) {
