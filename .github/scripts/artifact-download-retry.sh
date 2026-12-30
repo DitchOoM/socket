@@ -24,7 +24,7 @@ run_id="${ARTIFACT_RUN_ID:-${GITHUB_RUN_ID}}"
 delay="${ARTIFACT_RETRY_DELAY:-10}"
 
 # Answers about the SERVER's availability, never about this commit.
-transient='403|429|500|502|503|504|Forbidden|Too Many Requests|timed out|timeout|connection reset|unexpected EOF'
+transient='403|429|500|502|503|504|Forbidden|Too Many Requests|timed out|timeout|connection reset|unexpected EOF|error connecting to'
 
 # The X's end the template: BSD mktemp (macOS) replaces no others, so every run got the one file `artifact-download.XXXXXX.log`, and of two at
 # the same time the second had none: its failures could not be read and none was retried.

@@ -244,6 +244,7 @@ internal class ClientMachine(
             PathStep.Kept -> home.marks(now, PathMark.KeptBeside)
             PathStep.Reprobed -> {
                 home.marks(now, PathMark.Reprobed)
+                home.run(now, PathCommand.MarkPush)
                 home.run(now, PathCommand.Probe)
             }
             PathStep.Migrated -> home.migrated(now)

@@ -215,7 +215,7 @@ internal class MoveValidation(
                 return begin(now, stranded) { it.at(stranded.retry.askedByQuiche(questions)) }
             }
         }
-        acts.supplyIds(PathCommand.SupplyIds.Only)
+        acts.supplyIds(stranded.why.supplies())
         val hearing = ears.judge(now)
         return when (stranded.why) {
             Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, stranded.retry.failed, stranded.toward)
@@ -393,6 +393,17 @@ internal class MoveValidation(
             }
         }
 }
+
+/**
+ * What the peer is given before a stranded path is tried again. One that never had an id has no probe open, so an id of the client's own
+ * is pushed out as when its socket was opened: quiche may have had no room for it then, the peer owing a retirement. One that was asked
+ * before may hold the lowest id itself, which is not asked back.
+ */
+private fun Unprobed.supplies(): PathCommand.SupplyIds =
+    when (this) {
+        Unprobed.NoSpareId -> PathCommand.SupplyIds.AndPushOut
+        Unprobed.ValidationFailed, Unprobed.MigrationRefused -> PathCommand.SupplyIds.Only
+    }
 
 /** What becomes of the socket at [from], which this promotion leaves. */
 private fun Promotion.Asked.leaves(from: PathEnd): LeftSocket =
