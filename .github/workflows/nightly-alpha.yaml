@@ -19,6 +19,8 @@ name: Nightly alpha
 #   stage 3  interop        every foreign QUIC client and server (quic-interop.yaml)
 #            report         one page, and one tracking issue while a night is red
 #
+# `main` starts everything once a night, and stage 1 alone (scope: timing) a few times a day.
+#
 # A release goes first. Before each stage nightly-gate.sh asks whether a release or test run of this branch is waiting or running; if so
 # the stage is left out and the report says NOT RUN. No job here shares a concurrency group with a release or test run, so neither can
 # cancel the other. release-commit-runs.py does not wait for a night that still runs, but a RED night on the commit that is to be
@@ -34,6 +36,12 @@ on:
         required: false
         default: "75"
         type: string
+      scope:
+        description: "everything: all three stages (about six hours). timing: stage 1 alone, for the runs of the day"
+        required: false
+        default: everything
+        type: choice
+        options: [everything, timing]
 
 permissions:
   contents: read
@@ -538,7 +546,7 @@ jobs:
   gate-deep:
     name: "Gate: deep checks"
     needs: [gate, natives, natives-linux, natives-apple, timing-linux, timing-linux-arm64, timing-windows, timing-apple, named-suites, slow-machine]
-    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' }}
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && inputs.scope != 'timing' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -574,7 +582,7 @@ jobs:
   gate-interop:
     name: "Gate: interop"
     needs: [gate, deep, bogo, browser]
-    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' }}
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && inputs.scope != 'timing' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
