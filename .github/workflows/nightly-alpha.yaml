@@ -13,6 +13,8 @@ on:
   schedule:
     # 04:23 UTC: off the top of the hour, when GitHub delays scheduled runs. A night takes about six hours.
     - cron: "23 4 * * *"
+    # Until the beta: the timing tests alone, four times over the rest of the day. The runs of one branch wait for each other.
+    - cron: "23 11,15,19,23 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -40,9 +42,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # The night's own cron, and a run by hand, start everything.
+          SCOPE: ${{ github.event.schedule == '23 11,15,19,23 * * *' && 'timing' || 'everything' }}
         run: |
           set -euo pipefail
           gh api --paginate "repos/${GH_REPO}/git/matching-refs/heads/integrate/5.0-alpha" --jq '.[].ref' > "$RUNNER_TEMP/refs"
           branch=$(.github/scripts/newest-alpha.sh < "$RUNNER_TEMP/refs")
-          gh workflow run nightly-alpha.yaml --ref "$branch"
-          echo "Started the nightly run of \`$branch\`: [its runs](https://github.com/${GH_REPO}/actions/workflows/nightly-alpha.yaml)" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run nightly-alpha.yaml --ref "$branch" -f scope="$SCOPE"
+          echo "Started the run ($SCOPE) of \`$branch\`: [its runs](https://github.com/${GH_REPO}/actions/workflows/nightly-alpha.yaml)" >> "$GITHUB_STEP_SUMMARY"
