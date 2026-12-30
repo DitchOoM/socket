@@ -1473,4 +1473,12 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun configRequireClientCert(config: QuicheConfig): Boolean {
+        val call = player.next(TapeOp.configRequireClientCert)
+        call.arg(config.handle)
+        val r = call.answers.bool()
+        call.done()
+        return r
+    }
+
 }

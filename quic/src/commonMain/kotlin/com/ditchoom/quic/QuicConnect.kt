@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Connects to [to] with [engine], offering [alpn], racing every address its name resolves to (RFC 8305) or the endpoints it gives (paced by [TransportConfig.connectPacing]), and answers the
  * connection once its handshake completed, or why there is none, in the leaves a TCP connect answers: [QuicRejected]
- * before any socket opened (an option this platform cannot honour); [Untrusted] (the server's certificate);
+ * before the attempt sends a handshake (an option or identity this platform cannot use), [Untrusted] (the server's certificate),
  * [NoCommonProtocol] (the server took none of [alpn]); [EarlyDataRefused]; [com.ditchoom.transport.ScopeEnded] (this owner
  * began to end, so nothing was dialled); or [NotOpened] (no such name, no route, refused, no answer in time, a handshake that
  * failed). Only a cancellation raises. Suspends, never blocks a thread, and is safe from a main thread.

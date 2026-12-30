@@ -18,6 +18,9 @@ import com.ditchoom.udp.hostOsSockAddrLayout
 
 // The platform calls the shared core suites (src/coreTest) make, on the JVM and on Android.
 
+/** A test certificate, its key or a PKCS#12 store from the platform's test resources. */
+internal fun testCertBytes(name: String): ByteArray = java.io.File(coreCertPath(name)).readBytes()
+
 internal fun platformQuicheApi(): QuicheApi = TapeBook.api(loadQuicheApi())
 
 internal fun platformTlsConfig(): QuicTlsConfig = coreTlsConfig()

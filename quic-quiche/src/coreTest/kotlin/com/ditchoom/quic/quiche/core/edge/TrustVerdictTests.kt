@@ -49,6 +49,7 @@ class TrustVerdictTests {
         assertIs<OptionVerdict.Honoured>(of { withCertificateCheck(own) })
         assertIs<OptionVerdict.Honoured>(serving(ClientAuth.None))
         assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Optional(anchors)))
+        assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Required(anchors)))
     }
 
     /** The system's roots would take the place of anchors that are none. */
@@ -56,13 +57,13 @@ class TrustVerdictTests {
     fun anchorsWithNoCertificateAreRefusedOnBothSides() {
         assertEquals<QuicRefusal>(QuicRefusal.Option.Trust.NoCertificate, refusalOf(of { withCertificateCheck(none) }))
         assertEquals<QuicRefusal>(QuicRefusal.Option.Trust.NoCertificate, refusalOf(serving(ClientAuth.Optional(nothing))))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.Trust.NoCertificate, refusalOf(serving(ClientAuth.Required(nothing))))
     }
 
     @Test
-    fun aServerThatWouldServeAnybodyIsNotOneThatRequiresACertificate() {
-        assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.RequiredNotEnforced, refusalOf(serving(ClientAuth.Required(anchors))))
+    fun neitherClientCertificateModeUsesTheSystemStore() {
         assertEquals<QuicRefusal>(
-            QuicRefusal.Option.ClientAuth.RequiredNotEnforced,
+            QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
             refusalOf(serving(ClientAuth.Required(ClientTrust.System))),
         )
         assertEquals<QuicRefusal>(

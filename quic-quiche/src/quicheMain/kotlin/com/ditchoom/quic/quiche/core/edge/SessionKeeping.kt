@@ -38,6 +38,11 @@ internal sealed interface ClientTicketHome : TicketHome {
         val trust: SessionTrust,
     ) : ClientTicketHome
 
+    /** A client presenting an identity neither offers a ticket nor makes one available for a later connection. */
+    class Disabled(
+        val trust: SessionTrust,
+    ) : ClientTicketHome
+
     /** The library's memory, kept on the connection's own thread: lock-free, and no caller code. */
     class Memory(
         val memory: QuicSessionMemory,
@@ -55,6 +60,7 @@ internal sealed interface ClientTicketHome : TicketHome {
 internal fun ClientTicketHome.wonUnder(): SessionTrust =
     when (this) {
         is ClientTicketHome.NotKept -> trust
+        is ClientTicketHome.Disabled -> trust
         is ClientTicketHome.Memory -> key.trust
         is ClientTicketHome.Supplied -> key.trust
     }
@@ -166,15 +172,20 @@ internal fun <T> KeptTicket.backIfThrows(block: () -> T): T {
  * The session a client connection to [identity]:[port] offers. The kept ticket for its server is taken out whatever
  * the connection offers, so no ticket goes out twice: it is offered as [QuicResumption.Resume] when the caller offers
  * none of its own, and discarded when the caller does. Never 0-RTT: only a caller's own block writes early data.
+ * A client presenting an identity leaves the session store untouched and always performs a full handshake.
  */
 internal fun sessionPlan(
     options: QuicClientOptions,
     identity: Host,
     port: Port,
     tokens: ClientTokens = ClientTokens.NotKept,
+    credentials: ClientIdentityLoan = ClientIdentityLoan.Anonymous,
 ): SessionPlan {
     val key = QuicSessionKey.of(identity, port, options)
     val tokenHome = TokenHome.of(tokens, key)
+    if (credentials is ClientIdentityLoan.Presenting) {
+        return SessionPlan(QuicResumption.None, Taken.NoneTaken, ClientTicketHome.Disabled(key.trust), tokenHome)
+    }
     return when (val store = options.sessionStore) {
         is QuicSessionStore.NotKept -> SessionPlan(options.resumption, Taken.NoneTaken, ClientTicketHome.NotKept(key.trust), tokenHome)
         is QuicSessionStore.InMemory ->
@@ -208,7 +219,7 @@ private fun planned(
 /** Keeps [ticket] for the next connection to its server; called on the connection's thread. */
 internal fun ClientTicketHome.keep(ticket: QuicSessionTicket) {
     when (this) {
-        is ClientTicketHome.NotKept -> Unit
+        is ClientTicketHome.NotKept, is ClientTicketHome.Disabled -> Unit
         is ClientTicketHome.Memory -> memory.keep(key, ticket)
         is ClientTicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.keep(key, ticket) }
     }
@@ -217,7 +228,7 @@ internal fun ClientTicketHome.keep(ticket: QuicSessionTicket) {
 /** Hands back [ticket], taken for a connection that never sent it; on the connect's or the connection's thread. */
 private fun ClientTicketHome.restore(ticket: QuicSessionTicket) {
     when (this) {
-        is ClientTicketHome.NotKept -> Unit
+        is ClientTicketHome.NotKept, is ClientTicketHome.Disabled -> Unit
         is ClientTicketHome.Memory -> memory.restore(key, ticket)
         is ClientTicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.restore(key, ticket) }
     }

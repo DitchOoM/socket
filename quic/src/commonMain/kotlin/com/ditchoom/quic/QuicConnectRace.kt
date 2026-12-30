@@ -94,9 +94,8 @@ import kotlinx.coroutines.isActive
  *
  * The other kind of failure no candidate can improve on is a rejected *argument*: every attempt is
  * built from the one [QuicOptions] the caller passed, so a connect it does not permit is refused
- * identically at every endpoint. [QuicRefusedException] is that case — it is raised before an attempt
- * opens a socket, so retrying it would open none either, just report the same programming error once
- * per candidate.
+ * identically at every endpoint. [QuicRefusedException] is that case. No handshake is sent, even when
+ * the identity could only be loaded after opening the local socket.
  *
  * A choice of networks that cannot be made here ([NetworkRefusal]) is the same at every endpoint too ([AttemptVerdict.of]).
  */

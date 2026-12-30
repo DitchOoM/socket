@@ -2527,6 +2527,25 @@ sealed interface com.ditchoom.quic/QuicCandidateRace { // com.ditchoom.quic/Quic
     }
 }
 
+sealed interface com.ditchoom.quic/QuicClientIdentity { // com.ditchoom.quic/QuicClientIdentity|null[0]
+    final class Presents : com.ditchoom.quic/QuicClientIdentity { // com.ditchoom.quic/QuicClientIdentity.Presents|null[0]
+        constructor <init>(com.ditchoom.transport.tls/TlsIdentity) // com.ditchoom.quic/QuicClientIdentity.Presents.<init>|<init>(com.ditchoom.transport.tls.TlsIdentity){}[0]
+
+        final val identity // com.ditchoom.quic/QuicClientIdentity.Presents.identity|{}identity[0]
+            final fun <get-identity>(): com.ditchoom.transport.tls/TlsIdentity // com.ditchoom.quic/QuicClientIdentity.Presents.identity.<get-identity>|<get-identity>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicClientIdentity.Presents.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicClientIdentity.Presents.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicClientIdentity.Presents.toString|toString(){}[0]
+    }
+
+    final object None : com.ditchoom.quic/QuicClientIdentity { // com.ditchoom.quic/QuicClientIdentity.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicClientIdentity.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicClientIdentity.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicClientIdentity.None.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic/QuicCloseCircumstance { // com.ditchoom.quic/QuicCloseCircumstance|null[0]
     final object CallerThreadFailed : com.ditchoom.quic/QuicCloseCircumstance { // com.ditchoom.quic/QuicCloseCircumstance.CallerThreadFailed|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicCloseCircumstance.CallerThreadFailed.equals|equals(kotlin.Any?){}[0]
@@ -3457,10 +3476,22 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
 
     sealed interface Option : com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusal.Option|null[0]
         sealed interface ClientAuth : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.ClientAuth|null[0]
+            final object FreshHandshakeRequired : com.ditchoom.quic/QuicRefusal.Option.ClientAuth { // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.FreshHandshakeRequired|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.FreshHandshakeRequired.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.FreshHandshakeRequired.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.FreshHandshakeRequired.toString|toString(){}[0]
+            }
+
             final object RequiredNotEnforced : com.ditchoom.quic/QuicRefusal.Option.ClientAuth { // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.RequiredNotEnforced|null[0]
                 final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.RequiredNotEnforced.equals|equals(kotlin.Any?){}[0]
                 final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.RequiredNotEnforced.hashCode|hashCode(){}[0]
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.RequiredNotEnforced.toString|toString(){}[0]
+            }
+
+            final object ServerVerificationRequired : com.ditchoom.quic/QuicRefusal.Option.ClientAuth { // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.ServerVerificationRequired|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.ServerVerificationRequired.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.ServerVerificationRequired.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.ServerVerificationRequired.toString|toString(){}[0]
             }
 
             final object SystemTrustNotUsed : com.ditchoom.quic/QuicRefusal.Option.ClientAuth { // com.ditchoom.quic/QuicRefusal.Option.ClientAuth.SystemTrustNotUsed|null[0]
@@ -5198,6 +5229,8 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
         final fun <get-applicationProtocols>(): kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> // com.ditchoom.quic/QuicClientOptions.applicationProtocols.<get-applicationProtocols>|<get-applicationProtocols>(){}[0]
     final val certificateCheck // com.ditchoom.quic/QuicClientOptions.certificateCheck|{}certificateCheck[0]
         final fun <get-certificateCheck>(): com.ditchoom.quic.trust/QuicCertificateCheck // com.ditchoom.quic/QuicClientOptions.certificateCheck.<get-certificateCheck>|<get-certificateCheck>(){}[0]
+    final val clientIdentity // com.ditchoom.quic/QuicClientOptions.clientIdentity|{}clientIdentity[0]
+        final fun <get-clientIdentity>(): com.ditchoom.quic/QuicClientIdentity // com.ditchoom.quic/QuicClientOptions.clientIdentity.<get-clientIdentity>|<get-clientIdentity>(){}[0]
     final val closeLinger // com.ditchoom.quic/QuicClientOptions.closeLinger|{}closeLinger[0]
         final fun <get-closeLinger>(): com.ditchoom.quic/QuicCloseLinger // com.ditchoom.quic/QuicClientOptions.closeLinger.<get-closeLinger>|<get-closeLinger>(){}[0]
     final val congestionControl // com.ditchoom.quic/QuicClientOptions.congestionControl|{}congestionControl[0]
@@ -5248,6 +5281,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final fun withActiveConnectionIdLimit(kotlin/Long): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withActiveConnectionIdLimit|withActiveConnectionIdLimit(kotlin.Long){}[0]
     final fun withApplicationProtocols(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withApplicationProtocols|withApplicationProtocols(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
     final fun withCertificateCheck(com.ditchoom.quic.trust/QuicCertificateCheck): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCertificateCheck|withCertificateCheck(com.ditchoom.quic.trust.QuicCertificateCheck){}[0]
+    final fun withClientIdentity(com.ditchoom.transport.tls/TlsIdentity): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withClientIdentity|withClientIdentity(com.ditchoom.transport.tls.TlsIdentity){}[0]
     final fun withCloseLinger(com.ditchoom.quic/QuicCloseLinger): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCloseLinger|withCloseLinger(com.ditchoom.quic.QuicCloseLinger){}[0]
     final fun withCongestionControl(com.ditchoom.quic.tuning/CongestionControl): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCongestionControl|withCongestionControl(com.ditchoom.quic.tuning.CongestionControl){}[0]
     final fun withDatagrams(com.ditchoom.quic/DatagramSupport): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withDatagrams|withDatagrams(com.ditchoom.quic.DatagramSupport){}[0]
@@ -5269,6 +5303,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final fun withStandbyLink(com.ditchoom.network/StandbyLink): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withStandbyLink|withStandbyLink(com.ditchoom.network.StandbyLink){}[0]
     final fun withTrace(com.ditchoom.quic/Tracing): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withTrace|withTrace(com.ditchoom.quic.Tracing){}[0]
     final fun withUdpBatching(com.ditchoom.quic.tuning/UdpBatching): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withUdpBatching|withUdpBatching(com.ditchoom.quic.tuning.UdpBatching){}[0]
+    final fun withoutClientIdentity(): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withoutClientIdentity|withoutClientIdentity(){}[0]
 
     final object Companion { // com.ditchoom.quic/QuicClientOptions.Companion|null[0]
         final val Default // com.ditchoom.quic/QuicClientOptions.Companion.Default|{}Default[0]

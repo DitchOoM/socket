@@ -9,6 +9,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
+import java.util.Optional
 
 /**
  * Per-datagram and per-stream downcalls. Each handle is `static final`, so C2 compiles the call as a direct native
@@ -479,6 +480,10 @@ internal object ConfigCalls {
 
     @JvmField
     val hVerifyPeer: MethodHandle = FfmLibrary.downcall("quiche_config_verify_peer", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_BOOLEAN))
+
+    @JvmField
+    val hRequireClientCert: Optional<MethodHandle> =
+        FfmLibrary.optionalDowncall("quiche_config_require_client_cert", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG))
 
     @JvmField
     val hEnablePacing: MethodHandle = FfmLibrary.downcall("quiche_config_enable_pacing", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_BOOLEAN))

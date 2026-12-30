@@ -6,6 +6,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
@@ -13,6 +14,7 @@ import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
+import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
@@ -104,6 +106,29 @@ class Pkcs12IdentityTests {
 
     @Test
     fun aStoreIsServed() = recordedBlocking { serves("correct horse") }
+
+    @Test
+    fun aClientImportSurvivesItsCallersStoreAndPasswordBeingWiped() =
+        recordedBlocking {
+            val memory = leakedMemory()
+            val bytes = store("correct horse")
+            val password = "correct horse".toCharArray()
+            val presented = QuicClientIdentity.Presents(TlsIdentity.pkcs12(BufferFactory.Default.wrap(bytes), password))
+            val api = platformQuicheApi()
+            val config = api.configNew(1)
+            try {
+                val loan = assertIs<ClientIdentityLoan.Presenting>(ClientIdentityLoan.of(presented, memory))
+                try {
+                    bytes.fill(0)
+                    password.fill('\u0000')
+                    loan.install(api, config, memory)
+                } finally {
+                    loan.finish()
+                }
+            } finally {
+                api.configFree(config)
+            }
+        }
 
     /** Two and three bytes a character: the password is encoded here, not by the platform. */
     @Test

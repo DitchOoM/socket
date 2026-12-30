@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnSide
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.PathWork
 import com.ditchoom.quic.quiche.core.conn.SlotRules
+import com.ditchoom.quic.quiche.core.conn.TicketSeen
 import com.ditchoom.quic.quiche.core.conn.UnpinnedWork
 import com.ditchoom.quic.quiche.core.conn.buildConn
 import com.ditchoom.quic.quiche.core.conn.earlyPlanOf
@@ -207,6 +208,7 @@ internal class ClientParts(
                         nativeOf(w.memory.factory()),
                     ),
                     serverCheckedBy(w.options, chainSource),
+                    ticket = if (w.tickets is ClientTicketHome.Disabled) TicketSeen.Taken else TicketSeen.NotYet,
                 ),
             address =
                 ConnAddress(

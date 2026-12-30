@@ -60,12 +60,12 @@ suspend fun fetch(owner: ConnectionScope) {
 
 ## Which servers it trusts
 
-What `HttpSettings.withTls` says, for every origin or for one, holds over HTTP/3 as it does over TCP. `withHttp3` takes `QuicClientOptions` for the
-rest of what QUIC can be told, and refuses options with a certificate check of their own (`HttpSettingOutOfRange`): there is one place to say it.
+Set a client certificate with `HttpSettings.withTls`, for every origin or for one. The same setting says how to check the server.
+Both `withHttp3` and `withHttp3Only` throw `HttpSettingOutOfRange` if their `QuicClientOptions` specify a client identity or a certificate check.
 
-Two things that TCP can do, QUIC cannot: show a client certificate, and check the chain but not the name (`HostnameCheck.Skipped`). An origin whose
-settings ask for either is reached over TCP, and never over HTTP/3 with another check. Where a call finds no way, the failure says so:
-`TlsNotPossible`, as `NeitherConnected.http3`, or as the call's own failure under `withHttp3Only`.
+QUIC supports client certificates directly. The HTTP client currently uses TCP for an origin that asks for a client certificate or for
+chain verification without a name check (`HostnameCheck.Skipped`). With `withHttp3Only`, the call fails with `TlsNotPossible`.
+If the TCP attempt also fails with `withHttp3`, `NeitherConnected.http3` gives that same reason.
 
 The other way round, QUIC can be limited to an authority of your own, a pin or a verifier, and TCP cannot. `withHttp3Check` says that, and an origin
 with such a check is reached over HTTP/3 alone:

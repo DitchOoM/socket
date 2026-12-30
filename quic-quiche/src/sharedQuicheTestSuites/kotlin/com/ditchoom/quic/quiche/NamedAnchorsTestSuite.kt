@@ -27,6 +27,8 @@ import com.ditchoom.udp.encodeToNative
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * The authorities an endpoint's options name are all it trusts, while a file this process's `SSL_CERT_FILE` names vouches for
@@ -119,9 +121,23 @@ abstract class NamedAnchorsTestSuite {
             }
         }
 
+    /** Read quiche's ticket directly. The public client suppresses tickets when it presents an identity. */
+    @Test
+    fun aRequiredListenerIssuesNoTicketEvenToATrustedClient() =
+        whileTheDefaultFileVouchesForTheOther {
+            val required = ClientAuth.Required(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+            val optionalPair = handshake(namingOne, named, asks, listOf(named))
+            val requiredPair = handshake(namingOne, named, required, listOf(named))
+            assertEquals(Seen.PeerWithCertificate, optionalPair.server)
+            assertEquals(Seen.PeerWithCertificate, requiredPair.server)
+            assertTrue(optionalPair.ticketIssued)
+            assertFalse(requiredPair.ticketIssued)
+        }
+
     protected class Pair(
         val client: Seen,
         val server: Seen,
+        val ticketIssued: Boolean,
     )
 
     /** Carries a handshake to its end between a client with the certificate [clientIs] holds, if any, and a server that is [serverIs]. */
@@ -219,7 +235,7 @@ abstract class NamedAnchorsTestSuite {
         }
 
         while (carry(clientConn, serverConn, toServer) or carry(serverConn, clientConn, toClient)) Unit
-        val pair = Pair(seen(clientConn), seen(serverConn))
+        val pair = Pair(seen(clientConn), seen(serverConn), api.connSession(clientConn, 0L, 0) > 0)
         api.sendInfoFree(sendInfo)
         api.recvInfoFree(toClient)
         api.recvInfoFree(toServer)

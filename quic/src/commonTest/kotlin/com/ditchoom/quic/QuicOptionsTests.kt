@@ -2,16 +2,24 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.NegativeByteCountException
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.quic.trust.ServerCertVerdict
+import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -19,6 +27,38 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 class QuicOptionsTests {
+    @Test
+    fun onlyAClientKeepsItsIdentityThroughOptionChanges() {
+        val key = TlsIdentity.pem("chain".toReadBuffer(), "key".toReadBuffer())
+        val presenting =
+            QuicClientOptions.Default
+                .withClientIdentity(key)
+                .withApplicationProtocols(listOf(ApplicationProtocol("test")))
+                .withCertificateCheck(QuicCertificateCheck.Required.Default)
+                .withMigration(MigrationPolicy.Manual)
+        assertSame(key, assertIs<QuicClientIdentity.Presents>(presenting.clientIdentity).identity)
+        assertIs<QuicClientIdentity.None>(presenting.withoutClientIdentity().clientIdentity)
+        assertIs<QuicClientIdentity.None>(QuicClientOptions.Default.clientIdentity)
+        assertEquals(presenting.applicationProtocols, presenting.forServer().applicationProtocols)
+    }
+
+    @Test
+    fun serverChecksBelongToTheOptionsEvenWhenTheCallerReusesItsLists() {
+        val pin = CertificateHash.sha256("01234567890123456789012345678901".toReadBuffer()).getOrElse { error("$it") }
+        val verifier = ServerCertVerifier { ServerCertVerdict.Rejected("test policy") }
+        val pins = mutableListOf(pin)
+        val verifiers = mutableListOf(verifier)
+        val leaves = assertIs<LeafPins.AnyOf.Made.Ok>(LeafPins.AnyOf.of(pins)).pins
+        val check =
+            QuicCertificateCheck.Required.Default
+                .withPins(leaves)
+                .withVerifiers(verifiers)
+        pins.clear()
+        verifiers.clear()
+        assertEquals(listOf(pin), assertIs<LeafPins.AnyOf>(check.pins).hashes)
+        assertEquals(listOf(verifier), check.verifiers)
+    }
+
     @Test
     fun validOptions_constructsSuccessfully() {
         val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("h3")))

@@ -72,6 +72,7 @@ internal sealed interface ConnSide {
         val silence: SilenceRule,
         val early: EarlyPlan,
         val checkedBy: ServerCheckedBy,
+        val ticket: TicketSeen = TicketSeen.NotYet,
     ) : ConnSide
 
     /** A server hands its peer the ids its loop routes to it. */
@@ -214,7 +215,7 @@ private fun composed(
                 when (side) {
                     is ConnSide.Client ->
                         Resumption.Client(
-                            ClientSession(q, side.offer, side.scratch, side.kept, side.tokens, side.chain),
+                            ClientSession(q, side.offer, side.scratch, side.kept, side.tokens, side.chain, side.ticket),
                             side.early,
                         )
                     is ConnSide.Server -> Resumption.Server(ServerSession(q, rules.earlyData))

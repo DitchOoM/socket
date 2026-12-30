@@ -102,7 +102,8 @@ internal suspend fun coreConnect(
     val peerIp = peerAddressOf(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = identity.certificateHost
-    val sized = ride.optionsFor(options.sizedBy(datagramSize))
+    // Neither the long-lived connection nor a late setup task may keep the caller's key in its options.
+    val sized = ride.optionsFor(options.withoutClientIdentity().sizedBy(datagramSize))
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
             is Kept.Got ->
@@ -117,8 +118,9 @@ internal suspend fun coreConnect(
         // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
         val radioWait = RadioWait()
         val ask = RouteAsk(network(), routeSource)
+        val credentials = ClientIdentityLoan.of(options.clientIdentity, factory)
         val ready =
-            when (
+            try {
                 val answer =
                     OnSetupLane.within(deadline.until, UnstartedClient::release) {
                         connectOnLane(
@@ -129,6 +131,7 @@ internal suspend fun coreConnect(
                             port,
                             identity,
                             sized,
+                            credentials,
                             networks,
                             around,
                             into,
@@ -157,9 +160,12 @@ internal suspend fun coreConnect(
                             reach,
                         )
                     }
-            ) {
-                is LaneAnswer.Done -> answer.value
-                is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
+                when (answer) {
+                    is LaneAnswer.Done -> answer.value
+                    is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
+                }
+            } finally {
+                if (credentials is ClientIdentityLoan.Presenting) credentials.finish()
             }
         val started = ready.client
         var setup: ClientSetup = ClientSetup.Started(started)

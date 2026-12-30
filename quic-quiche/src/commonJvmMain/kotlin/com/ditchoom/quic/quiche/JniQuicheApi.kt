@@ -99,6 +99,14 @@ internal object JniQuicheApi : QuicheApi {
         v: Boolean,
     ) = nConfigVerifyPeer(config.handle, v)
 
+    override fun configRequireClientCert(config: QuicheConfig): Boolean =
+        try {
+            nConfigRequireClientCert(config.handle)
+        } catch (_: UnsatisfiedLinkError) {
+            // A separately packaged older JNI shim lacks this entry point.
+            false
+        }
+
     override fun configEnablePacing(
         config: QuicheConfig,
         v: Boolean,
@@ -1148,6 +1156,8 @@ internal object JniQuicheApi : QuicheApi {
         config: Long,
         v: Boolean,
     )
+
+    @JvmStatic private external fun nConfigRequireClientCert(config: Long): Boolean
 
     @JvmStatic private external fun nConfigVerifyPeer(
         config: Long,

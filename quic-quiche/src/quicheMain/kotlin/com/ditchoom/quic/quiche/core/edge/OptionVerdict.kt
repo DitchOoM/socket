@@ -12,19 +12,23 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.RootsAsked
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
+import com.ditchoom.quic.quiche.resolveVerifyPeer
 import com.ditchoom.quic.quiche.rootsAsked
 import com.ditchoom.quic.quiche.rootsOf
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trust.ServerRoots
 import com.ditchoom.quic.tuning.CongestionControl
@@ -66,6 +70,7 @@ internal fun verdictOn(
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
         trustVerdict(options),
+        identityVerdict(options),
         transportVerdict(options),
     )
 }
@@ -74,20 +79,39 @@ internal fun verdictOn(
 internal fun serverVerdictOn(
     options: QuicServerOptions,
     tls: QuicTlsConfig,
-): OptionVerdict = firstRefused(clientAuthVerdict(tls.clientAuth), transportVerdict(options))
+): OptionVerdict = firstRefused(clientAuthVerdict(tls, options), transportVerdict(options))
 
-/** A server asks for a certificate it can check against named anchors, or for none; what it could not enforce is refused. */
-internal fun clientAuthVerdict(auth: ClientAuth): OptionVerdict =
-    when (auth) {
-        ClientAuth.None -> OptionVerdict.Honoured
-        is ClientAuth.Required -> refused(QuicRefusal.Option.ClientAuth.RequiredNotEnforced)
-        is ClientAuth.Optional ->
-            when (val trust = auth.trust) {
-                is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
-                is ClientTrust.Anchors ->
-                    rootsVerdict(rootsOf(trust))
+/** Required authentication always checks a new certificate against this listener's own anchors. */
+internal fun clientAuthVerdict(
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+): OptionVerdict {
+    val trust =
+        when (val auth = tls.clientAuth) {
+            ClientAuth.None -> return OptionVerdict.Honoured
+            is ClientAuth.Optional -> auth.trust
+            is ClientAuth.Required -> {
+                if (options.earlyData == ServerEarlyData.Accepted || tls.sessionTicketKeys is QuicSessionTicketKeys.Shared) {
+                    return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
+                }
+                auth.trust
             }
+        }
+    return when (trust) {
+        is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+        is ClientTrust.Anchors -> rootsVerdict(rootsOf(trust))
     }
+}
+
+/** A check after the handshake would disclose the client's certificate before it could reject the server. */
+private fun identityVerdict(options: QuicClientOptions): OptionVerdict {
+    if (options.clientIdentity is QuicClientIdentity.None) return OptionVerdict.Honoured
+    if (options.resumption !is QuicResumption.None) return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
+    if (!resolveVerifyPeer(options) || options.checksServerAfterHandshake()) {
+        return refused(QuicRefusal.Option.ClientAuth.ServerVerificationRequired)
+    }
+    return OptionVerdict.Honoured
+}
 
 /** A check of a chain is made against roots there are. */
 private fun trustVerdict(options: QuicClientOptions): OptionVerdict =

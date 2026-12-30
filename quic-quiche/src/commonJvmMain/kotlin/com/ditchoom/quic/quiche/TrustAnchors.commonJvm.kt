@@ -12,20 +12,6 @@ import com.ditchoom.quic.quiche.core.edge.refuse
 import com.ditchoom.quic.trust.ServerRoots
 
 /**
- * Write the supplied CA PEM blocks to a single temp bundle file and return its path.
- *
- * quiche/BoringSSL only loads verification anchors from a file path, so the in-memory PEM
- * must land on disk; the caller deletes it once `load_verify_locations` has read it. The
- * byte encoding happens inside `java.io` at this file boundary — no `ByteArray` in our code.
- */
-private fun writeCaBundleToTempFile(pems: List<String>): String {
-    val file = java.io.File.createTempFile("ditchoom-quic-ca", ".pem")
-    file.deleteOnExit()
-    file.writeText(pems.joinToString("\n"))
-    return file.absolutePath
-}
-
-/**
  * The CA trust anchors a server is checked against: the caller's pinned PEM bundle if it gave one, else, when the chain is checked,
  * the roots of the system's trust, where that is a list of them ([systemTrust]).
  */
@@ -68,12 +54,14 @@ private fun loadPems(
     pems: List<String>,
     bufferFactory: BufferFactory,
 ): Int {
-    val caBundlePath = writeCaBundleToTempFile(pems)
+    val bundle = java.io.File.createTempFile("ditchoom-quic-ca", ".pem")
     return try {
-        nullTerminated(caBundlePath, bufferFactory).use {
+        bundle.writeText(pems.joinToString("\n"))
+        nullTerminated(bundle.absolutePath, bufferFactory).use {
             api.configLoadVerifyLocationsFromFile(config, it.nativeMemoryAccess!!.nativeAddress.toLong())
         }
     } finally {
-        val _ = runCatching { java.io.File(caBundlePath).delete() }
+        // The JVM keeps every path registered with deleteOnExit until it exits, even one already deleted.
+        val _ = runCatching { if (!bundle.delete()) bundle.deleteOnExit() }
     }
 }

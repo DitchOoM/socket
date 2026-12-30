@@ -13,6 +13,8 @@ import com.ditchoom.http.client.OriginTls
 import com.ditchoom.http.client.OwnCheck
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.http.h3.client.Http3OriginCheck
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.trust.QuicCertificateCheck
@@ -32,7 +34,7 @@ import com.ditchoom.transport.InternalSocketApi
  *
  * Where there is no QUIC engine to pass (the browser, Node), the compiler says so: there is nothing to give this.
  *
- * @throws HttpSettingOutOfRange when [options] have a certificate check of their own: it would be a second word on what `withTls` says.
+ * @throws HttpSettingOutOfRange when [options] have a certificate check or client identity of their own. Set these on [HttpSettings.withTls].
  */
 @ExperimentalHttpApi
 public fun HttpSettings.withHttp3(
@@ -44,7 +46,7 @@ public fun HttpSettings.withHttp3(
  * As [withHttp3], but every call goes over HTTP/3 and none falls back: a server that cannot be reached over QUIC is `NotSent`, and so is one whose
  * [HttpSettings.withTls] asks for what QUIC cannot do.
  *
- * @throws HttpSettingOutOfRange when [options] have a certificate check of their own, as [withHttp3].
+ * @throws HttpSettingOutOfRange when [options] have a certificate check or client identity of their own, as [withHttp3].
  */
 @ExperimentalHttpApi
 public fun HttpSettings.withHttp3Only(
@@ -71,7 +73,7 @@ public fun HttpSettings.withHttp3Check(
     check: QuicCertificateCheck,
 ): HttpSettings = withTls(origin, OriginTls.Http3Alone(QuicCheck(check)))
 
-@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class)
+@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalQuicApi::class)
 private fun HttpSettings.dialing(
     engine: QuicEngine,
     options: QuicClientOptions,
@@ -81,6 +83,13 @@ private fun HttpSettings.dialing(
             "QuicClientOptions.certificateCheck of withHttp3",
             "${options.certificateCheck}",
             "none of its own: HttpSettings.withTls says how a server is checked over every version, withHttp3Check over HTTP/3 alone",
+        )
+    }
+    if (options.clientIdentity is QuicClientIdentity.Presents) {
+        throw HttpSettingOutOfRange(
+            "QuicClientOptions.clientIdentity of withHttp3",
+            "a client identity",
+            "none of its own: HttpSettings.withTls says which client certificate to present",
         )
     }
     return withConnector(

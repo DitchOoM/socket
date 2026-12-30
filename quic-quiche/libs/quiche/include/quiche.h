@@ -185,6 +185,9 @@ int quiche_config_set_curves_list(quiche_config *config, const char *curves);
 // Configures whether to verify the peer's certificate.
 void quiche_config_verify_peer(quiche_config *config, bool v);
 
+// Require a verified client certificate on a fresh handshake. Returns false if the policy could not be applied.
+bool quiche_config_require_client_cert(quiche_config *config);
+
 // Configures whether to send GREASE.
 void quiche_config_grease(quiche_config *config, bool v);
 

@@ -1397,6 +1397,24 @@ public final class com/ditchoom/quic/QuicCandidateRace$Unopposed : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/quic/QuicClientIdentity {
+}
+
+public final class com/ditchoom/quic/QuicClientIdentity$None : com/ditchoom/quic/QuicClientIdentity {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicClientIdentity$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicClientIdentity$Presents : com/ditchoom/quic/QuicClientIdentity {
+	public fun <init> (Lcom/ditchoom/transport/tls/TlsIdentity;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIdentity ()Lcom/ditchoom/transport/tls/TlsIdentity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicOptions {
 	public static final field Companion Lcom/ditchoom/quic/QuicClientOptions$Companion;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1404,6 +1422,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public fun getActiveConnectionIdLimit ()J
 	public fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getCertificateCheck ()Lcom/ditchoom/quic/trust/QuicCertificateCheck;
+	public final fun getClientIdentity ()Lcom/ditchoom/quic/QuicClientIdentity;
 	public fun getCloseLinger ()Lcom/ditchoom/quic/QuicCloseLinger;
 	public fun getCongestionControl ()Lcom/ditchoom/quic/tuning/CongestionControl;
 	public fun getDatagrams ()Lcom/ditchoom/quic/DatagramSupport;
@@ -1434,6 +1453,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withCertificateCheck (Lcom/ditchoom/quic/trust/QuicCertificateCheck;)Lcom/ditchoom/quic/QuicClientOptions;
+	public final fun withClientIdentity (Lcom/ditchoom/transport/tls/TlsIdentity;)Lcom/ditchoom/quic/QuicClientOptions;
 	public fun withCloseLinger (Lcom/ditchoom/quic/QuicCloseLinger;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withCloseLinger (Lcom/ditchoom/quic/QuicCloseLinger;)Lcom/ditchoom/quic/QuicOptions;
 	public fun withCongestionControl (Lcom/ditchoom/quic/tuning/CongestionControl;)Lcom/ditchoom/quic/QuicClientOptions;
@@ -1472,6 +1492,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public synthetic fun withTrace (Lcom/ditchoom/quic/Tracing;)Lcom/ditchoom/quic/QuicOptions;
 	public fun withUdpBatching (Lcom/ditchoom/quic/tuning/UdpBatching;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withUdpBatching (Lcom/ditchoom/quic/tuning/UdpBatching;)Lcom/ditchoom/quic/QuicOptions;
+	public final fun withoutClientIdentity ()Lcom/ditchoom/quic/QuicClientOptions;
 }
 
 public final class com/ditchoom/quic/QuicClientOptions$Companion {
@@ -2857,8 +2878,22 @@ public abstract interface class com/ditchoom/quic/QuicRefusal$Option : com/ditch
 public abstract interface class com/ditchoom/quic/QuicRefusal$Option$ClientAuth : com/ditchoom/quic/QuicRefusal$Option {
 }
 
+public final class com/ditchoom/quic/QuicRefusal$Option$ClientAuth$FreshHandshakeRequired : com/ditchoom/quic/QuicRefusal$Option$ClientAuth {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$ClientAuth$FreshHandshakeRequired;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicRefusal$Option$ClientAuth$RequiredNotEnforced : com/ditchoom/quic/QuicRefusal$Option$ClientAuth {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$ClientAuth$RequiredNotEnforced;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Option$ClientAuth$ServerVerificationRequired : com/ditchoom/quic/QuicRefusal$Option$ClientAuth {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$ClientAuth$ServerVerificationRequired;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

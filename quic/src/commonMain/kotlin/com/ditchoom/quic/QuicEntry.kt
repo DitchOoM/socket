@@ -33,7 +33,7 @@ sealed interface QuicConnect<out T> {
     /** Why there is no connection. */
     sealed interface NotConnected : QuicConnect<Nothing>
 
-    /** Nothing was opened: [refusal] says which option value cannot be honoured here. */
+    /** The attempt sent no handshake. [refusal] says which option or identity could not be used. */
     @Value
     class Refused(
         val refusal: QuicRefusal,

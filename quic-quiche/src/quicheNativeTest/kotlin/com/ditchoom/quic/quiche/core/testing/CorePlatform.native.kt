@@ -20,6 +20,9 @@ import kotlin.native.concurrent.Worker
 
 // The platform calls the shared core suites (src/coreTest) make, on Kotlin/Native.
 
+/** A test certificate, its key or a PKCS#12 store from the platform's test resources. */
+internal fun testCertBytes(name: String): ByteArray = NativeTestFiles.readBytes(nativeCertPath(name))
+
 internal fun platformQuicheApi(): QuicheApi = TapeBook.api(CinteropQuicheApi)
 
 internal fun platformTlsConfig(): QuicTlsConfig = nativeCoreTls()

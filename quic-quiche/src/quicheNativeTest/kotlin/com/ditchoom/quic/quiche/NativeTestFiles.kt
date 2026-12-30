@@ -70,9 +70,11 @@ internal object NativeTestFiles {
     }
 
     /** The text of the file at [path]. */
-    fun readText(path: String): String =
+    fun readText(path: String): String = readBytes(path).decodeToString()
+
+    fun readBytes(path: String): ByteArray =
         memScoped {
-            val file = fopen(path, "r") ?: throw AssertionError("cannot open $path")
+            val file = fopen(path, "rb") ?: throw AssertionError("cannot open $path")
             try {
                 val chunkSize = 65536
                 val chunk = allocArray<ByteVar>(chunkSize)
@@ -82,7 +84,7 @@ internal object NativeTestFiles {
                     if (n <= 0) break
                     bytes += chunk.readBytes(n)
                 }
-                bytes.decodeToString()
+                bytes
             } finally {
                 fclose(file)
             }

@@ -151,6 +151,13 @@ class CoreOptionRefusalTests {
         }
 
     @Test
+    fun aClientIdentityWithNoServerCheckIsRefusedBeforeSetup() {
+        val refusal = refusedConnect(traced.withClientIdentity(platformTlsConfig().identity))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.ServerVerificationRequired, refusal)
+        assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
+    }
+
+    @Test
     fun aStandbyLinkIsRefusedBecauseTheCoreHoldsNone() {
         val refusal = refusedConnect(traced.withStandbyLink(StandbyLink.KeepReady))
         assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, refusal)
@@ -209,6 +216,7 @@ class CoreOptionRefusalTests {
                 "keepAlive",
                 "idleTimeout",
                 "certificateCheck",
+                "clientIdentity",
             )
         val honoured =
             setOf(

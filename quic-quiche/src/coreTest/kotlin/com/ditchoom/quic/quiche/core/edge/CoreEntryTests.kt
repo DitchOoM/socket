@@ -175,7 +175,7 @@ class CoreEntryTests {
                 ) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
-            // A server has no standby link to ask for; a certificate it cannot insist on is what every runtime refuses it.
+            // A server must name the authorities it trusts for client certificates.
             val insisting = platformTlsConfig().withClientAuth(ClientAuth.Required(ClientTrust.System))
             val serve =
                 serveQuicOnCore(
@@ -184,7 +184,7 @@ class CoreEntryTests {
                     serverOptions.forServer(),
                     memory = leakedMemory(),
                 ) { ran++ }
-            assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.RequiredNotEnforced, assertIs<QuicServe.Refused>(serve).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed, assertIs<QuicServe.Refused>(serve).refusal)
             assertEquals(0, ran)
         }
 

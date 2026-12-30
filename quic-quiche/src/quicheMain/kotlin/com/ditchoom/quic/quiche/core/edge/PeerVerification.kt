@@ -30,17 +30,17 @@ internal fun applyClientOptions(
     }
 }
 
-/** Copied at completion only when [ServerCheck] will read it: a pin, a verifier, or the platform's store after the handshake. */
+/** Pins, app verifiers and some system stores require the chain after TLS. */
+internal fun QuicClientOptions.checksServerAfterHandshake(): Boolean =
+    pinnedLeaves(this).isNotEmpty() ||
+        verifiersOf(this).isNotEmpty() ||
+        platformChainTrust(this) is PlatformChainTrust.AfterHandshake
+
+/** Copied at completion only when [ServerCheck] will read it. */
 internal fun chainSourceOf(
     options: QuicClientOptions,
     factory: BufferFactory,
-): ChainSource {
-    val read =
-        pinnedLeaves(options).isNotEmpty() ||
-            verifiersOf(options).isNotEmpty() ||
-            platformChainTrust(options) is PlatformChainTrust.AfterHandshake
-    return if (read) ChainSource.Copied(factory) else ChainSource.NotAsked
-}
+): ChainSource = if (options.checksServerAfterHandshake()) ChainSource.Copied(factory) else ChainSource.NotAsked
 
 /** Who checks the server [options] ask for: the connect where it reads the [chain] the handshake copied, TLS where nothing is left to read. */
 @OptIn(InsecureTlsApi::class)
