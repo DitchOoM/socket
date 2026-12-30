@@ -303,7 +303,7 @@ internal class JvmTlsHandler(
             is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
         }
 
-    /** A client's refused chain, or a required certificate it did not send, as [ClientCertificateRejectedException]; null for any other failure. */
+    /** A client's refused chain, or a required certificate it did not send, as [TransportFailure.Tls.ClientCertificateRejected]; null for any other failure. */
     private fun clientChainRejection(
         failure: Throwable,
         clientTrust: TrustStoreUsed?,

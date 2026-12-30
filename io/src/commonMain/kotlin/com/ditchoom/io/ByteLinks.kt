@@ -8,7 +8,7 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.sansio.LinkMemory
 
 /**
- * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [receive] and [receiveEach].
+ * The receiving half of a link of ordered bytes. Read it with [read] and [readEach]: as bytes, or with a decoder message by message.
  * Bytes a read leaves are the next one's, whichever of these it is. A link has one reader at a time: a read started while another runs, its block included, throws
  * [ReadInProgress].
  */
@@ -18,7 +18,7 @@ interface ByteIn {
     /** How long a read waits for bytes when the call names no other policy. */
     val readPolicy: Deadline
 
-    /** The largest message [receive] takes when the call names no other bound; 4 MiB unless the link was configured otherwise. */
+    /** The largest message a [read] with a decoder takes when the call names no other bound; 4 MiB unless the link was configured otherwise. */
     val maxFrameBytes: ByteCount get() = DEFAULT_MAX_FRAME_BYTES
 
     /** What the read verbs are inlined over. */

@@ -14,6 +14,11 @@ import java.lang.invoke.MethodHandle
 
 /** The battery of a Mac (`IOKit/ps/IOPowerSources.h`) or a Windows machine (`GetSystemPowerStatus`), by foreign calls into the system's own libraries. */
 internal object OsBattery {
+    init {
+        // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+        MemorySegment.NULL.address().let { }
+    }
+
     private const val NONE = -1
     private const val UNKNOWN = -2
 

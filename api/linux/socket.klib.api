@@ -187,7 +187,6 @@ final enum class com.ditchoom.transport/SocketOperation : kotlin/Enum<com.ditcho
 
 final enum class com.ditchoom.transport/TlsIdentityFault : kotlin/Enum<com.ditchoom.transport/TlsIdentityFault> { // com.ditchoom.transport/TlsIdentityFault|null[0]
     enum entry ClientAuthOptionalUnsupported // com.ditchoom.transport/TlsIdentityFault.ClientAuthOptionalUnsupported|null[0]
-    enum entry ClientIdentityUnsupported // com.ditchoom.transport/TlsIdentityFault.ClientIdentityUnsupported|null[0]
     enum entry Incomplete // com.ditchoom.transport/TlsIdentityFault.Incomplete|null[0]
     enum entry KeyDoesNotMatch // com.ditchoom.transport/TlsIdentityFault.KeyDoesNotMatch|null[0]
     enum entry PemUnsupportedOnPlatform // com.ditchoom.transport/TlsIdentityFault.PemUnsupportedOnPlatform|null[0]
@@ -3290,23 +3289,6 @@ sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/
             final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.Read.toString|toString(){}[0]
         }
 
-        final class StreamOpen : com.ditchoom.transport/TransportFailure.Timeout { // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen|null[0]
-            constructor <init>(kotlin.time/Duration, com.ditchoom.io/LocalStall) // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.<init>|<init>(kotlin.time.Duration;com.ditchoom.io.LocalStall){}[0]
-
-            final val deadline // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.deadline|{}deadline[0]
-                final fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.deadline.<get-deadline>|<get-deadline>(){}[0]
-            final val description // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.description|{}description[0]
-                final fun <get-description>(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.description.<get-description>|<get-description>(){}[0]
-            final val kind // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.kind.<get-kind>|<get-kind>(){}[0]
-            final val localStall // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.localStall|{}localStall[0]
-                final fun <get-localStall>(): com.ditchoom.io/LocalStall // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.localStall.<get-localStall>|<get-localStall>(){}[0]
-
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.transport/TransportFailure.Timeout.StreamOpen.toString|toString(){}[0]
-        }
-
         final class Write : com.ditchoom.transport/TransportFailure.Timeout { // com.ditchoom.transport/TransportFailure.Timeout.Write|null[0]
             constructor <init>(kotlin.time/Duration, com.ditchoom.io/LocalStall, kotlin/Long) // com.ditchoom.transport/TransportFailure.Timeout.Write.<init>|<init>(kotlin.time.Duration;com.ditchoom.io.LocalStall;kotlin.Long){}[0]
 
@@ -3913,6 +3895,19 @@ final class com.ditchoom.transport/Connected : com.ditchoom.sansio/Fact, com.dit
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Connected.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Connected.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Connected.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.transport/ConnectionArrival { // com.ditchoom.transport/ConnectionArrival|null[0]
+    constructor <init>(kotlin/Long, com.ditchoom.sansio/Where.Link, com.ditchoom.transport/ConnectionScope) // com.ditchoom.transport/ConnectionArrival.<init>|<init>(kotlin.Long;com.ditchoom.sansio.Where.Link;com.ditchoom.transport.ConnectionScope){}[0]
+
+    final val at // com.ditchoom.transport/ConnectionArrival.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/ConnectionArrival.at.<get-at>|<get-at>(){}[0]
+    final val number // com.ditchoom.transport/ConnectionArrival.number|{}number[0]
+        final fun <get-number>(): kotlin/Long // com.ditchoom.transport/ConnectionArrival.number.<get-number>|<get-number>(){}[0]
+    final val owner // com.ditchoom.transport/ConnectionArrival.owner|{}owner[0]
+        final fun <get-owner>(): com.ditchoom.transport/ConnectionScope // com.ditchoom.transport/ConnectionArrival.owner.<get-owner>|<get-owner>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.transport/ConnectionArrival.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport/ConnectionScope { // com.ditchoom.transport/ConnectionScope|null[0]

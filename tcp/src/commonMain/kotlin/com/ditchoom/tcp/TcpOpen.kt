@@ -31,12 +31,13 @@ import kotlin.contracts.contract
  * itself (the peer closed it, an error) leaves the owner too. Or answers why there is none: [com.ditchoom.transport.NotOpened]
  * (refused, no route, no such name, no answer within [TransportConfig.connectTimeout], a handshake that failed),
  * [com.ditchoom.transport.Untrusted] (the certificate), [com.ditchoom.transport.NoCommonProtocol] (the server took none of the
- * offered ALPN protocols), or [com.ditchoom.transport.ScopeEnded] (this owner began to end, so nothing was dialled). Only a
+ * offered ALPN protocols), [com.ditchoom.transport.ScopeEnded] (this owner began to end, so nothing was dialled), or
+ * [com.ditchoom.outcome.End.Threw] (code of yours that the dial runs threw, such as a certificate check or an interceptor, or our own did). Only a
  * cancellation raises. [onThrow] is what a throw out of the connection's frame callback or handler does, unless the open says otherwise.
  *
- * ```
+ * ```kotlin
  * connectionScope {
- *     val connection = connectTcp(Dial("example.com", 7000)).orReturn { return it }
+ *     val connection = connectTcp(Dial("example.com", 7000)).orReturn { return@connectionScope println(it) }
  * }
  * ```
  */
@@ -50,14 +51,14 @@ suspend fun ConnectionScope.connectTcp(
 
 /**
  * [connectTcp] on this owner, then [block] with the connection as its receiver. When [block] ends the connection ends: gracefully
- * after a return (this waits for it, within [Shutdown.Graceful]'s default limit), gracefully in the background after a
- * cancellation (the caller leaves at once), and as [onThrow] says after a throw (which goes on to the caller): a reset with no
+ * in the background after a return or a cancellation (this answers at once; call `close(Shutdown.Graceful())` as the block's last line to wait for
+ * the goodbye and read its report), and as [onThrow] says after a throw (which goes on to the caller): a reset with no
  * close_notify for [OnThrow.Cut], a graceful close for [OnThrow.Finish]. The failure is only the connect's; [block] did not run
  * then. What [block] answers is its own value, never flattened into the result.
  *
- * ```
+ * ```kotlin
  * connectionScope {
- *     connectTcp(Dial("example.com", 7000)) { write("HELLO\n", LineCodec) }.orReturn { return log(it) }
+ *     connectTcp(Dial("example.com", 7000)) { write { writeText("HELLO\n") } }.orReturn { return@connectionScope println(it) }
  * }
  * ```
  */
@@ -131,14 +132,14 @@ private fun TcpConnection.throwEnded(thrown: Throwable) {
  * Binds a TCP server at [at] ([BindTo.Ephemeral] takes any free port, read [TcpListener.port]; [backlog] is how many
  * unaccepted connections the system queues) and answers it, or why nothing is bound: [com.ditchoom.transport.NotBound], or
  * [com.ditchoom.transport.ScopeEnded] when this owner began to end. [config], [options] and [tls] apply to every accepted connection; with
- * a [TlsServerConfig] as `tls` each completes a TLS handshake first, and a platform that cannot answers `NotBound` with
- * [com.ditchoom.transport.ConnectionFailureReason.TlsIdentityUnusable]. The server and, unless `serve` picks a group for them, the
+ * a [TlsServerConfig] as `tls` each completes a TLS handshake first, and a certificate or a key that cannot be used answers `NotBound` with
+ * [com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable]. The server and, unless `serve` picks a group for them, the
  * connections it accepts belong to this owner: its shutdown stops accepting and ends them.
  *
- * ```
+ * ```kotlin
  * connectionScope {
- *     val server = bindTcp(BindTo.Ephemeral).orReturn { return it }
- *     server.serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } }
+ *     val server = bindTcp(BindTo.Ephemeral).orReturn { return@connectionScope println(it) }
+ *     server.serve { readEach { write(this) } }
  * }
  * ```
  */
@@ -155,9 +156,9 @@ suspend fun ConnectionScope.bindTcp(
  * [bindTcp] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. Answers
  * [block]'s value, or why nothing was bound.
  *
- * ```
+ * ```kotlin
  * connectionScope {
- *     bindTcp(BindTo.anyAddress(Port(7000))) { serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } } }
+ *     bindTcp(BindTo.anyAddress(Port(7000))) { serve { readEach { write(this) } } }
  * }
  * ```
  */

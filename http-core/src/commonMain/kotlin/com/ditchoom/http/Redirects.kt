@@ -174,7 +174,7 @@ public sealed interface NotFollowed {
 
 /**
  * The way a call went: every redirect followed ([hops], in order; empty when the first answer was the answer), and, when the
- * answer is itself a redirect, why it was not followed ([notFollowed]).
+ * answer is itself a redirect, why it was not followed ([Stopped.why]).
  */
 @ExperimentalHttpApi
 public sealed interface RedirectChain {

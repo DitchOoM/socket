@@ -11,8 +11,8 @@ import kotlin.jvm.JvmInline
  * What one read of a [QuicReadSeam] came to: the value its block made of the bytes, or why there were none. The
  * buffer the block saw is already back with the stream. No outcome of a read is an exception.
  *
- * ```
- * val user = receive.read { parse(it) }.getOrElse { why -> return failed(why) }
+ * ```kotlin given="receive: QuicReceiveStream, parse: (com.ditchoom.io.Lent) -> String"
+ * val user = receive.read { parse(this) }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * A read that returns a value without waiting allocates nothing for it.

@@ -138,7 +138,7 @@ open class SocketReads(
     }
 
     /**
-     * A loop callback (see [receiveFrames]) held its thread for [held], over the [bound] it is allowed: told to the observer as
+     * A loop callback (see `receiveFrames`) held its thread for [held], over the [bound] it is allowed: told to the observer as
      * [StepHeld] at [StepSite.LoopCallback], nothing when none watches.
      */
     fun loopCallbackHeld(
@@ -155,7 +155,7 @@ open class SocketReads(
         if (counted is LinkTally.On) counted.end.tell { at -> LoopLate(report.late, report.bound, at) }
     }
 
-    /** [count] bytes of replies left through [receiveFrames]: counted as sent for the observer, as the send verbs count theirs. */
+    /** [count] bytes of replies left through `receiveFrames`: counted as sent for the observer, as the send verbs count theirs. */
     fun repliesSent(count: Long) {
         val counted = tally
         if (counted is LinkTally.On) {

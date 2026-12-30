@@ -37,7 +37,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * A carrier says only what is its own: its codes ([codeOf]), its memory, and where they differ from the defaults, what an open that
  * brought no stream reads as ([failureOf]) and a link better than the stream's own calls ([onLink]).
  *
- * ```
+ * ```kotlin skip="the relay is a made-up protocol"
  * class RelayTransport(private val relay: Relay) : StreamsTransport<RelayCode, RelayStream>(relay, relay.clock) {
  *     override val memory get() = relay.memory
  *
@@ -61,11 +61,11 @@ abstract class StreamsTransport<C : StreamCode, S>(
     protected abstract fun codeOf(code: EndCode): C
 
     /** What a run answers when no stream was opened, for [why]. */
-    protected open fun failureOf(why: StreamOpen.NotOpened): Failure =
+    protected open fun failureOf(why: StreamNotOpened): Failure =
         when (why) {
-            is StreamOpen.NotOpened.ConnectionEnded -> why.end
-            StreamOpen.NotOpened.DeadlinePassed -> Busy(BusyKind.Streams)
-            is StreamOpen.NotOpened.Intercepted -> why.failure
+            is StreamNotOpened.ConnectionEnded -> why.end
+            StreamNotOpened.DeadlinePassed -> Busy(BusyKind.Streams)
+            is StreamNotOpened.Intercepted -> why.failure
         }
 
     /** Gives [stream], fresh from its open, to a link and runs [pump] on it, which closes the link. The default goes through the stream's own calls. */
@@ -79,7 +79,7 @@ abstract class StreamsTransport<C : StreamCode, S>(
             session.dialUnlessAbandoned<Outcome<S>>(Outcome.failed(End.WeFinished)) {
                 when (val opened = streams.open()) {
                     is StreamOpen.Opened -> Outcome.ok(opened.stream)
-                    is StreamOpen.NotOpened -> Outcome.failed(failureOf(opened))
+                    is StreamNotOpened -> Outcome.failed(failureOf(opened))
                 }
             }
         val stream = dialed.getOrElse { return it }

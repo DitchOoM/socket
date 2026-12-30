@@ -45,8 +45,8 @@ class TlsConfig private constructor(
     fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols, clientIdentity)
 
     /**
-     * This config presenting [identity] to a server that asks for a certificate (mutual TLS). A connect whose identity
-     * cannot be used answers [ConnectionFailureReason.TlsIdentityUnusable] with the [TlsIdentityFault].
+     * This config presenting [identity] to a server that asks for a certificate (mutual TLS).
+     * A connect whose identity cannot be used answers [TransportFailure.Tls.IdentityUnusable][com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable] with the [TlsIdentityFault].
      */
     fun withClientIdentity(identity: TlsIdentity): TlsConfig =
         TlsConfig(certificateCheck, applicationProtocols, ClientIdentityUse.Presents(identity))

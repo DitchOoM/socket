@@ -52,7 +52,7 @@ internal class Http3ServerRequest(
     override fun trailers(): Trailers = content.trailers()
 
     /**
-     * The request body, with every [ByteIn] verb as a socket's: each read lends the next piece as it arrived, a DATA
+     * The request body, with every [ByteIn][com.ditchoom.io.ByteIn] verb as a socket's: each read lends the next piece as it arrived, a DATA
      * frame's payload or part of one, and the end of the body is [End.PeerFinished]. A trailing HEADERS frame is decoded
      * into [trailers] and ends the body; unknown frames are skipped (RFC 9114 §9). A body the peer got wrong fails its
      * read with the [Http3StreamException], again on every later read. The bytes lent are the stream's own, valid only

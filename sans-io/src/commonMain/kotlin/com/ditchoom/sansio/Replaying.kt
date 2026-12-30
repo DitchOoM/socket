@@ -38,7 +38,7 @@ public sealed interface SentBytes {
 }
 
 /**
- * Whether the sessions run on a transport keep their replay inputs ([Replay.Inputs]) in a recorder: [Off] (the default: one
+ * Whether the sessions run on a transport keep their replay inputs ([ReplayTraced]) in a recorder: [Off] (the default: one
  * load and one type check at each input, nothing built, no clock read, nothing allocated) or [On]. Runtimes read it
  * ([Transport.replay]); apps use `withReplay`.
  */

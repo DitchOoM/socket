@@ -188,7 +188,7 @@ class PosixDurabilityTests {
             val dir = newTempDir()
             val (pid, said) = child(dir)
             try {
-                assertEquals("FileLock(path=$dir) / Failure/FileFailure.Locked(path=$dir)", said)
+                assertEquals("FileLock(path=$dir) / Failure/File/Locked(path=$dir)", said)
                 assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 killed(pid)
@@ -196,7 +196,7 @@ class PosixDurabilityTests {
             val mine = assertIs<FileLock>(ask(dir))
             val (other, refused) = child(dir)
             killed(other)
-            assertEquals("Failure/FileFailure.Locked(path=$dir) / Failure/FileFailure.Locked(path=$dir)", refused)
+            assertEquals("Failure/File/Locked(path=$dir) / Failure/File/Locked(path=$dir)", refused)
             mine.release()
         }
 

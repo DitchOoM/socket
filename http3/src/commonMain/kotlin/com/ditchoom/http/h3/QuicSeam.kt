@@ -22,6 +22,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.io.within
@@ -154,14 +155,14 @@ internal class QuicLink(
     suspend fun openStream(abandoned: ReceiveAbandoned): H3Stream =
         when (val opened = connection.open()) {
             is StreamOpen.Opened -> H3Stream.both(opened.stream, pool, config, watch, abandoned)
-            is StreamOpen.NotOpened -> throw notOpened(opened, StreamDirection.Bidirectional)
+            is StreamNotOpened -> throw notOpened(opened, StreamDirection.Bidirectional)
         }
 
     /** Opens a stream this side only sends on, as [openStream] does. */
     suspend fun openUniStream(): H3Stream =
         when (val opened = connection.openUni()) {
             is StreamOpen.Opened -> H3Stream.sendOnly(opened.stream, pool, config, watch)
-            is StreamOpen.NotOpened -> throw notOpened(opened, StreamDirection.Unidirectional)
+            is StreamNotOpened -> throw notOpened(opened, StreamDirection.Unidirectional)
         }
 
     /**
@@ -202,32 +203,24 @@ internal class QuicLink(
 
     /** The failure a stream that could not be opened raises, told to the observer first. */
     internal suspend fun notOpened(
-        why: StreamOpen.NotOpened,
+        why: StreamNotOpened,
         direction: StreamDirection,
     ): Http3TransportException {
         openFailed(why, direction)
         return Http3TransportException(
             when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitQuicEnd())
-                StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
-                is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
+                is StreamNotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(connection.awaitQuicEnd())
+                StreamNotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
+                is StreamNotOpened.Intercepted -> neverIntercepted()
             },
         )
     }
 
     /** Tells the observer that a [direction] stream could not be opened, for [why]. */
-    internal suspend fun openFailed(
-        why: StreamOpen.NotOpened,
+    internal fun openFailed(
+        why: StreamNotOpened,
         direction: StreamDirection,
-    ) {
-        val told =
-            when (why) {
-                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(connection.awaitQuicEnd())
-                StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.OpenDeadlinePassed
-                is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
-            }
-        watch.tell { StreamOpenFailed(it, direction, told) }
-    }
+    ) = watch.tell { StreamOpenFailed(it, direction, why) }
 }
 
 /** An open on [QuicLink.connection], which has no interceptor around it, was answered by one: it cannot be. */

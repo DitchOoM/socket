@@ -16,7 +16,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  * the set); it is written by hand only where the identity is not a first-byte set alone, as QUIC's is not (see
  * `com.ditchoom.quic.quiche.link.QuicClaim`, which yields 64..79 to TURN ChannelData by source).
  *
- * ```
+ * ```kotlin skip="the claims are of the protocols that share the port"
  * udp.share(scope) {
  *     val quic = claim(QuicClaim)
  *     val stun = claim(StunClaim)

@@ -236,7 +236,9 @@ jobs:
           mkdir -p /tmp/ab
           echo "nproc=$(nproc) load=$(uptime | sed 's/.*average[s]*://')"
           run() { # <tree> <side> <backend>
-            ( cd "$1" && ./gradlew :benchmark-jvm:ciBenchmark -PlinuxTargets=false -PquicheJvmBackend="$3" --no-configuration-cache )
+            # Ends with the stacks of the fork when a benchmark stands still, and not at the job's limit without them.
+            ( cd "$1" && "$GITHUB_WORKSPACE/.github/scripts/bench-run.sh" "/tmp/ab/hang-$2-$3" "/tmp/ab/$2-$3.log" \
+                ./gradlew :benchmark-jvm:ciBenchmark -PlinuxTargets=false -PquicheJvmBackend="$3" --no-configuration-cache )
             cp "$(ls -td "$1"/benchmarks/jvm/build/reports/benchmarks/ci/*/ | head -1)main.json" "/tmp/ab/$2-$3.json"
             # A run that measured nothing is a failure, never "no metric worse": JMH and Gradle both exit 0 when
             # every fork dies (12-05..12-06: 86 UnsupportedClassVersionError a run, all verdicts void).

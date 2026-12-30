@@ -15,7 +15,7 @@ import kotlin.time.Instant
  * that was validated. To require a CA, use [QuicCertificateCheck.Required.withRoots]. In a [QuicCertificateCheck.VerifiersOnly] the
  * verifiers are the only check.
  *
- * A rejection throws [ServerCertificateRejectedException]. A resumed connection's server sends no certificate: the verifiers are asked again,
+ * A rejection fails the connect with [Untrusted][com.ditchoom.transport.Untrusted]. A resumed connection's server sends no certificate: the verifiers are asked again,
  * about the chain that the session's first handshake received. A session is resumed only by a connection with the same verifiers (by `equals`),
  * so give the same verifier to each connection to the same server: a new lambda each time makes each handshake a full one.
  */
@@ -42,7 +42,7 @@ class PeerCertificateChain(
 sealed interface ServerCertVerdict {
     data object Trusted : ServerCertVerdict
 
-    /** Not trusted, for [reason], which the connect's [ServerCertificateRejectedException] carries. */
+    /** Not trusted, for [reason], which the connect's [Untrusted][com.ditchoom.transport.Untrusted] carries. */
     @Value
     class Rejected(
         val reason: String,

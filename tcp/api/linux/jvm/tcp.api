@@ -1,10 +1,3 @@
-public final class com/ditchoom/tcp/Accept {
-	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun getNumber ()J
-	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/tcp/AcceptedTransportKt {
 	public static final fun transport (Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/sansio/Transport;
 }
@@ -801,53 +794,6 @@ public final class com/ditchoom/tcp/TcpConnectionLife$Open : com/ditchoom/tcp/Tc
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/tcp/TcpDelivery {
-}
-
-public final class com/ditchoom/tcp/TcpDelivery$Acked : com/ditchoom/tcp/TcpDelivery$Delivered {
-	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$Acked;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/tcp/TcpDelivery$Delivered : com/ditchoom/tcp/TcpDelivery {
-}
-
-public final class com/ditchoom/tcp/TcpDelivery$NotSent : com/ditchoom/tcp/TcpDelivery$Undelivered {
-	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$NotSent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/tcp/TcpDelivery$Pending : com/ditchoom/tcp/TcpDelivery {
-}
-
-public final class com/ditchoom/tcp/TcpDelivery$Queued : com/ditchoom/tcp/TcpDelivery$Pending {
-	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$Queued;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/tcp/TcpDelivery$Sent : com/ditchoom/tcp/TcpDelivery$Pending {
-	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$Sent;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/tcp/TcpDelivery$SentNoAck : com/ditchoom/tcp/TcpDelivery$Undelivered {
-	public static final field INSTANCE Lcom/ditchoom/tcp/TcpDelivery$SentNoAck;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/tcp/TcpDelivery$Undelivered : com/ditchoom/tcp/TcpDelivery {
 }
 
 public final class com/ditchoom/tcp/TcpException : java/lang/Exception, com/ditchoom/outcome/FailureException {

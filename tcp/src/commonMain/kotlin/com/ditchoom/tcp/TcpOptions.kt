@@ -29,8 +29,8 @@ sealed interface KernelBuffer {
  * value. Small writes always leave at once: TCP_NODELAY is on for every socket and cannot be turned off. Passed as `options` to
  * `connectTcp`, `bindTcp` and `TcpConnection.transport`; a server's options apply to every connection it accepts.
  *
- * ```
- * connectTcp(Dial("example.com", 7000), options = TcpOptions.Default.withReceiveBuffer(4.MiB)) { ... }
+ * ```kotlin
+ * connectTcp(Dial("example.com", 7000), options = TcpOptions.Default.withReceiveBuffer(4.MiB)) { write { writeText("hi") } }
  * ```
  */
 class TcpOptions private constructor(

@@ -48,6 +48,7 @@ internal fun TransportException.asFailure(ourSide: OurSide): Failure =
             when (ourSide) {
                 OurSide.Closed -> LinkFailures.weClosed
                 // Only this side's own teardown throws a close with nothing behind it.
-                OurSide.Open -> if (failure is ClosedFault.Closed && cause == null) LinkFailures.weClosed else LinkFailures.lost
+                // What is left is what the link itself ends with: lost, with the system's own number behind it.
+                OurSide.Open -> if (failure is ClosedFault.Closed && cause == null) LinkFailures.weClosed else linkEnd(this)
             }
     }

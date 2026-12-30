@@ -2,17 +2,26 @@
 
 package com.ditchoom.http.h2.server
 
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ServerSettings
+import com.ditchoom.http.h2.H2StreamReset
+import com.ditchoom.http.h2.Http2
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.MessageShape
 import com.ditchoom.io.testkit.contract.writeMessage
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
@@ -35,6 +44,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -82,6 +93,35 @@ class Http2ServerHandlerTest {
         peer.request(3, end = true)
         assertEquals(2, calls, "the second request reached a handler: the first one's place was freed")
         assertEquals(0, refusals(peer))
+    }
+
+    /** What the handler threw is told: the client hears only INTERNAL_ERROR, and nobody else would ever see the exception. */
+    @Test
+    fun theObserverHearsWhatAHandlerThrew() {
+        val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+        val net = VirtualTransport(VirtualClock())
+        val config =
+            TransportConfig.Default
+                .withEndWork(Dispatchers.Unconfined)
+                .leaked()
+                .observe(AllLayers.Warning, recorder)
+        val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
+        val thrown = IllegalStateException("handler failed")
+        net.watching = config.watch
+        owner.serving(net, Http2ServerOptions.Default) { throw thrown }
+        val peer = Http2ClientPeer(net.open())
+        peer.hello()
+        peer.request(1, end = true)
+        val reset = peer.frames().single { it.type == Http2Peer.RST_STREAM }
+        assertEquals(H2Code.InternalError.wire.toLong(), reset.code)
+        val told =
+            recorder
+                .recording()
+                .of(Http2)
+                .map { it.fact }
+                .filterIsInstance<H2StreamReset>()
+                .single()
+        assertSame(thrown, assertIs<End.Threw>(told.end).cause)
     }
 
     @Test

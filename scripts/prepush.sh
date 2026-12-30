@@ -538,7 +538,7 @@ linux_cheap() {
     cd "$R/wt/harness"
     set -e
     java scripts/CoreDefaultsCheck.java --selftest && java scripts/CoreDefaultsCheck.java --rules=all .
-    for c in EntryPointIsolationCheck DeletedFourXNamesCheck Http3CodecIsolationCheck AllocationGateIsolationCheck OptionsGrowthCheck OwnershipNamesCheck InternalThrowablesCheck LossKindNamesCheck Jdk17LauncherExcludesCheck ClosedInterfacesCheck NoDataCopyCheck OnePublicNameCheck PathTypesCheck MustUseReturnCheck DocNamesCheck EngineApiCheck ByteOutContractCheck SharedStateCheck OwnWorkCheck QueueTurnCheck ClockLookCheck InsecureTlsCheck; do
+    for c in EntryPointIsolationCheck DeletedFourXNamesCheck Http3CodecIsolationCheck AllocationGateIsolationCheck OptionsGrowthCheck OwnershipNamesCheck InternalThrowablesCheck LossKindNamesCheck Jdk17LauncherExcludesCheck ClosedInterfacesCheck NoDataCopyCheck OnePublicNameCheck PathTypesCheck MustUseReturnCheck DocNamesCheck EngineApiCheck ByteOutContractCheck SharedStateCheck OwnWorkCheck QueueTurnCheck ClockLookCheck InsecureTlsCheck KdocLinksCheck MadeCasesCheck; do
       java "scripts/$c.java" --selftest && java "scripts/$c.java" .
     done
     mkdir -p "$out/script-tests"

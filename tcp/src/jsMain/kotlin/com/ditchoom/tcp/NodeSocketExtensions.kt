@@ -50,7 +50,7 @@ internal suspend fun connect(
 ): Socket = connect(wire, tcpOptions, timeout, emptyList(), dialed) {}
 
 /**
- * [connect], where a TLS server's `no_application_protocol` alert fails it with [NoApplicationProtocolException] naming
+ * [connect], where a TLS server's `no_application_protocol` alert fails it with [TransportFailure.Tls.NoApplicationProtocol] naming
  * [offered]. [onCreated] has the socket before it connects.
  */
 internal suspend fun connect(

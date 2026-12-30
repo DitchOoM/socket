@@ -892,7 +892,7 @@ internal abstract class LinuxDatagramChannelCore(
      * This party's departure. If it was the last one out of a closed channel, it releases the
      * descriptor.
      *
-     * The hop off this thread is not decoration: the release ends in [SocketSeat.close],
+     * The hop off this thread is not decoration: the release ends in `SocketSeat.close`,
      * which on the last socket runs `cleanup()`, which `runBlocking`-joins the poller job. A caller
      * that resumed *on* the poller thread — a `Dispatchers.Unconfined` receiver, resumed by the very
      * `deferred.complete()` the poller makes — would otherwise join itself. [NonCancellable] because

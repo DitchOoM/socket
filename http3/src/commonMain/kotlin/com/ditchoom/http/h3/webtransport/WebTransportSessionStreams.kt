@@ -11,6 +11,7 @@ import com.ditchoom.io.FinishAsked
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Offered
 import com.ditchoom.io.SendAfterBlock
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.WorkEnd
@@ -267,7 +268,7 @@ internal class WebTransportSessionStreams(
                     )
                 }
             }
-            is StreamOpen.NotOpened -> notOpened(opened)
+            is StreamNotOpened -> notOpened(opened)
         }
     }
 
@@ -279,7 +280,7 @@ internal class WebTransportSessionStreams(
                 val quic = opened.stream
                 started(RawStream.SendOnly(quic)) { SessionSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
             }
-            is StreamOpen.NotOpened -> notOpened(opened)
+            is StreamNotOpened -> notOpened(opened)
         }
     }
 
@@ -296,12 +297,12 @@ internal class WebTransportSessionStreams(
             is StreamAdoption.SessionEnded -> sessionEnded(adopted.over)
         }
 
-    private fun sessionEnded(over: SessionOver): StreamOpen.NotOpened = StreamOpen.NotOpened.ConnectionEnded(over.end)
+    private fun sessionEnded(over: SessionOver): StreamNotOpened = StreamNotOpened.ConnectionEnded(over.end)
 
-    private suspend fun notOpened(why: StreamOpen.NotOpened): StreamOpen.NotOpened =
+    private suspend fun notOpened(why: StreamNotOpened): StreamNotOpened =
         when (why) {
-            is StreamOpen.NotOpened.ConnectionEnded -> StreamOpen.NotOpened.ConnectionEnded(session.awaitEnd())
-            StreamOpen.NotOpened.DeadlinePassed -> why
-            is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
+            is StreamNotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(session.awaitEnd())
+            StreamNotOpened.DeadlinePassed -> why
+            is StreamNotOpened.Intercepted -> neverIntercepted()
         }
 }

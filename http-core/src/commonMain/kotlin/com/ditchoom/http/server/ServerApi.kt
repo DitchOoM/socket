@@ -10,6 +10,7 @@ import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -92,8 +93,33 @@ public interface ServerExchange {
     /** Head only, the response ends with it (204, 304, an answer to HEAD). */
     public suspend fun respond(head: ResponseHead): Responded
 
+    /** [status] with [fields] and no content, in the version of the request: the short form of the one above. */
+    public suspend fun respond(
+        status: Status,
+        fields: Fields = Fields.Empty,
+    ): Responded = respond(headOf(status, fields))
+
+    /** One shot: [status] with [fields], in the version of the request, then [content]. */
+    public suspend fun respond(
+        status: Status,
+        content: ReadBuffer,
+        fields: Fields = Fields.Empty,
+    ): Responded = respond(headOf(status, fields), content)
+
+    /** Streams the response: [status] with [fields], in the version of the request, then what [body] writes. */
+    public suspend fun respond(
+        status: Status,
+        fields: Fields = Fields.Empty,
+        body: @IoDsl suspend ServerResponseBody.() -> Unit,
+    ): Responded = respond(headOf(status, fields), body)
+
+    private fun headOf(
+        status: Status,
+        fields: Fields,
+    ) = ResponseHead(status, request.head.version, fields)
+
     /**
-     * An interim head (103 Early Hints) before the final response. `100 Continue` is the connection's own (sent when the request's content is first read, and only to a request that expects it), so it is refused here too. A final, 100 or 101 status is [com.ditchoom.http.StatusNotAllowedHere]; a stream that
+     * An interim head (103 Early Hints) before the final response. `100 Continue` is the connection's own (sent when the request's content is first read, and only to a request that expects it), so it is refused here too. A final, 100 or 101 status, and any status once the final response began, is [com.ditchoom.http.StatusNotAllowedHere]; a stream that
      * is over is the end it came to.
      */
     public suspend fun interim(head: ResponseHead): Outcome<Unit>

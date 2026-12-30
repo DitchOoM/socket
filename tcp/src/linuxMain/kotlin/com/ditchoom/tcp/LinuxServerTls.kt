@@ -76,7 +76,7 @@ internal class LinuxServerTls private constructor(
     }
 
     companion object {
-        /** Reads [config]'s identity and trust, once. Throws [TlsIdentityException] for a bad identity or anchors. */
+        /** Reads [config]'s identity and trust, once. Throws [TransportFailure.Tls.IdentityUnusable] for a bad identity or anchors. */
         fun of(config: TlsServerConfig): LinuxServerTls {
             OPENSSL_init_ssl(0u, null)
             val method = TLS_server_method() ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.ServerMethod))

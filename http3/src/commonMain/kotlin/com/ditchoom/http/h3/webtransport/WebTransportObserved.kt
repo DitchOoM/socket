@@ -260,7 +260,7 @@ private fun FactWriter.put(
         is WebTransportFailure.MalformedConnectResponse ->
             group(name, Shown("MalformedConnectResponse")) { put("violation", Foreign(failure.violation.textOr("?"))) }
         WebTransportFailure.ConnectDeadlinePassed -> put(name, Shown("ConnectDeadlinePassed"))
-        is WebTransportFailure.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", Foreign(failure.end.textOr("?"))) }
+        is WebTransportFailure.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", failure.end) }
         is WebTransportFailure.PlatformFailed -> group(name, Shown("PlatformFailed")) { put("detail", Foreign(failure.detail.textOr("?"))) }
         is WebTransportFailure.Offer -> put(name, Shown("Offer"))
     }

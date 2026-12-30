@@ -126,5 +126,5 @@ abstract class ScopedReads
         internal fun hasAll(): Boolean = all == All.Reachable
     }
 
-/** [receive] was given a decoder whose `peekFrameSize` cannot tell where a frame ends in a stream. */
+/** A [read] was given a decoder whose `peekFrameSize` cannot tell where a frame ends in a stream. */
 class DecoderFindsNoFrames internal constructor() : IllegalStateException()

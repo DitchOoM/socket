@@ -344,8 +344,7 @@ private sealed interface Establish {
 }
 
 /** The connection ended, as [end] says, with no session made. */
-private fun connectionEnded(end: QuicConnectionEnd): WebTransportFailure =
-    WebTransportFailure.ConnectionEnded(PlatformDetail.Text(end.toString()), end.asHttp3End().kind)
+private fun connectionEnded(end: QuicConnectionEnd): WebTransportFailure = WebTransportFailure.ConnectionEnded(end.asHttp3End())
 
 /** A CONNECT's fields, or the offered protocol that cannot be encoded. */
 internal sealed interface RequestFields {

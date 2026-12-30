@@ -40,9 +40,9 @@ import kotlin.time.Duration.Companion.seconds
  * The single, immutable, injected-once configuration of a connection. Start from [Default] and change what differs with
  * `with…`; every knob a connection reads lives here, never on a global or a per-call default:
  *
- * ```
+ * ```kotlin
  * val config = TransportConfig.Default.withConnectTimeout(5.seconds)
- * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default) { … }
+ * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default) { write { writeText("hi") } }
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default; see [withBufferFactory] before you pass one).
@@ -266,7 +266,7 @@ class TransportConfig private constructor(
      * On Apple a TCP connect with a check resolves the name itself and dials the address, so a system proxy or a VPN that is chosen by
      * domain name does not see the name and is bypassed.
      *
-     * ```
+     * ```kotlin
      * val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
      * ```
      */
@@ -280,7 +280,7 @@ class TransportConfig private constructor(
      * This configuration going around a VPN as [around] says, whatever the protocol's own default is. Every protocol of this library stays in the
      * VPN by default ([AroundVpn.Never]).
      *
-     * ```
+     * ```kotlin
      * val config = TransportConfig.Default.withAroundVpn(AroundVpn.Allowed)
      * ```
      *
@@ -337,7 +337,7 @@ class TransportConfig private constructor(
      * order, on a lane this call makes: a slow observer loses facts, counted as `Dropped`, and never slows a connection, even at
      * Debug. Several calls add up, each with its own layers and levels; a fact is told to each call that takes it.
      *
-     * ```
+     * ```kotlin given="logger: Observer"
      * val config = TransportConfig.Default.observe(AllLayers.Info, logger)
      * ```
      */
@@ -351,10 +351,10 @@ class TransportConfig private constructor(
      * This configuration keeping what [layers] show in [recorder], stamped on [clocks]'s monotonic clock, made as this
      * config's disclosure says (hosts, paths and topics shown; credentials, query and header values hidden; message bytes
      * never). Nothing is written or sent anywhere by itself. A recorder's budget is its own: when it is spent it does as its
-     * [WhenFull] says, and no connection waits. Several calls add up. With none (the default) nothing is built and no clock
+     * [WhenFull][com.ditchoom.sansio.WhenFull] says, and no connection waits. Several calls add up. With none (the default) nothing is built and no clock
      * is read.
      *
-     * ```
+     * ```kotlin skip="Mqtt is a layer of another library"
      * val recorder = Recorder(8.MiB, WhenFull.DropOldest)
      * val config = TransportConfig.Default.observe(Mqtt.Debug + Tcp.Warning, recorder)
      * ```
@@ -385,7 +385,10 @@ class TransportConfig private constructor(
      * both are open. The call does not wait for that close, and a connection that an attempt makes after the answer is closed too.
      * The same goes for a stream, a session and a response, which are cut with their protocol's cancel code.
      *
-     * ```
+     * ```kotlin
+     * import com.ditchoom.sansio.call.RetryPolicy
+     * import com.ditchoom.sansio.call.retry
+     *
      * val base = TransportConfig.Default
      * val config = base.withInterceptor(retry(RetryPolicy.Default, base.clock))
      * ```
@@ -422,7 +425,7 @@ class TransportConfig private constructor(
 
     /**
      * This configuration whose facts carry passwords, tokens and every query and header value in clear text. For an
-     * internal run on a real network; a simulated network ([withNetwork] of a test's `FakeNetwork`) shows everything by itself.
+     * internal run on a real network; a simulated network (a test's `FakeNetwork`) shows everything by itself.
      */
     @ShowsSecrets
     @ExperimentalSansIoApi
@@ -441,8 +444,8 @@ class TransportConfig private constructor(
      * hard one; an embedder that manages limits itself opts out with [DescriptorLimitPolicy.LeaveAsIs]. Either way a bind
      * that finds the limit below 4096 tells the observer a [DescriptorLimitLow].
      *
-     * ```
-     * bindTcp(BindTo.anyAddress(Port(7000)), TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs))
+     * ```kotlin
+     * bindTcp(BindTo.anyAddress(Port(7000)), TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs)) { serve { readEach { write(this) } } }
      * ```
      */
     fun withDescriptorLimit(policy: DescriptorLimitPolicy): TransportConfig = with(descriptorLimit = policy)
@@ -636,7 +639,7 @@ fun interface RedialHints {
  * What a connection reads with: [Default], changed by [withReadBufferSize], which answers a new value. A TCP connection's socket
  * options (TCP_NODELAY, the kernel buffers) are `:tcp`'s `TcpOptions`.
  *
- * ```
+ * ```kotlin
  * TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize(128.KiB))
  * ```
  */

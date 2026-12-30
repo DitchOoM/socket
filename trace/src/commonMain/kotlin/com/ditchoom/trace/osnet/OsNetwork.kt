@@ -190,7 +190,7 @@ public enum class CellularRoaming {
  *
  * Sealed rather than an enum because the platforms name far more technologies than are worth
  * branching on: the ones a walk reads are typed, and anything else keeps the platform's own label as
- * diagnostic detail — the same stance [TracedNetworkKind.Other]`TracedNetworkKind.Other`
+ * diagnostic detail — the same stance [TracedNetworkKind.Other][com.ditchoom.trace.net.TracedNetworkKind.Other]
  * takes, and for the same reason.
  */
 public sealed interface CellularBearer {

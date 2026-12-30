@@ -28,7 +28,7 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
  * The quiche one traced connection's parts call: [api], with every call that changes the connection and that no other
  * record of its flight says recorded as a [DriverCall] ([connSend] and [connRecv] only say when the path or the room changes; the
  * datagrams, writes, timeouts, closes and ids are recorded where they are made). A connection whose trace is off is
- * composed around [api] itself ([recordedBy]), so nothing of this is on its way.
+ * composed around [api] itself, so nothing of this is on its way.
  */
 @Confined
 internal class RecordedCalls(

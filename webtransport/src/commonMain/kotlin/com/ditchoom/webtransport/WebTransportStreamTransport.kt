@@ -19,10 +19,10 @@ import com.ditchoom.transport.InternalSocketApi
  * a protocol's session over it until the stream ends. A reconnect opens the next stream in the same WebTransport session; once that has
  * ended, every run answers how it ended.
  *
- * ```
+ * ```kotlin skip="the session is the protocol's own"
  * connectWebTransport(Http3WebTransport(Quiche), url) {   // in a page: BrowserWebTransport()
  *     val closed = session.runOn(streamTransport())
- * }.orReturn { return it }
+ * }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * The machine's `Mark.Finished` is our FIN, `Want.stop(code)` is STOP_SENDING and `Next.abort(code)` resets both directions with `code`; a

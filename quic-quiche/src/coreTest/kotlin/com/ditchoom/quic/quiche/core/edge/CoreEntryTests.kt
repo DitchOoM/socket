@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
@@ -192,7 +193,7 @@ class CoreEntryTests {
     fun aClientThatRefusesStreamsAdvertisesZeroAndOneThatAcceptsTakesThem() =
         recordedBlocking {
             serving(serverOptions.forServer()) { listener ->
-                val opens = CompletableDeferred<List<StreamOpen.NotOpened>>()
+                val opens = CompletableDeferred<List<StreamNotOpened>>()
                 val serving =
                     launch {
                         listener.serve {
@@ -203,8 +204,8 @@ class CoreEntryTests {
                         }
                     }
                 val refusing = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("refused: $it") }
-                assertEquals<List<StreamOpen.NotOpened>>(
-                    listOf(StreamOpen.NotOpened.DeadlinePassed, StreamOpen.NotOpened.DeadlinePassed),
+                assertEquals<List<StreamNotOpened>>(
+                    listOf(StreamNotOpened.DeadlinePassed, StreamNotOpened.DeadlinePassed),
                     withTimeout(WAIT) { opens.await() },
                     "a client's default refuses both kinds: the server can open none",
                 )

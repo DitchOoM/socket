@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
@@ -139,6 +140,6 @@ private class CallsOnly(
     override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
         when (val opened = inner.open(wait)) {
             is StreamOpen.Opened -> StreamOpen.Opened(object : QuicStream by opened.stream {})
-            is StreamOpen.NotOpened -> opened
+            is StreamNotOpened -> opened
         }
 }

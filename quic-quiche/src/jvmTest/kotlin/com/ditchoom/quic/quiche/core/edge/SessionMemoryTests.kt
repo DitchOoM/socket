@@ -6,10 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.offering
+import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
+import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trust.QuicCertificateCheck
@@ -29,6 +33,34 @@ import kotlin.time.TestTimeSource
 class SessionMemoryTests {
     private val options = QuicClientOptions.Default.withApplicationProtocols(listOf(ApplicationProtocol("test")))
     private val key = QuicSessionKey.of(Host("example.test"), Port(443), options)
+
+    /** An app names the protocols where it connects, not in the options: its key is the one the library asks its cache with. */
+    @Test
+    fun theKeyAnAppMakesIsTheKeyTheLibraryUses() {
+        val asked = ArrayList<QuicSessionKey>()
+        val cache =
+            object : QuicSessionCache {
+                override fun take(server: QuicSessionKey): QuicSessionTicketState {
+                    asked += server
+                    return QuicSessionTicketState.NotIssued
+                }
+
+                override fun keep(
+                    server: QuicSessionKey,
+                    ticket: QuicSessionTicket,
+                ) = Unit
+
+                override fun restore(
+                    server: QuicSessionKey,
+                    ticket: QuicSessionTicket,
+                ) = Unit
+            }
+        val alpn = Alpn("test", "test/2")
+        val ofTheApp = QuicClientOptions.Default.withSessionStore(QuicSessionStore.Supplied(cache))
+        // What `connectQuic` hands its engine.
+        sessionPlan(ofTheApp.offering(alpn), Host("example.test"), Port(443)).let { }
+        assertEquals(listOf(QuicSessionKey.of(Host("example.test"), Port(443), alpn, ofTheApp)), asked)
+    }
 
     @Test
     fun aTicketIsTakenOnceAndTheNewestReplacesTheOlder() {

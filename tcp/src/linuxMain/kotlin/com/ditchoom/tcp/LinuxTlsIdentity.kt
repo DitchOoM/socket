@@ -22,7 +22,7 @@ import kotlinx.cinterop.toCPointer
 /**
  * Gives [context] (a server's) or [connection] (one client connection's) the certificate chain and private key of [identity].
  * The buffers are read from their positions to their limits, copied by the TLS library, and not kept. Throws
- * [TlsIdentityException] with the fault the identity has.
+ * [TransportFailure.Tls.IdentityUnusable] with the fault the identity has.
  */
 internal fun useIdentity(
     identity: TlsIdentity,

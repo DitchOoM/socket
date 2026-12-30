@@ -492,6 +492,11 @@ public final class com/ditchoom/io/FlowLinesKt {
 	public static final fun lines (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
 }
 
+public final class com/ditchoom/io/ForeignMemory {
+	public static final field INSTANCE Lcom/ditchoom/io/ForeignMemory;
+	public final fun first ()V
+}
+
 public abstract interface class com/ditchoom/io/GaugeTicket {
 	public abstract fun stopped ()V
 }
@@ -1179,19 +1184,11 @@ public abstract interface class com/ditchoom/io/StreamCode {
 	public abstract fun getEnd ()Lcom/ditchoom/outcome/EndCode;
 }
 
-public abstract interface class com/ditchoom/io/StreamOpen {
-	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+public abstract interface class com/ditchoom/io/StreamNotOpened : com/ditchoom/io/StreamOpen, com/ditchoom/outcome/Failure {
 }
 
-public final class com/ditchoom/io/StreamOpen$DefaultImpls {
-	public static fun fold (Lcom/ditchoom/io/StreamOpen;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/io/StreamOpen$NotOpened : com/ditchoom/io/StreamOpen {
-}
-
-public final class com/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded : com/ditchoom/io/StreamOpen$NotOpened {
-	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded;
+public final class com/ditchoom/io/StreamNotOpened$ConnectionEnded : com/ditchoom/io/StreamNotOpened {
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/io/StreamNotOpened$ConnectionEnded;
 	public static fun constructor-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/End;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (Lcom/ditchoom/outcome/End;Ljava/lang/Object;)Z
@@ -1199,6 +1196,8 @@ public final class com/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded : com/di
 	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static fun fold-impl (Lcom/ditchoom/outcome/End;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public static fun getKind-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public static fun hashCode-impl (Lcom/ditchoom/outcome/End;)I
 	public fun toString ()Ljava/lang/String;
@@ -1206,20 +1205,21 @@ public final class com/ditchoom/io/StreamOpen$NotOpened$ConnectionEnded : com/di
 	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/End;
 }
 
-public final class com/ditchoom/io/StreamOpen$NotOpened$DeadlinePassed : com/ditchoom/io/StreamOpen$NotOpened {
-	public static final field INSTANCE Lcom/ditchoom/io/StreamOpen$NotOpened$DeadlinePassed;
+public final class com/ditchoom/io/StreamNotOpened$DeadlinePassed : com/ditchoom/io/StreamNotOpened {
+	public static final field INSTANCE Lcom/ditchoom/io/StreamNotOpened$DeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/StreamOpen$NotOpened$DefaultImpls {
-	public static fun fold (Lcom/ditchoom/io/StreamOpen$NotOpened;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+public final class com/ditchoom/io/StreamNotOpened$DefaultImpls {
+	public static fun fold (Lcom/ditchoom/io/StreamNotOpened;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/io/StreamOpen$NotOpened$Intercepted : com/ditchoom/io/StreamOpen$NotOpened {
-	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/io/StreamOpen$NotOpened$Intercepted;
+public final class com/ditchoom/io/StreamNotOpened$Intercepted : com/ditchoom/io/StreamNotOpened {
+	public static final synthetic fun box-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/io/StreamNotOpened$Intercepted;
 	public static fun constructor-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (Lcom/ditchoom/outcome/Failure;Ljava/lang/Object;)Z
@@ -1227,11 +1227,21 @@ public final class com/ditchoom/io/StreamOpen$NotOpened$Intercepted : com/ditcho
 	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static fun fold-impl (Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public static fun getKind-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public static fun hashCode-impl (Lcom/ditchoom/outcome/Failure;)I
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Lcom/ditchoom/outcome/Failure;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/Failure;
+}
+
+public abstract interface class com/ditchoom/io/StreamOpen {
+	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/StreamOpen$DefaultImpls {
+	public static fun fold (Lcom/ditchoom/io/StreamOpen;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/StreamOpen$Opened : com/ditchoom/io/StreamOpen {
@@ -1254,7 +1264,7 @@ public abstract class com/ditchoom/io/StreamsTransport : com/ditchoom/sansio/Tra
 	public fun <init> (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/sansio/Clock;)V
 	protected abstract fun codeOf (Lcom/ditchoom/outcome/EndCode;)Lcom/ditchoom/io/StreamCode;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
-	protected fun failureOf (Lcom/ditchoom/io/StreamOpen$NotOpened;)Lcom/ditchoom/outcome/Failure;
+	protected fun failureOf (Lcom/ditchoom/io/StreamNotOpened;)Lcom/ditchoom/outcome/Failure;
 	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
@@ -2505,9 +2515,10 @@ public final class com/ditchoom/io/datagram/DatagramRefusalKt {
 public abstract interface class com/ditchoom/io/datagram/DatagramSend {
 }
 
-public final class com/ditchoom/io/datagram/DatagramSend$Dropped : com/ditchoom/io/datagram/DatagramSend {
+public final class com/ditchoom/io/datagram/DatagramSend$Dropped : com/ditchoom/io/datagram/DatagramSend, com/ditchoom/outcome/Failure {
 	public static final field Companion Lcom/ditchoom/io/datagram/DatagramSend$Dropped$Companion;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getReason ()Lcom/ditchoom/io/datagram/DatagramDrop;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2521,10 +2532,11 @@ public final class com/ditchoom/io/datagram/DatagramSend$Dropped$Companion {
 	public final fun of (Lcom/ditchoom/io/datagram/DatagramDrop;)Lcom/ditchoom/io/datagram/DatagramSend$Dropped;
 }
 
-public final class com/ditchoom/io/datagram/DatagramSend$Failed : com/ditchoom/io/datagram/DatagramSend {
+public final class com/ditchoom/io/datagram/DatagramSend$Failed : com/ditchoom/io/datagram/DatagramSend, com/ditchoom/outcome/Failure {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramSendError$Fault;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcom/ditchoom/io/datagram/DatagramSendError$Fault;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

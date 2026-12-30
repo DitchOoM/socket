@@ -9,6 +9,7 @@ import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.datagram.Datagrams
@@ -115,7 +116,7 @@ internal class BrowserWebTransportSession(
         val made = making.async(start = CoroutineStart.UNDISPATCHED) { create() }
         return try {
             when (val stream = withTimeoutOrNull(wait.toDuration()) { made.await() }) {
-                null -> StreamOpen.NotOpened.DeadlinePassed.also { made.givenUp(unwanted) }
+                null -> StreamNotOpened.DeadlinePassed.also { made.givenUp(unwanted) }
                 else -> StreamOpen.Opened(stream)
             }
         } catch (c: CancellationException) {
@@ -123,8 +124,8 @@ internal class BrowserWebTransportSession(
             throw c
         } catch (_: Throwable) {
             when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
-                null -> StreamOpen.NotOpened.DeadlinePassed
-                else -> StreamOpen.NotOpened.ConnectionEnded(end)
+                null -> StreamNotOpened.DeadlinePassed
+                else -> StreamNotOpened.ConnectionEnded(end)
             }
         }
     }

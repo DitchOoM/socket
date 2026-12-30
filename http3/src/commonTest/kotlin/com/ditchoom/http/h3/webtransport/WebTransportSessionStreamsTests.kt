@@ -24,7 +24,7 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -254,7 +254,7 @@ class WebTransportSessionStreamsTests {
                 )
             }
             val refused =
-                assertIs<StreamOpen.NotOpened.ConnectionEnded>(
+                assertIs<StreamNotOpened.ConnectionEnded>(
                     session.core.streams.openBidi(Deadline.UntilClosed),
                     "draft-17 §6: no new stream",
                 )

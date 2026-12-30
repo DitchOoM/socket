@@ -20,7 +20,7 @@ import com.ditchoom.transport.PlatformDetail
  * Why a [MulticastDatagramChannel] did not do what it was asked with a group. The channel stays open and keeps the groups it has, except for
  * [ChannelClosed]. Ask [kind] first; the cases below say what it was about, then exactly what.
  *
- * ```
+ * ```kotlin skip="what to show is the app's own"
  * channel.joinGroup(membership).getOrElse { why ->
  *     when (why) {
  *         is MulticastRefused.Interface -> pickAnotherInterface()

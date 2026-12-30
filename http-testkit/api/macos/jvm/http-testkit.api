@@ -729,6 +729,8 @@ public final class com/ditchoom/http/testkit/server/HttpServerContract {
 	public final fun aWriteUnderAnAnswerTheClientGaveUpSaysSo (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWriteWhoseBoundPassesAnswersItAndTheAnswerGoesOn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun aWriteWhoseBoundPassesPartWayNeverEndsAPartOfAnAnswer (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun anAnswerNeedsOnlyItsStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun anInterimHeadAfterTheAnswerIsRefused (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun anInterimHeadIsWrittenBeforeTheFinalAnswer (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun contentGivenToAStatusWithoutContentIsRefused (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun contentWrittenToAStatusWithoutContentFailsItsWrite (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

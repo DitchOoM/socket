@@ -17,7 +17,7 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.time.Duration
 
 /**
- * What a session's replay recording keeps ([Replay.Inputs]): every input its machine saw, in the order it saw them, and
+ * What a session's replay recording keeps (`withReplay`): every input its machine saw, in the order it saw them, and
  * what the machine answered, to compare. Real data: the bytes and the calls are kept as they were, and no fact prints them.
  */
 @ExperimentalSansIoApi

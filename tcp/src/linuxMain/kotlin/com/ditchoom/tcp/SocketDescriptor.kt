@@ -34,7 +34,7 @@ internal class ConcurrentWait : IllegalStateException()
  * [close] but by the last party out, the decision `udp`'s `LastOutHandoff` makes for its channels:
  *
  *  - every use of the descriptor runs inside [withOpen] or [withOpenNow], which admits the caller and counts
- *    it in one compare-and-set on [state], or refuses it with a [SocketClosedException] once closing began;
+ *    it in one compare-and-set on [state], or refuses it with a [ClosedFault] once closing began;
  *  - [close] sets the closed bit, counts itself in like a user, wakes whatever is parked, and leaves;
  *  - whoever leaves a closed descriptor empty runs [teardown], closes the descriptor and uncounts the socket.
  *
@@ -154,7 +154,7 @@ internal class SocketDescriptor(
     /**
      * Submits one operation on [fd] — the descriptor this caller holds through [withOpen] — and suspends
      * until it completes. The poller prepares it only if closing has not begun; otherwise it prepares a no-op
-     * and this throws [SocketClosedException], so the operation never names the descriptor after [close].
+     * and this throws a [ClosedFault], so the operation never names the descriptor after [close].
      * [abandoned] receives the result of an operation whose caller was cancelled, as [IoUringManager.submitAndWait]; [onCompleted] is
      * run on the ring's thread with a positive result, before the caller is resumed. [declined] is asked on the ring's thread once the
      * operation is published to [inFlight]: true makes it a no-op that completes with 0, for a caller that asked to cancel it

@@ -1,13 +1,14 @@
 package com.ditchoom.quic
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 
 /** The stream, or what [onNotOpened] makes of why there is none; [onNotOpened] may leave instead. */
-inline fun <R, S : R> StreamOpen<S>.getOrElse(onNotOpened: (StreamOpen.NotOpened) -> R): R =
+inline fun <R, S : R> StreamOpen<S>.getOrElse(onNotOpened: (StreamNotOpened) -> R): R =
     when (this) {
         is StreamOpen.Opened -> stream
-        is StreamOpen.NotOpened -> onNotOpened(this)
+        is StreamNotOpened -> onNotOpened(this)
     }
 
 /**
@@ -21,7 +22,7 @@ suspend fun QuicConnection.open(
     open(wait).also { opened ->
         when (opened) {
             is StreamOpen.Opened -> opened.stream.reprioritize(priority)
-            is StreamOpen.NotOpened -> Unit
+            is StreamNotOpened -> Unit
         }
     }
 
@@ -33,6 +34,6 @@ suspend fun QuicConnection.openUni(
     openUni(wait).also { opened ->
         when (opened) {
             is StreamOpen.Opened -> opened.stream.reprioritize(priority)
-            is StreamOpen.NotOpened -> Unit
+            is StreamNotOpened -> Unit
         }
     }

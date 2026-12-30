@@ -65,7 +65,7 @@ internal open class UdpSocketChannelFactory(
      * Open the connection's **primary** path: the socket `quiche_connect` is handed, whose local
      * sockaddr becomes `recv_info.to`, and which carries every datagram until the connection migrates.
      *
-     * The same open as [openPath] with no caller-named source, through the same [bindHostFor] —
+     * It is bound as every socket here, by [bindFor] —
      * deliberately one function of [routeSourceAddress] and not a parallel one. The primary path is
      * the one that holds its port longest: a migration path is retired, the primary socket is held for
      * the connection's life, so every later draw in the process — this connection's own migrations

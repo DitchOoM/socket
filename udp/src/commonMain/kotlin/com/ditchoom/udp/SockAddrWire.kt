@@ -10,7 +10,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  * connection's endpoints) goes through here, so the offsets and the three operating systems' differences are written in
  * one spot and tested in one spot:
  *
- * ```
+ * ```text
  * IPv4, 16 bytes: family-field(2) port(2, big-endian) addr(4) zero(8)
  * IPv6, 28 bytes: family-field(2) port(2) flowinfo(4, 0) addr(16) scope_id(4, host order)
  * ```
@@ -123,7 +123,7 @@ object SockAddrWire {
 
     /**
      * Writes the sockaddr of [layout] byte by byte through [put] (offset, value), every byte of it including the zeros,
-     * and returns its size. [hi] and [lo] are the address as [PackedSocketAddress] holds it (IPv4 in the low 32 bits of
+     * and returns its size. [hi] and [lo] are the address in two halves (IPv4 in the low 32 bits of
      * [lo]); [scopeId] is the interface index of a scoped IPv6 address, 0 when unscoped.
      */
     inline fun write(

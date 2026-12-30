@@ -14,6 +14,11 @@ import java.nio.charset.Charset
 
 /** The words of this process's own C library or Windows, the calls the JDK makes for the reason of a file exception, so they are the same words. */
 internal object SystemWords {
+    init {
+        // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+        MemorySegment.NULL.address().let { }
+    }
+
     /** The text of the error [code], or an empty one. */
     fun of(code: Int): String =
         try {

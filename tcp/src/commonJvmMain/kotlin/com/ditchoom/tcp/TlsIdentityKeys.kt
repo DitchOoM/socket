@@ -23,7 +23,7 @@ import javax.net.ssl.KeyManagerFactory
 /**
  * A [TlsIdentity] as JSSE key managers: what a TLS server presents to its clients and what a TLS client presents when a
  * server asks for a certificate (mutual TLS). Blocks (key parsing): not for the caller's thread. Throws
- * [TlsIdentityException] for an identity that cannot be used.
+ * [TransportFailure.Tls.IdentityUnusable] for an identity that cannot be used.
  */
 internal object TlsIdentityKeys {
     private const val ALIAS = "server"

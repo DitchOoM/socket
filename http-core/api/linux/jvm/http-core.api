@@ -1726,7 +1726,7 @@ public final class com/ditchoom/http/StatusClass : java/lang/Enum {
 }
 
 public final class com/ditchoom/http/StatusKindsKt {
-	public static final fun kindOf-Fg8_86A (ILcom/ditchoom/outcome/Wait;)Lcom/ditchoom/outcome/FailureKind;
+	public static final fun failureKind-Fg8_86A (ILcom/ditchoom/http/RetryHint;)Lcom/ditchoom/outcome/FailureKind;
 }
 
 public final class com/ditchoom/http/StatusNotAllowedHere : com/ditchoom/http/HttpFailure {
@@ -2985,6 +2985,21 @@ public abstract interface class com/ditchoom/http/server/ServerExchange {
 	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun respond (Lcom/ditchoom/http/ResponseHead;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun respond-oNiQJk8 (ILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun respond-oNiQJk8 (ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun respond-oNiQJk8$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun respond-oNiQJk8$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun respond-q1I_U84 (ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun respond-q1I_U84$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/ServerExchange$DefaultImpls {
+	public static fun respond-oNiQJk8 (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun respond-oNiQJk8 (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun respond-oNiQJk8$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun respond-oNiQJk8$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun respond-q1I_U84 (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun respond-q1I_U84$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/server/ServerRequest {

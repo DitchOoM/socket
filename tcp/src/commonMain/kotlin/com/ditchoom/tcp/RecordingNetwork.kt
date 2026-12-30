@@ -57,7 +57,7 @@ internal object OsNetwork : SocketNetwork {
  * delegating wrapper per client socket that tells the recording at the places every engine shares, so there is no second copy
  * of any engine. A connection nobody records costs nothing: no wrapper exists, and the shared read path makes one call that does nothing.
  *
- * ```
+ * ```kotlin skip="the steps of a recording in short, not one program"
  * val recorder = Recorder<FromStart>(8.MiB, WhenFull.Stop)
  * val net = RecordingNetwork.of(recorder)
  * val answer = net.connect(Dial("example.com", 7000)).orReturn { return it }      // the app's own connect, on the recording network

@@ -279,6 +279,21 @@ public class HttpServerContract(
         assertEquals(Method.Put to "/a/b?c=d", seen.await())
     }
 
+    /** The short forms of an answer say the status alone: the version is the request's. */
+    public suspend fun anAnswerNeedsOnlyItsStatus() {
+        serving({
+            when (request.head.target.toString()) {
+                "/none" -> respond(Status.NoContent)
+                "/whole" -> respond(Status.Created, text("whole"))
+                else -> respond(Status.Ok) { write { writeText("piece by piece") }.value() }
+            }
+        }) {
+            assertEquals(204, call(Method.Get, "/none").answer().status)
+            assertEquals("whole", call(Method.Get, "/whole").answer().body)
+            assertEquals("piece by piece", call(Method.Get, "/streamed").answer().body)
+        }
+    }
+
     public suspend fun aSecondAnswerIsRefusedAndTheFirstOneStands() {
         val second = CompletableDeferred<Responded>()
         serving({
@@ -326,6 +341,20 @@ public class HttpServerContract(
             assertEquals("final", call(Method.Get, "/early").answer().body)
         }
         interim.await().value()
+    }
+
+    /** An interim head after the final one is the caller's mistake, and answers at once however the response went on. */
+    public suspend fun anInterimHeadAfterTheAnswerIsRefused() {
+        val refused = CompletableDeferred<Failure>()
+        serving({
+            val answered = respond(head(), text("final"))
+            refused.complete(interim(head(103)).failure())
+            answered
+        }) {
+            assertEquals("final", call(Method.Get, "/late").answer().body)
+        }
+        val failure = refused.await()
+        assertTrue(failure is StatusNotAllowedHere, "an interim head after the answer is refused: $failure")
     }
 
     public suspend fun aFinalStatusIsNotAnInterimHead() {

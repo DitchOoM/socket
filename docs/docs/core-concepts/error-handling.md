@@ -264,7 +264,7 @@ sealed TransportFailure                        — one tree, coarse to fine; thr
 │                        NoAllowedNetwork (the config's choice of networks left none: NetworkRefusal), Unclassified
 ├── sealed Listen      — AddressInUse(port), AddressNotLocal, PermissionDenied(port), ChoosesNoNetwork: a bind or listen that failed, or the `from` of an `openUdp`
 ├── sealed UnknownHost — NoAddress, ResolveFailed
-├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write, StreamOpen
+├── sealed Timeout     — Connect, CheckingAddress (the config's DialCheck did not answer in time), Handshake, Read, Write
 ├── sealed Resource    — OutOfMemory, DescriptorsExhausted outside a dial, NoSocket (no datagram socket, and the system did not say why)
 ├── sealed Tls         — TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
 │                        ClientCertificateRejected, IdentityUnusable

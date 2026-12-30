@@ -3,7 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Value
-import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DeviceNetwork
 import com.ditchoom.transport.InternalSocketApi
@@ -170,7 +170,7 @@ interface QuicListener {
 
     /**
      * Runs [handler] once for every connection, with the connection as its receiver. Each connection belongs to the owner
-     * [group] picks for it before its handler runs (by default [QuicArrival.owner]: the owner that bound this listener), and
+     * [group] picks for it before its handler runs (by default [ConnectionArrival.owner]: the owner that bound this listener), and
      * a throw out of [handler] ends it as that owner's [OnThrow] says (`owner.group(onThrow = ...)` sets one for a group). When
      * [handler] returns or throws, its connection's open plain-form streams are reset and the connection closes: gracefully
      * after a return, at once after a throw under [OnThrow.Cut]. [onDrain] runs on a connection when its owner drains it, right
@@ -179,13 +179,16 @@ interface QuicListener {
      * goodbye follows whatever the owner's [OnThrow] says.
      * A handler that throws ends only its own connection. Returns once the listener closed and every handler returned.
      *
+     * Cancelling this ends the handlers and their connections, and leaves the port open: the listener can be served again, and closes with its owner.
+     * A TCP listener closes when its `serve` is cancelled.
+     *
      * Handlers run concurrently and not on one thread or loop: two connections' handlers may run on different threads, and one
      * connection's may move between threads at each suspension. Nothing a handler keeps may rely on a thread (no thread-confined
      * state, no thread-local, no "the loop" of another connection); state shared between handlers is the handler author's to
      * guard, as with any two coroutines.
      */
     suspend fun serve(
-        group: (QuicArrival) -> ConnectionScope = { it.owner },
+        group: (ConnectionArrival) -> ConnectionScope = { it.owner },
         onDrain: suspend QuicConnection.() -> Unit = {},
         handler: @IoDsl suspend QuicConnection.() -> Unit,
     )
@@ -222,19 +225,4 @@ sealed interface QuicAccept {
 
     /** The listener closed: no connection comes any more. */
     data object Closed : QuicAccept
-}
-
-/**
- * One accepted connection, before its handler runs: what [QuicListener.serve]'s `group` chooses an owner by. The connection is
- * not handed to the chooser: it belongs to no owner yet.
- */
-class QuicArrival internal constructor(
-    /** 0 for the first connection this listener accepted, then 1, 2, and so on. */
-    val number: Long,
-    /** What the connection's facts are named by (`quic#12`). */
-    val at: Where.Link,
-    /** The owner that bound the listener: where a connection goes unless `group` says otherwise. */
-    val owner: ConnectionScope,
-) {
-    override fun toString(): String = "QuicArrival(#$number, $at)"
 }

@@ -922,37 +922,7 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/Arrival { // com.ditchoom
 }
 
 sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditchoom.io/StreamOpen|null[0]
-    open fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.io/StreamOpen.NotOpened, #A1>): #A1 // com.ditchoom.io/StreamOpen.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.io.StreamOpen.NotOpened,0:0>){0§<kotlin.Any?>}[0]
-
-    sealed interface NotOpened : com.ditchoom.io/StreamOpen<kotlin/Nothing> { // com.ditchoom.io/StreamOpen.NotOpened|null[0]
-        final value class ConnectionEnded : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded|null[0]
-            constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
-
-            final val end // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.end|{}end[0]
-                final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
-
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.ConnectionEnded.toString|toString(){}[0]
-        }
-
-        final value class Intercepted : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.Intercepted|null[0]
-            constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
-
-            final val failure // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.failure|{}failure[0]
-                final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.failure.<get-failure>|<get-failure>(){}[0]
-
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.Intercepted.toString|toString(){}[0]
-        }
-
-        final object DeadlinePassed : com.ditchoom.io/StreamOpen.NotOpened { // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed|null[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.NotOpened.DeadlinePassed.toString|toString(){}[0]
-        }
-    }
+    open fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.io/StreamNotOpened, #A1>): #A1 // com.ditchoom.io/StreamOpen.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.io.StreamNotOpened,0:0>){0§<kotlin.Any?>}[0]
 
     final value class <#A1: out kotlin/Any?> Opened : com.ditchoom.io/StreamOpen<#A1> { // com.ditchoom.io/StreamOpen.Opened|null[0]
         constructor <init>(#A1) // com.ditchoom.io/StreamOpen.Opened.<init>|<init>(1:0){}[0]
@@ -1480,7 +1450,9 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
 }
 
 sealed interface com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.datagram/DatagramSend|null[0]
-    final class Dropped : com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.datagram/DatagramSend.Dropped|null[0]
+    final class Dropped : com.ditchoom.io.datagram/DatagramSend, com.ditchoom.outcome/Failure { // com.ditchoom.io.datagram/DatagramSend.Dropped|null[0]
+        final val kind // com.ditchoom.io.datagram/DatagramSend.Dropped.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io.datagram/DatagramSend.Dropped.kind.<get-kind>|<get-kind>(){}[0]
         final val reason // com.ditchoom.io.datagram/DatagramSend.Dropped.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.io.datagram/DatagramDrop // com.ditchoom.io.datagram/DatagramSend.Dropped.reason.<get-reason>|<get-reason>(){}[0]
 
@@ -1502,11 +1474,13 @@ sealed interface com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.data
         }
     }
 
-    final class Failed : com.ditchoom.io.datagram/DatagramSend { // com.ditchoom.io.datagram/DatagramSend.Failed|null[0]
+    final class Failed : com.ditchoom.io.datagram/DatagramSend, com.ditchoom.outcome/Failure { // com.ditchoom.io.datagram/DatagramSend.Failed|null[0]
         constructor <init>(com.ditchoom.io.datagram/DatagramSendError.Fault) // com.ditchoom.io.datagram/DatagramSend.Failed.<init>|<init>(com.ditchoom.io.datagram.DatagramSendError.Fault){}[0]
 
         final val error // com.ditchoom.io.datagram/DatagramSend.Failed.error|{}error[0]
             final fun <get-error>(): com.ditchoom.io.datagram/DatagramSendError.Fault // com.ditchoom.io.datagram/DatagramSend.Failed.error.<get-error>|<get-error>(){}[0]
+        final val kind // com.ditchoom.io.datagram/DatagramSend.Failed.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io.datagram/DatagramSend.Failed.kind.<get-kind>|<get-kind>(){}[0]
 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSend.Failed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSend.Failed.hashCode|hashCode(){}[0]
@@ -2314,6 +2288,43 @@ sealed interface com.ditchoom.io/ReplaySafe { // com.ditchoom.io/ReplaySafe|null
     }
 }
 
+sealed interface com.ditchoom.io/StreamNotOpened : com.ditchoom.io/StreamOpen<kotlin/Nothing>, com.ditchoom.outcome/Failure { // com.ditchoom.io/StreamNotOpened|null[0]
+    final value class ConnectionEnded : com.ditchoom.io/StreamNotOpened { // com.ditchoom.io/StreamNotOpened.ConnectionEnded|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/StreamNotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.io/StreamNotOpened.ConnectionEnded.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.io/StreamNotOpened.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
+        final val kind // com.ditchoom.io/StreamNotOpened.ConnectionEnded.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io/StreamNotOpened.ConnectionEnded.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamNotOpened.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamNotOpened.ConnectionEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/StreamNotOpened.ConnectionEnded.toString|toString(){}[0]
+    }
+
+    final value class Intercepted : com.ditchoom.io/StreamNotOpened { // com.ditchoom.io/StreamNotOpened.Intercepted|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.io/StreamNotOpened.Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.io/StreamNotOpened.Intercepted.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamNotOpened.Intercepted.failure.<get-failure>|<get-failure>(){}[0]
+        final val kind // com.ditchoom.io/StreamNotOpened.Intercepted.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io/StreamNotOpened.Intercepted.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamNotOpened.Intercepted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamNotOpened.Intercepted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/StreamNotOpened.Intercepted.toString|toString(){}[0]
+    }
+
+    final object DeadlinePassed : com.ditchoom.io/StreamNotOpened { // com.ditchoom.io/StreamNotOpened.DeadlinePassed|null[0]
+        final val kind // com.ditchoom.io/StreamNotOpened.DeadlinePassed.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.io/StreamNotOpened.DeadlinePassed.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamNotOpened.DeadlinePassed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamNotOpened.DeadlinePassed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/StreamNotOpened.DeadlinePassed.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io/WorkEnd { // com.ditchoom.io/WorkEnd|null[0]
     final class Cancelled : com.ditchoom.io/WorkEnd { // com.ditchoom.io/WorkEnd.Cancelled|null[0]
         constructor <init>(kotlin.coroutines.cancellation/CancellationException) // com.ditchoom.io/WorkEnd.Cancelled.<init>|<init>(kotlin.coroutines.cancellation.CancellationException){}[0]
@@ -2358,7 +2369,7 @@ abstract class <#A: com.ditchoom.io/StreamCode, #B: com.ditchoom.io/ResettableSe
 
     abstract fun codeOf(com.ditchoom.outcome/EndCode): #A // com.ditchoom.io/StreamsTransport.codeOf|codeOf(com.ditchoom.outcome.EndCode){}[0]
     final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamsTransport.run|run(com.ditchoom.sansio.Driven){}[0]
-    open fun failureOf(com.ditchoom.io/StreamOpen.NotOpened): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamsTransport.failureOf|failureOf(com.ditchoom.io.StreamOpen.NotOpened){}[0]
+    open fun failureOf(com.ditchoom.io/StreamNotOpened): com.ditchoom.outcome/Failure // com.ditchoom.io/StreamsTransport.failureOf|failureOf(com.ditchoom.io.StreamNotOpened){}[0]
     open suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.io/StreamsTransport.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
     open suspend fun onLink(#B, kotlin.coroutines/SuspendFunction1<com.ditchoom.io/ByteLink, com.ditchoom.outcome/End>): com.ditchoom.outcome/End // com.ditchoom.io/StreamsTransport.onLink|onLink(1:1;kotlin.coroutines.SuspendFunction1<com.ditchoom.io.ByteLink,com.ditchoom.outcome.End>){}[0]
 }

@@ -196,13 +196,13 @@ sealed interface QuicSessionTicketState {
  * A reconnect — after a path is lost for good, or any network change the connection cannot migrate
  * across — offers the ticket the previous connection received, which the app's [QuicSessionCache] kept:
  *
- * ```kotlin
+ * ```kotlin given="cache: QuicSessionCache, server: QuicSessionKey, peer: Dial, alpn: Alpn, options: QuicClientOptions, hello: suspend QuicEarlyDataScope.() -> Unit"
  * val resumption =
  *     when (val last = cache.take(server)) {
  *         QuicSessionTicketState.NotIssued -> QuicResumption.None
  *         is QuicSessionTicketState.Issued -> QuicResumption.ResumeWithEarlyData(last.ticket) { hello() }
  *     }
- * QuicConnection.connect(Quiche, peer, alpn, options.withResumption(resumption)) { … }
+ * connectQuic(Quiche, peer, alpn, options.withResumption(resumption)) { openStream { write { writeText("hi") } } }
  * ```
  */
 sealed interface QuicResumption {

@@ -27,7 +27,8 @@ class FakeDatagram internal constructor(
 )
 
 /**
- * A datagram socket bound on a host of the [FakeNetwork]: what QUIC and UDP code run over. A datagram crosses the path
+ * A datagram socket bound on a host of the [FakeNetwork], for a protocol of your own that is told where to send and what arrived. The library's
+ * `openUdp`, `bindUdp` and QUIC do not run over it: they have the system's sockets. A datagram crosses the path
  * as it is: after its one-way delay, dropped, delayed more, reordered, duplicated or corrupted as the [FaultSchedule]
  * says, and lost when the network is [FakeNetwork.offline] or [FakeNetwork.partition]ed, as on a real one. No error ever
  * tells the sender.

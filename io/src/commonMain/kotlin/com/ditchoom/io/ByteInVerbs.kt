@@ -21,8 +21,8 @@ import kotlin.contracts.contract
  * [block] runs, so [Lent.copy] what must outlive it. [policy] bounds the wait, never [block], which may suspend; while it
  * runs nothing more is read, and the peer is held back.
  *
- * ```
- * val size = socket.read(atLeast = 4) { readInt() }.orReturn { why -> return why }
+ * ```kotlin given="socket: ByteIn"
+ * val size = socket.read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * Bytes [block] leaves unread are the next read's, a block that throws included; [Lent.skip] drops them. A block that
@@ -68,7 +68,7 @@ suspend inline fun <R> ByteIn.read(
 /**
  * [read] again and again until the link ends, and answers how it did.
  *
- * ```
+ * ```kotlin given="socket: ByteIn, file: WriteBuffer"
  * val end = socket.readEach { readInto(file) }
  * ```
  *
@@ -87,11 +87,11 @@ suspend inline fun ByteIn.readEach(
  * Waits for the link's next whole message, as [decoder] finds its end, decodes it in place and runs [block] on it. A value
  * that is a view of the message's bytes is valid only while [block] runs. What came after the message is the next read's.
  *
- * ```
- * socket.receive(MqttCodec) { packet -> dispatch(packet) }.orReturn { why -> return why }
+ * ```kotlin skip="the codec is the protocol's own"
+ * socket.read(MqttCodec) { packet -> dispatch(packet) }.orReturn { why -> return why }
  * ```
  *
- * The failure is [DecodeRejected] for a message [decoder] throws at: it is skipped, and the next [receive] goes on after it.
+ * The failure is [DecodeRejected] for a message [decoder] throws at: it is skipped, and the next [read] goes on after it.
  * It is an [End] when nothing more can be received: [End.Overrun] for a message over [maxFrameBytes], [End.Lost] with
  * [com.ditchoom.outcome.LossKind.MessageBoundary] for one whose end [decoder] cannot find, after either of which every
  * read of this link answers the same, though it stays open to sends; and [End.Truncated] when the peer finished inside one.
@@ -120,12 +120,12 @@ suspend inline fun <T, D, R> ByteIn.read(
 }
 
 /**
- * [receive] again and again until one fails, and answers why: the [End] the link came to, as [readEach] does, or
- * [DecodeRejected] for a message [decoder] would not have, after which receiving can go on.
+ * [read] with a [decoder] again and again until one fails, and answers why: the [End] the link came to, as [readEach] does, or
+ * [DecodeRejected] for a message [decoder] would not have, after which reading can go on.
  *
- * ```
+ * ```kotlin skip="the codec is the protocol's own"
  * while (true) {
- *     when (val why = socket.receiveEach(MqttCodec) { packet -> dispatch(packet) }) {
+ *     when (val why = socket.readEach(MqttCodec) { packet -> dispatch(packet) }) {
  *         is DecodeRejected -> log(why) // skipped; the next message is fine
  *         else -> return why
  *     }

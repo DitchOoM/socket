@@ -3,13 +3,12 @@
 package com.ditchoom.http.h3.tunnel
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
+import com.ditchoom.http.failureKind
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.codeText
 import com.ditchoom.http.h3.webtransport.underSession
-import com.ditchoom.http.kindOf
 import com.ditchoom.http.retryAfter
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
@@ -18,7 +17,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
-import com.ditchoom.outcome.Wait
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.asEnd
@@ -128,7 +126,7 @@ public sealed interface UdpTunnelNotOpened : Failure {
             public val status: Status,
             public val fields: Fields,
         ) : NotGranted {
-            override val kind: FailureKind get() = kindOf(status, waitOf(fields.retryAfter()))
+            override val kind: FailureKind get() = status.failureKind(fields.retryAfter())
 
             override fun toString(): String = "$PATH/NotGranted/Refused(${status.code})"
         }
@@ -196,12 +194,6 @@ public sealed interface UdpTunnelNotOpened : Failure {
         const val PATH = "Failure/Http3/UdpTunnelNotOpened"
     }
 }
-
-private fun waitOf(hint: RetryHint): Wait =
-    when (hint) {
-        RetryHint.Unstated -> Wait.Unstated
-        is RetryHint.After -> Wait.AtLeast(hint.delay)
-    }
 
 /** The fields that say a message has content, which a message that starts the capsule protocol must not have (RFC 9297 section 3.2). */
 @ExperimentalHttpApi

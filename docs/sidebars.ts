@@ -59,6 +59,8 @@ const sidebars: SidebarsConfig = {
         'guides/connecting-to-untrusted-addresses',
         'guides/building-a-protocol',
         'guides/protocols-and-engines',
+        'guides/udp',
+        'guides/files',
         'guides/testing-with-a-fake-socket',
         'guides/every-order',
         'guides/shrinking-and-multi-release-jars',

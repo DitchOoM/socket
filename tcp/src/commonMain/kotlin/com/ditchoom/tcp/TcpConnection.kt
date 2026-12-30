@@ -22,8 +22,8 @@ import com.ditchoom.transport.tls.Tls
  * peer to stop sending, so there is no `reset` and no `stop` here (they exist only on [com.ditchoom.io.ResettableSendStream]
  * and [com.ditchoom.io.StoppableReceiveStream]), and the compiler refuses a call to either.
  *
- * A [TcpConnection] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and writes through
- * [com.ditchoom.io.ByteOut]'s `write { }` and `write(buffer)`: each call's bytes whole and at once, answered by an `Outcome`,
+ * A [TcpConnection] reads through [com.ditchoom.io.read] and [com.ditchoom.io.readEach], which lend the bytes, or a message with a decoder, and writes
+ * through [com.ditchoom.io.ByteOut]'s `write { }` and `write(buffer)`: each call's bytes whole and at once, answered by an `Outcome`,
  * never by an exception for something the network did. Buffer allocation and read/write policy are injected once via
  * [TransportConfig] at [TcpClientConnection.open] time, not mutated on the socket.
  */

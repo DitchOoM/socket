@@ -159,8 +159,8 @@ class PeerCertificate internal constructor(
      * use the identity in [block] only. Nothing is written to a file. Throws [PeerCertificateException] with
      * [PeerCertificateFailure.Closed] after [close].
      *
-     * ```
-     * certificate.withIdentity { identity -> bindQuic(Quiche, at, alpn, QuicTlsConfig.of(identity)) }
+     * ```kotlin given="certificate: PeerCertificate, at: BindTo, alpn: Alpn"
+     * certificate.withIdentity { identity -> bindQuic(Quiche, at, alpn, QuicTlsConfig.of(identity)) { serve { println(awaitEnd()) } } }
      * ```
      */
     suspend fun <R> withIdentity(block: suspend (TlsIdentity) -> R): R {

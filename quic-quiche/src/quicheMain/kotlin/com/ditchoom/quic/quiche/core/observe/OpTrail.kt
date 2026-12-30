@@ -31,7 +31,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *
  * The words are made by the first stage recorded, in one piece of [capacity] records: a connection that records nothing
  * holds none, and the ring is never grown (a lock-free array is not resized in place). [capacity] is chosen when the
- * trail is made: see [FlightSize].
+ * trail is made: see [FlightSize][com.ditchoom.quic.quiche.core.conn.FlightSize].
  */
 @Queue
 internal class OpTrail(

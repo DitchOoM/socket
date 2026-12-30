@@ -27,7 +27,7 @@ import com.ditchoom.transport.ShutdownReport
  * a peer it does not hold makes one, of 40 bytes. A server with any number of peers reads the address bits of its link itself
  * ([com.ditchoom.io.datagram.DatagramInbox]).
  *
- * ```
+ * ```kotlin skip="for the author of an engine"
  * val session = loops.host(machine)
  * when (val opened = loops.engine.open(spec)) {
  *     is Opened.Link ->

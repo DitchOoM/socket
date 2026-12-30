@@ -27,7 +27,7 @@ import com.ditchoom.udp.InternalDatagramLoopApi
 /**
  * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and
  * benchmarks, which hold datagrams across receives to assert on them. Not part of the supported API; production receives with
- * [receive] / [receiveEach] and keeps only what it must ([ReceivedDatagram.copy], [ReceivedDatagram.retain]).
+ * `receive` / `receiveEach` and keeps only what it must (`ReceivedDatagram.copy`, `retain`).
  */
 @ExperimentalDatagramApi
 class CopiedDatagram(

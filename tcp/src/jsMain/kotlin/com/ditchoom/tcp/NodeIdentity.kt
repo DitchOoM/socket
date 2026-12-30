@@ -36,7 +36,7 @@ internal object NodeIdentity {
 
     /**
      * A secure context holding [identity] and, when given, [roots] as the CAs it trusts; Node's own roots otherwise.
-     * Throws [TlsIdentityException] for an identity Node cannot use: this is where a wrong password, a key that is not the
+     * Throws [TransportFailure.Tls.IdentityUnusable] for an identity Node cannot use: this is where a wrong password, a key that is not the
      * certificate's, or text that is not PEM is found, once, instead of at every handshake.
      */
     fun context(

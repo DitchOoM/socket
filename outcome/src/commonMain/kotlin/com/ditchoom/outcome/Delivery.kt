@@ -4,7 +4,7 @@ package com.ditchoom.outcome
  * Where a message stands on its way to the peer, in the words every protocol shares, coarse to fine. The set is closed:
  * every case is declared here, so a `when` over a [Delivery] is exhaustive.
  *
- * ```
+ * ```text
  * Delivery
  * ├── Pending      { Queued, Sent }
  * ├── Delivered    { Acked, Completed }

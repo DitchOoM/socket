@@ -6,10 +6,10 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Whether this process itself stalled (overload, a GC pause, CPU starvation) around a timeout, so a timeout that the
- * network did not cause is not taken for one it did. Carried by [SocketTimeoutException.localStall] and by the QUIC
+ * network did not cause is not taken for one it did. Carried by `TransportFailure.Timeout.localStall` and by the QUIC
  * idle timeout.
  *
- * ```
+ * ```kotlin skip="what to do about a stall is the app's own"
  * when (val s = e.localStall) {
  *     is LocalStall.Observed.Seen -> shedLoad(s.worst)
  *     LocalStall.Observed.None -> reconnect()

@@ -80,8 +80,8 @@ value class Lent
          * its unread bytes in a bounded number of read buffers (HTTP/1.1, HTTP/2, a tunnel) hands over as many as half of those, and copies
          * from then on until some are closed. Lends nothing more after.
          *
-         * ```
-         * val kept = socket.read { retain() }.orReturn { why -> return why }
+         * ```kotlin given="socket: ByteIn, other: ByteOut"
+         * val kept = socket.read { retain() }.orReturn { return Outcome.failed(it) }
          * other.write(kept) // takes them over; a caller that does not write them closes them
          * ```
          */

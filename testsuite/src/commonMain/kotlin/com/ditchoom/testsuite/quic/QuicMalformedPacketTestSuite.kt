@@ -132,7 +132,7 @@ abstract class QuicMalformedPacketTestSuite {
          * by quiche) without crashing the process — `headerInfo` runs on every datagram before any
          * connection state exists, so an unchecked parse is a whole-process SIGABRT/SIGSEGV.
          *
-         * This list is the deterministic regression floor; [HeaderInfoFuzzer] (jvmTest) drives the same
+         * This list is the deterministic regression floor; `HeaderInfoFuzzer` (jvmTest) drives the same
          * `headerInfo` entry point under coverage-guided Jazzer fuzzing to find inputs this list misses,
          * and these entries double as its seed corpus.
          */

@@ -597,6 +597,14 @@ public final class com/ditchoom/transport/Connected : com/ditchoom/sansio/Fact, 
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/transport/ConnectionArrival {
+	public fun <init> (JLcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/ConnectionScope;)V
+	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getNumber ()J
+	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/transport/ConnectionNetwork {
 }
 
@@ -2856,7 +2864,6 @@ public final class com/ditchoom/transport/TlsFault$TrustStoreNotLoaded : com/dit
 
 public final class com/ditchoom/transport/TlsIdentityFault : java/lang/Enum {
 	public static final field ClientAuthOptionalUnsupported Lcom/ditchoom/transport/TlsIdentityFault;
-	public static final field ClientIdentityUnsupported Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field Incomplete Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field KeyDoesNotMatch Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field PemUnsupportedOnPlatform Lcom/ditchoom/transport/TlsIdentityFault;
@@ -3393,17 +3400,6 @@ public final class com/ditchoom/transport/TransportFailure$Timeout$Handshake : c
 }
 
 public final class com/ditchoom/transport/TransportFailure$Timeout$Read : com/ditchoom/transport/TransportFailure$Timeout {
-	public synthetic fun <init> (JLcom/ditchoom/io/LocalStall;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDeadline-UwyO8pc ()J
-	public fun getDescription ()Ljava/lang/String;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun getLocalStall ()Lcom/ditchoom/io/LocalStall;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/TransportFailure$Timeout$StreamOpen : com/ditchoom/transport/TransportFailure$Timeout {
 	public synthetic fun <init> (JLcom/ditchoom/io/LocalStall;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeadline-UwyO8pc ()J

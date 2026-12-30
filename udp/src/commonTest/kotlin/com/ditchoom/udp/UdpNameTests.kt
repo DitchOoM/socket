@@ -12,10 +12,12 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +48,14 @@ class UdpNameTests {
         }
 
     private fun unresolved(why: ResolveFailure) = TransportFailure.UnknownHost.ResolveFailed(Host("peer.example") as Host.Name, why)
+
+    /** Whatever a socket could not be opened for, on the network an app chose, is answered: a bind raises nothing but a cancellation. */
+    @Test
+    fun aBindOnAChosenNetworkAnswersEveryFailure() {
+        for (why in listOf(TransportFailure.Resource.NoSocket(), TransportFailure.Listen.AddressNotLocal())) {
+            assertEquals(NotBound(BindTo.Ephemeral, why), config.notBoundOnNetwork(BindTo.Ephemeral, TransportException(why)))
+        }
+    }
 
     @Test
     fun aNameWithoutAnAnswerEndsTheConnectAtItsTimeout() =

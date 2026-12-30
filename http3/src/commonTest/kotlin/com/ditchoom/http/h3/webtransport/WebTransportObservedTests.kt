@@ -8,14 +8,13 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StreamDirection
-import com.ditchoom.http.h3.StreamNotOpened
 import com.ditchoom.http.h3.StreamOpenFailed
 import com.ditchoom.http.h3.ToldFacts
 import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.http.h3.utf8
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
@@ -94,9 +93,9 @@ class WebTransportObservedTests {
         recordedTest {
             val told = ToldFacts()
             val link = QuicLink(FakeQuicConnection(), told.config)
-            link.openFailed(StreamOpen.NotOpened.DeadlinePassed, StreamDirection.Bidirectional)
+            link.openFailed(StreamNotOpened.DeadlinePassed, StreamDirection.Bidirectional)
             val fact = told.next<StreamOpenFailed>()
-            assertEquals(StreamNotOpened.OpenDeadlinePassed, fact.why)
+            assertEquals(StreamNotOpened.DeadlinePassed, fact.why)
             assertEquals(StreamDirection.Bidirectional, fact.direction)
             assertIs<StreamNotOpened>(fact.why)
         }

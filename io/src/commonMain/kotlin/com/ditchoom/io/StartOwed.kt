@@ -81,7 +81,7 @@ object HoldsNothing : Droppable {
  * Starts [work] in this scope and says its end once, whichever way it went: it returned, threw, was cancelled, or never ran because the scope
  * was over or the job was cancelled first. A plain `launch` says nothing in the last case, not even its `finally`.
  *
- * ```
+ * ```kotlin skip="internal to the library"
  * scope.startOwed(begins = Begins.Always, work = { session.runOn(link) }) { how -> answer.complete(answerTo(how)) }
  * ```
  *

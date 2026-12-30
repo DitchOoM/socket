@@ -84,8 +84,8 @@ suspend inline fun ByteOut.write(
  * put them, nothing copied on the way to the operating system. On a datagram link it is one datagram, on a stream one
  * write that no other caller's bytes interleave.
  *
- * ```
- * socket.write { writeInt(42); writeText("hi") }.orReturn { why -> return why }
+ * ```kotlin given="socket: ByteOut"
+ * socket.write { writeInt(42); writeText("hi") }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * When [build] throws, nothing is sent, the memory is given back, the link goes on, and the answer is
@@ -117,8 +117,8 @@ suspend inline fun ByteOut.write(
  * nothing copied and nothing allocated. Answers the read's failure, or the write's.
  * [policy] bounds the read; the write waits as [out]'s own [writePolicy][ByteOut.writePolicy] says.
  *
- * ```
- * while (true) client.forwardTo(server).orReturn { why -> return why }
+ * ```kotlin given="client: ByteIn, server: ByteOut"
+ * while (true) client.forwardTo(server).orReturn { return Outcome.failed(it) }
  * ```
  */
 suspend inline fun ByteIn.forwardTo(
@@ -132,7 +132,7 @@ suspend inline fun ByteIn.forwardTo(
 }
 
 /**
- * Sends the lent bytes of a read in place, as an echo or a proxy does (`readEach { send(this) }`): every remaining byte of
+ * Sends the lent bytes of a read in place, as an echo or a proxy does (`readEach { write(this) }`): every remaining byte of
  * [lent], moved past; no copy of this function's own. They are still lent: valid only while the read's block runs.
  */
 suspend inline fun ByteOut.write(
@@ -199,9 +199,9 @@ suspend inline fun <T> ByteOut.write(
  *
  * A link with no queue of ours in front of it (a QUIC stream, a file) does here what [write] does: the message is with the link when this answers.
  *
- * ```
- * for (reading in readings) socket.queue(reading, ReadingCodec).orReturn { why -> return why }
- * socket.flush().orReturn { why -> return why }
+ * ```kotlin given="socket: ByteOut, readings: List<Ping>"
+ * for (reading in readings) socket.queue(reading, PingCodec).orReturn { return Outcome.failed(it) }
+ * socket.flush().orReturn { return Outcome.failed(it) }
  * ```
  */
 suspend inline fun <T> ByteOut.queue(

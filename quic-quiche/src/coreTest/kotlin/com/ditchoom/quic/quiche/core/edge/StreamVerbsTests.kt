@@ -149,7 +149,7 @@ class StreamVerbsTests {
     fun aWaitingReadMeetsThePeersReset() = endsARead({ it.far.send.reset(CODE) }) { assertSays(End.PeerReset(CODE), it) }
 
     @Test
-    fun aWaitingReadMeetsOurStop() = endsARead({ it.near.receive.stop(CODE) }) { assertSays(End.WeReset(CODE), it) }
+    fun aWaitingReadMeetsOurStop() = endsARead({ it.near.receive.stop(CODE) }) { assertSays(End.WeClosed(CODE), it) }
 
     @Test
     fun aWaitingReadMeetsThePeersClose() = endsARead({ it.ends.server.close() }) { assertIs<End.PeerClosed>(it) }

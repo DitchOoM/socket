@@ -47,8 +47,8 @@ import kotlin.time.Duration.Companion.seconds
  * [CoroutineScope] it was made from, or the end of a [connectionScope] block. No `@DslMarker`: a connection's block must be
  * able to open on its owner.
  *
- * ```
- * connectionScope { connectTcp(Dial(host, port)) }               // ends with the block, gracefully, and waits
+ * ```kotlin given="host: String, port: Int, serviceScope: CoroutineScope"
+ * connectionScope { connectTcp(Dial(host, port)) }  // ends with the block, gracefully, and waits
  * val net = ConnectionScope(serviceScope)                  // a stored owner
  * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
  * ```

@@ -237,9 +237,9 @@ internal class LinkBody(
  * this owner: it ends with the owner's shutdown, or earlier through [DatagramLinkHandle.close], and an owner that ends several links
  * ends each on its own: one link's throw or failure never ends another. [onThrow] is what a throw out of the link's block does.
  *
- * ```
+ * ```kotlin skip="for the author of a protocol"
  * connectionScope {
- *     val link = openDatagramLink(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return it }
+ *     val link = openDatagramLink(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return@connectionScope println(it) }
  *     link.queue(peer, payload)
  *     link.flush()
  * }

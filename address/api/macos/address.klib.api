@@ -790,15 +790,6 @@ abstract class com.ditchoom.address/SocketAddress { // com.ditchoom.address/Sock
     }
 }
 
-final class com.ditchoom.address/BacklogOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.address/BacklogOutOfRange|null[0]
-    final val connections // com.ditchoom.address/BacklogOutOfRange.connections|{}connections[0]
-        final fun <get-connections>(): kotlin/Int // com.ditchoom.address/BacklogOutOfRange.connections.<get-connections>|<get-connections>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BacklogOutOfRange.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.address/BacklogOutOfRange.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.address/BacklogOutOfRange.toString|toString(){}[0]
-}
-
 final class com.ditchoom.address/BindTo { // com.ditchoom.address/BindTo|null[0]
     constructor <init>(com.ditchoom.address/BindAddress, com.ditchoom.address/LocalPort) // com.ditchoom.address/BindTo.<init>|<init>(com.ditchoom.address.BindAddress;com.ditchoom.address.LocalPort){}[0]
 

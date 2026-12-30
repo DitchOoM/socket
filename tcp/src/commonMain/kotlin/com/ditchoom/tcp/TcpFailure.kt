@@ -10,7 +10,7 @@ import com.ditchoom.transport.InternalSocketApi
  * What only TCP can say went wrong. Everything a socket shares with the other transports (reset, timeout, refused, TLS,
  * descriptors) is `TransportFailure` in the root module; this tree holds TCP's own cases, each with its kind.
  *
- * ```
+ * ```text
  * TcpFailure
  * └── ListenerNotBound
  * ```

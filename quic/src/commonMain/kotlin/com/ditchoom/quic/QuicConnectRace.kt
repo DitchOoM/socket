@@ -88,7 +88,7 @@ import kotlinx.coroutines.isActive
  * well work.
  *
  * A certificate-hash pin that did not match already reports itself as
- * [com.ditchoom.transport.ConnectionFailureReason.TlsBadCertificate], so [AttemptVerdict.of] calls it
+ * [com.ditchoom.transport.TransportFailure.Tls.CertificateHashPinning], so [AttemptVerdict.of] calls it
  * fatal without help; what needs saying here is that quiche reports the same class of failure as a
  * TLS alert inside a [QuicCloseException].
  *

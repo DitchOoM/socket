@@ -51,7 +51,7 @@ public object NetworkWire {
  * monitor told, not why the system changed the network; a replay plays the states as hints, so it speeds a waiting session's timers and
  * closes nothing.
  *
- * ```
+ * ```kotlin skip="the steps of a recording in short, not one program"
  * val monitor = NetworkMonitor.shared().recordedTo(replaying, scope)
  * val config = TransportConfig.Default.withNetworkMonitor { monitor }
  * ```

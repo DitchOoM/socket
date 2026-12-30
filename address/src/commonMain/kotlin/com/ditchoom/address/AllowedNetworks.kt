@@ -6,7 +6,7 @@ import com.ditchoom.outcome.Value
  * Which networks of this device a connection may use. The answer belongs to who opens the socket: a dial takes a network that is allowed or is
  * refused, and never falls back to the system's default route.
  *
- * ```
+ * ```kotlin
  * AllowedNetworks.All
  * AllowedNetworks.only(InterfaceKind.Wifi, InterfaceKind.Wired)
  * AllowedNetworks.allBut(InterfaceKind.Cellular)
@@ -71,7 +71,7 @@ public class InterfaceHolding(
     public val address: IpAddress,
 ) : NetworkMatch
 
-/** What is known of one network of this device, for [allows]. */
+/** What is known of one network of this device, for `AllowedNetworks.allows`. */
 @InternalAddressApi
 @Value
 public class NetworkTraits(

@@ -51,7 +51,7 @@ internal class PeerNotSent(
  * [perPeer]. A datagram the system took has no ack and is never reported (its word is `Sent`). Only a link that ended with
  * something queued, or whose close failed, has one.
  *
- * ```
+ * ```kotlin skip="sending again is the app's own"
  * for (u in report.unfinished) if (u is LinkUnfinished) u.perPeer.forEach { resend(it.peer, it.notSent) }
  * ```
  */

@@ -28,8 +28,8 @@ enum class NwRequiredInterface(
 /**
  * [UdpSocket.connect], confined to an interface of [requiredInterface]'s kind whatever the default
  * route is. With no such interface up, or none that reaches [to], NW reports the path
- * unsatisfied and the connect fails at once with [UdpConnectError.Unreachable]. [localHost] and
- * [localPort] are advisory, as for every Apple connect.
+ * unsatisfied and the connect fails at once with [UdpConnectError.Unreachable]. [from] is
+ * advisory, as for every Apple connect.
  *
  * Such a connection goes around a VPN if the device has one, and nothing here knows whether it has: so the caller says [AroundVpn.Allowed], or takes
  * the [UdpSocket.connect] without an interface. A QUIC connection is told (`withNetworks`).

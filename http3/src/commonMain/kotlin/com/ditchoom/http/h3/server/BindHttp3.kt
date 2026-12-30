@@ -170,7 +170,7 @@ public suspend fun <R> ConnectionScope.bindHttp3(
     onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
-    // Bound inside the key's files, run outside them: the private key touches disk only while the server binds.
+    // The private key goes to the TLS stack in memory: it is never in a file.
     bindHttp3(engine, certificate, at, quicOptions, options, config, onWebTransport, onRequest)
         .running(block)
 
@@ -368,5 +368,3 @@ internal suspend fun serveHttp3(
         // After the scope: every stream handler of the connection has returned its buffers by now.
         link.releasePool()
     }
-
-private const val ANY_ADDRESS = "::"

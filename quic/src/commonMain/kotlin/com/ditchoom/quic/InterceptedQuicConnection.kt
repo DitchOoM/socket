@@ -4,6 +4,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -98,8 +99,8 @@ private class StreamOpening<S>(
 
     override suspend fun release(value: S) = cut(value)
 
-    override fun foreign(failure: Failure): StreamOpen<S> = StreamOpen.NotOpened.Intercepted(failure)
+    override fun foreign(failure: Failure): StreamOpen<S> = StreamNotOpened.Intercepted(failure)
 
     /** A stream that waited out its deadline at the peer's limit may be opened again; a connection that ended may not. */
-    override fun repeat(why: Failure): Repeat = if (why is QuicStreamRefused) Repeat.Always else Repeat.Never
+    override fun repeat(why: Failure): Repeat = if (why === StreamNotOpened.DeadlinePassed) Repeat.Always else Repeat.Never
 }

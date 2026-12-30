@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -11,7 +12,6 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.WhenFull
-import com.ditchoom.tcp.TcpDelivery
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +53,7 @@ class ConnectionScopeTests {
     private fun fake(
         name: String,
         onThrow: OnThrow = OnThrow.Cut,
-        leaves: List<Pair<String, TcpDelivery>> = emptyList(),
+        leaves: List<Pair<String, Delivery>> = emptyList(),
         unseen: Boolean = false,
     ) = FakeOwned(name, log, onThrow, leaves, unseen)
 
@@ -111,7 +111,12 @@ class ConnectionScopeTests {
             val a =
                 fake(
                     "a",
-                    leaves = listOf("m1" to TcpDelivery.NotSent, "m2" to TcpDelivery.SentNoAck, "m3" to TcpDelivery.Acked),
+                    leaves =
+                        listOf(
+                            "m1" to Delivery.Undelivered.NotSent,
+                            "m2" to Delivery.Undelivered.SentNoAck,
+                            "m3" to Delivery.Delivered.Acked,
+                        ),
                     unseen = true,
                 )
             val b = fake("b")
@@ -125,7 +130,11 @@ class ConnectionScopeTests {
             assertEquals("a", one.at.name)
             assertSame(UnfinishedWhy.Immediate, one.why)
             assertEquals(
-                listOf<Pair<String, TcpDelivery>>("m1" to TcpDelivery.NotSent, "m2" to TcpDelivery.SentNoAck, "m3" to TcpDelivery.Acked),
+                listOf<Pair<String, Delivery>>(
+                    "m1" to Delivery.Undelivered.NotSent,
+                    "m2" to Delivery.Undelivered.SentNoAck,
+                    "m3" to Delivery.Delivered.Acked,
+                ),
                 one.items,
             )
             assertEquals(ScopeEnd.ShutdownCalled, assertIs<ScopeState.Ended>(scope.state).by)
@@ -135,16 +144,16 @@ class ConnectionScopeTests {
     fun theReportListsEachItemOfEachConnectionInTheWordsOfItsLayer() =
         runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
-            scope.hold(fake("tcp#1", leaves = listOf("w1" to TcpDelivery.NotSent, "w2" to TcpDelivery.NotSent)))
-            scope.hold(fake("tcp#2", leaves = listOf("w3" to TcpDelivery.SentNoAck)))
-            scope.hold(fake("tcp#3", leaves = listOf("w4" to TcpDelivery.Acked)))
+            scope.hold(fake("tcp#1", leaves = listOf("w1" to Delivery.Undelivered.NotSent, "w2" to Delivery.Undelivered.NotSent)))
+            scope.hold(fake("tcp#2", leaves = listOf("w3" to Delivery.Undelivered.SentNoAck)))
+            scope.hold(fake("tcp#3", leaves = listOf("w4" to Delivery.Delivered.Acked)))
             val report = assertIs<ShutdownReport.Incomplete>(scope.shutdown(Shutdown.Immediate))
             val byConnection = report.unfinished.map { assertIs<FakeUnfinished>(it) }.associate { it.at.name to it.items }
             assertEquals(
                 mapOf(
-                    "tcp#1" to listOf<Pair<String, TcpDelivery>>("w1" to TcpDelivery.NotSent, "w2" to TcpDelivery.NotSent),
-                    "tcp#2" to listOf<Pair<String, TcpDelivery>>("w3" to TcpDelivery.SentNoAck),
-                    "tcp#3" to listOf<Pair<String, TcpDelivery>>("w4" to TcpDelivery.Acked),
+                    "tcp#1" to listOf<Pair<String, Delivery>>("w1" to Delivery.Undelivered.NotSent, "w2" to Delivery.Undelivered.NotSent),
+                    "tcp#2" to listOf<Pair<String, Delivery>>("w3" to Delivery.Undelivered.SentNoAck),
+                    "tcp#3" to listOf<Pair<String, Delivery>>("w4" to Delivery.Delivered.Acked),
                 ),
                 byConnection,
             )
@@ -153,7 +162,7 @@ class ConnectionScopeTests {
     @Test
     fun theGracefulLimitCutsWhatIsLeftAndTheReportSaysLimitReached() =
         runTest(endWork) {
-            val stuck = fake("stuck", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val stuck = fake("stuck", leaves = listOf("m" to Delivery.Undelivered.SentNoAck))
             val fine = fake("fine")
             // Releasing the fake does not mean the owner has taken its end yet. The clock moves only after the owner told that
             // item's end, or the limit could pass first and (rightly) cut it.
@@ -194,7 +203,7 @@ class ConnectionScopeTests {
     fun anEndStillRunningWhenTheLimitPassesIsCutAndTheReportSaysLimitReached() =
         runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
-            val late = fake("late", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val late = fake("late", leaves = listOf("m" to Delivery.Undelivered.SentNoAck))
             scope.hold(late)
             val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
             late.gracefulStarted.await()
@@ -209,7 +218,7 @@ class ConnectionScopeTests {
     fun aSecondShutdownIsTheSameShutdownAndAnImmediateOneOvertakesTheGracefulOne() =
         runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
-            val a = fake("a", leaves = listOf("m" to TcpDelivery.NotSent))
+            val a = fake("a", leaves = listOf("m" to Delivery.Undelivered.NotSent))
             scope.hold(a)
             val first = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(60.seconds)) }
             a.gracefulStarted.await()
@@ -228,7 +237,7 @@ class ConnectionScopeTests {
     @Test
     fun aCancelledBlockLeavesAtOnceAndTheGoodbyeIsGracefulInTheBackground() =
         runTest(endWork) {
-            val a = fake("a", leaves = listOf("m" to TcpDelivery.NotSent))
+            val a = fake("a", leaves = listOf("m" to Delivery.Undelivered.NotSent))
             val inside = CompletableDeferred<ConnectionScope>()
             val caller =
                 launch(start = CoroutineStart.UNDISPATCHED) {
@@ -253,7 +262,7 @@ class ConnectionScopeTests {
     @Test
     fun aCancelledBlocksGoodbyeStillHasItsLimit() =
         runTest(endWork) {
-            val a = fake("a", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val a = fake("a", leaves = listOf("m" to Delivery.Undelivered.SentNoAck))
             val inside = CompletableDeferred<ConnectionScope>()
             val caller =
                 launch(start = CoroutineStart.UNDISPATCHED) {
@@ -274,7 +283,7 @@ class ConnectionScopeTests {
     @Test
     fun aThrowInTheBlockReachesTheCallerAtOnceAndEachThingEndsAsItsOwnSettingSays() =
         runTest(endWork) {
-            val cut = fake("cut", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.NotSent))
+            val cut = fake("cut", OnThrow.Cut, leaves = listOf("m" to Delivery.Undelivered.NotSent))
             val finish = fake("finish", OnThrow.Finish)
             val inside = CompletableDeferred<ConnectionScope>()
             val thrown =
@@ -375,7 +384,7 @@ class ConnectionScopeTests {
     fun aThrowInAnInnerBlockCutsOnlyTheInnerScopeAndTheOuterGoesOn() =
         runTest(endWork) {
             val outerThing = fake("outer")
-            val innerThing = fake("inner", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.NotSent))
+            val innerThing = fake("inner", OnThrow.Cut, leaves = listOf("m" to Delivery.Undelivered.NotSent))
             val parent = ConnectionScope(CoroutineScope(Job()), config)
             parent.hold(outerThing)
             assertFailsWith<IllegalArgumentException> {
@@ -393,7 +402,7 @@ class ConnectionScopeTests {
     @Test
     fun aParentsBlockThrowingEndsItsChildrenPerTheirOwnSettings() =
         runTest(endWork) {
-            val inChild = fake("child-thing", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val inChild = fake("child-thing", OnThrow.Cut, leaves = listOf("m" to Delivery.Undelivered.SentNoAck))
             val parentScope = CompletableDeferred<ConnectionScope>()
             assertFailsWith<IllegalStateException> {
                 connectionScope(config) {
@@ -474,7 +483,7 @@ class ConnectionScopeTests {
         runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val first = fake("first")
-            val last = fake("last", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val last = fake("last", leaves = listOf("m" to Delivery.Undelivered.SentNoAck))
             scope.hold(first)
             scope.hold(last)
             val drained = async(start = CoroutineStart.UNDISPATCHED) { scope.drain(over = 10.seconds, each = Shutdown.Graceful(5.seconds)) }
@@ -567,7 +576,7 @@ class ConnectionScopeTests {
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             val watched = config.observe(Scopes.Info, recorder)
             val scope = ConnectionScope(CoroutineScope(Job()), watched)
-            scope.hold(fake("a", leaves = listOf("m" to TcpDelivery.NotSent)))
+            scope.hold(fake("a", leaves = listOf("m" to Delivery.Undelivered.NotSent)))
             scope.shutdown(Shutdown.Immediate)
             val facts = recorder.recording().of(Scopes).map { it.fact }
             val asked = assertIs<ScopeShutdownAsked>(facts[0])
@@ -578,7 +587,8 @@ class ConnectionScopeTests {
             assertSame(UnfinishedWhy.Immediate, item.why)
             assertTrue(item.item.toString().contains("a"))
             val told = assertIs<ScopeUnfinishedTold>(facts[2])
-            assertTrue(told.toString().contains("item=a, why=Immediate, m=NotSent"), "the fact carries the item's own account: $told")
+            val account = "item=a, why=Immediate, m=Delivery.Undelivered.NotSent"
+            assertTrue(told.toString().contains(account), "the fact carries the item's own account: $told")
             val ended = assertIs<ScopeShutdownEnded>(facts[3])
             assertEquals(1, ended.unfinished)
             assertTrue(asked.at.toString().startsWith("scope#"))

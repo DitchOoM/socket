@@ -468,7 +468,7 @@ internal class SeatReader(
         return use == ChunkUse.Read
     }
 
-    /** A chunk the receiver kept and has given back ([KeptChunks]): at most one, as one handler at a time keeps one. */
+    /** A chunk the receiver kept and has given back ([KeptChunks][com.ditchoom.tcp.KeptChunks]): at most one, as one handler at a time keeps one. */
     private val keptBack = AtomicReference<PlatformBuffer?>(null)
 
     /** Any thread: the receiver is done with [chunk]; [returnKept] gives it back on the loop's thread. */

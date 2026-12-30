@@ -110,7 +110,7 @@ open class ChunkedReads(
     /** How many frames of this link's receives were decoded by the reader, after it resumed. */
     val framesDecodedByReader: Long get() = decodedByReader
 
-    /** How many decodes on the transport's thread took longer than their class said ([DecodePolicy.overran]). */
+    /** How many decodes on the transport's thread took longer than their class said ([DecodePolicy.overran][com.ditchoom.io.decode.DecodePolicy.overran]). */
     val arrivalDecodesOverran: Long get() = frameAsk?.overruns ?: 0L
 
     /** How many decoders this link stopped placing on the transport's thread, after a run of overruns. */

@@ -116,7 +116,7 @@ internal class AppleServerTls private constructor(
 
     companion object {
         /**
-         * The server TLS of [config], its identity made. Throws [TlsIdentityException] for an identity that cannot be used or a
+         * The server TLS of [config], its identity made. Throws [TransportFailure.Tls.IdentityUnusable] for an identity that cannot be used or a
          * config Network.framework cannot serve: [ClientAuth.Optional] has no Network.framework switch (the Security option that
          * would ask for a certificate without requiring one is unavailable on every Apple platform), and it is refused rather
          * than served as `None` or `Required`.

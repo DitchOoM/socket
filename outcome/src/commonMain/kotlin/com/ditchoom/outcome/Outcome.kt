@@ -11,8 +11,8 @@ import kotlin.jvm.JvmInline
 /**
  * What one call came to: its value [R], or the [Failure] that says why not. No outcome of the network is an exception.
  *
- * ```
- * val user = client.read { parse(it) }.orReturn { why -> return failed(why) }
+ * ```kotlin given="client: ByteIn, parse: (com.ditchoom.io.Lent) -> String"
+ * val user = client.read { parse(this) }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * A call that returns a value without waiting allocates nothing for it: the outcome IS the value, or the failure leaf.

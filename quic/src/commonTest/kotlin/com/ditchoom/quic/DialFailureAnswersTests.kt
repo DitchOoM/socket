@@ -8,6 +8,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.Port
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramRefusal.Address
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.UserAction
@@ -30,6 +31,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 
 /**
  * What a dial's last end is answered as. [TransportFailure.Connect.Refused] is the network's answer, ECONNREFUSED or an ICMP
@@ -42,6 +44,13 @@ class DialFailureAnswersTests {
     private fun answer(end: QuicConnectionEnd) = end.dialFailure(offered, dialed)
 
     private fun why(end: QuicConnectionEnd): TransportFailure = assertIs<NotOpened>(answer(end)).why
+
+    /** A loop or a call of ours that threw ends an open connection with `End.Threw`, and a dial too: the caller gets an answer, not a throw. */
+    @Test
+    fun aDialThatADefectEndedIsAnswered() {
+        val thrown = IllegalStateException("a loop threw")
+        assertSame(thrown, assertIs<End.Threw>(answer(QuicConnectionEnd.Crashed(thrown))).cause)
+    }
 
     private class Refused(
         override val why: DatagramRefusal,

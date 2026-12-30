@@ -35,7 +35,7 @@ import kotlinx.coroutines.CancellationException
  * [network] chooses another (a test's); one that cannot be had (Android without `ACCESS_NETWORK_STATE`, say) or
  * [NetworkMonitor.AlwaysAvailable] means the plain backoff, never an error.
  *
- * ```
+ * ```kotlin skip="the machines are the protocol's own"
  * val config = TransportConfig.Default.withNetworkMonitor()
  * Session(MqttMachines(), Limits.Default, Reconnect.Default).runOn(TcpConnection.transport(Dial("broker.example.com", 1883), config))
  * ```
@@ -87,13 +87,13 @@ private class NetworkHints(
  * [TransportFailure.Connect.NoAllowedNetwork]; it never takes the system's default route instead. It replaces the choice made before, and
  * changes nothing for a connection that is open.
  *
- * ```
+ * ```kotlin
  * val noMobile = TransportConfig.Default.withNetworks(AllowedNetworks.allBut(InterfaceKind.Cellular))
  * ```
  *
  * - **No allowed network now:** the dial fails at once, as [NetworkRefusal.NoneIsHere] (`FailureKind.Offline`). A session with a reconnect
  *   plan dials again, and each dial asks anew. Where mobile is all that is allowed, Android is asked for it, within the config's connect timeout.
- * - **A VPN over an allowed network counts as that network;** a choice goes around a VPN only with [withAroundVpn].
+ * - **A VPN over an allowed network counts as that network;** a choice goes around a VPN only with [TransportConfig.withAroundVpn].
  * - **Who can choose:** TCP, UDP, QUIC and all that runs over them: on Android and Apple by kind (Wi-Fi, mobile) or address; on Linux and on a JVM on Linux or
  *   macOS by the interface's name or address too. Windows, Node and browsers cannot: a dial answers [NetworkRefusal.CannotChoose] and sends nothing. This host itself
  *   (loopback) is always reached.

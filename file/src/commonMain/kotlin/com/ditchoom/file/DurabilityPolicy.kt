@@ -6,7 +6,7 @@ import com.ditchoom.io.ExperimentalIoApi
  * How durable what a program saves must be, given the machine's [Power]. [ByPower] is the default; [Fixed] is one level whatever the power, for
  * a server that would rather be fast than safe, or the other way round; anything else is a function:
  *
- * ```
+ * ```kotlin
  * val policy = DurabilityPolicy { power -> if (power == Power.NoBattery) Durability.OnDisk else Durability.Ordered }
  * ```
  *

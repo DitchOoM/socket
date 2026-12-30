@@ -42,7 +42,7 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  * the addressing mode fixed in the return *type* — no nullable destination, no runtime mode checks.
  *
  * - [bind] opens an **addressed** channel (many peers) — an [AnyPeerDatagramChannel]: the
- *   SFU/TURN/ICE/DNS/STUN shape, where every received [com.ditchoom.udp.Datagram] carries its
+ *   SFU/TURN/ICE/DNS/STUN shape, where every received [datagram][com.ditchoom.io.datagram.ReceivedDatagram] carries its
  *   per-packet source, every send names its destination, and `localAddress` is plainly non-null
  *   (bind fails fast if getsockname cannot report it).
  * - [connect] opens a **connected** channel (single fixed peer) — a [OnePeerDatagramChannel]: the
@@ -68,8 +68,8 @@ expect object UdpSocket {
      * its datagrams are small — e.g. the QUIC datapath, whose `max_recv_udp_payload_size` is ~1452 — passes
      * a smaller value to avoid a 64 KB allocation per received packet.
      *
-     * [bufferFactory] is where each received [com.ditchoom.udp.Datagram]'s payload is allocated from
-     * — the allocate-and-transfer hook (RFC §4, [feedback_zero_copy_buffers]). It defaults to the platform's
+     * [bufferFactory] is where each received datagram's payload is allocated from
+     * — the allocate-and-transfer hook. It defaults to the platform's
      * native-capable factory; a caller with its own pool injects it here (e.g. quiche passes its `recvBufPool`,
      * a `BufferPool` — which *is* a `BufferFactory`) so the kernel lands each datagram straight in a pooled
      * buffer with no downstream copy. Ownership of the allocated payload transfers out on `receive()`; the

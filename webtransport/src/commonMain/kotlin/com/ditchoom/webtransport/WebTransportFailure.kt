@@ -1,14 +1,13 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
-import com.ditchoom.http.kindOf
+import com.ditchoom.http.failureKind
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
-import com.ditchoom.outcome.Wait
 import com.ditchoom.transport.PlatformDetail
 
 /**
@@ -16,7 +15,7 @@ import com.ditchoom.transport.PlatformDetail
  * answers with one of these: the HTTP/3 one and the browser's. What a server's answer to an offer came to is the group [Offer].
  */
 @ExperimentalIoApi
-@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class)
+@OptIn(ExperimentalHttpApi::class)
 sealed interface WebTransportFailure {
     /** What to do about it, and what to say. */
     val kind: FailureKind
@@ -71,7 +70,7 @@ sealed interface WebTransportFailure {
     class ConnectRejected(
         val status: Status,
     ) : WebTransportFailure {
-        override val kind: FailureKind get() = kindOf(status, Wait.Unstated)
+        override val kind: FailureKind get() = status.failureKind(RetryHint.Unstated)
 
         override fun describe(): String = "WebTransport session was rejected with status ${status.code}"
     }
@@ -160,13 +159,14 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "the CONNECT response did not arrive in time"
     }
 
-    /** The connection ended; [end] is the transport's rendering of how, and [kind] is that end's own. */
+    /** The connection ended with [end] before there was a session. Its [kind] is the end's. */
     @Value
     class ConnectionEnded(
-        val end: PlatformDetail,
-        override val kind: FailureKind,
+        val end: End,
     ) : WebTransportFailure {
-        override fun describe(): String = "the connection ended" + end.suffix()
+        override val kind: FailureKind get() = end.kind
+
+        override fun describe(): String = "the connection ended: $end"
     }
 
     /**

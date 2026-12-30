@@ -5,7 +5,7 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.MonotonicClock
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamsTransport
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -28,10 +28,10 @@ import com.ditchoom.transport.tls.ApplicationProtocol
  * the session over it until the stream ends. A reconnect opens the next stream on the same connection; once the
  * connection has ended, every run answers how it ended.
  *
- * ```
- * QuicConnection.connect(Quiche, host, port, Alpn("myproto")) {
+ * ```kotlin skip="the session is the protocol's own"
+ * connectQuic(Quiche, Dial(host, port), Alpn("myproto")) {
  *     val closed = session.runOn(streamTransport())
- * }.orReturn { return it }
+ * }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * The link's codes are QUIC's own: a peer's RESET_STREAM ends it `End.PeerReset(code)`; a connection the peer
@@ -56,7 +56,7 @@ private class QuicStreamTransport(
 
     override fun codeOf(code: EndCode): QuicAppErrorCode = code.app()
 
-    override fun failureOf(why: StreamOpen.NotOpened): Failure = why.asFailure(connection.handshake.applicationProtocol)
+    override fun failureOf(why: StreamNotOpened): Failure = why.asFailure(connection.handshake.applicationProtocol)
 
     /** A link inside the connection where it makes one: its calls change no threads and copy nothing twice. */
     override suspend fun onLink(
@@ -68,11 +68,11 @@ private class QuicStreamTransport(
 }
 
 /** Why no stream was opened, as a failure of a run on a connection that agreed on [agreed]. */
-internal fun StreamOpen.NotOpened.asFailure(agreed: ApplicationProtocol): Failure =
+internal fun StreamNotOpened.asFailure(agreed: ApplicationProtocol): Failure =
     when (this) {
-        is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(agreed, end)
-        StreamOpen.NotOpened.DeadlinePassed -> QuicStreamRefused(this)
-        is StreamOpen.NotOpened.Intercepted -> failure
+        is StreamNotOpened.ConnectionEnded -> connectionEnd(agreed, end)
+        StreamNotOpened.DeadlinePassed -> this
+        is StreamNotOpened.Intercepted -> failure
     }
 
 /**
@@ -86,16 +86,6 @@ internal class QuicConnectionNeverMade(
     override val kind: FailureKind get() = end.kind
 
     override fun toString(): String = "Failure/Quic/ConnectionNeverMade($end)"
-}
-
-/** No stream was opened, for [why]: a later run may open one. */
-@OptIn(ProtocolAuthor::class)
-internal class QuicStreamRefused(
-    val why: StreamOpen.NotOpened,
-) : Failure {
-    override val kind: FailureKind get() = FailureKind.busy
-
-    override fun toString(): String = "Failure/Quic/StreamRefused($why)"
 }
 
 /**

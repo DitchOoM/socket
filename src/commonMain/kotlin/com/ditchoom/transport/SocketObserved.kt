@@ -36,7 +36,7 @@ import kotlin.time.Instant
  * at two grains in one tree: [ConnectStep] as each phase starts and ends, and one [ConnectSummary] per connect with
  * every phase in it; `is ConnectStep` or `is ConnectSummary` takes only the grain wanted.
  *
- * ```
+ * ```kotlin skip="the tracer and the meter are the app's own"
  * Observer { e ->
  *     when (e) {
  *         is Connected -> e.timing.phases.forEach { p -> tracer.span(p, p.startedAt, p.took) }
@@ -601,7 +601,7 @@ sealed interface StepSite {
     data object Offering : StepSite
 
     /**
-     * A quick callback that runs on the connection's own thread ([receiveFrames]): it held that thread, and with it every
+     * A quick callback that runs on the connection's own thread (`receiveFrames`): it held that thread, and with it every
      * connection that thread serves.
      */
     data object LoopCallback : StepSite

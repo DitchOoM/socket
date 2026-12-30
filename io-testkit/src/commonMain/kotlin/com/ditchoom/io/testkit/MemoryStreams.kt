@@ -22,6 +22,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.io.StreamCode
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.UniStreams
@@ -338,7 +339,7 @@ class MemoryStreamHost internal constructor(
     override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
         // bound not used: memory has room for every stream
         val over = connection.ending()
-        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
+        if (over is Ending.Ended) return StreamNotOpened.ConnectionEnded(connection.endFor(this))
         val (mine, theirs) = memoryStreamPair()
         connection.carries(this, mine.send)
         connection.carries(peer, theirs.send)
@@ -355,7 +356,7 @@ class MemoryStreamHost internal constructor(
     override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
         // bound not used: memory has room for every stream
         val over = connection.ending()
-        if (over is Ending.Ended) return StreamOpen.NotOpened.ConnectionEnded(connection.endFor(this))
+        if (over is Ending.Ended) return StreamNotOpened.ConnectionEnded(connection.endFor(this))
         val pipe = MemoryPipe()
         val theirs = MemoryReceiveStream(pipe)
         peer.inboundUni.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))

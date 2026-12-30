@@ -37,7 +37,7 @@ internal interface StreamSink {
 internal interface StreamBytes {
     /**
      * At most [room] bytes, written at [address]; they are gone from the stream, as quiche cannot show a byte twice. So a
-     * reader that stops inside a frame keeps the part it has, in its own memory or in a [StreamRemainder].
+     * reader that stops inside a frame keeps the part it has, in its own memory or in a [StreamRemainder][com.ditchoom.quic.quiche.core.edge.StreamRemainder].
      */
     fun take(
         address: Long,

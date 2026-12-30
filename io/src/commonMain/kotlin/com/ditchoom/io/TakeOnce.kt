@@ -8,7 +8,7 @@ import kotlin.concurrent.atomics.AtomicReference
  * Something open on its way from who made it to who will run it: [take] gives it to exactly one caller, [drop] releases it if nobody took it.
  * Any thread, in any order, any number of times: it has one owner at each moment, and is released here at most once.
  *
- * ```
+ * ```kotlin skip="internal to the library"
  * val link = takeOnce(dialled) { it.close() }
  * scope.startOwed(link, begins = Begins.WhileActive, work = { link.take(got = { run(it) }, before = { }, dropped = { }) }) { … }
  * ```

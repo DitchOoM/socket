@@ -6,9 +6,9 @@ import com.ditchoom.transport.tls.ApplicationProtocol
  * The application protocols a QUIC connect or bind offers (RFC 9001 §8.1: QUIC always negotiates one), most preferred
  * first. Never empty, so no QUIC endpoint without ALPN can be written.
  *
- * ```
- * QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) { … }
- * QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol("h3"))) { … }
+ * ```kotlin
+ * connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { openStream { write { writeText("hi") } } }
+ * connectQuic(Quiche, Dial("example.com", 443), Alpn(ApplicationProtocol("h3"))) { openStream { write { writeText("hi") } } }
  * ```
  */
 class Alpn private constructor(

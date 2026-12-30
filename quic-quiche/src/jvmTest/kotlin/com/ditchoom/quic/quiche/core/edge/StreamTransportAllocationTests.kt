@@ -9,6 +9,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
@@ -150,7 +151,7 @@ class StreamTransportAllocationTests {
         override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
             when (val opened = inner.open(wait)) {
                 is StreamOpen.Opened -> StreamOpen.Opened(object : QuicStream by opened.stream {})
-                is StreamOpen.NotOpened -> opened
+                is StreamNotOpened -> opened
             }
     }
 

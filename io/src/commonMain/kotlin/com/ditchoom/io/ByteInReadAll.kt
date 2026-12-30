@@ -112,8 +112,8 @@ class KeptBytesClosed
  * piece once before, to have it lie with others of its stream ([com.ditchoom.io.chunk.KeptMemory]). What is held is the
  * caller's and bounded by [limit] alone: it takes nothing from what the connection may hold, which therefore reads on.
  *
- * ```
- * response.body.retainAll(1.MiB).orReturn { why -> return why }.use { kept -> library.parse(kept.contiguous()) }
+ * ```kotlin given="body: ByteIn, parse: (ReadBuffer) -> Unit"
+ * body.retainAll(1.MiB).orReturn { return Outcome.failed(it) }.use { kept -> parse(kept.contiguous()) }
  * ```
  *
  * Each piece held is an object beside its bytes, so a body may bring one for each KiB of it and 32 more. Past that, what comes in less than 1 KiB
@@ -241,8 +241,8 @@ private class Keeping(
  * read in place and kept by nobody. To keep them past [block], call [retainAll] and close them yourself; to hold one buffer,
  * [KeptBytes.contiguous].
  *
- * ```
- * val sum = response.body.readAll(1.MiB) { all -> var n = 0L; all.forEachRun { n += it.remaining() }; n }.orReturn { why -> return why }
+ * ```kotlin given="body: ByteIn"
+ * val sum = body.readAll(1.MiB) { all -> var n = 0L; all.forEachRun { n += it.remaining() }; n }.orReturn { return Outcome.failed(it) }
  * ```
  *
  * The limit and the failures are [retainAll]'s. To look at the beginning first and go on, read it with the verbs that take a part ([readEach], or a

@@ -173,10 +173,10 @@ sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom
     }
 
     final class ConnectionEnded : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded|null[0]
-        constructor <init>(com.ditchoom.transport/PlatformDetail, com.ditchoom.outcome/FailureKind) // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.<init>|<init>(com.ditchoom.transport.PlatformDetail;com.ditchoom.outcome.FailureKind){}[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
         final val end // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
         final val kind // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.kind|{}kind[0]
             final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.kind.<get-kind>|<get-kind>(){}[0]
 
@@ -416,44 +416,6 @@ sealed interface com.ditchoom.webtransport/WebTransportStreamCode { // com.ditch
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportStreamCode.SessionGone.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportStreamCode.SessionGone.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportStreamCode.SessionGone.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.webtransport/WebTransportStreamDelivery { // com.ditchoom.webtransport/WebTransportStreamDelivery|null[0]
-    sealed interface Delivered : com.ditchoom.webtransport/WebTransportStreamDelivery // com.ditchoom.webtransport/WebTransportStreamDelivery.Delivered|null[0]
-
-    sealed interface Pending : com.ditchoom.webtransport/WebTransportStreamDelivery // com.ditchoom.webtransport/WebTransportStreamDelivery.Pending|null[0]
-
-    sealed interface Undelivered : com.ditchoom.webtransport/WebTransportStreamDelivery // com.ditchoom.webtransport/WebTransportStreamDelivery.Undelivered|null[0]
-
-    final object Acked : com.ditchoom.webtransport/WebTransportStreamDelivery.Delivered { // com.ditchoom.webtransport/WebTransportStreamDelivery.Acked|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportStreamDelivery.Acked.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportStreamDelivery.Acked.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportStreamDelivery.Acked.toString|toString(){}[0]
-    }
-
-    final object NotSent : com.ditchoom.webtransport/WebTransportStreamDelivery.Undelivered { // com.ditchoom.webtransport/WebTransportStreamDelivery.NotSent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportStreamDelivery.NotSent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportStreamDelivery.NotSent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportStreamDelivery.NotSent.toString|toString(){}[0]
-    }
-
-    final object Queued : com.ditchoom.webtransport/WebTransportStreamDelivery.Pending { // com.ditchoom.webtransport/WebTransportStreamDelivery.Queued|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportStreamDelivery.Queued.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportStreamDelivery.Queued.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportStreamDelivery.Queued.toString|toString(){}[0]
-    }
-
-    final object Sent : com.ditchoom.webtransport/WebTransportStreamDelivery.Pending { // com.ditchoom.webtransport/WebTransportStreamDelivery.Sent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportStreamDelivery.Sent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportStreamDelivery.Sent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportStreamDelivery.Sent.toString|toString(){}[0]
-    }
-
-    final object SentNoAck : com.ditchoom.webtransport/WebTransportStreamDelivery.Undelivered { // com.ditchoom.webtransport/WebTransportStreamDelivery.SentNoAck|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportStreamDelivery.SentNoAck.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportStreamDelivery.SentNoAck.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportStreamDelivery.SentNoAck.toString|toString(){}[0]
     }
 }
 

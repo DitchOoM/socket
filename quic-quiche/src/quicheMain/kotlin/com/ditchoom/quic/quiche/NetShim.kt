@@ -46,7 +46,7 @@ internal interface NetShim {
 
     fun pollerClose(poller: Long)
 
-    /** `qnet`'s fingerprint of the spec block's layout, to compare with [com.ditchoom.quic.quiche.core.udp.SpecLayout.FINGERPRINT]. */
+    /** `qnet`'s fingerprint of the spec block's layout, never 0. */
     fun specLayout(): Int
 
     /** Opens the socket the spec block at [spec] describes; the descriptor, or a negated code. */

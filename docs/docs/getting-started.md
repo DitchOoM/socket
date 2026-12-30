@@ -86,7 +86,7 @@ bindTcp(BindTo.anyAddress(Port(7000))) {                  // this: TcpListener; 
     serve {                                // this: TcpConnection, one per accepted connection
         readEach { write(this) }           // echo each read back, in place
     }                                      // a handler that throws ends only its own connection
-}.orReturn { return Outcome.failed(it) }   // NotBound(port, why)
+}.orReturn { return Outcome.failed(it) }   // NotBound(at, why)
 ```
 
 ## Next Steps

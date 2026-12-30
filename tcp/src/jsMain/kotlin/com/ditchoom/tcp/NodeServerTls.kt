@@ -35,7 +35,7 @@ internal object NodeServerTls {
      * the client-certificate policy. A required client certificate is checked by Node itself (`requestCert` and
      * `rejectUnauthorized`) against the anchors only; an optional one is requested and judged after the handshake
      * ([refusalAfterHandshake]), because a client without one must still be served. Throws
-     * [com.ditchoom.transport.TlsIdentityException] for an identity Node cannot use.
+     * [com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable] for an identity Node cannot use.
      */
     fun options(
         config: TlsServerConfig,

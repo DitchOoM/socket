@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -13,7 +14,6 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
-import com.ditchoom.tcp.TcpDelivery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicLong
@@ -82,7 +82,7 @@ class EventLog {
 class FakeUnfinished(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
-    val items: List<Pair<String, TcpDelivery>>,
+    val items: List<Pair<String, Delivery>>,
 ) : Unfinished {
     override fun describe(out: FactWriter) {
         items.forEach { (name, delivery) -> out.put(name, Shown(delivery.toString())) }
@@ -97,7 +97,7 @@ class FakeOwned(
     name: String,
     private val log: EventLog,
     override val onThrow: OnThrow = OnThrow.Cut,
-    private val leaves: List<Pair<String, TcpDelivery>> = emptyList(),
+    private val leaves: List<Pair<String, Delivery>> = emptyList(),
     private val unseen: Boolean = false,
 ) : Owned {
     override val at: Where.Link = Where.Link(name)

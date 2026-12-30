@@ -499,9 +499,6 @@ QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.MacosX64)	NotAsIs	Never
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.WindowsX64)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NoQuic)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.StandbyLinkNotHeld)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicStreamRefused(why=StreamOpen.NotOpened.ConnectionEnded(end=reset))	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-QuicStreamRefused(why=StreamOpen.NotOpened.DeadlinePassed)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-QuicStreamRefused(why=StreamOpen.NotOpened.Intercepted(failure=passes))	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 QuicViolation.EngineClosed	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 AnsweredNo(status=400)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 AnsweredNo(status=401)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -622,7 +619,6 @@ TransportFailure.Timeout.CheckingAddress	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Connect	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Handshake	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Read	Soon	-	-	TryOthers	-	-	-	-	-	-
-TransportFailure.Timeout.StreamOpen	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Write	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateParseFailed)	NotAsIs	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateTooLarge)	NotAsIs	-	-	Fatal	-	-	-	-	-	-
@@ -633,7 +629,6 @@ TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailur
 TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.ValidityPeriodTooLong)	NotAsIs	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Tls.ClientCertificateRejected	NotAsIs	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=ClientAuthOptionalUnsupported)	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
-TransportFailure.Tls.IdentityUnusable(fault=ClientIdentityUnsupported)	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=Incomplete)	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=KeyDoesNotMatch)	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=PemUnsupportedOnPlatform)	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
@@ -827,7 +822,6 @@ NotOpened(why=TransportFailure.Timeout.CheckingAddress)	Soon	WhenSafe	Always	-	f
 NotOpened(why=TransportFailure.Timeout.Connect)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Timeout.Handshake)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Timeout.Read)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-NotOpened(why=TransportFailure.Timeout.StreamOpen)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Timeout.Write)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateParseFailed))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Problem/Problem/Warning
 NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateTooLarge))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Problem/Problem/Warning
@@ -838,7 +832,6 @@ NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHas
 NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.ValidityPeriodTooLong))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Problem/Problem/Warning
 NotOpened(why=TransportFailure.Tls.ClientCertificateRejected)	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Problem/Problem/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=ClientAuthOptionalUnsupported))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Warning/Info/Warning
-NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=ClientIdentityUnsupported))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=Incomplete))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=KeyDoesNotMatch))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=PemUnsupportedOnPlatform))	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	Soon/WhenSafe/slow/61/Warning/Info/Warning	Warning/Info/Warning
@@ -864,7 +857,7 @@ Untrusted(why=TrustFailure.Pin(failure=CertificateHashPinningFailure.Certificate
 WebTransportRejected(failure=WebTransportFailure.ConnectDeadlinePassed)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.ConnectRejected(status=401))	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.ConnectStreamReset)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-WebTransportRejected(failure=WebTransportFailure.ConnectionEnded)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+WebTransportRejected(failure=WebTransportFailure.ConnectionEnded(end=reset))	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.ConnectionGoingAway)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.DialCheckNotPossible)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.MalformedConnectResponse)	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

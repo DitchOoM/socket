@@ -50,7 +50,7 @@ internal val QUIC_AROUND_VPN: AroundVpn = AroundVpn.Never
 
 /**
  * Connects to [host]:[port] (an address, with the zone of a link-local one) on the run-to-completion core and returns once the handshake
- * completed and the server passed [verifyServer]. Setup that opens files, sockets and native libraries runs on the [setupLane], off the caller's thread, so a
+ * completed and the server passed the check of [options]. Setup that opens files, sockets and native libraries runs on the [setupLane], off the caller's thread, so a
  * caller on a main dispatcher is never blocked; the handshake wait parks on the caller's own context. The connection
  * owns its socket, bound to the address the route to the peer leaves from, and shares a loop thread, the one of [loops]
  * with the fewest connections; the socket ends with the connection.

@@ -23,7 +23,7 @@ enum class DecodeCost {
  * Implemented by a codec whose decode is not a plain parse, so a message is placed on the connection's thread or on a worker
  * by what it will cost. A codec that implements nothing is [DecodeCost.Parse].
  *
- * ```
+ * ```kotlin skip="one property of a codec; the rest is left out"
  * object InflatedBody : Codec<Body>, FrameDetector, DeclaresDecodeCost {
  *     override val decodeCost = DecodeCost.Transform
  *     ...

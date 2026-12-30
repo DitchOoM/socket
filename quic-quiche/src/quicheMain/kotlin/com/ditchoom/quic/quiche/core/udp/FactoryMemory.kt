@@ -44,7 +44,7 @@ internal sealed interface Asked {
         val buffer: PlatformBuffer,
     ) : Asked
 
-    /** The factory threw [failure]: it had no memory, on the JVM an [Error] and no exception. */
+    /** The factory threw [failure]: it had no memory, on the JVM an `Error` and no exception. */
     class Refused(
         val failure: Throwable,
     ) : Asked

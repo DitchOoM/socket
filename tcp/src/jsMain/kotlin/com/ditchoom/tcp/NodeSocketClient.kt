@@ -393,7 +393,7 @@ internal open class NodeSocket(
 
     /**
      * Ends the incoming stream with [cause], which a read throws once the buffered data is drained:
-     * [SocketClosedException.EndOfStream] for the peer's graceful close, the mapped Node error for a
+     * [TransportFailure.Closed.EndOfStream] for the peer's graceful close, the mapped Node error for a
      * reset or failure. The first cause wins, so the reason the connection ended is never overwritten
      * by the teardown that follows it.
      */

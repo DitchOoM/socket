@@ -28,7 +28,7 @@ import kotlin.time.Duration
  * It does not suspend on purpose: an answer must not grow old before the dial it is about, and a name looked up here may resolve
  * differently from the address given.
  *
- * ```
+ * ```kotlin given="office: Collection<IpAddress>"
  * val officeOnly = DialCheck { dial ->
  *     if (dial.address.ip.untranslated() in office) DialAnswer.Allow else DialAnswer.Refuse(DialRefusal.Stated("not the office"))
  * }

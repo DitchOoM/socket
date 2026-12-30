@@ -162,7 +162,13 @@ connectHttp3(Quiche, Origin.Https("example.com", 443)) {
 // WebTransport session with its own multiplexed streams + datagrams; the same call in a browser, with its engine
 connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { // this: WebTransportSession
     datagrams.send("ping".toReadBuffer())
-    acceptEach { arrival -> (arrival as Arrival.Confirmed).stream.readEach { readInto(out) } }
+    acceptEach { arrival ->
+        when (arrival) {
+            is Arrival.Confirmed -> arrival.stream.readEach { readInto(out) }
+            // Sent before the handshake was done, so a recording of it could be played again: wait until it is.
+            is Arrival.Early -> arrival.confirmed().fold({ it.readEach { readInto(out) } }, { println("the session ended first: $it") })
+        }
+    }
 }
 ```
 
@@ -181,8 +187,8 @@ val response: Outcome<String> =
     }.orReturn { return Outcome.failed(it) }                    // NotOpened, Untrusted, NoCommonProtocol
 ```
 
-A socket exists only inside its block, as a file does inside `fs.read { }`: the block runs with the socket as its receiver and the socket
-is closed when the block returns, throws or is cancelled. There is no handle to keep.
+The block runs with the socket as its receiver, and the socket is closed when the block returns, throws or is cancelled. A connection that lives
+longer than one block belongs to an owner instead: `connectionScope { val socket = connectTcp(…) }`, or a `ConnectionScope` your app keeps.
 
 ## Failures are values
 

@@ -86,7 +86,7 @@ class NodeDurabilityTests {
             val dir = freshDir()
             val first = child(dir)
             try {
-                assertEquals("FileLock(path=$dir) / Failure/FileFailure.Locked(path=$dir)", first.said)
+                assertEquals("FileLock(path=$dir) / Failure/File/Locked(path=$dir)", first.said)
                 assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 first.kill()
@@ -95,7 +95,7 @@ class NodeDurabilityTests {
             val refused = child(dir)
             refused.kill()
             assertEquals(
-                "Failure/FileFailure.Locked(path=$dir) / Failure/FileFailure.Locked(path=$dir)",
+                "Failure/File/Locked(path=$dir) / Failure/File/Locked(path=$dir)",
                 refused.said,
             )
             mine.release()

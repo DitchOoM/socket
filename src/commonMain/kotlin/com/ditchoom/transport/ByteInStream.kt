@@ -21,7 +21,10 @@ import com.ditchoom.outcome.orReturn
  * A refill that finds the link ended throws [TransportFailure.Closed.EndOfStream] for a clean end, another [TransportFailure.Closed] for a reset or a close,
  * and [TransportFailure.Timeout] when [policy] passed. A processor has one reader: do not mix its reads with this link's own.
  *
- * ```
+ * ```kotlin given="socket: TcpConnection, pool: BufferPool"
+ * import com.ditchoom.buffer.stream.StreamProcessor
+ * import com.ditchoom.buffer.stream.builder
+ *
  * val stream = socket.byteStream(StreamProcessor.builder(pool).buildSuspending())
  * val length = stream.readInt()
  * val body = stream.readBufferScoped(length) { readText(length) }

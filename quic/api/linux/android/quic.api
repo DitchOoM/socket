@@ -1362,13 +1362,6 @@ public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCo
 public final class com/ditchoom/quic/QuicAppErrorCode$Companion {
 }
 
-public final class com/ditchoom/quic/QuicArrival {
-	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun getNumber ()J
-	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/quic/QuicBesideVpn : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/RunsBesideVpn {
 	public fun <init> (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/VpnSeen;Lcom/ditchoom/sansio/Where;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -4813,6 +4806,7 @@ public final class com/ditchoom/quic/session/QuicSessionKey {
 }
 
 public final class com/ditchoom/quic/session/QuicSessionKey$Companion {
+	public final fun of-JPXzjG4 (Lcom/ditchoom/address/Host;ILcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicClientOptions;)Lcom/ditchoom/quic/session/QuicSessionKey;
 	public final fun of-sugEijA (Lcom/ditchoom/address/Host;ILcom/ditchoom/quic/QuicClientOptions;)Lcom/ditchoom/quic/session/QuicSessionKey;
 }
 

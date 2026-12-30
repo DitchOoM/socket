@@ -14,6 +14,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.Accepted
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -41,21 +42,6 @@ import kotlin.time.Duration
 internal expect fun PlatformTcpListener.Companion.allocate(config: TcpConfig = TcpConfig.Default): PlatformTcpListener
 
 /**
- * One accepted connection, before its handler runs: what [TcpListener.serve]'s `group` chooses an owner by. The connection
- * is not handed to the chooser: it belongs to no owner yet.
- */
-class Accept internal constructor(
-    /** 0 for the first connection this server accepted, then 1, 2, and so on. */
-    val number: Long,
-    /** What the connection's facts are named by (`tcp#12`). */
-    val at: Where.Link,
-    /** The owner that bound the server: where a connection goes unless `group` says otherwise. */
-    val owner: ConnectionScope,
-) {
-    override fun toString(): String = "Accept(#$number, $at)"
-}
-
-/**
  * A TCP server bound to [port], from [bindTcp]. Every call suspends, never blocks a thread, and is safe from a main thread.
  * The server belongs to the owner that bound it: that owner's shutdown stops it accepting and ends the connections it owns.
  */
@@ -67,7 +53,7 @@ interface TcpListener {
 
     /**
      * Runs [handler] for every accepted connection, each in its own coroutine, with the connection as the receiver. Each
-     * connection belongs to the owner [group] picks for it before its handler runs (by default [Accept.owner]: the owner that
+     * connection belongs to the owner [group] picks for it before its handler runs (by default [ConnectionArrival.owner]: the owner that
      * bound this server), and a throw out of [handler] ends it as that owner's [OnThrow] says ([OnThrow.Cut], a reset with no
      * close_notify, unless `owner.group(onThrow = ...)` sets another); the connection ends gracefully when its handler returns,
      * and with its owner. [onDrain] runs on a connection when its owner drains it, right before its graceful end: your own
@@ -77,7 +63,7 @@ interface TcpListener {
      * it to stop. A connection whose owner already ended is closed, and its handler never runs.
      */
     suspend fun serve(
-        group: (Accept) -> ConnectionScope = { it.owner },
+        group: (ConnectionArrival) -> ConnectionScope = { it.owner },
         onDrain: suspend TcpConnection.() -> Unit = {},
         handler: @IoDsl suspend TcpConnection.() -> Unit,
     )
@@ -115,7 +101,7 @@ internal class SocketServer(
     override val port: Port = server.port()
 
     override suspend fun serve(
-        group: (Accept) -> ConnectionScope,
+        group: (ConnectionArrival) -> ConnectionScope,
         onDrain: suspend TcpConnection.() -> Unit,
         handler: suspend TcpConnection.() -> Unit,
     ) = coroutineScope {
@@ -127,7 +113,7 @@ internal class SocketServer(
                 var held: OwnedTcp? = null
                 try {
                     val at = observeAccepted(socket)
-                    val chosen = group(Accept(numbers.fetchAndAdd(1L), at, owner))
+                    val chosen = group(ConnectionArrival(numbers.fetchAndAdd(1L), at, owner))
                     held = socket.takenOnto(chosen, at, if (chosen === owner) onThrow else chosen.onThrow, onDrain)
                     if (held == null) {
                         // The owner ended first: the connection was closed for it, and its handler never runs. Taken only so that

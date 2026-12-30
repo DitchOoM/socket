@@ -49,7 +49,7 @@ import kotlin.concurrent.AtomicReference
  * check applies again.
  */
 internal class DarwinSourcePinning {
-    /** IPv4 sources this socket has seen the host hold, as their 32 bits. Copy-on-write; see [verify]. */
+    /** IPv4 sources this socket has seen the host hold, as their 32 bits. Copy-on-write. */
     private val heldIpv4 = AtomicReference<Set<Long>>(emptySet())
 
     /** What a send must do about its [named] source when it goes to [to]: nothing, leave from it, or refuse. */

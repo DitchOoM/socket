@@ -64,7 +64,7 @@ class JvmLockProcessTests {
             val dir = dir()
             val (process, said) = child(dir)
             try {
-                kotlin.test.assertEquals("CHILD FileLock(path=$dir) / Failure/FileFailure.Locked(path=$dir)", said)
+                kotlin.test.assertEquals("CHILD FileLock(path=$dir) / Failure/File/Locked(path=$dir)", said)
                 assertIs<FileFailure.Locked>(ask(dir))
             } finally {
                 process.destroyForcibly().waitFor()
@@ -73,7 +73,7 @@ class JvmLockProcessTests {
             val (other, refused) = child(dir)
             other.destroyForcibly().waitFor()
             kotlin.test.assertEquals(
-                "CHILD Failure/FileFailure.Locked(path=$dir) / Failure/FileFailure.Locked(path=$dir)",
+                "CHILD Failure/File/Locked(path=$dir) / Failure/File/Locked(path=$dir)",
                 refused,
             )
             mine.release()
@@ -91,7 +91,7 @@ class JvmLockProcessTests {
                 val (process, said) = child(dir)
                 process.destroyForcibly().waitFor()
                 kotlin.test.assertEquals(
-                    "CHILD Failure/FileFailure.Locked(path=$dir) / Failure/FileFailure.Locked(path=$dir)",
+                    "CHILD Failure/File/Locked(path=$dir) / Failure/File/Locked(path=$dir)",
                     said,
                 )
             }

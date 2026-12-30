@@ -115,8 +115,20 @@ fun FactWriter.put(
     }
 }
 
-/** The name of [failure]'s leaf, for a fact line: the leaf's own type name, never its text. */
-private fun TransportFailure.leafName(): String = this::class.simpleName ?: "TransportFailure"
+/** The name of the leaf for a fact line, with its group and never its text: `Connect/Refused`. `Connect` alone is a leaf of [TransportFailure.Timeout] and a group. */
+private fun TransportFailure.leafName(): String = "${groupName()}/${this::class.simpleName}"
+
+private fun TransportFailure.groupName(): String =
+    when (this) {
+        is TransportFailure.Closed -> "Closed"
+        is TransportFailure.Connect -> "Connect"
+        is TransportFailure.Listen -> "Listen"
+        is TransportFailure.UnknownHost -> "UnknownHost"
+        is TransportFailure.Timeout -> "Timeout"
+        is TransportFailure.Resource -> "Resource"
+        is TransportFailure.Tls -> "Tls"
+        is TransportFailure.Io -> "Io"
+    }
 
 /** [failure] by its leaf; the platform's own words for a case we do not classify are a [Foreign]. */
 @InternalSocketApi
@@ -126,11 +138,11 @@ fun FactWriter.put(
 ) {
     when (failure) {
         is TransportFailure.Connect.Unclassified ->
-            group(name, Shown("Unclassified")) {
+            group(name, Shown(failure.leafName())) {
                 put("raw", failure.platform)
             }
-        is TransportFailure.Connect.NotAllowed -> group(name, Shown("NotAllowed")) { put("why", failure.why) }
-        is TransportFailure.Connect.NoAllowedNetwork -> group(name, Shown("NoAllowedNetwork")) { put("why", Shown(failure.why.name)) }
+        is TransportFailure.Connect.NotAllowed -> group(name, Shown(failure.leafName())) { put("why", failure.why) }
+        is TransportFailure.Connect.NoAllowedNetwork -> group(name, Shown(failure.leafName())) { put("why", Shown(failure.why.name)) }
         else -> put(name, Shown(failure.leafName()))
     }
 }
@@ -197,7 +209,6 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
             out.put("writeDeadline", deadline)
             out.put("bytesTaken", bytesTaken)
         }
-        is TransportFailure.Timeout.StreamOpen -> out.put("streamOpenDeadline", deadline)
         is IoFault.Unmapped -> {
             out.put("site", Shown(site.phrase))
             out.put("code", Shown(code.toString()))

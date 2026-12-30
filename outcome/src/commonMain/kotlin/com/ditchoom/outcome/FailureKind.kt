@@ -7,14 +7,14 @@ import kotlin.time.Duration
  * What to do about a [Failure], and what to say: the first thing an app asks of one. Eleven, closed for good, so a `when` over them needs no
  * `else` and keeps covering every failure of every module:
  *
- * ```
+ * ```kotlin top
  * fun textFor(kind: FailureKind) = when (kind) {
  *     is FailureKind.Offline -> "You are offline"
  *     is FailureKind.NoConnection -> "Cannot reach the server"
  *     is FailureKind.TooSlow -> "This takes too long"
  *     is FailureKind.Busy -> "Busy. Try again soon"
  *     is FailureKind.NotSecure -> "This network is not safe, or wants you to sign in"
- *     is FailureKind.NeedsUser -> pleaseChange(kind.action)
+ *     is FailureKind.NeedsUser -> "Please change: ${kind.action}"
  *     is FailureKind.Declined.LoginNeeded -> "Please log in again"
  *     is FailureKind.Declined -> "Not available"
  *     is FailureKind.PeerBroken -> "The server has a problem"

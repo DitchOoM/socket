@@ -82,7 +82,7 @@ import kotlin.contracts.contract
 // UDP channels on an owner (`ConnectionScope`): `bindUdp`, `openUdp` and `bindUdpMulticast`, each in three forms, as `connectTcp`
 // and `openDatagramLink` have. The plain form answers the channel, which ends with the owner (or at once through `close(how)`); the
 // block form on the owner runs a block on it and ends it with the block; the block form with no owner makes one for the block. The
-// ownership is the link's (`OwnedUdp`): a channel's send suspends until the system took the datagram, so it queues nothing and its
+// ownership is the link's (`OwnedUdp`): a channel's send never waits: the system took the datagram or it was dropped, so nothing is queued and its
 // report is always clean. The channel's memory comes from `config.bufferFactory`.
 
 /** A channel its owner holds: what [close] with a [Shutdown] finds. */
@@ -228,9 +228,9 @@ private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
  * (nothing was opened). The channel belongs to this owner: it ends with the owner's shutdown, or earlier through [close] with a
  * [Shutdown]. [receiveBufferSize] bounds the staging buffer of each received datagram.
  *
- * ```
+ * ```kotlin given="peer: SocketAddress, payload: ReadBuffer"
  * connectionScope {
- *     val channel = bindUdp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return it }
+ *     val channel = bindUdp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return@connectionScope println(it) }
  *     channel.send(peer, payload)
  * }
  * ```
@@ -304,16 +304,22 @@ internal fun BindTo.asDialed(): Dialed {
 
 private val ANY_PEER = Port(1)
 
-private fun TransportConfig.notBoundOnNetwork(
+internal fun TransportConfig.notBoundOnNetwork(
     at: BindTo,
     e: TransportException,
-): Failure {
+): NotBound {
     val failure = e.failure
-    return if (failure is TransportFailure.Connect.NoAllowedNetwork) {
-        NotBound(at, TransportFailure.Listen.NoAllowedNetwork(networks, failure.why))
-    } else {
-        throw e
-    }
+    return NotBound(
+        at,
+        if (failure is TransportFailure.Connect.NoAllowedNetwork) {
+            TransportFailure.Listen.NoAllowedNetwork(
+                networks,
+                failure.why,
+            )
+        } else {
+            failure
+        },
+    )
 }
 
 /** The channel [open] answers on the network of [hold], which is given back when the channel ends, or now when there is none. */

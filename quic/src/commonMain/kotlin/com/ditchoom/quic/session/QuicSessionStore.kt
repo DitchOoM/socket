@@ -7,8 +7,10 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.offering
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
@@ -26,12 +28,14 @@ import kotlin.time.TimeSource
  * connection that offers a ticket of the app's own discards the one kept for its server.
  *
  * ```kotlin
+ * import kotlin.time.TimeSource
+ *
  * // The default: tickets live in this process's memory.
  * QuicClientOptions.Default
  * // Never resume on its own.
  * QuicClientOptions.Default.withSessionStore(QuicSessionStore.NotKept)
  * // A store per signed-in account, so the accounts' connections cannot be linked through a ticket.
- * QuicClientOptions.Default.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory()))
+ * QuicClientOptions.Default.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(TimeSource.Monotonic)))
  * ```
  */
 sealed interface QuicSessionStore {
@@ -114,7 +118,19 @@ class QuicSessionKey private constructor(
     override fun toString(): String = "QuicSessionKey($serverName:$port, $applicationProtocols)"
 
     companion object {
-        /** The key of a client connection to the server whose identity is [identity], on [port], made with [options]. */
+        /**
+         * The key of a client connection to the server whose identity is [identity], on [port], that offers [alpn] and is made with [options]: the one
+         * the library keeps and takes that connection's tickets under, so an app can put a ticket of its own into its cache.
+         */
+        fun of(
+            identity: Host,
+            port: Port,
+            alpn: Alpn,
+            options: QuicClientOptions,
+        ): QuicSessionKey = of(identity, port, options.offering(alpn))
+
+        /** [of], with [options] that hold what is offered already, as an engine is given them. */
+        @InternalQuicApi
         fun of(
             identity: Host,
             port: Port,

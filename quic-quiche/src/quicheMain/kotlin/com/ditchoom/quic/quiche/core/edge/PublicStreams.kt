@@ -219,7 +219,7 @@ internal class CoreReceiveStream(
     /** A direction a link has is over for its callers: the link alone stops it. One a link only asks for is stopped if it stays theirs. */
     override fun stop(code: QuicAppErrorCode) {
         linked({ return it.owes { stop(code) } }) {}
-        weEnded(End.WeReset(code))
+        weEnded(End.WeClosed(code))
         // A link may have taken it since this looked.
         if (half.stop(code) == Stopping.Already) linked({ return it.owes { stop(code) } }) {}
         when (val now = reading.load()) {
@@ -340,7 +340,7 @@ internal class CoreReceiveStream(
     /** The block that owned this stream returned: a direction not read to its end is stopped. */
     fun complete() {
         val was = reading.load()
-        if (was is Reading.Gated || was is Reading.Open || was is ReadInbox) weEnded(End.WeReset(codes.leftUnread))
+        if (was is Reading.Gated || was is Reading.Open || was is ReadInbox) weEnded(End.WeClosed(codes.leftUnread))
         when (val now = was) {
             is Reading.AtEnd, is Reading.Given, is Reading.Received -> Unit
             is Reading.Gated, is Reading.Open -> half.stop(codes.leftUnread)

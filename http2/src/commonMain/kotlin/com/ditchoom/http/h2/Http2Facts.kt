@@ -271,7 +271,7 @@ public class H2PingReceived internal constructor(
     override fun write(out: FactWriter): Unit = Unit
 }
 
-/** The connection [at] was given up because [violation] (or a bound passed): this end sends GOAWAY with its code. A [Level.Problem]. */
+/** The connection [at] was given up because of [refusal]: a rule the peer broke, or a bound that passed: this end sends GOAWAY with its code. A [Level.Problem]. */
 @ExperimentalHttpApi
 public class H2Refused internal constructor(
     override val at: Where.Link,

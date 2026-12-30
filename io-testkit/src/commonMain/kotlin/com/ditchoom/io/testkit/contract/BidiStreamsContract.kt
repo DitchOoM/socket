@@ -3,6 +3,7 @@ package com.ditchoom.io.testkit.contract
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStream
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
@@ -68,10 +69,10 @@ abstract class BidiStreamsContract<S : BidiStream>(
             val accepting = acceptingEach<S, Unit>({ connection.remote.acceptEach(it) }) { }
             connection.endConnection()
             // The closing side knows at once; the other side after the event reached it, which its accept loop's end is.
-            val local = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.open())
+            val local = assertIs<StreamNotOpened.ConnectionEnded>(connection.local.open())
             assertIs<End.WeClosed>(local.end)
             assertIs<End.PeerClosed>(accepting.ended.await())
-            val remote = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.remote.open())
+            val remote = assertIs<StreamNotOpened.ConnectionEnded>(connection.remote.open())
             assertIs<End.PeerClosed>(remote.end)
         }
 

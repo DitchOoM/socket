@@ -7,6 +7,7 @@ import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -88,7 +89,7 @@ class WebTransportCloseBehindConnectionEndTests {
         // The open waits for the peer's credit, as one does whose peer allows no stream beside those it has.
         connection.limitBidiStreamsTo(0)
         val session = sessionOn(connection)
-        answersTheClose(session) { assertIs<StreamOpen.NotOpened.ConnectionEnded>(open(session.core.streams)).end }
+        answersTheClose(session) { assertIs<StreamNotOpened.ConnectionEnded>(open(session.core.streams)).end }
     }
 
     @Test

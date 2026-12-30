@@ -38,6 +38,10 @@ import javax.tools.ToolProvider;
  * 2. A segment is read and written only through a `ValueLayout` constant whose accessor some static initialiser has built.
  * 3. A class that builds such things in its static initialiser is initialised by a load: reachable from one of [LOADS].
  *
+ * 4. Each of [LOADS] and [ONCE] begins with `MemorySegment`: it is the first class of `java.lang.foreign` it reaches, its own class's
+ *    initialiser included. On JDK 21 that package's classes initialise each other in circles, and two threads that enter a circle at two
+ *    places wait for each other for ever (`com.ditchoom.io.ForeignMemory`). One way in for all is what rules that out.
+ *
  * A call on a handle that adapts it (`invoke`, `asType`, `bindTo`, ...) counts as a build: only `invokeExact` and a `VarHandle` access are
  * free of a first use.
  *
@@ -88,6 +92,8 @@ public final class FfmFirstUseCheck {
         /** The layout types of its segment accesses, and the `ValueLayout` constants it names, each `field:type`. */
         final Set<String> accesses = new TreeSet<>();
         final Set<String> layouts = new TreeSet<>();
+        /** What it reaches, in the order of its code: `<class>` it initialises, a method it calls (`owner.name(type)`). */
+        final List<String> order = new ArrayList<>();
     }
 
     private record Rules(Map<String, String> loads, Map<String, String> once) {}
@@ -174,7 +180,47 @@ public final class FfmFirstUseCheck {
                 problems.add(owner.replace('/', '.') + " builds handles when it is initialised, and no load initialises it: the first call does");
             }
         }
+        for (Map<String, String> named : List.of(rules.loads(), rules.once())) {
+            for (String root : named.keySet()) {
+                for (String m : matching(bodies, root)) {
+                    // A lambda of the root's runs after what stands before it there.
+                    if (m.contains("$lambda$")) continue;
+                    String first = firstForeign(bodies, m);
+                    if (!first.isEmpty() && !first.equals(SEGMENT)) {
+                        problems.add(shown(m) + " enters java.lang.foreign by " + first.substring(first.lastIndexOf('/') + 1)
+                                + ": read MemorySegment.NULL before it, or a thread that enters by MemorySegment and this one can wait for each other for ever");
+                    }
+                }
+            }
+        }
         return problems;
+    }
+
+    private static final String SEGMENT = "java/lang/foreign/MemorySegment";
+
+    /** The first class of `java.lang.foreign` that [root] initialises or calls, its own class's initialiser first; empty when it reaches none. */
+    private static String firstForeign(Map<String, Body> bodies, String root) {
+        Set<String> seen = new HashSet<>();
+        String owner = root.substring(0, root.indexOf('.'));
+        // A companion's method runs once the class around it is initialised.
+        String first = owner.endsWith("$Companion")
+                ? firstForeignIn(bodies, owner.substring(0, owner.length() - "$Companion".length()) + ".<clinit>()V", seen)
+                : "";
+        if (first.isEmpty()) first = firstForeignIn(bodies, owner + ".<clinit>()V", seen);
+        return first.isEmpty() ? firstForeignIn(bodies, root, seen) : first;
+    }
+
+    private static String firstForeignIn(Map<String, Body> bodies, String method, Set<String> seen) {
+        Body b = bodies.get(method);
+        if (b == null || !seen.add(method)) return "";
+        for (String reached : b.order) {
+            int dot = reached.indexOf('.');
+            String owner = dot < 0 ? reached : reached.substring(0, dot);
+            if (owner.startsWith("java/lang/foreign/")) return owner;
+            String first = firstForeignIn(bodies, dot < 0 ? owner + ".<clinit>()V" : reached, seen);
+            if (!first.isEmpty()) return first;
+        }
+        return "";
     }
 
     private static Set<String> matching(Map<String, Body> bodies, String classAndName) {
@@ -262,7 +308,11 @@ public final class FfmFirstUseCheck {
                 String name = i.name().stringValue();
                 String type = i.type().stringValue();
                 body.calls.add(owner + "." + name + type);
-                if (i.opcode() == Opcode.INVOKESTATIC) body.initialises.add(owner);
+                if (i.opcode() == Opcode.INVOKESTATIC) {
+                    body.initialises.add(owner);
+                    body.order.add(owner);
+                }
+                body.order.add(owner + "." + name + type);
                 if (builds(owner, name)) body.builds.add(owner.substring(owner.lastIndexOf('/') + 1) + "." + name);
                 if (owner.equals("java/lang/foreign/MemorySegment") && ACCESSES.contains(name)) {
                     body.accesses.add(type.substring(2, type.indexOf(';')));
@@ -278,13 +328,19 @@ public final class FfmFirstUseCheck {
             }
             case FieldInstruction f -> {
                 String owner = f.owner().asInternalName();
-                if (f.opcode() == Opcode.GETSTATIC || f.opcode() == Opcode.PUTSTATIC) body.initialises.add(owner);
+                if (f.opcode() == Opcode.GETSTATIC || f.opcode() == Opcode.PUTSTATIC) {
+                    body.initialises.add(owner);
+                    body.order.add(owner);
+                }
                 String type = f.type().stringValue();
                 if (owner.equals("java/lang/foreign/ValueLayout")) {
                     body.layouts.add(f.name().stringValue() + ":" + type.substring(1, type.length() - 1));
                 }
             }
-            case NewObjectInstruction n -> body.initialises.add(n.className().asInternalName());
+            case NewObjectInstruction n -> {
+                body.initialises.add(n.className().asInternalName());
+                body.order.add(n.className().asInternalName());
+            }
             default -> {
             }
         }
@@ -311,7 +367,7 @@ public final class FfmFirstUseCheck {
                 + " return l.downcallHandle(l.defaultLookup().find(n).get(), d); } }\n";
         String accessors = "class Accessors { static final Object ON = null; static { try (Arena a = Arena.ofConfined()) {"
                 + " MemorySegment s = a.allocate(8, 8); s.set(JAVA_INT, 0, s.get(JAVA_INT, 0)); } } }\n";
-        String load = "class Api { static Api load() { Object a = Accessors.ON; Object b = Calls.H; return new Api(); }\n";
+        String load = "class Api { static Api load() { Object n = MemorySegment.NULL; Object a = Accessors.ON; Object b = Calls.H; return new Api(); }\n";
         record Case(String what, String source, String expected) {}
         List<Case> cases = List.of(
                 new Case("a clean binding", head + calls + accessors + load
@@ -344,11 +400,16 @@ public final class FfmFirstUseCheck {
                         + " Object abs(int v) throws Throwable { return Calls.H.invokeWithArguments(v); } }",
                         "Api.abs calls MethodHandle.invokeWithArguments"),
                 new Case("a handle adapted by an initialiser, called exactly", head + calls + accessors + load
-                        + " static final MethodHandle WIDE = Calls.H.asType(MethodType.methodType(long.class, long.class));"
+                        + " static final Object N = MemorySegment.NULL; static final MethodHandle WIDE = Calls.H.asType(MethodType.methodType(long.class, long.class));"
                         + " long abs(long v) throws Throwable { return (long) WIDE.invokeExact(v); } }", ""),
                 new Case("a lambda an initialiser made", head + calls + accessors + load
                         + " static final java.util.function.Supplier<MethodHandle> LATER = () -> MethodHandles.constant(int.class, 1); }",
                         "MethodHandles.constant each time"),
+                new Case("a load that enters by another class", head + calls + accessors + load.replace("Object n = MemorySegment.NULL; ", "") + " }",
+                        "Api.load enters java.lang.foreign by Arena"),
+                new Case("a load that reads the segment too late", head + calls + accessors
+                        + load.replace("Object n = MemorySegment.NULL; Object a = Accessors.ON;", "Object a = Accessors.ON; Object n = MemorySegment.NULL;") + " }",
+                        "Api.load enters java.lang.foreign by Arena"),
                 new Case("a load that is gone", head + calls + accessors + load.replace("load()", "open()") + " }", "Api.load is named in this check"));
         int failures = 0;
         for (Case c : cases) {

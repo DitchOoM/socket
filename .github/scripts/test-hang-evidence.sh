@@ -18,6 +18,7 @@
 # evidence of the next, all of them together bounded by EVIDENCE_TOTAL seconds (default 240):
 #   threads-<pid>.txt    every thread with its locks (also printed into the job's log)
 #   histogram-<pid>.txt  what the heap holds, by class
+#   kernel-<pid>.txt     on Linux: its sockets with their queues, what each thread waits in, its epoll sets
 #   jfr-hang-<pid>.jfr   the running Flight Recorder recording, when there is one
 #   heap-<pid>.hprof.gz  the heap, only when over HEAP_DUMP_AT percent (default 85) of it is used
 # A worker still alive EVIDENCE_GRACE seconds (default 20) after TERM (Windows: after taskkill) is killed: one short of
@@ -56,6 +57,17 @@ alive() { jcmd -l 2>/dev/null | awk -v p="$1" '$1 == p { found = 1 } END { exit 
 stop() {
   if command -v taskkill > /dev/null 2>&1; then taskkill //PID "$1" //T //F > /dev/null 2>&1 || true; else kill -"${2:-TERM}" "$1" 2>/dev/null || true; fi
 }
+# Linux: what the kernel holds for a process: its sockets with the bytes waiting on both ends, what each thread waits in, and what its epoll
+# descriptors ask for. It tells "the bytes are here and nobody asks for them" from "nobody sent".
+kernel() {
+  local t f l
+  echo "== sockets"; command -v ss > /dev/null 2>&1 && ss -atinpe 2>/dev/null | grep -A1 "pid=$1,"
+  for t in "/proc/$1/task"/*; do echo "== thread ${t##*/} $(cat "$t/comm") wchan=$(cat "$t/wchan") syscall=$(cat "$t/syscall" 2>&1)"; done
+  for f in "/proc/$1/fdinfo"/*; do
+    l=$(readlink "/proc/$1/fd/${f##*/}")
+    case "$l" in *eventpoll* | *eventfd*) echo "== fd ${f##*/} $l"; grep -E '^(tfd|eventfd-count)' "$f" ;; esac
+  done
+}
 pids=$(workers || true)
 for p in $pids; do
   echo "===== HANG: worker pid=$p ====="
@@ -63,6 +75,7 @@ for p in $pids; do
   ask "$p" GC.class_histogram > "$out/histogram-$p.txt" 2>&1
   echo "===== HANG: the heap's largest classes, pid=$p ====="
   head -25 "$out/histogram-$p.txt"
+  [ -d "/proc/$p/task" ] && kernel "$p" > "$out/kernel-$p.txt" 2>&1
   ask "$p" JFR.dump "filename=$out/jfr-hang-$p.jfr" 2>&1 | tail -2
   used=$(ask "$p" GC.heap_info 2>/dev/null | sed -nE 's/.*total( reserved)? ([0-9]+)K.*used ([0-9]+)K.*/\2 \3/p' | head -1)
   max=$(ask "$p" VM.flags 2>/dev/null | tr ' ' '\n' | sed -nE 's/^-XX:MaxHeapSize=([0-9]+)$/\1/p')

@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.ForeignMemory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
@@ -31,6 +32,8 @@ internal inline fun <T> guard(
     body: () -> Outcome<T>,
 ): Outcome<T> =
     try {
+        // On the file lane, before the first pooled buffer of a process that opened no socket.
+        ForeignMemory.first()
         body()
     } catch (e: Exception) {
         Outcome.failed(e.toFailure(at))

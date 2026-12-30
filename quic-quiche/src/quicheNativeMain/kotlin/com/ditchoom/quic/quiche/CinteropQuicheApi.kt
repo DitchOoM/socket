@@ -196,7 +196,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  * Kotlin/Native [QuicheApi] implementation (Apple and Linux) backed by the `Quiche` cinterop.
  *
  * Converts between [Long]-based handles and [kotlinx.cinterop.CPointer] types.
- * The only platform-specific read is the sockaddr family byte layout, [readSockAddrFamily].
+ * The only platform-specific read is the sockaddr family byte layout.
  * All `memScoped` blocks use stack allocation — fast, no GC pressure.
  */
 internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualClock {

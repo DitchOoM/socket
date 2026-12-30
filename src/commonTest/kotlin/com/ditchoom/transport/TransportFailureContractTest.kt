@@ -22,6 +22,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.UserAction
@@ -115,6 +116,31 @@ class TransportFailureContractTest : FailureTreeContract() {
         assertEquals<Retry>(Retry.NotAsIs, none.kind.retry)
     }
 
+    /** An error nobody has named ends the read or the write, and its number is still there to be told and logged. */
+    @Test
+    fun anUnknownErrorOfAReadKeepsItsNumber() {
+        for (unnamed in listOf(
+            IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(121), DETAIL),
+            IoFault.CallRejected(SocketOperation.Write, PlatformCode.Errno(22), DETAIL),
+            TransportFailure.Resource.OutOfMemory(),
+            ClosedFault.Platform(DETAIL),
+        )) {
+            val end = assertIs<End.Lost>(TransportException(unnamed).asFailure(OurSide.Open))
+            assertEquals(LossKind.Other, end.why)
+            assertEquals<Failure>(unnamed, assertIs<LossCause.Failed>(end.cause).failure)
+            assertTrue(unnamed.toString() in end.toString(), end.toString())
+        }
+    }
+
+    /** A close this side made under a call says nothing of the link but that it is gone. */
+    @Test
+    fun ourOwnCloseUnderACallIsNoFailureOfTheLink() {
+        assertIs<End.WeClosed>(TransportException(ClosedFault.Closed).asFailure(OurSide.Open))
+        val during = TransportException(ClosedFault.ClosedDuring(SocketOperation.Read))
+        assertIs<End.WeClosed>(during.asFailure(OurSide.Closed))
+        assertEquals<LossCause>(LossCause.Unnamed, assertIs<End.Lost>(during.asFailure(OurSide.Open)).cause)
+    }
+
     /** The network of this link went, and another may be there already (Wi-Fi to mobile data): the next dial says whether the device is offline. */
     @Test
     fun aLostLinkIsNoConnectionWhicheverWayItWasLost() {
@@ -181,6 +207,43 @@ class TransportFailureContractTest : FailureTreeContract() {
         )
     }
 
+    /** A log line says which group a failure is of: `Connect` alone is a timeout and an area, and two areas have a `NoAllowedNetwork`. */
+    @Test
+    fun everyFailurePrintsItsWholePath() {
+        for (leaf in allLeaves()) {
+            val group =
+                when (leaf) {
+                    is TransportFailure.Closed -> "Closed"
+                    is TransportFailure.Connect -> "Connect"
+                    is TransportFailure.Listen -> "Listen"
+                    is TransportFailure.UnknownHost -> "UnknownHost"
+                    is TransportFailure.Timeout -> "Timeout"
+                    is TransportFailure.Resource -> "Resource"
+                    is TransportFailure.Tls -> "Tls"
+                    is TransportFailure.Io -> "Io"
+                }
+            assertEquals("Failure/Socket/$group/${leaf::class.simpleName}", leaf.toString().substringBefore('('))
+        }
+    }
+
+    /** The address stands once in the text, whether the reason names it or not. */
+    @Test
+    fun aDialThatFailedSaysWhereItWasGoingOnce() {
+        val reasons =
+            listOf(
+                TransportFailure.Connect.Refused(DIALED),
+                TransportFailure.Timeout.Connect(1.seconds, DIALED, STALL),
+                TransportFailure.Timeout.CheckingAddress(1.seconds, DIALED, STALL),
+                TransportFailure.Timeout.Handshake(STALL),
+                TransportFailure.Resource.NoSocket(),
+            )
+        for (why in reasons) {
+            val said = NotOpened(why, DIALED).toString()
+            assertEquals(2, said.split(DIALED.toString()).size, said)
+            assertTrue(why.toString() in said, said)
+        }
+    }
+
     @Test
     fun theExceptionDerivesItsMessageFromTheFailure() {
         assertEquals("Connection refused by peer: $DIALED", TransportException(TransportFailure.Connect.Refused(DIALED)).message)
@@ -240,7 +303,6 @@ private fun allLeaves(): List<TransportFailure> {
             TransportFailure.Timeout.Handshake(STALL),
             TransportFailure.Timeout.Read(1.seconds, STALL),
             TransportFailure.Timeout.Write(1.seconds, STALL, bytesTaken = 0),
-            TransportFailure.Timeout.StreamOpen(1.seconds, STALL),
             TransportFailure.Resource.OutOfMemory(),
             TransportFailure.Resource.DescriptorsExhausted(EXHAUSTION),
             TransportFailure.Resource.NoSocket(),
@@ -327,7 +389,6 @@ private fun leafName(leaf: TransportFailure): String =
         is TransportFailure.Timeout.Handshake -> "TimeoutHandshake"
         is TransportFailure.Timeout.Read -> "TimeoutRead"
         is TransportFailure.Timeout.Write -> "TimeoutWrite"
-        is TransportFailure.Timeout.StreamOpen -> "TimeoutStreamOpen"
         is TransportFailure.Resource.OutOfMemory -> "ResourceOutOfMemory"
         is TransportFailure.Resource.DescriptorsExhausted -> "ResourceDescriptorsExhausted"
         is TransportFailure.Resource.NoSocket -> "ResourceNoSocket"

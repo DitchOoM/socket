@@ -21,7 +21,6 @@ import com.ditchoom.http.h3.asFailure
 import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.SendEnd
@@ -152,15 +151,18 @@ internal class Http3ServerResponse(
 
     /**
      * An interim head (RFC 9114 §4.1): HEADERS with a 1xx `:status` before the final one, which is not [Status] 101 (a switch of protocols is
-     * not an interim answer in HTTP/3). Answers why it was not written: a status that is not interim, a response already begun or over, or a
-     * stream that ended.
+     * not an interim answer in HTTP/3). Answers why it was not written: [StatusNotAllowedHere] for a status that is not interim, and for any once the
+     * response began; the end of a stream that is over.
      */
     suspend fun interim(
         status: Status,
         fields: Fields,
     ): Outcome<Unit> {
         if (status.code !in 100..199 || status.code == 101) return Outcome.failed(StatusNotAllowedHere(status))
-        if (headersSent || answer !== Answer.Open) return Outcome.failed(End.Lost(LossKind.Other))
+        // No interim head comes after the final one: the caller's mistake, whatever became of the stream since.
+        if (headersSent) return Outcome.failed(StatusNotAllowedHere(status))
+        val prior = answer
+        if (prior is Answer.Done) return Outcome.failed(prior.responded.whyOver(status))
         return try {
             encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields).sendOn(stream, SendEnd.More)
             Outcome.Ok
@@ -168,6 +170,14 @@ internal class Http3ServerResponse(
             Outcome.failed(e.asFailure())
         }
     }
+
+    // Why nothing more goes out after this, which sent no head.
+    private fun Responded.whyOver(asked: Status): Failure =
+        when (this) {
+            is Responded.Reset -> End.WeReset(code)
+            is Responded.NotSent -> why
+            else -> StatusNotAllowedHere(asked)
+        }
 
     /** [open] when no response was begun or ended; otherwise a second answer is [Responded.AlreadyAnswered], never a throw. */
     inline fun answeredOr(open: () -> Responded): Responded {

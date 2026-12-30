@@ -69,7 +69,7 @@ def load():
 TCP_PARTS = (("ClientToServerSocket", "TcpClientConnection"), ("ClientSocket", "TcpConnection"), ("ServerSocket", "TcpListener"))
 TCP_EXPLICIT = {"NWClientSocketWrapper": "NWTcpConnection", "NWServerWrapper": "NWTcpListener", "QuicOptions": "QuicClientOptions"}
 # Names that only changed their word: a rename of text, short uses included.
-WORDS = {"Unreachable": "NotOpened", "connectUdp": "openUdp", "WebTransportSubprotocol": "WebTransportProtocol",
+WORDS = {"Accept": "ConnectionArrival", "QuicArrival": "ConnectionArrival", "Unreachable": "NotOpened", "connectUdp": "openUdp", "WebTransportSubprotocol": "WebTransportProtocol",
          "SubprotocolMismatch": "ProtocolMismatch", "SubprotocolUnencodable": "ProtocolUnencodable", "SubprotocolNotOffered": "ProtocolNotOffered"}
 # A `word` row whose old name is a common word applies only to a file that holds the text on the right: `subprotocol` is
 # WebSocket's word too, and `PathGone` is no other library's, but a short name is not rewritten where it means something else.

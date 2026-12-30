@@ -29,7 +29,6 @@ Timeout.CheckingAddress	noConnection
 Timeout.Handshake	noConnection
 Timeout.Read	tooSlow
 Timeout.Write	tooSlow
-Timeout.StreamOpen	busy
 Resource.OutOfMemory	busy
 Resource.DescriptorsExhausted	busy
 Tls.NoApplicationProtocol	declined

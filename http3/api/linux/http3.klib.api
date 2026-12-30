@@ -1759,25 +1759,6 @@ sealed interface com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWh
     }
 }
 
-sealed interface com.ditchoom.http.h3/StreamNotOpened { // com.ditchoom.http.h3/StreamNotOpened|null[0]
-    final class ConnectionEnded : com.ditchoom.http.h3/StreamNotOpened { // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded|null[0]
-        constructor <init>(com.ditchoom.quic/QuicConnectionEnd) // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.quic.QuicConnectionEnd){}[0]
-
-        final val end // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.toString|toString(){}[0]
-    }
-
-    final object OpenDeadlinePassed : com.ditchoom.http.h3/StreamNotOpened { // com.ditchoom.http.h3/StreamNotOpened.OpenDeadlinePassed|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamNotOpened.OpenDeadlinePassed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamNotOpened.OpenDeadlinePassed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/StreamNotOpened.OpenDeadlinePassed.toString|toString(){}[0]
-    }
-}
-
 final class com.ditchoom.http.h3.client/Http3Connection { // com.ditchoom.http.h3.client/Http3Connection|null[0]
     final val bufferFactory // com.ditchoom.http.h3.client/Http3Connection.bufferFactory|{}bufferFactory[0]
         final fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.h3.client/Http3Connection.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
@@ -2768,7 +2749,7 @@ final class com.ditchoom.http.h3/StreamOpenFailed : com.ditchoom.http.h3/Http3Ob
     final val level // com.ditchoom.http.h3/StreamOpenFailed.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/StreamOpenFailed.level.<get-level>|<get-level>(){}[0]
     final val why // com.ditchoom.http.h3/StreamOpenFailed.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.http.h3/StreamNotOpened // com.ditchoom.http.h3/StreamOpenFailed.why.<get-why>|<get-why>(){}[0]
+        final fun <get-why>(): com.ditchoom.io/StreamNotOpened // com.ditchoom.http.h3/StreamOpenFailed.why.<get-why>|<get-why>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamOpenFailed.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamOpenFailed.hashCode|hashCode(){}[0]

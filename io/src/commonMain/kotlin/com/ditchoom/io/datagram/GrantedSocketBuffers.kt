@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
 
-/** The kernel buffers a socket was given: the system may round or cap what [SocketBufferSizes] asked for. */
+/** The kernel buffers a socket was given: the system may round or cap what `SocketBufferSizes` asked for. */
 @EngineApi
 sealed interface GrantedSocketBuffers {
     /** The platform does not say what it gave. */

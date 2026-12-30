@@ -236,6 +236,19 @@ public class H2Server(
     }
 
     /**
+     * The call layer's handler of [stream] threw [cause]: the stream ends with RST_STREAM(INTERNAL_ERROR) (RFC 9113 §5.4.2), and the observer is told
+     * the throw as the end of that reset. No-op for a stream that is already over.
+     */
+    public fun handlerThrew(
+        stream: H2Stream,
+        cause: Throwable,
+    ) {
+        val slot = find(stream.id)
+        if (slot === NoServerSlot || slot.reset == Owed.Yes) return
+        resetStream(slot, H2Code.InternalError, End.Threw(cause))
+    }
+
+    /**
      * The call layer's handler of [stream] has returned (or the exchange needs it no more). With [ResetAccounting.UntilHandlerReturns],
      * the place a stream holds in the table is free once the stream is over and this was told: a peer that resets streams as fast as it
      * opens them (CVE-2023-44487) never has more handlers running than the table has places. Tell it once for every request the

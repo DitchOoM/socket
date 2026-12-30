@@ -485,7 +485,7 @@ class TunnelPipe(
         while (endAtLetGo === WriteEnd.StillLent) letGo.await()
     }
 
-    /** [SendStream.closeWrite]: our direction ends in order, after everything written. */
+    /** [SendStream.closeWrite][com.ditchoom.io.SendStream.closeWrite]: our direction ends in order, after everything written. */
     suspend fun closeWrite(): Outcome<Unit> {
         val now = writeEnd.load()
         if (now is WriteEnd.Ended) return finishedAs(now)
@@ -528,13 +528,13 @@ class TunnelPipe(
 /** What a carrier does when its tunnel's stream is closed or aborted. */
 @InternalIoApi
 interface StreamEnder {
-    /** [TunnelStream.close] wrote our finish: the carrier ends the tunnel once the peer's end is read. */
+    /** `TunnelStream.close` wrote our finish: the carrier ends the tunnel once the peer's end is read. */
     fun closed()
 
     /** The peer did not end its direction within the goodbye: the carrier resets the tunnel and its reads end typed. */
     fun unanswered() = aborted()
 
-    /** [TunnelStream.abort]: both directions end at once. */
+    /** `TunnelStream.abort`: both directions end at once. */
     fun aborted()
 
     /** After [aborted]: the connection may still have a piece of [lent] on its way, and its owner wants it back ([com.ditchoom.io.LentRuns]). */

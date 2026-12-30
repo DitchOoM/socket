@@ -32,9 +32,9 @@ class DurabilityState(
 /**
  * The durability a program saves with, which follows the machine's power as [policy] says.
  *
- * ```
+ * ```kotlin given="scope: CoroutineScope, fs: FileSystem, path: FilePath, record: ReadBuffer, log: (String) -> Unit"
  * val saves = DurabilityFollower { before, now -> log("saves: $before -> $now") }
- * launch { saves.follow() }
+ * scope.launch { saves.follow() }
  * fs.append(path) {
  *     saves.covering(this) { append(record, saves) }
  * }

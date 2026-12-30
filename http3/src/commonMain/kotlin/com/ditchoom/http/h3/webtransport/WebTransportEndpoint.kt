@@ -76,7 +76,7 @@ internal sealed interface PeerTransportSeen {
     ) : PeerTransportSeen
 }
 
-/** The WebTransport side [use] asks for over [link], or [WebTransportRouting.Off]. */
+/** The WebTransport side this use asks for over [link], or [WebTransportRouting.Off]. */
 internal fun WebTransportUse.routing(
     link: QuicLink,
     config: TransportConfig,

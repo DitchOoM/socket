@@ -68,8 +68,7 @@ import kotlin.time.Duration
 
 /**
  * A TCP connection on the shared owned loops ([TcpSeat]): non-blocking NIO, written and read on the caller's thread
- * while the channel can take it, waiting on a loop when it cannot. The JVM's `allocate()` hands one out when
- * [jvmTcpTransport] is [JvmTcpTransport.OwnedLoop].
+ * while the channel can take it, waiting on a loop when it cannot. It is the only TCP connection of the JVM and Android.
  */
 @OptIn(InternalSocketApi::class)
 internal abstract class SeatTcpConnection(

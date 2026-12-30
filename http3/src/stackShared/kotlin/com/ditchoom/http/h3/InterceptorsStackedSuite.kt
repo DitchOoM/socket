@@ -32,7 +32,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.withSession
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
@@ -200,7 +200,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                             open()
                         }.orReturn { fail("not connected: $it") }
                     val why = opened.fold({ fail("a stream opened") }, { it })
-                    assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<StreamOpen.NotOpened.Intercepted>(why).failure).what)
+                    assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<StreamNotOpened.Intercepted>(why).failure).what)
                     serving.cancel()
                 }
             }

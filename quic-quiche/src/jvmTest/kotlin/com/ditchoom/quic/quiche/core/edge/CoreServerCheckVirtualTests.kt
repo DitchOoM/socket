@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
@@ -258,7 +259,7 @@ class CoreServerCheckVirtualTests {
             is StreamOpen.Opened ->
                 opened.stream.send.seam
                     .write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE))
-            is StreamOpen.NotOpened -> Unit
+            is StreamNotOpened -> Unit
         }
     }
 

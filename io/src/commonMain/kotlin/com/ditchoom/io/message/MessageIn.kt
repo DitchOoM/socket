@@ -623,8 +623,8 @@ class ReceivedMessage<out K>
  * went with the caller that left, so the rest is skipped. Once a piece was lent, no [readAll] has the message: it answers
  * [PartAlreadyRead], never the rest as the whole.
  *
- * ```
- * val text = channel.receive { readAll().orReturn { why -> return why } }
+ * ```kotlin given="channel: MessageIn<*>"
+ * val text = channel.receive { readAll().orReturn { return Outcome.failed(it) } }
  * ```
  *
  * The failure is the [End] the channel came to, or [com.ditchoom.outcome.DeadlinePassed], after which the channel can be read
@@ -664,7 +664,7 @@ suspend inline fun <K> MessageIn<K>.receiveEach(
  * answer is [MessageEnd.Whole] once the piece with [Boundary.End] was read, [MessageEnd.Cut] when the channel ended first, or
  * [MessageEnd.NotYet] when the wait of the [receive] ended first: the next one goes on with the pieces after these. It is never half a message with nothing to say so.
  *
- * ```
+ * ```kotlin given="message: ReceivedMessage<*>, out: ByteOut"
  * val end = message.readEach { boundary -> out.write(this) }
  * ```
  */

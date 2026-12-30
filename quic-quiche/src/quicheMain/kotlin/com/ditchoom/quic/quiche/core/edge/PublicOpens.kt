@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
@@ -30,11 +31,11 @@ internal suspend inline fun PublicStreams.openSending(
     )
 
 /** What a refused open is to its caller: the connection's end or a passed bound as a value, or a failure of the open's own, which raises. */
-internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
+internal fun notOpened(answer: OpenAnswer.Failed): StreamNotOpened =
     when (val failure = answer.failure) {
-        is OpFailure.DeadlinePassed -> StreamOpen.NotOpened.DeadlinePassed
-        is Raised.ConnEnded -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
-        is Raised.PastClose -> StreamOpen.NotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
+        is OpFailure.DeadlinePassed -> StreamNotOpened.DeadlinePassed
+        is Raised.ConnEnded -> StreamNotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
+        is Raised.PastClose -> StreamNotOpened.ConnectionEnded(publicEndOf(failure.end).asEnd())
         is Raised.ReadRefused, is Raised.Thrown, is Raised.StreamClosed, is Raised.ReadInProgress,
         is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
         is Raised.OutsideConnection, is Raised.LinkAfterUse,

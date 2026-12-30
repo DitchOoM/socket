@@ -41,8 +41,8 @@ import kotlin.time.Duration
  * within [TransportConfig.connectTimeout], a handshake that failed), [Untrusted] (the certificate), or [NoCommonProtocol]
  * (the server took none of the offered ALPN protocols). [options] are the socket's TCP options. Only a cancellation raises.
  *
- * ```
- * val socket = TcpConnection.connect(Dial("example.com", 7000), tls = TlsConfig.Default).orReturn { return it }
+ * ```kotlin skip="internal to the library"
+ * val socket = TcpConnection.connect(Dial("example.com", 7000), tls = TlsConfig.Default).orReturn { return Outcome.failed(it) }
  * ```
  */
 @InternalSocketApi

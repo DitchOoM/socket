@@ -77,7 +77,7 @@ Network changes are observed late — up to the poll interval — and a change t
 poll window is never observed at all. A one-second link bounce is invisible.
 
 Anything driven by network transitions degrades with it. Most visibly
-`QuicOptions.autoMigrateOnNetworkChange`: a connection cannot migrate off a link it never hears die.
+`QuicClientOptions.migration`: a connection cannot migrate off a link it never hears die.
 
 ## How you will know
 

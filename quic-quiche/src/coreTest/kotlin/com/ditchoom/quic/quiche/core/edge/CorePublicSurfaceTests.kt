@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.Gone
@@ -271,10 +272,10 @@ class CorePublicSurfaceTests {
                 // The io open names the end as the io vocabulary does: the peer closed it, with its application code.
                 assertEquals(
                     QuicAppErrorCode(CLOSE_CODE),
-                    assertIs<End.PeerClosed>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end).code,
+                    assertIs<End.PeerClosed>(assertIs<StreamNotOpened.ConnectionEnded>(notOpened).end).code,
                 )
                 var ran = 0
-                assertIs<StreamOpen.NotOpened.ConnectionEnded>(client.openSendStream { ran++ }.fold({ null }, { it }))
+                assertIs<StreamNotOpened.ConnectionEnded>(client.openSendStream { ran++ }.fold({ null }, { it }))
                 assertEquals(0, ran, "the block of an open that made no stream does not run")
             }
         }
@@ -306,7 +307,7 @@ class CorePublicSurfaceTests {
                         .open(
                             Deadline.Within(200.milliseconds),
                         ).fold({ throw AssertionError("opened past the peer's limit") }, { it })
-                assertSame<StreamOpen.NotOpened>(StreamOpen.NotOpened.DeadlinePassed, second)
+                assertSame<StreamNotOpened>(StreamNotOpened.DeadlinePassed, second)
                 assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                 assertContentEquals(payload(), collect(receive, ScopedRead.End.PeerFinished), "the open stream is unaffected")
                 client.close(Shutdown.Immediate)

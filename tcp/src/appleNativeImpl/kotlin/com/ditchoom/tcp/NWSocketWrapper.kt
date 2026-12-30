@@ -251,7 +251,7 @@ internal open class NWSocketWrapper(
      * NSData received from Network.framework, enforcing [deadline] **non-destructively**:
      *
      *  - **Enforced (Axis 1):** the caller waits at most [deadline] for the receive; on expiry it
-     *    throws [SocketTimeoutException] rather than blocking forever.
+     *    fails with [TransportFailure.Timeout.Read] rather than blocking forever.
      *  - **Non-destructive (Axis 2):** a timeout abandons only the *wait*. The native receive stays
      *    outstanding (Network.framework has no per-receive cancel) and its result is left in
      *    [inFlightRead] for the next `read()` to re-await — no data is lost and the connection is not

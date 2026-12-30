@@ -14,8 +14,8 @@ import com.ditchoom.sansio.Where
  *
  * It says nothing of bytes: the connection below it belongs to somebody else (another scope, or the browser), who alone can count them.
  *
- * ```
- * for (u in report.unfinished) if (u is WebTransportSessionCut) log("${u.at}: ${u.why}")
+ * ```kotlin given="report: ShutdownReport, log: (String) -> Unit"
+ * if (report is ShutdownReport.Incomplete) for (u in report.unfinished) if (u is WebTransportSessionCut) log("${u.at}: ${u.why}")
  * ```
  */
 @ExperimentalIoApi

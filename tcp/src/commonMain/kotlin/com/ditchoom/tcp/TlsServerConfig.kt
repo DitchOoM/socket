@@ -15,13 +15,13 @@ import com.ditchoom.transport.tls.TlsIdentity
  * handshake before the server hands it over, and a connection whose handshake fails is closed and reported to the
  * observer as [HandshakeRefused], never ending the listener.
  *
- * ```
+ * ```kotlin given="chainPem: ReadBuffer, keyPem: ReadBuffer"
  * // Sensible defaults in one line:
- * bindTcp(BindTo.anyAddress(Port(8443)), tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem))) { serve { readEach { write(this) } } }
  *
  * // Overrides, each `with...` returning a copy:
  * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1"))
- * bindTcp(BindTo.anyAddress(Port(8443)), tls = tls) { serve { echo() } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), tls = tls) { serve { readEach { write(this) } } }
  * ```
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.

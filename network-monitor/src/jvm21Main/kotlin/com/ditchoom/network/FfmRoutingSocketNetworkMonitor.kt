@@ -339,6 +339,8 @@ abstract class FfmRoutingSocketNetworkMonitor : NetworkMonitor {
     internal open fun said(scratch: MemorySegment): RoutingRecv = RoutingRecv.Changed
 
     protected fun start() {
+        // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+        MemorySegment.NULL.address().let { }
         // A synchronous seed, not the network talking: published without advancing the count.
         observationRelay.publish(resolveJvmNetworkState())
         val route = openRoutingSocket()

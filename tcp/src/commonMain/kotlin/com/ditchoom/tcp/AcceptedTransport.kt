@@ -23,7 +23,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * [Transport.run] pumps the session over the connection until it ends, through the same pump as a dialled one, and
  * closes it. [config] is what the server socket was allocated with; one read's room is its `io.readBufferSize`.
  *
- * ```
+ * ```kotlin skip="the machines are the protocol's own"
  * server.bind(port).collect { accepted ->
  *     launch { Session(machines, Limits.Default, Reconnect.Never).runOn(accepted.transport(config)) }
  * }

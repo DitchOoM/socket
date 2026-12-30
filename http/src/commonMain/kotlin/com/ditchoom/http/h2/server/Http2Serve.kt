@@ -54,7 +54,6 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -168,10 +167,7 @@ internal class ServerExchangeHandle(
     override suspend fun interim(head: ResponseHead): Outcome<Unit> {
         // 100 Continue is the connection's own (sent when the content is first read).
         if (head.status == com.ditchoom.http.Status.Continue) return Outcome.failed(com.ditchoom.http.StatusNotAllowedHere(head.status))
-        val answer = CompletableDeferred<Outcome<Unit>>()
-        lane.interim.store(InterimAsk.Head(head, answer))
-        lane.pipe.wake()
-        return answer.await()
+        return lane.interim(head)
     }
 
     @InternalHttpApi

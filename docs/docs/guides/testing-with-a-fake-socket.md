@@ -53,8 +53,65 @@ socket.stallSends(afterBytes = 2.bytes)   // a slow peer: sends wait for resumeS
 
 It is the real read and send code over bytes held in memory, so guards, unread bytes, closing and deadlines behave as on a
 socket. It has no clock or thread: a read deadline ends in `runTest`'s virtual time. `stallSends()` makes sends wait until
-`resumeSends()` or their deadline; without it sends succeed at once, unless the peer reset or was lost. There is no connect,
-TLS or server fake: for those, use a real loopback `TcpListener`.
+`resumeSends()` or their deadline; without it sends succeed at once, unless the peer reset or was lost.
+
+## Clients and servers together: `FakeNetwork`
+
+`FakeNetwork` (in `testkit` too) is a whole network in one test: the client and the server are your real code, and there is no socket and no real time.
+
+```kotlin
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.testkit.net.connectTcp
+
+@Test
+fun theServerEchoes() = runTest {
+    val net = FakeNetwork(this)
+    net.host("echo.test") {
+        launch { net.bindTcp(BindTo.anyAddress(Port(7000))) { serve { readEach { write(this) } } }.let { } }
+    }
+    net.path(oneWay = 40.milliseconds)
+    val answer = net.connectTcp(Dial("echo.test", 7000)) {
+        write { writeText("hi") }.fold({ read { readString() } }, { Outcome.failed(it) })
+    }
+    println(answer)
+}
+```
+
+`offline()`, `partition()`, `changeNetwork(...)` and a `FaultSchedule` on the path are the bad days; `refuse`, `noAnswer` and `unknown` are the dials that fail. TLS is
+not simulated: a config's TLS settings are taken and the bytes are plain. For TLS itself use a real loopback `TcpListener`.
+
+## Streams without a socket: `MemoryConnection`
+
+Code that takes a `BidiStreams` (what a QUIC connection and a WebTransport session are) runs over the two ends of a `MemoryConnection`, from `com.ditchoom:io-testkit`:
+
+```kotlin
+import com.ditchoom.io.testkit.MemoryConnection
+
+@Test
+fun theOtherSideReadsWhatWasSent() = runTest {
+    val connection = MemoryConnection()
+    connection.completeHandshake()
+    backgroundScope.launch {
+        connection.remote.acceptEach { arrival ->
+            when (arrival) {
+                is Arrival.Confirmed -> arrival.stream.readEach { println(readString()) }
+                is Arrival.Early -> error("the handshake was done")
+            }
+        }
+    }
+    when (val opened = connection.local.open()) {
+        is StreamOpen.Opened -> println(opened.stream.write("hi".toReadBuffer()))
+        is StreamNotOpened -> println("no stream: $opened")
+    }
+}
+```
+
+There is no fake QUIC engine to `connectQuic` with: test that part against a real loopback server.
+
+## Files without a disk: `FakeFileSystem`
+
+`FakeFileSystem`, in `io-testkit` too, is a `FileSystem` in memory that fails when you tell it to. See [Files](./files#testing).
 
 ## Testing an app that makes HTTP calls: `appReplayTest`
 

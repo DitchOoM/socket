@@ -1,4 +1,5 @@
 @file:MustUseReturnValues
+@file:OptIn(ProtocolAuthor::class)
 
 package com.ditchoom.io.datagram
 
@@ -8,6 +9,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.InlineRun
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 
 /**
@@ -129,13 +133,15 @@ sealed interface DatagramDelivery {
 /**
  * What one datagram `send` came to. The send never waits, so this is the whole answer: no later event says more.
  *
- * [Sent] means the endpoint took the datagram: the socket accepted it, or it is queued to go out. It does not mean the datagram
- * arrived; the path may still lose it ([DatagramDelivery]). [Dropped] means it was not taken, and says why. [Failed] means the endpoint could not
- * send it at all, and says what is wrong. No send throws for what the system answered.
+ * [Sent], or one of two failures: [Dropped] means that the datagram was not taken at this moment, and says why. [Failed] means that the endpoint
+ * could not send it at all, and says what is wrong. No send throws for what the system answered.
  */
 @ExperimentalIoApi
 sealed interface DatagramSend {
-    /** The endpoint took the datagram. */
+    /**
+     * The endpoint took the datagram. On UDP the system has it. On QUIC and WebTransport it is in our queue, and may still be thrown away there: it goes
+     * out with a packet when the connection may send. It never means that the datagram arrived ([DatagramDelivery]).
+     */
     data object Sent : DatagramSend
 
     /**
@@ -145,7 +151,19 @@ sealed interface DatagramSend {
     @Value
     class Dropped private constructor(
         val reason: DatagramDrop,
-    ) : DatagramSend {
+    ) : DatagramSend,
+        Failure {
+        override val kind: FailureKind
+            get() =
+                when (reason) {
+                    DatagramDrop.Full -> FailureKind.busy
+                    DatagramDrop.TooBig -> FailureKind.wrongCall
+                    DatagramDrop.Unreachable -> FailureKind.noConnection
+                    DatagramDrop.Closed -> FailureKind.stopped
+                }
+
+        override fun toString(): String = "Failure/Io/DatagramSend/Dropped($reason)"
+
         @ExperimentalIoApi
         companion object {
             /** No room: the socket's buffer or the endpoint's send queue is full right now. Sending again later may succeed. */
@@ -182,7 +200,21 @@ sealed interface DatagramSend {
     @Value
     class Failed(
         val error: DatagramSendError.Fault,
-    ) : DatagramSend
+    ) : DatagramSend,
+        Failure {
+        override val kind: FailureKind
+            get() =
+                when (error) {
+                    is DatagramSendError.NotPermitted -> FailureKind.declined
+                    is DatagramSendError.SourceAddressUnavailable -> FailureKind.wrongCall
+                    is DatagramSendError.OsError,
+                    is DatagramSendError.PlatformError,
+                    is DatagramSendError.Transport,
+                    -> FailureKind.unexpected
+                }
+
+        override fun toString(): String = "Failure/Io/DatagramSend/Failed(${error.describe()})"
+    }
 }
 
 /** Why a datagram was not taken. Each is a fact of the endpoint right now, in the order a caller tends to act on them. */

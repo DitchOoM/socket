@@ -126,11 +126,11 @@ class FactPrivacyTests {
         val fact =
             HandshakeRefused(443, TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake refused: $marker"))), at)
         assertEquals(
-            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=TransportException(failure=HandshakeFailed, message=<31 B>))",
+            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=TransportException(failure=Tls/HandshakeFailed, message=<31 B>))",
             Disclosure.Default.print(fact),
         )
         assertEquals(
-            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=TransportException(failure=HandshakeFailed, message=handshake refused: $marker))",
+            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=TransportException(failure=Tls/HandshakeFailed, message=handshake refused: $marker))",
             Disclosure.Everything.print(fact),
         )
     }
@@ -145,15 +145,15 @@ class FactPrivacyTests {
                 at,
             )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Refused, dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Connect/Refused, dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(refused),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Unclassified(raw=<21 B>), dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Connect/Unclassified(raw=<21 B>), dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(unclassified),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Unclassified(raw=errno 61 $marker), dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Connect/Unclassified(raw=errno 61 $marker), dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Everything.print(unclassified),
         )
     }
@@ -169,11 +169,11 @@ class FactPrivacyTests {
                 IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(5), PlatformDetail.Text("ETIMEDOUT $marker")),
             )
         assertEquals(
-            "Problem tcp#1 Defect(cause=TransportException(failure=Connect, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
+            "Problem tcp#1 Defect(cause=TransportException(failure=Timeout/Connect, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),
         )
         assertEquals(
-            "Problem tcp#1 Defect(cause=TransportException(failure=Unmapped, site=read, code=errno 5, platform=<22 B>, message=<71 B>))",
+            "Problem tcp#1 Defect(cause=TransportException(failure=Io/Unmapped, site=read, code=errno 5, platform=<22 B>, message=<71 B>))",
             Disclosure.Default.print(Defect(platform, at)),
         )
     }

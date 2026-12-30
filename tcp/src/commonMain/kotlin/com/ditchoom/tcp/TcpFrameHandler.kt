@@ -76,7 +76,7 @@ fun interface TcpFrameHandler<T> {
  * [replies] names the codecs the handler replies with: one whose type-level maximum is larger than [maxReplyBytes] is refused
  * here as [TcpReceiving.NotReceiving.ReplyTooLarge]. Replies of any size still go: bigger ones leave from memory of their own.
  *
- * ```
+ * ```kotlin skip="the codecs are the protocol's own"
  * connection.receiveFrames(RequestCodec) { request, reply -> reply.send(answer(request), ResponseCodec) }
  * ```
  */

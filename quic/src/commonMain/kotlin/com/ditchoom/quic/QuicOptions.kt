@@ -78,9 +78,7 @@ sealed interface QuicCloseLinger {
     /**
      * Hold the CONNECTION_CLOSE until the peer has acknowledged everything the connection wrote on its
      * streams — every byte and every FIN — or until the connection ends on its own, whichever comes first.
-     * On the core engine it waits at most ten seconds, and a write after the close is refused at
-     * once; on the legacy driver, at most the connection's
-     * [QuicOptions.idleTimeout].
+     * It waits at most ten seconds, and a write after the close is refused at once.
      *
      * It returns as soon as delivery is done: the limit is a cap for a peer that stops acknowledging,
      * not a delay.
@@ -362,10 +360,9 @@ sealed interface QuicOptions {
      * everything written), so a reply that is slow or lost on the wire is still delivered instead of
      * dying with the connection.
      *
-     * On the core engine it applies to every such close, a client's and a server's, the close of each
-     * connection at server shutdown included, and waits at most ten seconds (or the
-     * [QuicCloseLinger.UntilPeerDone] bound); server shutdown waits that long plus one second. On the
-     * legacy driver it applies only when a server's handler returns, bounded by [idleTimeout].
+     * It applies to every such close, a client's and a server's, the close of each connection at server
+     * shutdown included, and waits at most ten seconds (or the [QuicCloseLinger.UntilPeerDone] bound);
+     * server shutdown waits that long plus one second.
      */
     val closeLinger: QuicCloseLinger
 

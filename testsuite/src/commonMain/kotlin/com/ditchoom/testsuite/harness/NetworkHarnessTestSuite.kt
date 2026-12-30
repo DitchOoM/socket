@@ -152,7 +152,7 @@ abstract class NetworkHarnessTestSuite {
 
     /**
      * The [NetworkHarnessScope.tls] accessor resolves the cert-matrix vhosts: an EXPIRED cert is
-     * rejected by default validation ([SSLSocketException], independent of whether the harness CA is
+     * rejected by default validation (`Untrusted`, independent of whether the harness CA is
      * trusted), and the same matrix's VALID cert completes a handshake under `TlsConfig.Insecure`. Mirrors
      * the root module's `TlsConformanceTests` rejection/insecure pairs, driven through the accessor.
      *
@@ -256,7 +256,7 @@ abstract class NetworkHarnessTestSuite {
 
     /**
      * The [NetworkHarnessScope.rst] deterministic peer-close sidecar: after the client's first byte the
-     * server sets `SO_LINGER=0` and closes → RST, so a parked read surfaces a [SocketClosedException]
+     * server sets `SO_LINGER=0` and closes → RST, so a parked read surfaces a `TransportFailure.Closed`
      * (the root module's `pendingReadDuringPeerReset` contract, driven through the accessor).
      *
      * Skip-safe: the `rst` sidecar is Linux-CI-only (`network_mode: host`); absent from the manifest on

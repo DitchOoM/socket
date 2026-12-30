@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.IdleTimeout
@@ -138,9 +138,9 @@ class QuicPublicEndpointInteropTests {
      * sent it nothing but the handshake with application error 255, before the client's first stream is opened. The
      * handshake, and the certificate check on it, had passed.
      */
-    private fun closedByItsApplication(why: StreamOpen.NotOpened): PeerClose =
+    private fun closedByItsApplication(why: StreamNotOpened): PeerClose =
         when (why) {
-            is StreamOpen.NotOpened.ConnectionEnded -> {
+            is StreamNotOpened.ConnectionEnded -> {
                 val end = why.end
                 if (end is End.PeerClosed && end.code == EDGE_CLOSE) {
                     PeerClose.ByItsApplication
@@ -148,7 +148,7 @@ class QuicPublicEndpointInteropTests {
                     PeerClose.NotSo
                 }
             }
-            StreamOpen.NotOpened.DeadlinePassed, is StreamOpen.NotOpened.Intercepted -> PeerClose.NotSo
+            StreamNotOpened.DeadlinePassed, is StreamNotOpened.Intercepted -> PeerClose.NotSo
         }
 
     private companion object {

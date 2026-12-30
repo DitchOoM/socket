@@ -17,7 +17,7 @@ import com.ditchoom.outcome.TooLarge
  * ([FileSystem.withBufferFactory]), ready to read. The buffer is the caller's: free it with `freeNativeMemory` when it has been used. For a
  * key, a file system with a `secure` factory wipes it then.
  *
- * ```
+ * ```kotlin given="chainPath: FilePath, keyPath: FilePath"
  * val files = FileSystem.System
  * val chain = files.readWhole(chainPath, atMost = 1.MiB).orReturn { return Outcome.failed(it) }
  * val key = files.readWhole(keyPath, atMost = 1.MiB).orReturn { return Outcome.failed(it) }

@@ -69,7 +69,7 @@ internal class FactoryChunkMemory(
     ) : Cutting
 }
 
-/** A chunk released more often than it was held, or a [Kept] released twice: the holder's bug, never the pool's. */
+/** A chunk released more often than it was held, or what a [ReceiveChunk.keep] gave, released twice: the holder's bug, never the pool's. */
 internal class ReleasedTwice(
     val chunk: Int,
 ) : IllegalStateException()
@@ -393,7 +393,7 @@ internal class ReceiveChunkPool(
 
 /**
  * One fixed-size chunk of a [ReceiveChunkPool]: its [buffer] and how many hold it. The link holds it while reading
- * into it and lending it; each [keep] adds a holder until that [Kept] is released. The last release returns it.
+ * into it and lending it; each [keep] adds a holder until what it gave is released. The last release returns it.
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class ReceiveChunk internal constructor(
@@ -526,7 +526,7 @@ internal class ReceiveChunk internal constructor(
     }
 
     /**
-     * Keeps the [length] bytes at [offset] of [buffer] as a [Kept] that holds this chunk until released. Called on the
+     * Keeps the [length] bytes at [offset] of [buffer] as a [ByteSegments] that holds this chunk until released. Called on the
      * lane, by whoever holds the chunk. Allocation-free once this chunk has had as many slices out at once before.
      */
     fun keep(

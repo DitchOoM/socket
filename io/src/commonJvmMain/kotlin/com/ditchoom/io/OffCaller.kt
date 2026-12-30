@@ -57,6 +57,9 @@ class OpenPreparation(
     suspend fun ensure(): Prepared {
         val now: Prepared = state.get()
         if (now === Prepared.Ready) return now
-        return OffCaller.run { on -> prepare(on).also { state.set(it) } }
+        return OffCaller.run { on ->
+            ForeignMemory.first()
+            prepare(on).also { state.set(it) }
+        }
     }
 }

@@ -20,6 +20,11 @@ import java.lang.invoke.MethodHandle
  * Bound to the library [TcpNatLibrary.extractedPath] extracts, for the process lifetime. Reach it through [TcpNatLibrary.open].
  */
 internal object FfmTcpNat : TcpNat {
+    init {
+        // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+        MemorySegment.NULL.address().let { }
+    }
+
     private val linker: Linker = Linker.nativeLinker()
 
     init {

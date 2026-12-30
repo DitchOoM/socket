@@ -53,6 +53,7 @@ import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
@@ -78,6 +79,11 @@ internal sealed interface ServerResetAsk {
 
     class Asked(
         val code: H2Code,
+    ) : ServerResetAsk
+
+    /** The handler threw [cause]. */
+    class Threw(
+        val cause: Throwable,
     ) : ServerResetAsk
 
     object Applied : ServerResetAsk
@@ -111,6 +117,15 @@ private sealed interface HandlerState {
     object Told : HandlerState
 }
 
+/** Whether the stream is over, and the end it came to. */
+private sealed interface StreamOver {
+    object Not : StreamOver
+
+    class With(
+        val end: End,
+    ) : StreamOver
+}
+
 private sealed interface Done {
     object Not : Done
 
@@ -137,13 +152,13 @@ internal class ServerLane(
     val pipe = TunnelPipe(core.pipes.factory, core.clock, H2_FRAME_BYTES)
     val respond = AtomicReference<RespondAsk>(RespondAsk.None)
     val reset = AtomicReference<ServerResetAsk>(ServerResetAsk.None)
-    val interim = AtomicReference<InterimAsk>(InterimAsk.None)
+    private val interim = AtomicReference<InterimAsk>(InterimAsk.None)
     val expectation: Expectation = Expectation.of(head)
     private val continueAsk = AtomicReference<ContinueAsk>(ContinueAsk.Not)
 
     /** How the answer ended: completed on the lane, once. */
     val responded = CompletableDeferred<Responded>()
-    private val over = AtomicReference<Done>(Done.Not)
+    private val over = AtomicReference<StreamOver>(StreamOver.Not)
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val sent = AtomicLong(0L)
     private val taken = AtomicReference<Done>(Done.Not)
@@ -179,8 +194,16 @@ internal class ServerLane(
         return true
     }
 
-    fun askReset(code: H2Code) {
-        if (reset.compareAndSet(ServerResetAsk.None, ServerResetAsk.Asked(code))) {
+    fun askReset(code: H2Code) = askReset(ServerResetAsk.Asked(code), code)
+
+    /** The handler threw [cause]: its own stream is reset (RFC 9113 section 5.4.2), never the connection, and the observer hears the throw. */
+    fun handlerThrew(cause: Throwable) = askReset(ServerResetAsk.Threw(cause), H2Code.InternalError)
+
+    private fun askReset(
+        ask: ServerResetAsk,
+        code: H2Code,
+    ) {
+        if (reset.compareAndSet(ServerResetAsk.None, ask)) {
             pipe.endWrites(End.WeReset(code))
             pipe.wake()
         }
@@ -193,7 +216,7 @@ internal class ServerLane(
         handler.store(HandlerState.Returned)
         pipe.wake()
         pipe.leave()
-        if (over.load() === Done.Not) askReset(H2Code.Cancel)
+        if (over.load() === StreamOver.Not) askReset(H2Code.Cancel)
         // After the reset: it lets go of the write in flight, whose run goes back to the connection's pool, and the pool is emptied last.
         core.pipes.streamClosed()
         val kept = trailers.load()
@@ -238,12 +261,10 @@ internal class ServerLane(
             handler.store(HandlerState.Told)
             server.handlerReturned(id)
         }
-        val resetAsk = reset.load()
-        if (resetAsk is ServerResetAsk.Asked) {
-            reset.store(ServerResetAsk.Applied)
-            respond.store(RespondAsk.Applied)
-            server.reset(id, resetAsk.code)
-            return
+        when (val ask = reset.load()) {
+            ServerResetAsk.None, ServerResetAsk.Applied -> Unit
+            is ServerResetAsk.Asked -> return resetNow { server.reset(id, ask.code) }
+            is ServerResetAsk.Threw -> return resetNow { server.handlerThrew(id, ask.cause) }
         }
         val answerAsk = respond.load()
         if (answerAsk is RespondAsk.Head) {
@@ -253,6 +274,12 @@ internal class ServerLane(
         val interimAsk = interim.load()
         if (interimAsk is InterimAsk.Head) applyInterim(server, interimAsk)
         if (continueAsk.load() === ContinueAsk.Wanted) applyContinue(server)
+    }
+
+    private inline fun resetNow(tell: () -> Unit) {
+        reset.store(ServerResetAsk.Applied)
+        respond.store(RespondAsk.Applied)
+        tell()
     }
 
     // 100 Continue (RFC 9110 section 10.1.1): only while the request's content is still owed and no final head was asked. The machine itself
@@ -322,12 +349,35 @@ internal class ServerLane(
                 com.ditchoom.http.h2.H2Answer.Busy -> return // Asked again at the next flush.
                 com.ditchoom.http.h2.H2Answer.Taken -> Outcome.Ok
                 com.ditchoom.http.h2.H2Answer.WrongStatus -> Outcome.failed(StatusNotAllowedHere(ask.head.status))
-                com.ditchoom.http.h2.H2Answer.StreamGone -> Outcome.failed(End.Lost(com.ditchoom.outcome.LossKind.Other))
+                com.ditchoom.http.h2.H2Answer.StreamGone -> Outcome.failed(whyNoInterim(ask.head.status))
                 com.ditchoom.http.h2.H2Answer.Closed -> Outcome.failed(core.endOfConnection())
             }
         // The place is free before the handler is told: it may ask for its next interim head at once, from another thread.
         interim.store(InterimAsk.None)
         ask.answer.complete(told)
+    }
+
+    // No interim head comes after the final one: the caller's mistake, whatever became of the stream since.
+    private fun whyNoInterim(status: Status): Failure {
+        if (taken()) return StatusNotAllowedHere(status)
+        val now = over.load()
+        return if (now is StreamOver.With) now.end else End.Lost(com.ditchoom.outcome.LossKind.Other)
+    }
+
+    /** The handler asks for an interim [head]; [InterimAsk.Head.answer] has what came of it. */
+    suspend fun interim(head: ResponseHead): Outcome<Unit> {
+        val ask = InterimAsk.Head(head, CompletableDeferred())
+        interim.store(ask)
+        pipe.wake()
+        // The lane answers no ask made after its stream ended.
+        answerInterimOfAnOver()
+        return ask.answer.await()
+    }
+
+    // The stream is over: the interim head asked for, if any, has its answer. Asked and ended each look at the other's word, so one of them sees it.
+    private fun answerInterimOfAnOver() {
+        val waiting = interim.load()
+        if (isOver() && waiting is InterimAsk.Head) waiting.answer.complete(Outcome.failed(whyNoInterim(waiting.head.status)))
     }
 
     /** The whole response was written, its end included. */
@@ -337,10 +387,10 @@ internal class ServerLane(
     fun sentBytes(): ByteCount = sent.load().bytes
 
     /** The stream is over, as the lane saw it. */
-    fun isOver(): Boolean = over.load() === Done.Yes
+    fun isOver(): Boolean = over.load() !== StreamOver.Not
 
     /** Over, and the machine was told its handler returned: nothing more to apply. */
-    fun isFinished(): Boolean = over.load() === Done.Yes && handler.load() === HandlerState.Told
+    fun isFinished(): Boolean = isOver() && handler.load() === HandlerState.Told
 
     // ── the request, on the lane ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -355,7 +405,7 @@ internal class ServerLane(
     }
 
     override fun ended(end: End) {
-        over.store(Done.Yes)
+        over.store(StreamOver.With(end))
         if (end !== End.WeFinished) pipe.endWrites(end)
         if (end === End.WeFinished) whole.store(Done.Yes)
         val answer =
@@ -368,8 +418,7 @@ internal class ServerLane(
             }
         responded.complete(answer)
         core.exchangeOver()
-        val waiting = interim.load()
-        if (waiting is InterimAsk.Head) waiting.answer.complete(Outcome.failed(end))
+        answerInterimOfAnOver()
     }
 
     private fun copyOf(fields: Fields): FieldList {

@@ -37,7 +37,18 @@ class NotOpened
 
         override fun hashCode(): Int = 31 * why.hashCode() + dialed.hashCode()
 
-        override fun toString(): String = "Failure/Socket/NotOpened($why at $dialed)"
+        /** Where it was going stands once: most of the reasons name it themselves. */
+        override fun toString(): String =
+            if (why.names(dialed)) "Failure/Socket/NotOpened($why)" else "Failure/Socket/NotOpened($why at $dialed)"
+    }
+
+/** Whether this says where the dial was going, and says [dialed]. */
+private fun TransportFailure.names(dialed: Dialed): Boolean =
+    when (this) {
+        is TransportFailure.Connect -> this.dialed == dialed
+        is TransportFailure.Timeout.Connect -> this.dialed == dialed
+        is TransportFailure.Timeout.CheckingAddress -> this.dialed == dialed
+        else -> false
     }
 
 /** A server took no connection from a peer, for [why]: the connection was prepared and failed, or the peer was already gone. */

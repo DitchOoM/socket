@@ -65,9 +65,9 @@ class FileTypesTests {
                 FileFailure.PlatformSaid("the volume went away") to FailureKind.unexpected,
             )
         for ((failure, kind) in kinds) assertEquals(kind, assertIs<FileFailure>(failure).kind, "$failure")
-        assertEquals("Failure/FileFailure.Os(code=OsCode(5))", FileFailure.Os(OsCode(5)).toString())
+        assertEquals("Failure/File/Os(code=OsCode(5))", FileFailure.Os(OsCode(5)).toString())
         assertEquals(
-            "Failure/FileFailure.PlatformSaid(detail=the volume went away)",
+            "Failure/File/PlatformSaid(detail=the volume went away)",
             FileFailure.PlatformSaid("the volume went away").toString(),
         )
         assertEquals(3.bytes, FileFailure.NoSpace(3.bytes).written)

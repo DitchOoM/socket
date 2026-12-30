@@ -7,7 +7,6 @@ import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAccept
-import com.ditchoom.quic.QuicArrival
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
@@ -19,6 +18,7 @@ import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ShutdownReport
@@ -64,7 +64,7 @@ internal class CoreListener(
      * this with its own handler only, so a listener is never served unowned.
      */
     override suspend fun serve(
-        group: (QuicArrival) -> ConnectionScope,
+        group: (ConnectionArrival) -> ConnectionScope,
         onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) = supervisorScope {

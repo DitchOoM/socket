@@ -51,7 +51,7 @@ class WebTransportAnswer private constructor(
  * A client's request for a session, as a server is offered it. It is answered once, with [accept] or [refuse]; a handler that returns
  * without an answer refused it with 404, and one that threw before its answer with 500.
  *
- * ```
+ * ```kotlin skip="echo is the app's own"
  * listener.serveWebTransport { offer ->
  *     if (offer.path == "/chat") offer.accept { acceptEach { it.echo() } } else offer.refuse(Status.NotFound)
  * }

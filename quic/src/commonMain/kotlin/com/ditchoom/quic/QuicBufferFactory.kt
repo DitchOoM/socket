@@ -13,7 +13,7 @@ import com.ditchoom.transport.stagedIfManaged
  * run's capacity (64 KiB), and the bytes are not zeroed: wipe a secret before freeing it. Compose your own factory
  * (`TransportConfig.Default.withBufferFactory(factory)`) to count or bound allocations.
  *
- * The factory a QUIC connection allocates from: the injected one when it is native-memory-backed, and a [StagedMemory]
+ * The factory a QUIC connection allocates from: the injected one when it is native-memory-backed, and a [StagedMemory][com.ditchoom.transport.StagedMemory]
  * over it when it is managed. A managed factory used to fail at setup (`requireNativeMemory`); it works now, with the copy at the
  * boundary counted and told to the observer, because a user's pool should cover every transport.
  */

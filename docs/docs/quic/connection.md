@@ -92,7 +92,7 @@ A listener's `stopAccepting()` refuses new clients and leaves the port and its c
 ## Server
 
 `bindQuic(at, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
-is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assigned ephemeral port (read it
+is served, `QuicRejected` or `NotBound(at, why)`. `BindTo.Ephemeral` takes a free port of the system's choice (read it
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin given="identity: TlsIdentity"
@@ -108,7 +108,7 @@ bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
             }
         }
     }
-}.orReturn { return Outcome.failed(it) }   // NotBound(port, why) or QuicRejected
+}.orReturn { return Outcome.failed(it) }   // NotBound(at, why) or QuicRejected
 ```
 
 **The certificate comes from memory.** `QuicTlsConfig.of` takes the `TlsIdentity` a TCP server takes: PEM text
@@ -558,8 +558,8 @@ if (stats is QuicStatsRead.Read) {
 
 ## Error Handling
 
-A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:
-`QuicConnect`, `StreamOpen`, `Outcome`, `DatagramSend`.
+A connect, an open, a read, a write and a datagram send answer a typed result rather than throw. A connect, a read and a write answer an
+`Outcome`, an open a `StreamOpen` and a datagram send a `DatagramSend`; what failed is a `Failure` with a `kind` in all of them.
 
 Most code asks `connection.awaitEnd()`, which suspends until the connection has ended and answers the `End` every transport has, with its
 `kind`. `connection.life()` has the exact `QuicConnectionEnd`, which a failed connect carries too. Match it as coarse as you need, and go to

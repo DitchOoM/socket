@@ -5,8 +5,8 @@ import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
 
 /**
- * [receive]'s decoder would not have a message, and threw [thrown]. The message was skipped, the link is open, and the next
- * [receive] goes on after it. (A message whose end cannot be found answers an [com.ditchoom.outcome.End] instead.)
+ * The decoder of a [read] would not have a message, and threw [thrown]. The message was skipped, the link is open, and the next
+ * [read] goes on after it. (A message whose end cannot be found answers an [com.ditchoom.outcome.End] instead.)
  */
 @OptIn(ProtocolAuthor::class)
 class DecodeRejected

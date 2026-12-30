@@ -14,6 +14,11 @@ import java.lang.invoke.MethodHandle
  * and `acl_set_link_np` of the extended ACL on macOS. A program that forbids foreign calls, or any other system, sees no list.
  */
 internal object AccessLists {
+    init {
+        // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+        MemorySegment.NULL.address().let { }
+    }
+
     private val os = System.getProperty("os.name").orEmpty()
     private val linux = os.startsWith("Linux")
     private val mac = os.startsWith("Mac")

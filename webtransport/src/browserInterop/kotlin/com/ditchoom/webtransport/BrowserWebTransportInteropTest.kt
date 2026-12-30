@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -15,18 +16,18 @@ import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.tls.CertificateHash
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.promise
-import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.promise
+import kotlinx.coroutines.withTimeout
 
 /**
  * **Browser** WebTransport conformance, driven through the *production* `browserMain` wrapper
@@ -158,7 +159,7 @@ private fun hexToBuffer(hex: String): PlatformBuffer = BufferFactory.determinist
 private suspend fun WebTransportSession.openedStream(): WebTransportStream =
     when (val opened = open()) {
         is StreamOpen.Opened -> opened.stream
-        is StreamOpen.NotOpened -> fail("no stream: $opened")
+        is StreamNotOpened -> fail("no stream: $opened")
     }
 
 /** Open a bidi stream, send [msg], half-close the send side, read the echoed reply to end-of-stream. */

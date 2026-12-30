@@ -254,8 +254,8 @@ internal class LinuxTcpConnection(
 
     /**
      * Makes this socket the server end of an accepted connection on [fd]: adopts the descriptor and completes the TLS handshake
-     * under [tls] within [timeout]. Anything thrown is the connection's refusal ([ClientCertificateRejectedException],
-     * [NoApplicationProtocolException], [SSLHandshakeFailedException]); the socket is closed then.
+     * under [tls] within [timeout]. Anything thrown is the connection's refusal (a [TransportFailure.Tls]: the client's
+     * certificate, no common protocol, the handshake); the socket is closed then.
      */
     internal suspend fun acceptTls(
         fd: Int,

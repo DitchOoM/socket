@@ -23,7 +23,7 @@ import kotlin.test.assertSame
  *
  * - the peer's writes fail `PeerReset(code)` once the stop reached it (across a network that is after transit, so the contract
  *   writes until the failure comes and never expects it at once);
- * - our reads end from then on, as an end we chose (`End.ByUs`);
+ * - our reads end `WeClosed(code)` from then on, whatever the carrier (`WeReset` is what our own writes end with after a reset);
  * - our own send half goes on, and the peer still reads it;
  * - a stop after the peer already finished is a no-op: the peer's write still fails `WeFinished`.
  */
@@ -48,7 +48,7 @@ abstract class StoppableReceiveStreamContract<C : StreamCode, S>(
             val pair = factory.create()
             pair.left.stop(pair.code(5))
             val seen = pair.left.read { readString() }.failureOrFail()
-            assertIs<End.ByUs>(seen)
+            assertEquals(pair.code(5).end, assertIs<End.WeClosed>(seen).code)
         }
 
     @Test

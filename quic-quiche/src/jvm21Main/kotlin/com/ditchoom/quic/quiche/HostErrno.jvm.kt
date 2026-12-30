@@ -36,6 +36,8 @@ internal fun prepareHostErrnoTable(on: com.ditchoom.io.OffCaller): Boolean {
 }
 
 private fun buildHostErrnoTable(): JdkErrnoTable {
+    // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+    MemorySegment.NULL.address().let { }
     val os = System.getProperty("os.name").orEmpty()
     if (os.startsWith("Windows")) return buildWindowsTable()
     if (os != "Linux") return JdkErrnoTable.NotLocalized

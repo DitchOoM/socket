@@ -5,7 +5,7 @@ package com.ditchoom.io
  * a stream (`openStream { }`), a file scope (`fs.read(path) { }`). Inside a nested block, the outer handle's members are
  * not reachable without a label, so a call never lands on the wrong file or socket by accident.
  *
- * ```
+ * ```kotlin
  * connectTcp(Dial("a.example", 7000)) a@{
  *     connectTcp(Dial("b.example", 7000)) {
  *         close()          // b, the innermost

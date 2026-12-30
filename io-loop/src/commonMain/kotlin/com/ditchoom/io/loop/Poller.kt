@@ -17,7 +17,7 @@ sealed interface PollerAnswer {
     ) : PollerAnswer
 }
 
-/** The loop's one blocking call and readiness, one implementation per [NetStack] variant. */
+/** The loop's one blocking call and readiness, one implementation per network stack (kqueue, epoll, the JDK's selector). */
 @InternalIoApi
 @MustUseReturnValues
 interface Poller {

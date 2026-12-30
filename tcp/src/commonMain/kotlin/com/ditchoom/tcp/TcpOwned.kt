@@ -45,11 +45,11 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /**
- * What a TCP connection (and a TLS one: its counts are plaintext) left at its end, in [TcpDelivery]'s words. Only a connection
+ * What a TCP connection (and a TLS one: its counts are plaintext) left at its end. Only a connection
  * that ended with something missing has one; a connection that ended gracefully, in time, leaves none.
  *
- * ```
- * for (u in report.unfinished) if (u is TcpUnfinished) outbox.keep(u.notSent)
+ * ```kotlin given="report: ShutdownReport, sendAgain: (ByteCount) -> Unit"
+ * if (report is ShutdownReport.Incomplete) for (u in report.unfinished) if (u is TcpUnfinished) sendAgain(u.notSent)
  * ```
  */
 @Value

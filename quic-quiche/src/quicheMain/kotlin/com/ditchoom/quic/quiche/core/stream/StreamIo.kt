@@ -55,7 +55,7 @@ internal class StreamIo(
     /** Whether any stream has bytes, or a FIN, that the peer has not acknowledged. */
     fun dataUnacknowledged(): Boolean = q.api.connStreamDataUnacknowledged(q.handle)
 
-    /** One count of [stream]'s send side, as it stood before any reset of it: see [QuicheApi.connStreamSendCount]. */
+    /** One count of [stream]'s send side, as it stood before any reset of it: see [QuicheApi.connStreamSendCount][com.ditchoom.quic.quiche.QuicheApi.connStreamSendCount]. */
     fun sendCount(
         stream: QuicStreamId,
         which: Int,

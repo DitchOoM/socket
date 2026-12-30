@@ -1,7 +1,11 @@
+@file:OptIn(ProtocolAuthor::class)
+
 package com.ditchoom.io
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 import kotlin.jvm.JvmInline
 
 /**
@@ -16,31 +20,46 @@ sealed interface StreamOpen<out S> {
         val stream: S,
     ) : StreamOpen<S>
 
-    /** Why no stream was opened. */
-    sealed interface NotOpened : StreamOpen<Nothing> {
-        /** The connection ended, or passed its close point, with [end]. */
-        @JvmInline
-        value class ConnectionEnded(
-            val end: End,
-        ) : NotOpened
-
-        /** The wait at the peer's stream limit ran out. A later open may succeed. */
-        data object DeadlinePassed : NotOpened
-
-        /** An interceptor answered the open with [failure] of its own and no stream was opened. */
-        @JvmInline
-        value class Intercepted(
-            val failure: Failure,
-        ) : NotOpened
-    }
-
     /** [opened] of the stream, or [notOpened] of why there is none. */
     fun <T> fold(
         opened: (S) -> T,
-        notOpened: (NotOpened) -> T,
+        notOpened: (StreamNotOpened) -> T,
     ): T =
         when (this) {
             is Opened -> opened(stream)
-            is NotOpened -> notOpened(this)
+            is StreamNotOpened -> notOpened(this)
         }
+}
+
+/** Why no stream was opened. The connection is as it was: only [ConnectionEnded] says that no other open can succeed. */
+@ExperimentalIoApi
+sealed interface StreamNotOpened :
+    StreamOpen<Nothing>,
+    Failure {
+    /** The connection ended, or passed its close point, with [end]. Its [kind] is the end's. */
+    @JvmInline
+    value class ConnectionEnded(
+        val end: End,
+    ) : StreamNotOpened {
+        override val kind: FailureKind get() = end.kind
+
+        override fun toString(): String = "Failure/Io/StreamNotOpened/ConnectionEnded($end)"
+    }
+
+    /** The wait at the peer's stream limit ran out. A later open may succeed. */
+    data object DeadlinePassed : StreamNotOpened {
+        override val kind: FailureKind get() = FailureKind.busy
+
+        override fun toString(): String = "Failure/Io/StreamNotOpened/DeadlinePassed"
+    }
+
+    /** An interceptor answered the open with [failure] of its own and no stream was opened. Its [kind] is the failure's. */
+    @JvmInline
+    value class Intercepted(
+        val failure: Failure,
+    ) : StreamNotOpened {
+        override val kind: FailureKind get() = failure.kind
+
+        override fun toString(): String = "Failure/Io/StreamNotOpened/Intercepted($failure)"
+    }
 }

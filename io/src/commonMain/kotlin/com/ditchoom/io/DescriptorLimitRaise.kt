@@ -41,7 +41,7 @@ sealed interface DescriptorRaise {
         val descriptors: Long,
     ) : DescriptorRaise
 
-    /** The config's policy is [DescriptorLimitPolicy.LeaveAsIs]. */
+    /** The config's policy is `DescriptorLimitPolicy.LeaveAsIs`. */
     data object Declined : DescriptorRaise
 
     /** This platform's runtime sets the limit itself (the JVM) or has none to set (Node, a browser). */

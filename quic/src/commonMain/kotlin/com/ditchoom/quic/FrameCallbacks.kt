@@ -39,7 +39,7 @@ fun interface NonSuspendingQuicFrameHandler<T> {
  * say (see [com.ditchoom.io.decode.DecodePolicy]) and handed to [callback] together with [QuicStream.send].
  * A frame the codec cannot decode, or over [maxFrameBytes], gives the stream up as any receiver that throws does.
  *
- * ```
+ * ```kotlin skip="the codecs are the protocol's own"
  * stream.receiveFrames(PingCodec) { ping, reply -> reply.trySend(Pong(ping.n), PongCodec) }
  * ```
  *

@@ -671,7 +671,7 @@ type	com.ditchoom.socket.StepSite	com.ditchoom.transport.StepSite
 type	com.ditchoom.socket.StillWaiting	com.ditchoom.transport.StillWaiting
 type	com.ditchoom.socket.SystemTrustFailure	com.ditchoom.transport.SystemTrustFailure
 type	com.ditchoom.socket.TcpOption	com.ditchoom.tcp.TcpOption
-type	com.ditchoom.socket.TimeoutContext	com.ditchoom.transport.TransportFailure.Timeout (Connect, Handshake, Read, Write, StreamOpen, Platform: one leaf per context)
+type	com.ditchoom.socket.TimeoutContext	com.ditchoom.transport.TransportFailure.Timeout (Connect, CheckingAddress, Handshake, Read, Write: one leaf per context; an open that waited too long is com.ditchoom.io.StreamNotOpened.DeadlinePassed)
 type	com.ditchoom.socket.Tls	com.ditchoom.transport.tls.Tls
 type	com.ditchoom.socket.TlsConfig	com.ditchoom.tcp.TlsConfig
 type	com.ditchoom.socket.TlsResumption	com.ditchoom.transport.tls.TlsResumption
@@ -934,6 +934,7 @@ type	com.ditchoom.socket.quic.StandbyLinkChange	com.ditchoom.quic.StandbyLinkCha
 type	com.ditchoom.socket.quic.StreamEnded	com.ditchoom.quic.StreamEnded
 type	com.ditchoom.socket.quic.StreamOpen	com.ditchoom.io.StreamOpen
 type	com.ditchoom.socket.quic.StreamOpen.Kept	com.ditchoom.io.StreamOpen.Opened
+type	com.ditchoom.socket.quic.StreamOpen.NotOpened	com.ditchoom.io.StreamNotOpened
 type	com.ditchoom.socket.quic.StreamOpenPolicy	com.ditchoom.io.Deadline (the open's own wait: open(wait = Deadline.Within(..)); there is no connection-wide default)
 type	com.ditchoom.socket.quic.StreamReceive	com.ditchoom.quic.StreamReceive
 type	com.ditchoom.socket.quic.StreamReceive.NotReceiving.NotReplaySafe	internal
@@ -2035,7 +2036,7 @@ member	com.ditchoom.quic.QuicReceiveStream.markReplaySafe	Arrival.Early.acceptRe
 member	com.ditchoom.quic.QuicReceiveStream.origin	the Arrival the stream came in: Arrival.Early or Arrival.Confirmed
 report	StreamReceived.fin	StreamReceived.end: StreamEnd.Fin or StreamEnd.More (also StreamDelivered, StreamWritten, StreamSent)
 report	StreamAborted.code	StreamAborted.code is an AbortCode: AbortCode.Reported(code) or AbortCode.Unreported
-report	NotOpened.ConnectionEnded(end: QuicConnectionEnd)	com.ditchoom.io.StreamOpen.NotOpened.ConnectionEnded(end: End); the QuicConnectionEnd is connection.awaitEnd()
+report	NotOpened.ConnectionEnded(end: QuicConnectionEnd)	com.ditchoom.io.StreamNotOpened.ConnectionEnded(end: End); the QuicConnectionEnd is connection.awaitEnd()
 type	com.ditchoom.udp.ConnectedDatagramChannel	com.ditchoom.udp.OnePeerDatagramChannel (alpha10, DS8: connected/addressed become one-peer/any-peer)
 type	com.ditchoom.udp.ConnectedDatagramSink	com.ditchoom.udp.OnePeerDatagramSink (alpha10, DS8: connected/addressed become one-peer/any-peer)
 type	com.ditchoom.udp.ConnectedDatagramSource	com.ditchoom.udp.OnePeerDatagramSource (alpha10, DS8: connected/addressed become one-peer/any-peer)
@@ -2079,7 +2080,7 @@ member	com.ditchoom.tcp.TcpDelivery : Delivery	(alpha10: TcpDelivery, QuicStream
 report	com.ditchoom.tcp.TcpConnection.shutdownWrite()	TcpConnection.closeWrite() (alpha10, O7: TcpConnection is a BidiStream; closeWrite() is the FIN, close() drains, abort() resets; there is no reset(code) and no stop(code) on TCP)
 type	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
 type	com.ditchoom.http.h3.webtransport.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
-type	com.ditchoom.http.h3.webtransport.WebTransportStreamDelivery	com.ditchoom.webtransport.WebTransportStreamDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamDelivery	(deleted in alpha20: nothing made it; the answer of the write and of the finish says what arrived)
 type	com.ditchoom.http.h3.webtransport.WebTransportDatagramSendDelivery	com.ditchoom.webtransport.WebTransportDatagramSendDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
 type	com.ditchoom.http.h3.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure (alpha10 A4: http3's copy, used by nothing but its own test, is deleted; the neutral failure tree is the one)
 type	com.ditchoom.webtransport.WebTransportIn	com.ditchoom.webtransport.WebTransportReceiveStream (alpha10 A4: a StoppableReceiveStream<WebTransportAppErrorCode>; read { }, readEach { }, stop(code))
@@ -2093,7 +2094,7 @@ type	com.ditchoom.webtransport.WebTransportStreamAbortException	(deleted in alph
 type	com.ditchoom.webtransport.WebTransportStreamAbortedWithoutCodeException	(deleted in alpha10 A4: End.PeerReset(EndCode.None) on the read or write)
 type	com.ditchoom.webtransport.WebTransportFailure.StreamAborted	(deleted in alpha10 A4: End.PeerReset(code))
 type	com.ditchoom.webtransport.WebTransportFailure.StreamAbortedWithoutCode	(deleted in alpha10 A4: End.PeerReset(EndCode.None))
-type	com.ditchoom.webtransport.WebTransportFailure.StreamOpenDeadlinePassed	(deleted in alpha10 A4: StreamOpen.NotOpened.DeadlinePassed)
+type	com.ditchoom.webtransport.WebTransportFailure.StreamOpenDeadlinePassed	(deleted in alpha10 A4: com.ditchoom.io.StreamNotOpened.DeadlinePassed)
 type	com.ditchoom.webtransport.WebTransportFailure.StreamBroken	(deleted in alpha10 A4: End.Lost on the read)
 type	com.ditchoom.webtransport.WebTransportFailure.StreamSendFinished	(deleted in alpha10 A4: End.WeFinished on the write)
 type	com.ditchoom.webtransport.WebTransportFailure.WriteDeadlinePassed	(deleted in alpha10 A4: DeadlinePassed on the write)
@@ -2556,3 +2557,12 @@ type	com.ditchoom.quic.MigrationPolicy	(deleted in alpha20: ClientMigration { Wh
 expr	MigrationPolicy.Automatic	ClientMigration.WhenPossible
 report	MigrationPolicy.Manual	(a client's: ClientMigration.Never; a server's: ServerMigration.Allowed. Import ClientMigration or ServerMigration)
 report	MigrationPolicy.Forbidden	(a client's: ClientMigration.Never, which sends no disable_active_migration now; a server's: ServerMigration.Forbidden, which does. Import ClientMigration or ServerMigration)
+type	com.ditchoom.tcp.Accept	com.ditchoom.transport.ConnectionArrival
+type	com.ditchoom.quic.QuicArrival	com.ditchoom.transport.ConnectionArrival
+type	com.ditchoom.io.StreamOpen.NotOpened	com.ditchoom.io.StreamNotOpened
+expr	StreamOpen.NotOpened	com.ditchoom.io.StreamNotOpened
+type	com.ditchoom.http.h3.StreamNotOpened	com.ditchoom.io.StreamNotOpened (alpha20: OpenDeadlinePassed is DeadlinePassed, and ConnectionEnded has an End)
+type	com.ditchoom.tcp.TcpDelivery	(deleted in alpha20: nothing made it; the answer of write says how far the bytes got)
+type	com.ditchoom.webtransport.WebTransportStreamDelivery	(deleted in alpha20: nothing made it; the answer of the write and of the finish says what arrived)
+type	com.ditchoom.transport.TransportFailure.Timeout.StreamOpen	com.ditchoom.io.StreamNotOpened.DeadlinePassed (alpha20: nothing made the old case)
+report	TlsIdentityFault.ClientIdentityUnsupported	(deleted in alpha20: every platform can present a client certificate, and nothing made it)

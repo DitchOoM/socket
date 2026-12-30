@@ -55,7 +55,7 @@ class Timing : Interceptor {
 }
 ```
 
-An interceptor may answer without running the rest, with a `CallResult.failed(...)` of its own. The call then answers that failure: a dial's `Outcome` fails with it, a stream open answers `StreamOpen.NotOpened.Intercepted`, a request throws `Http3TransportException` holding `Http3TransportFailure.Intercepted`, and `connectWebTransport` fails with it, as a dial does. A failure the call itself made reaches the caller exactly as it was.
+An interceptor may answer without running the rest, with a `CallResult.failed(...)` of its own. The call then answers that failure: a dial's `Outcome` fails with it, a stream open answers `StreamNotOpened.Intercepted`, a request throws `Http3TransportException` holding `Http3TransportFailure.Intercepted`, and `connectWebTransport` fails with it, as a dial does. A failure the call itself made reaches the caller exactly as it was.
 
 ## What it costs
 

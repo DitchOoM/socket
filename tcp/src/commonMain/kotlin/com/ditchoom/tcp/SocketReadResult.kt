@@ -10,12 +10,12 @@ import com.ditchoom.transport.TransportFailure
 
 /**
  * Translates a platform read that returns a [ReadBuffer] (and signals end/reset by throwing
- * [SocketClosedException]) into the [Outcome<ReadBuffer>] outcome.
+ * [TransportException]) into the [Outcome<ReadBuffer>] outcome.
  *
  * A `TcpConnection` **is** a [com.ditchoom.io.ByteIn] and a [com.ditchoom.io.ByteOut] (no adapter), so each platform
  * socket's `read(deadline): Outcome<ReadBuffer>` wraps its throwing read body with this helper:
  *
- * ```kotlin
+ * ```kotlin skip="one member of an engine"
  * override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
  * ```
  *

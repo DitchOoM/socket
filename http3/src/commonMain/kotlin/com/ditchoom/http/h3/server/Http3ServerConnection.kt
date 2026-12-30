@@ -1013,7 +1013,7 @@ public class Http3ServerConnection internal constructor(
         }
     }
 
-    /** This side read a stream no further because the client sent too much to ignore on it: past what [StreamsGivenUp] allows, the connection ends. */
+    /** This side read a stream no further because the client sent too much to ignore on it: past what [StreamsGivenUp][com.ditchoom.http.h3.StreamsGivenUp] allows, the connection ends. */
     private suspend fun streamGivenUp() {
         if (link.givenUp.count() == AfterGivingUp.ConnectionEnds) abortConnection(Http3StreamException(tooManyGivenUp()))
     }

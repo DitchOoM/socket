@@ -110,13 +110,6 @@ public final class com/ditchoom/address/Backlog$OsDefault : com/ditchoom/address
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/address/BacklogOutOfRange : java/lang/IllegalArgumentException {
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getConnections ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/address/BindAddress {
 }
 

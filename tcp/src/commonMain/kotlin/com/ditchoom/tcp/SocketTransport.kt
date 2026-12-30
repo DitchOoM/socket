@@ -62,7 +62,7 @@ import kotlinx.coroutines.CoroutineDispatcher
  * when [tls] is a [TlsConfig]) and pumps the session over the connection until it ends. TCP and TLS on every
  * platform (JVM and Android NIO, Apple Network.framework, Node `net`, Linux io_uring).
  *
- * ```
+ * ```kotlin skip="the machines are the protocol's own"
  * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
  * val closed = session.runOn(TcpConnection.transport(Dial("example.com", 7000), TransportConfig.Default, tls = TlsConfig.Default))
  * ```
@@ -184,7 +184,7 @@ private suspend fun dialSocket(
  * What [dialAhead] made: the open connection's [tls] (what ALPN agreed), and the [transport] whose first run pumps a session over it.
  *
  * The connection is this object's until a run takes it, and that run's from then on (it closes it when its link ends). A session
- * that ends without a run (closed or cancelled before its first dial) took nothing: whoever was given this calls [drop] once that
+ * that ends without a run (closed or cancelled before its first dial) took nothing: whoever was given this calls [DialledAhead.drop] once that
  * session is over, and the connection is closed then, by exactly one of the two.
  */
 @ExperimentalSansIoApi

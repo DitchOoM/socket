@@ -180,14 +180,15 @@ sealed interface StreamReceive {
 
 /**
  * The receiving direction of a stream. Read it as every [ByteIn], with [read][com.ditchoom.io.read],
- * [readEach][com.ditchoom.io.readEach], [receive][com.ditchoom.io.receive] and
- * [receiveEach][com.ditchoom.io.receiveEach]; nothing blocks a thread, and all of it is safe from a main thread.
+ * and
+ * [readEach][com.ditchoom.io.readEach], with a decoder or without; nothing blocks a thread, and all of it is safe from a main thread.
  *
  * While no read waits, the peer is held back by flow control. Bytes a read keeps are the stream's own buffer, which grows to
  * hold a message larger than the stream's window, so a peer is never left waiting for a reader that waits for it.
  *
  * Reads end with [com.ditchoom.outcome.End.PeerFinished], [com.ditchoom.outcome.End.PeerReset] with the peer's
- * [QuicAppErrorCode], how the connection ended, or, after our own [stop], [com.ditchoom.outcome.End.WeReset]. A stream whose
+ * [QuicAppErrorCode], how the connection ended, or, after our own [stop], [com.ditchoom.outcome.End.WeClosed] with
+ * its code, as on every stream that can be stopped. A stream whose
  * messages cannot be read on is stopped with [QuicAbortCodes.brokenFrame].
  *
  * A stream that arrived in 0-RTT is an [com.ditchoom.io.Arrival.Early] handle until the app confirms it or vouches for a replay;
@@ -217,8 +218,8 @@ interface QuicReceiveStream :
  * A bidirectional stream, and the scope of its block: it is both a [ByteIn] and a [ByteOut], so inside `openStream { }` every
  * read and send verb is called as it is on a socket, and its two directions stay reachable as [send] and [receive].
  *
- * ```
- * connection.openStream { send(request); closeWrite(); readEach { readInto(out) } }
+ * ```kotlin given="connection: QuicConnection, request: ReadBuffer, out: WriteBuffer"
+ * connection.openStream { write(request); closeWrite(); readEach { readInto(out) } }
  * ```
  *
  * A unidirectional stream is only its side: [QuicSendStream] is a [ByteOut], [QuicReceiveStream] a [ByteIn].

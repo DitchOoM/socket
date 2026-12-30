@@ -89,7 +89,7 @@ private fun removeDotSegments(path: String): String {
 
 /** What a redirect answer asks of the next request. */
 internal sealed interface Next {
-    /** Send [method] to [to] with the fields rewritten; [again] says whether the content goes with it. */
+    /** Send [method] to [to] with the fields rewritten; [content] says whether the content goes with it. */
     class Follow(
         val method: Method,
         val to: Url,

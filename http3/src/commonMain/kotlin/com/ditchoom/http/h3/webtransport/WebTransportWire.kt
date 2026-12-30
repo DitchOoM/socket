@@ -19,7 +19,7 @@ import com.ditchoom.webtransport.WebTransportStreamCode
 /**
  * Wire constants and codecs for WebTransport over HTTP/3 (draft-ietf-webtrans-http3 §4 / §6,
  * RFC 9297 Capsule Protocol). Shared by the client ([com.ditchoom.http.h3.client.Http3Connection]) and server
- * ([com.ditchoom.http.h3.server.Http3ServerConnection]) roles via [com.ditchoom.socket.http3.WebTransportMux].
+ * ([com.ditchoom.http.h3.server.Http3ServerConnection]) roles via [WebTransportSessions].
  *
  * The three byte-level framings WebTransport adds on top of HTTP/3 are:
  *  - **Unidirectional streams** (§4.1): the stream's first varint is [WT_UNI_STREAM_TYPE], then the

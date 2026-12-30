@@ -145,7 +145,7 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
         timeout: Duration,
     ): Int
 
-    /** Suspends until every plain write made before is over, and takes no more ([endWrites]). Under TLS the handler keeps the order itself, and this returns. */
+    /** Suspends until every plain write made before is over, and takes no more. Under TLS the handler keeps the order itself, and this returns. */
     internal abstract suspend fun endPlainWrites()
 
     /** Pooled direct staging for the buffers the channel cannot take as they are. */

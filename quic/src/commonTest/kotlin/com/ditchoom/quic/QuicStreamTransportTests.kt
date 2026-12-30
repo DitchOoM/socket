@@ -394,7 +394,7 @@ internal class ScriptedStream : QuicStream {
             override fun settle(asked: Any): Any =
                 when (asked) {
                     is ScopedRead.End -> asked.asEnd()
-                    STOP -> End.WeReset(this@ScriptedStream.stops.last())
+                    STOP -> End.WeClosed(this@ScriptedStream.stops.last())
                     else -> asked
                 }
 
@@ -409,7 +409,7 @@ internal class ScriptedStream : QuicStream {
 
             override fun stop(code: QuicAppErrorCode) {
                 this@ScriptedStream.stops += code
-                weEnded(End.WeReset(code))
+                weEnded(End.WeClosed(code))
                 this@ScriptedStream.stopped.complete(Unit)
             }
 

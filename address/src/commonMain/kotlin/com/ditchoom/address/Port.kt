@@ -123,9 +123,3 @@ public sealed interface Backlog {
         }
     }
 }
-
-/** A backlog written in code that is below 1. */
-@Value
-public class BacklogOutOfRange internal constructor(
-    public val connections: Int,
-) : IllegalArgumentException("a backlog is at least 1: $connections")

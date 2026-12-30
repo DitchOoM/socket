@@ -2,6 +2,7 @@ package com.ditchoom.webtransport.testkit.contract
 
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Arrival
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.TestStartMarker
@@ -106,7 +107,7 @@ abstract class WebTransportSessionContract(
     private suspend fun WebTransportSession.openedStream(): WebTransportStream =
         when (val opened = open()) {
             is StreamOpen.Opened -> opened.stream
-            is StreamOpen.NotOpened -> fail("the session opened no stream: $opened")
+            is StreamNotOpened -> fail("the session opened no stream: $opened")
         }
 
     @Test
@@ -216,9 +217,9 @@ abstract class WebTransportSessionContract(
             val reading = readingEvery(sessions.server)
             sessions.client.close(WebTransportAppErrorCode(3u), "done")
             reading.accepted.await()
-            val ours = assertIs<StreamOpen.NotOpened.ConnectionEnded>(sessions.client.open())
+            val ours = assertIs<StreamNotOpened.ConnectionEnded>(sessions.client.open())
             assertEquals(RawCode(3), assertIs<End.WeClosed>(ours.end).code)
-            val theirs = assertIs<StreamOpen.NotOpened.ConnectionEnded>(sessions.server.open())
+            val theirs = assertIs<StreamNotOpened.ConnectionEnded>(sessions.server.open())
             assertEquals(RawCode(3), assertIs<End.PeerClosed>(theirs.end).code)
         }
 

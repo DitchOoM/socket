@@ -17,7 +17,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.allowed
 import com.ditchoom.http.challenges
-import com.ditchoom.http.kindOf
+import com.ditchoom.http.failureKind
 import com.ditchoom.http.location
 import com.ditchoom.http.retryAfter
 import com.ditchoom.http.wait
@@ -71,7 +71,7 @@ public sealed interface HttpFailed :
     public val retryAfter: RetryHint get() = head.retryAfter()
 
     /** What the [status] says, with [retryAfter]. */
-    override val kind: FailureKind get() = kindOf(status, retryAfter.wait)
+    override val kind: FailureKind get() = status.failureKind(retryAfter)
 }
 
 /**
@@ -722,7 +722,7 @@ public sealed interface HttpResultOr<out T, out E> {
         override val status: Status get() = head.status
 
         /** What the [status] says, with the answer's `Retry-After`. [error] says what it means to your service. */
-        override val kind: FailureKind get() = kindOf(status, head.retryAfter().wait)
+        override val kind: FailureKind get() = status.failureKind(head.retryAfter())
     }
 }
 

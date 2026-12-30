@@ -200,7 +200,7 @@ class DatagramLender {
  * ends. The datagram is valid only inside [block]; [ReceivedDatagram.copy] or [ReceivedDatagram.retain] what must outlive it.
  * Confine receives to one coroutine. A receive cancelled before the datagram is taken takes nothing.
  *
- * ```
+ * ```kotlin given="channel: Datagrams.OnePeer, use: (Int) -> Unit, stop: (End) -> Unit"
  * when (val r = channel.receive { it.payload.readInt() }) {
  *     is DatagramReceipt.Received -> use(r.value)
  *     is DatagramReceipt.Closed -> stop(r.end)
@@ -224,7 +224,7 @@ suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (Receiv
  * receive resumed on. A datagram is valid only while [each] runs. What [each] throws ends the receive and is rethrown. The loop
  * allocates nothing per datagram.
  *
- * ```
+ * ```kotlin given="channel: Datagrams.AnyPeer, echo: (Any, Int) -> Unit"
  * channel.receiveEach { datagram -> echo(datagram.peer, datagram.payload.readInt()) }
  * ```
  */

@@ -3,7 +3,7 @@ package com.ditchoom.outcome
 /**
  * Marks what only the author of a protocol implements: a [Failure] of its own. An app that only calls the library never needs it.
  *
- * ```
+ * ```kotlin
  * @OptIn(ProtocolAuthor::class)
  * class BankFailure(val step: String, val why: Failure) : Failure {
  *     override val kind: FailureKind get() = why.kind

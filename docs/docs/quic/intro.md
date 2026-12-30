@@ -64,7 +64,7 @@ Find the latest version on [Maven Central](https://central.sonatype.com/search?q
 
 ## The Shape of the API
 
-`connectQuic(host, port, alpn)` answers an `Outcome`: the connection, or a typed reason there is none.
+`connectQuic(Quiche, Dial(host, port), alpn)` answers an `Outcome`: the connection, or a typed reason there is none.
 The block form, whose receiver is the connection, owns the connection's lifetime: the handshake completes before your block runs, and the connection
 closes when the block exits — on normal return, exception, or cancellation.
 
@@ -77,7 +77,7 @@ connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
 } // connection closed here
 ```
 
-The `Alpn` is the one required argument: QUIC always negotiates an application protocol during the TLS handshake.
+The `Alpn` has no default: QUIC always negotiates an application protocol during the TLS handshake.
 `QuicClientOptions.Default` and `QuicServerOptions.Default` with their `with…` functions tune the rest; what both have is `QuicOptions`.
 
 ## Who closes what

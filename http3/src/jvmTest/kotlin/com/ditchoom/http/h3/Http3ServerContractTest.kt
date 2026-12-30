@@ -239,6 +239,10 @@ class Http3ServerContractTest {
 
     @Test fun anInterimHeadIsWrittenBeforeTheFinalAnswer() = contract { anInterimHeadIsWrittenBeforeTheFinalAnswer() }
 
+    @Test fun anInterimHeadAfterTheAnswerIsRefused() = contract { anInterimHeadAfterTheAnswerIsRefused() }
+
+    @Test fun anAnswerNeedsOnlyItsStatus() = contract { anAnswerNeedsOnlyItsStatus() }
+
     @Test fun aFinalStatusIsNotAnInterimHead() = contract { aFinalStatusIsNotAnInterimHead() }
 
     @Test fun aHeadRequestRunsItsHandlerAndItsContentIsDropped() = contract { aHeadRequestRunsItsHandlerAndItsContentIsDropped() }

@@ -10,7 +10,7 @@ import com.ditchoom.transport.TransportException
  * What TLS a connection carries: [Negotiated] once its handshake completed, [None] for plaintext. A connect whose
  * config has [TransportConfig.withTls] answers only after the handshake, so its socket is always [Negotiated].
  *
- * ```
+ * ```kotlin given="socket: TcpConnection, log: (String) -> Unit"
  * when (val t = socket.tls) {
  *     is Tls.Negotiated -> log("TLS ${t.version}, ALPN ${t.alpn}, resumption ${t.resumption}")
  *     Tls.None -> log("plaintext")

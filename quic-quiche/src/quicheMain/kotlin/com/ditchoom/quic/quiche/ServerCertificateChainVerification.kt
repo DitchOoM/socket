@@ -99,7 +99,8 @@ internal sealed interface SystemTrustVerdict {
  * returned. A resumed connection whose session carries no chain is accepted: the connection that issued
  * its ticket ran this check.
  *
- * [readChainDer] has [readPeerCertDerThroughDriver]'s snprintf contract for chain position `index`.
+ * [readChainDer] writes the certificate at chain position `index` into `der`, at most `capacity` bytes of it, and answers its whole size, as
+ * snprintf does.
  */
 internal suspend fun verifyServerCertificateChain(
     serverName: String,

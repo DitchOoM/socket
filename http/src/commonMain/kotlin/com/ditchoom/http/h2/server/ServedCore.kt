@@ -222,9 +222,8 @@ internal class ServedCore(
         } catch (e: CancellationException) {
             lane.askReset(H2Code.Cancel)
             throw e
-        } catch (_: Throwable) {
-            // A handler that threw has its own stream reset (RFC 9113 section 5.4.2), never the connection.
-            lane.askReset(H2Code.InternalError)
+        } catch (e: Throwable) {
+            lane.handlerThrew(e)
         }
     }
 

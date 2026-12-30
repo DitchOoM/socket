@@ -8,6 +8,7 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
@@ -280,8 +281,8 @@ class BrowserBlockEndTests {
             val pages = PagePair()
             val room = CompletableDeferred<Unit>()
             pages.near.opens = room
-            assertSame(StreamOpen.NotOpened.DeadlinePassed, pages.local.open(Deadline.Within(1.milliseconds)))
-            assertSame(StreamOpen.NotOpened.DeadlinePassed, pages.local.openUni(Deadline.Within(1.milliseconds)))
+            assertSame(StreamNotOpened.DeadlinePassed, pages.local.open(Deadline.Within(1.milliseconds)))
+            assertSame(StreamNotOpened.DeadlinePassed, pages.local.openUni(Deadline.Within(1.milliseconds)))
             room.complete(Unit)
             bothEndAtThePeer(pages)
         }

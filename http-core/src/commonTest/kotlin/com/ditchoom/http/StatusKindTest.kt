@@ -24,7 +24,9 @@ class StatusKindTest {
         val list = FieldList(BufferFactory.managed())
         for ((name, value) in fields) list.add(name, value)
         val head = ResponseHead(Status(code), HttpVersion.Http11, list)
-        return assertIs<Unsuccessful>(HttpResult.of(head, Evidence.None) { "no success" }, "$code").kind
+        val kind = assertIs<Unsuccessful>(HttpResult.of(head, Evidence.None) { "no success" }, "$code").kind
+        assertEquals(kind, head.status.failureKind(head.retryAfter()), "$code asked of the status")
+        return kind
     }
 
     @Test

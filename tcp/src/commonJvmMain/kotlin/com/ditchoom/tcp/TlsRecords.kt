@@ -782,7 +782,7 @@ internal class TlsRecords(
 
     /**
      * The next application data the peer sent, or [EMPTY_BUFFER] after its close_notify. A stream that ends without one
-     * fails with [SocketClosedException.EndUnconfirmed] once what came before was returned, and so does every read after.
+     * fails with [TransportFailure.Closed.EndUnconfirmed] once what came before was returned, and so does every read after.
      * The bytes are a pooled chunk lent to the read, which hands it to [giveBack] once it is done with it.
      *
      * [timeout] is one wait in all: a record that comes in parts, one with no data and a message of the peer's TLS (a ticket, a KeyUpdate)

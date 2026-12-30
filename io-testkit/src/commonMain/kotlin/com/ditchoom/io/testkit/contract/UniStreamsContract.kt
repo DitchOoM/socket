@@ -4,6 +4,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
@@ -69,10 +70,10 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
             connection.completeHandshake()
             val accepting = acceptingEach<In, Unit>({ connection.remote.acceptUniEach(it) }) { }
             connection.endConnection()
-            val local = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.local.openUni())
+            val local = assertIs<StreamNotOpened.ConnectionEnded>(connection.local.openUni())
             assertIs<End.WeClosed>(local.end)
             assertIs<End.PeerClosed>(accepting.ended.await())
-            val remote = assertIs<StreamOpen.NotOpened.ConnectionEnded>(connection.remote.openUni())
+            val remote = assertIs<StreamNotOpened.ConnectionEnded>(connection.remote.openUni())
             assertIs<End.PeerClosed>(remote.end)
         }
 }

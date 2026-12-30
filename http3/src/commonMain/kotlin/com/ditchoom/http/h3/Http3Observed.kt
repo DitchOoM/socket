@@ -5,10 +5,9 @@ package com.ditchoom.http.h3
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h3.client.FieldSectionLimit
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -254,22 +253,6 @@ public enum class StreamDirection {
     Unidirectional,
 }
 
-/** Why a stream could not be opened. */
-@ExperimentalHttpApi
-public sealed interface StreamNotOpened {
-    /**
-     * The open's deadline passed before the stream could be opened. All that is known is that the wait ended; the peer's limit
-     * on streams may be why, and nothing here says it was.
-     */
-    public data object OpenDeadlinePassed : StreamNotOpened
-
-    /** The connection ended first, as [end] says. */
-    @Value
-    public class ConnectionEnded(
-        public val end: QuicConnectionEnd,
-    ) : StreamNotOpened
-}
-
 /** A [direction] stream could not be opened, for [why]. */
 @ExperimentalHttpApi
 @Value
@@ -284,8 +267,10 @@ public class StreamOpenFailed internal constructor(
     override fun write(out: FactWriter) {
         out.put("direction", Shown(direction.name))
         when (why) {
-            StreamNotOpened.OpenDeadlinePassed -> out.put("why", Shown("OpenDeadlinePassed"))
-            is StreamNotOpened.ConnectionEnded -> out.put("end", why.end.asEnd())
+            // All that is known is that the wait ended: the peer's limit on streams may be why, and nothing here says it was.
+            StreamNotOpened.DeadlinePassed -> out.put("why", Shown("DeadlinePassed"))
+            is StreamNotOpened.ConnectionEnded -> out.put("end", why.end)
+            is StreamNotOpened.Intercepted -> out.put("why", why.failure)
         }
     }
 }

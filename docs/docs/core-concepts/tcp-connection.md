@@ -11,7 +11,7 @@ The `TcpConnection` interface is the primary API for connecting to remote server
 
 `connectTcp(Dial(host, port), config)` answers an `Outcome`: the block's value, or why there is no connection (`NotOpened`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
-returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
+returns, throws or is cancelled. For a connection that lives longer than one block, see [Allocation](#allocation).
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
@@ -20,7 +20,7 @@ val text: Outcome<String> =
         .orReturn { return Outcome.failed(it) }
 ```
 
-The failure of `connect` is only the dial's. What the block returns, here the `Outcome` of the read, is its own value.
+The failure of `connectTcp` is only the dial's. What the block returns, here the `Outcome` of the read, is its own value.
 
 ## Reading
 

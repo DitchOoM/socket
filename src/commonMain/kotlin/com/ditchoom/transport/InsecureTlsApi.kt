@@ -5,7 +5,7 @@ package com.ditchoom.transport
  *
  * A project that needs it in its tests opts its test source sets in, once:
  *
- * ```
+ * ```kts
  * kotlin.sourceSets.matching { it.name.endsWith("Test") }.configureEach {
  *     languageSettings.optIn("com.ditchoom.transport.InsecureTlsApi")
  * }

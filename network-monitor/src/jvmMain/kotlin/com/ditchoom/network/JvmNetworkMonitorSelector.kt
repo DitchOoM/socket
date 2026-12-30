@@ -108,8 +108,8 @@ internal val STRIPPED_TIER_WARNING =
     |event-driven routing-socket one (rtnetlink on Linux, PF_ROUTE on macOS).
     |
     |Effect: network changes are seen late, and a change that resolves inside the poll window is
-    |never seen at all. Anything driven by network transitions degrades with it — most visibly
-    |QuicOptions.autoMigrateOnNetworkChange, which cannot migrate off a link it never hears die.
+    |never seen at all. Anything driven by network changes is worse with it: a QUIC connection
+    |(QuicClientOptions.migration) cannot move off a link that nobody told it was gone.
     |
     |Cause: a build step dropped the multi-release tier. ProGuard does this by default — it neither
     |reads META-INF/versions/** as classes nor copies it as resources, and leaves Multi-Release: true

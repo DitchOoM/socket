@@ -21,6 +21,11 @@ import java.lang.foreign.ValueLayout
  */
 @InternalTcpNatApi
 object WindowsFormatMessage {
+    init {
+        // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
+        MemorySegment.NULL.address().let { }
+    }
+
     fun table(): JdkErrnoTable =
         try {
             val symbol =

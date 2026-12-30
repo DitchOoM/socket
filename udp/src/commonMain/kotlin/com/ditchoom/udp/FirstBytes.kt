@@ -7,7 +7,7 @@ import com.ditchoom.outcome.Value
  * by the first byte of a datagram). Four words of bits, so a membership test is a shift and a mask, and building one costs a
  * handful of longs once, when a claim is made.
  *
- * ```
+ * ```kotlin
  * FirstBytes.matching { it in 20..63 }                               // DTLS
  * FirstBytes.matching { it in 64..127 || it in 192..255 }   // QUIC: short header with the fixed bit, long header
  * FirstBytes.matching { (it shr 6) == 2 }                  // RTP/RTCP: version 2 in the top two bits

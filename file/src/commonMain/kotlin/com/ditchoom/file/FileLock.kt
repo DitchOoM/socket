@@ -39,8 +39,11 @@ private val RELEASED: suspend () -> Unit = {}
  * Runs [block] while this caller has the lock of the file or directory at [path], which one owner at a time can have, whether the others are in
  * other processes or in this one, and gives the lock up however [block] ends. A program that keeps a directory to itself runs inside the block.
  *
- * ```
- * fs.lock(dir) { serve(dir) }.orReturn { why -> return if (why is FileFailure.Locked) inUse() else failed(why) }
+ * ```kotlin given="fs: FileSystem, dir: FilePath, inUse: () -> Unit, serve: suspend (FilePath) -> Outcome<Unit>"
+ * fs.lock(dir) { serve(dir) }.orReturn { why ->
+ *     if (why is FileFailure.Locked) inUse()
+ *     return Outcome.failed(why)
+ * }
  * ```
  *
  * It never waits: when another has the lock the block does not run, and the answer is [FileFailure.Locked]. Where no lock can be had it is

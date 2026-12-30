@@ -580,7 +580,6 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/AcceptedHandOff.kt|Z:nullable|2|burn-
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/AdaptiveReadSize.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt|N|3|(b) server.close() closes the listening socket: local, no peer wait
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/Bind.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/ClientIdentitySupport.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/DeadlineWait.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/EarlySendSink.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ReplyTurns.kt|Z:nullable|3|moved here from TcpReplyQueue.kt (7 before, 3 there now): no buffer before the first reply, no room, and no replies before a big one

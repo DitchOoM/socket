@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.read
@@ -387,7 +388,7 @@ internal class QuicStreamContractRig(
                 } else {
                     when (val opened = scopes.await().open(wait)) {
                         is StreamOpen.Opened -> StreamOpen.Opened(FlightGatedStream(opened.stream) { flight.complete(Unit) })
-                        is StreamOpen.NotOpened -> opened
+                        is StreamNotOpened -> opened
                     }
                 }
 
@@ -400,7 +401,7 @@ internal class QuicStreamContractRig(
                 } else {
                     when (val opened = scopes.await().openUni(wait)) {
                         is StreamOpen.Opened -> StreamOpen.Opened(FlightGatedSend(opened.stream) { flight.complete(Unit) })
-                        is StreamOpen.NotOpened -> opened
+                        is StreamNotOpened -> opened
                     }
                 }
 

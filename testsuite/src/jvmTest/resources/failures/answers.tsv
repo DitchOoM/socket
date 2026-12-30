@@ -33,6 +33,15 @@ ClosedFault.NotConnected	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 ClosedFault.Platform	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 ClosedFault.WriteCancelledInFlight	Stopped	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 ClosedFault.WriteFinished	Stopped	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
+DatagramSend.Dropped(reason=DatagramDrop.Closed)	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramSend.Dropped(reason=DatagramDrop.Full)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+DatagramSend.Dropped(reason=DatagramDrop.TooBig)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramSend.Dropped(reason=DatagramDrop.Unreachable)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+DatagramSend.Failed(error=DatagramSendError.NotPermitted)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramSend.Failed(error=DatagramSendError.OsError)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
+DatagramSend.Failed(error=DatagramSendError.PlatformError)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
+DatagramSend.Failed(error=DatagramSendError.SourceAddressUnavailable(reason=SourceAddressRejection.NotAssigned))	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramSend.Failed(error=DatagramSendError.Transport)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 DeadlinePassed	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 DecodeRejected	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 EarlyDataRefused(change=QuicEarlyDataChange.ApplicationProtocol)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
@@ -699,7 +708,6 @@ NotOpened(why=TransportFailure.Timeout.CheckingAddress)	NoConnection	Soon	WhenSa
 NotOpened(why=TransportFailure.Timeout.Connect)	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Timeout.Handshake)	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Timeout.Read)	TooSlow	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-NotOpened(why=TransportFailure.Timeout.StreamOpen)	Busy(Unstated)	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Timeout.Write)	TooSlow	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateParseFailed))	NotSecure	WhenNetworkChanges	Never	Never	-	careful	7	6	WhenNetworkChanges/Never/careful	same	Problem/Problem/Warning
 NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateTooLarge))	NotSecure	WhenNetworkChanges	Never	Never	-	careful	7	6	WhenNetworkChanges/Never/careful	same	Problem/Problem/Warning
@@ -710,7 +718,6 @@ NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHas
 NotOpened(why=TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.ValidityPeriodTooLong))	NotSecure	WhenNetworkChanges	Never	Never	-	careful	7	6	WhenNetworkChanges/Never/careful	same	Problem/Problem/Warning
 NotOpened(why=TransportFailure.Tls.ClientCertificateRejected)	NotSecure	WhenNetworkChanges	Never	Never	-	careful	7	6	WhenNetworkChanges/Never/careful	same	Problem/Problem/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=ClientAuthOptionalUnsupported))	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
-NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=ClientIdentityUnsupported))	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=Incomplete))	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=KeyDoesNotMatch))	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened(why=TransportFailure.Tls.IdentityUnusable(fault=PemUnsupportedOnPlatform))	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
@@ -765,9 +772,6 @@ QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.WindowsX64)	WrongCall	N
 QuicRejected(refusal=QuicRefusal.Platform.NoQuic)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NoSystemRoots)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.StandbyLinkNotHeld)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicStreamRefused(why=StreamOpen.NotOpened.ConnectionEnded(end=reset))	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-QuicStreamRefused(why=StreamOpen.NotOpened.DeadlinePassed)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-QuicStreamRefused(why=StreamOpen.NotOpened.Intercepted(failure=passes))	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 QuicViolation.EngineClosed	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 AnsweredNo(status=400)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 AnsweredNo(status=401)	Declined.LoginNeeded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -791,6 +795,13 @@ Silent(wait=SilentWait.Head)	TooSlow	Soon	Never	Never	-	fast	83	61	Soon/WhenSafe
 Silent(wait=SilentWait.HeadAfterStop)	TooSlow	Soon	Never	Never	-	fast	83	61	Soon/WhenSafe/fast	TooSlow/Soon/WhenSafe/fast/61/Warning/Info/Warning	Warning/Info/Warning
 Silent(wait=SilentWait.Upload)	TooSlow	Soon	Never	Never	-	fast	83	61	Soon/WhenSafe/fast	TooSlow/Soon/WhenSafe/fast/61/Warning/Info/Warning	Warning/Info/Warning
 StatusNotAllowedHere	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+StreamNotOpened.ConnectionEnded(end=ours)	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+StreamNotOpened.ConnectionEnded(end=reset)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+StreamNotOpened.DeadlinePassed	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+StreamNotOpened.Intercepted(failure=notTrusted)	NotSecure	WhenNetworkChanges	Never	Never	-	careful	7	6	WhenNetworkChanges/Never/careful	same	Problem/Problem/Problem
+StreamNotOpened.Intercepted(failure=ours)	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+StreamNotOpened.Intercepted(failure=passes)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+StreamNotOpened.Intercepted(failure=saysNo)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TcpFailure.ListenerNotBound	WrongCall	NotAsIs	-	-	-	-	-	-	-	-	-
 TlsFault.ApplicationProtocolNotOffered	PeerBroken	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.ApplicationProtocolUnrecognised	PeerBroken	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
@@ -913,7 +924,6 @@ TransportFailure.Timeout.CheckingAddress	NoConnection	Soon	-	-	TryOthers	-	-	-	-
 TransportFailure.Timeout.Connect	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Handshake	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Read	TooSlow	Soon	-	-	TryOthers	-	-	-	-	-	-
-TransportFailure.Timeout.StreamOpen	Busy(Unstated)	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Timeout.Write	TooSlow	Soon	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateParseFailed)	NotSecure	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.CertificateTooLarge)	NotSecure	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
@@ -924,7 +934,6 @@ TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailur
 TransportFailure.Tls.CertificateHashPinning(failure=CertificateHashPinningFailure.ValidityPeriodTooLong)	NotSecure	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Tls.ClientCertificateRejected	NotSecure	WhenNetworkChanges	-	-	Fatal	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=ClientAuthOptionalUnsupported)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
-TransportFailure.Tls.IdentityUnusable(fault=ClientIdentityUnsupported)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=Incomplete)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=KeyDoesNotMatch)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TransportFailure.Tls.IdentityUnusable(fault=PemUnsupportedOnPlatform)	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
@@ -1085,7 +1094,7 @@ VersionNotSpoken	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same
 WebTransportRejected(failure=WebTransportFailure.ConnectDeadlinePassed)	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 WebTransportRejected(failure=WebTransportFailure.ConnectRejected(status=401))	Declined.LoginNeeded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.ConnectStreamReset)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-WebTransportRejected(failure=WebTransportFailure.ConnectionEnded)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
+WebTransportRejected(failure=WebTransportFailure.ConnectionEnded(end=reset))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 WebTransportRejected(failure=WebTransportFailure.ConnectionGoingAway)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 WebTransportRejected(failure=WebTransportFailure.DialCheckNotPossible)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 WebTransportRejected(failure=WebTransportFailure.MalformedConnectResponse)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

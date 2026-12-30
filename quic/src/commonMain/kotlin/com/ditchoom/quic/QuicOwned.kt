@@ -11,6 +11,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -172,7 +173,7 @@ internal class OwnedQuicListener(
     }
 
     override suspend fun serve(
-        group: (QuicArrival) -> ConnectionScope,
+        group: (ConnectionArrival) -> ConnectionScope,
         onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) {
@@ -182,7 +183,7 @@ internal class OwnedQuicListener(
         inner.serve {
             val connection = this
             val at = connection.linkName()
-            val chosen = group(QuicArrival(numbers.fetchAndAdd(1L), at, own))
+            val chosen = group(ConnectionArrival(numbers.fetchAndAdd(1L), at, own))
             val throws = if (chosen === own) ownThrow else chosen.onThrow
             if (this@OwnedQuicListener.adopted(connection, chosen, throws, onDrain, at)) {
                 try {

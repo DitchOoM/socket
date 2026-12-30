@@ -298,6 +298,9 @@ abstract interface com.ditchoom.http.server/ServerExchange { // com.ditchoom.htt
     abstract suspend fun respond(com.ditchoom.http/ResponseHead): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead){}[0]
     abstract suspend fun respond(com.ditchoom.http/ResponseHead, com.ditchoom.buffer/ReadBuffer): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;com.ditchoom.buffer.ReadBuffer){}[0]
     abstract suspend fun respond(com.ditchoom.http/ResponseHead, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.server/ServerResponseBody, kotlin/Unit>): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.ResponseHead;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.server.ServerResponseBody,kotlin.Unit>){}[0]
+    open suspend fun respond(com.ditchoom.http/Status, com.ditchoom.buffer/ReadBuffer, com.ditchoom.sansio/Fields = ...): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.Status;com.ditchoom.buffer.ReadBuffer;com.ditchoom.sansio.Fields){}[0]
+    open suspend fun respond(com.ditchoom.http/Status, com.ditchoom.sansio/Fields = ...): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.Status;com.ditchoom.sansio.Fields){}[0]
+    open suspend fun respond(com.ditchoom.http/Status, com.ditchoom.sansio/Fields = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.server/ServerResponseBody, kotlin/Unit>): com.ditchoom.http/Responded // com.ditchoom.http.server/ServerExchange.respond|respond(com.ditchoom.http.Status;com.ditchoom.sansio.Fields;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.server.ServerResponseBody,kotlin.Unit>){}[0]
 }
 
 abstract interface com.ditchoom.http.server/ServerRequest { // com.ditchoom.http.server/ServerRequest|null[0]
@@ -3391,6 +3394,7 @@ final fun (com.ditchoom.http/ResponseHead).com.ditchoom.http/challenges(): kotli
 final fun (com.ditchoom.http/ResponseHead).com.ditchoom.http/copy(com.ditchoom.buffer/BufferFactory): com.ditchoom.http/ResponseHead // com.ditchoom.http/copy|copy@com.ditchoom.http.ResponseHead(com.ditchoom.buffer.BufferFactory){}[0]
 final fun (com.ditchoom.http/ResponseHead).com.ditchoom.http/location(): kotlin/String // com.ditchoom.http/location|location@com.ditchoom.http.ResponseHead(){}[0]
 final fun (com.ditchoom.http/ResponseHead).com.ditchoom.http/retryAfter(): com.ditchoom.http/RetryHint // com.ditchoom.http/retryAfter|retryAfter@com.ditchoom.http.ResponseHead(){}[0]
+final fun (com.ditchoom.http/Status).com.ditchoom.http/failureKind(com.ditchoom.http/RetryHint): com.ditchoom.outcome/FailureKind // com.ditchoom.http/failureKind|failureKind@com.ditchoom.http.Status(com.ditchoom.http.RetryHint){}[0]
 final fun (com.ditchoom.sansio/Disclosure).com.ditchoom.http/targetOf(com.ditchoom.http/RequestHead): com.ditchoom.sansio/Target // com.ditchoom.http/targetOf|targetOf@com.ditchoom.sansio.Disclosure(com.ditchoom.http.RequestHead){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/count(com.ditchoom.sansio/FieldName): kotlin/Int // com.ditchoom.http/count|count@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/nameIs(kotlin/Int, com.ditchoom.sansio/FieldName): kotlin/Boolean // com.ditchoom.http/nameIs|nameIs@com.ditchoom.sansio.Fields(kotlin.Int;com.ditchoom.sansio.FieldName){}[0]
@@ -3405,7 +3409,6 @@ final fun com.ditchoom.http/copyField(com.ditchoom.buffer/ReadBuffer, kotlin/Int
 final fun com.ditchoom.http/copyField(kotlin/String, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/WriteBuffer): com.ditchoom.http/FieldLengths // com.ditchoom.http/copyField|copyField(kotlin.String;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
 final fun com.ditchoom.http/isListSpace(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isListSpace|isListSpace(kotlin.Int){}[0]
 final fun com.ditchoom.http/isTargetOctet(kotlin/Int): kotlin/Boolean // com.ditchoom.http/isTargetOctet|isTargetOctet(kotlin.Int){}[0]
-final fun com.ditchoom.http/kindOf(com.ditchoom.http/Status, com.ditchoom.outcome/Wait): com.ditchoom.outcome/FailureKind // com.ditchoom.http/kindOf|kindOf(com.ditchoom.http.Status;com.ditchoom.outcome.Wait){}[0]
 final fun com.ditchoom.http/latin1Of(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/latin1Of|latin1Of(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/positiveWait(com.ditchoom.io/Deadline): com.ditchoom.io/Deadline // com.ditchoom.http/positiveWait|positiveWait(com.ditchoom.io.Deadline){}[0]
 final fun com.ditchoom.http/quotedStringEnd(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/quotedStringEnd|quotedStringEnd(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]

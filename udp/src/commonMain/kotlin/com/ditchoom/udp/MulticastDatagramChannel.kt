@@ -18,7 +18,7 @@ import com.ditchoom.transport.InternalSocketApi
  * report [DatagramCapabilities.multicast] == `true`.
  *
  * The data plane (`receive`/`send`/`close`) is exactly an [AnyPeerDatagramChannel]'s: a received
- * multicast [com.ditchoom.udp.Datagram] carries the *sender's* unicast address as its `peer`, and
+ * multicast [datagram][com.ditchoom.io.datagram.ReceivedDatagram] carries the *sender's* unicast address as its `peer`, and
  * sending to a group is an ordinary `send(groupAddress, payload)`. This interface adds only the
  * socket-lifetime control plane that unicast UDP lacks:
  *
@@ -115,7 +115,7 @@ class MulticastMembership private constructor(
  * What goes out on an interface that is named goes around a VPN, if the device has one, so whoever names one says so with
  * [AroundVpn.Allowed]; without that word the interface is [Default]'s, the system's to pick:
  *
- * ```
+ * ```kotlin given="group: SocketAddress"
  * MulticastMembership.of(group).withNetworkInterface(MulticastInterface.ByName("en0", AroundVpn.Allowed))
  * ```
  */

@@ -160,7 +160,7 @@ abstract interface com.ditchoom.tcp/TcpListener { // com.ditchoom.tcp/TcpListene
     abstract val port // com.ditchoom.tcp/TcpListener.port|{}port[0]
         abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.tcp/TcpListener.port.<get-port>|<get-port>(){}[0]
 
-    abstract suspend fun serve(kotlin/Function1<com.ditchoom.tcp/Accept, com.ditchoom.transport/ConnectionScope> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, kotlin/Unit>) // com.ditchoom.tcp/TcpListener.serve|serve(kotlin.Function1<com.ditchoom.tcp.Accept,com.ditchoom.transport.ConnectionScope>;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,kotlin.Unit>){}[0]
+    abstract suspend fun serve(kotlin/Function1<com.ditchoom.transport/ConnectionArrival, com.ditchoom.transport/ConnectionScope> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, kotlin/Unit>) // com.ditchoom.tcp/TcpListener.serve|serve(kotlin.Function1<com.ditchoom.transport.ConnectionArrival,com.ditchoom.transport.ConnectionScope>;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.tcp/TcpListener.stopAccepting|stopAccepting(){}[0]
 
     final object Companion // com.ditchoom.tcp/TcpListener.Companion|null[0]
@@ -553,44 +553,6 @@ sealed interface com.ditchoom.tcp/TcpConnectionLife { // com.ditchoom.tcp/TcpCon
     }
 }
 
-sealed interface com.ditchoom.tcp/TcpDelivery { // com.ditchoom.tcp/TcpDelivery|null[0]
-    sealed interface Delivered : com.ditchoom.tcp/TcpDelivery // com.ditchoom.tcp/TcpDelivery.Delivered|null[0]
-
-    sealed interface Pending : com.ditchoom.tcp/TcpDelivery // com.ditchoom.tcp/TcpDelivery.Pending|null[0]
-
-    sealed interface Undelivered : com.ditchoom.tcp/TcpDelivery // com.ditchoom.tcp/TcpDelivery.Undelivered|null[0]
-
-    final object Acked : com.ditchoom.tcp/TcpDelivery.Delivered { // com.ditchoom.tcp/TcpDelivery.Acked|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpDelivery.Acked.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpDelivery.Acked.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpDelivery.Acked.toString|toString(){}[0]
-    }
-
-    final object NotSent : com.ditchoom.tcp/TcpDelivery.Undelivered { // com.ditchoom.tcp/TcpDelivery.NotSent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpDelivery.NotSent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpDelivery.NotSent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpDelivery.NotSent.toString|toString(){}[0]
-    }
-
-    final object Queued : com.ditchoom.tcp/TcpDelivery.Pending { // com.ditchoom.tcp/TcpDelivery.Queued|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpDelivery.Queued.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpDelivery.Queued.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpDelivery.Queued.toString|toString(){}[0]
-    }
-
-    final object Sent : com.ditchoom.tcp/TcpDelivery.Pending { // com.ditchoom.tcp/TcpDelivery.Sent|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpDelivery.Sent.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpDelivery.Sent.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpDelivery.Sent.toString|toString(){}[0]
-    }
-
-    final object SentNoAck : com.ditchoom.tcp/TcpDelivery.Undelivered { // com.ditchoom.tcp/TcpDelivery.SentNoAck|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TcpDelivery.SentNoAck.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TcpDelivery.SentNoAck.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TcpDelivery.SentNoAck.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.tcp/TcpFact : com.ditchoom.transport/SocketLayerFact // com.ditchoom.tcp/TcpFact|null[0]
 
 sealed interface com.ditchoom.tcp/TcpFailure : com.ditchoom.outcome/Failure { // com.ditchoom.tcp/TcpFailure|null[0]
@@ -742,17 +704,6 @@ final class <#A: kotlin/Any?> com.ditchoom.tcp/FrameFeed { // com.ditchoom.tcp/F
     final fun onChunk(com.ditchoom.buffer/PlatformBuffer): com.ditchoom.tcp/ChunkUse // com.ditchoom.tcp/FrameFeed.onChunk|onChunk(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun onEnd(com.ditchoom.outcome/End) // com.ditchoom.tcp/FrameFeed.onEnd|onEnd(com.ditchoom.outcome.End){}[0]
     final fun runOnWorkers(com.ditchoom.io/ByteIn): com.ditchoom.tcp/TcpReceiving // com.ditchoom.tcp/FrameFeed.runOnWorkers|runOnWorkers(com.ditchoom.io.ByteIn){}[0]
-}
-
-final class com.ditchoom.tcp/Accept { // com.ditchoom.tcp/Accept|null[0]
-    final val at // com.ditchoom.tcp/Accept.at|{}at[0]
-        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/Accept.at.<get-at>|<get-at>(){}[0]
-    final val number // com.ditchoom.tcp/Accept.number|{}number[0]
-        final fun <get-number>(): kotlin/Long // com.ditchoom.tcp/Accept.number.<get-number>|<get-number>(){}[0]
-    final val owner // com.ditchoom.tcp/Accept.owner|{}owner[0]
-        final fun <get-owner>(): com.ditchoom.transport/ConnectionScope // com.ditchoom.tcp/Accept.owner.<get-owner>|<get-owner>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.tcp/Accept.toString|toString(){}[0]
 }
 
 final class com.ditchoom.tcp/AdaptiveReadSize { // com.ditchoom.tcp/AdaptiveReadSize|null[0]

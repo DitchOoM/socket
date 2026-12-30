@@ -230,8 +230,8 @@ class FileMetadata(
  * Opens [path] to read, runs [block] with the open file as its receiver and closes the file, however [block] ends. The block
  * does not run when the open fails: the answer is that failure, as it is [block]'s own failure when it fails.
  *
- * ```
- * val size = fs.read(path) { reader().read(atLeast = 4) { readInt() } }.orReturn { why -> return why }
+ * ```kotlin given="fs: FileSystem, path: FilePath"
+ * val size = fs.read(path) { reader().read(atLeast = 4) { readInt() } }.orReturn { return Outcome.failed(it) }
  * ```
  */
 @ExperimentalIoApi

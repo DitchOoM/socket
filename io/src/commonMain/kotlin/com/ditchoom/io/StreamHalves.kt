@@ -50,8 +50,8 @@ interface ResettableSendStream<in C : StreamCode> : SendStream {
 }
 
 /**
- * The receiving half of one stream of ordered bytes. The read verbs are [ByteIn]'s ([read], [readEach], [receive],
- * [receiveEach]), scoped: what a block is lent is valid only while it runs.
+ * The receiving half of one stream of ordered bytes. The read verbs are [ByteIn]'s ([read] and [readEach], with a
+ * decoder or without), scoped: what a block is lent is valid only while it runs.
  *
  * What ends the half, as a read answers it: the peer's [SendStream.closeWrite] is `End.PeerFinished` after every byte it
  * sent; the peer's reset is `End.PeerReset(code)`, after at most the bytes that reached us before it and never with bytes sent after it.

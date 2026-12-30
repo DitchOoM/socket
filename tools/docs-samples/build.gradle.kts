@@ -41,7 +41,8 @@ layer(LayerGroup.Support) {
 
 apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
 
-// :docs-samples compiles every ```kotlin block of the guide (docs/docs) and the READMEs, and of the KDoc of the HTTP client's modules,
+// :docs-samples compiles every ```kotlin block of the guide (docs/docs) and the READMEs, and of the KDoc of the modules an
+// app calls (`kdocModules`),
 // against the modules a user depends on, so a sample cannot name a call that no longer exists. Never published, and no module depends on it.
 // In KDoc every fence says what it is: one with no language is an error here, because nobody would compile it.
 //
@@ -140,9 +141,28 @@ val defaultImports =
         "kotlin.time.Duration.Companion.milliseconds",
     )
 
-// What the KDoc of the HTTP client's modules is read with: a sample there stands beside the types it names.
+// The modules whose KDoc samples are compiled, beside the root module.
+val kdocModules =
+    listOf(
+        "http",
+        "http-core",
+        "http-json",
+        "http-testkit",
+        "outcome",
+        "address",
+        "io",
+        "tcp",
+        "udp",
+        "quic",
+        "webtransport",
+        "file",
+        "transport-network",
+    )
+
+// What KDoc is read with, beside the package its file is in: a sample there stands beside the types it names.
 val kdocImports =
     listOf(
+        "com.ditchoom.file.path.*",
         "com.ditchoom.http.*",
         "com.ditchoom.http.api.HttpResult",
         "com.ditchoom.http.api.Unsuccessful",
@@ -175,6 +195,14 @@ abstract class GenerateDocSamples : DefaultTask() {
 
     @get:org.gradle.api.tasks.Internal
     abstract val root: DirectoryProperty
+
+    /** Everything in the package of [source]. */
+    private fun packageOf(source: File): String =
+        source
+            .readLines()
+            .first { it.startsWith("package ") }
+            .removePrefix("package ")
+            .trim() + ".*"
 
     /** The KDoc of a source file with its stars gone, every line at its place, and nothing where there is code. */
     private fun kdocOf(source: List<String>): List<String> {
@@ -279,7 +307,17 @@ abstract class GenerateDocSamples : DefaultTask() {
             val packageName = "docsamples.p_" + relative.replace(Regex("[^A-Za-z0-9]"), "_")
             val header =
                 "package $packageName; import docsamples.*; " +
-                    (imports.get() + if (isSource) importsInKdoc.get() else emptyList()).joinToString("") { "import $it; " } +
+                    (
+                        imports.get() +
+                            if (isSource) {
+                                importsInKdoc.get() +
+                                    packageOf(
+                                        file,
+                                    )
+                            } else {
+                                emptyList()
+                            }
+                    ).joinToString("") { "import $it; " } +
                     hoisted.joinToString("") { "$it; " }
             generated[0] = header + generated[0]
             val target = File(out, "$relative.kt")
@@ -307,7 +345,10 @@ val generateDocSamples =
         markdown.from(
             rootProject.fileTree(repo) {
                 include("README.md", "*/README.md", "docs/docs/**/*.md")
-                for (module in listOf("http", "http-core", "http-json", "http-testkit")) include("$module/src/commonMain/**/*.kt")
+                for (sources in kdocModules) include("$sources/src/commonMain/**/*.kt")
+                include("src/commonMain/**/*.kt")
+                // Its one fence says no language yet: an outside pull request is changing this file. Drop this line after it.
+                exclude("quic/src/commonMain/kotlin/com/ditchoom/quic/QuicTlsConfig.kt")
             },
         )
         imports.set(defaultImports)
@@ -322,7 +363,7 @@ kotlin.sourceSets.named("main") {
 
 tasks.register("checkDocSamples") {
     group = "verification"
-    description = "Compiles every Kotlin sample in the guide, the READMEs and the KDoc of the HTTP client's modules."
+    description = "Compiles every Kotlin sample in the guide, the READMEs and the KDoc of the modules an app calls."
     dependsOn(tasks.named("compileKotlin"))
 }
 tasks.named("check") { dependsOn("checkDocSamples") }

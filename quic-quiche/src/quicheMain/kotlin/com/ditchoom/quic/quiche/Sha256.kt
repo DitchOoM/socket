@@ -10,8 +10,8 @@ import com.ditchoom.buffer.WriteBuffer
  *
  * The digest behind the W3C `serverCertificateHashes` leaf-certificate pin ([matchLeafHash]). Each backend
  * binds its own native implementation:
- *  - JVM/Android ([commonJvmMain]) → JCA `MessageDigest` directly.
- *  - Linux ([linuxMain]) → the BoringSSL `SHA256` already linked into this binary (quiche's libcrypto, via
+ *  - JVM/Android (`commonJvmMain`) → JCA `MessageDigest` directly.
+ *  - Linux (`linuxMain`) → the BoringSSL `SHA256` already linked into this binary (quiche's libcrypto, via
  *    the `BoringSslX509` cinterop). buffer-crypto's Linux klib links that same canonical libcrypto.a, so the
  *    binary holds one copy.
  *  - Apple → BoringSSL's `SHA256` force-loaded from libquiche.a.

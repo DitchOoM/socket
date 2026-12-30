@@ -20,6 +20,7 @@ import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.DialOpen
@@ -68,7 +69,7 @@ import kotlin.time.Duration.Companion.seconds
  * connection that ended by itself (the peer closed it, an error, the idle timeout) leaves the owner too. [onThrow] is what
  * a throw out of one of its stream blocks cuts, unless the block says otherwise. [TransportConfig.connectTimeout] of
  * [config] bounds the whole connect: resolving the name, its setup and every candidate's handshake; past it the connect
- * answers [NotOpened] with [ConnectionFailureReason.Timeout]. The peer may open streams as [QuicOptions.incomingStreams] says:
+ * answers [NotOpened] with [TransportFailure.Timeout][com.ditchoom.transport.TransportFailure.Timeout]. The peer may open streams as [QuicOptions.incomingStreams] says:
  * none by default on a client.
  */
 suspend fun ConnectionScope.connectQuic(
@@ -226,7 +227,7 @@ private class QuicDial(
             facts = QuicLinkFacts,
         )
 
-    /** The config the connection is made with: its memory is the connection's own seat when somebody observes [Buffers]. */
+    /** The config the connection is made with: its memory is the connection's own seat when somebody observes [Buffers][com.ditchoom.transport.Buffers]. */
     val seated: TransportConfig =
         BufferSeat.of(config.bufferFactory, watch, recorder.at).let { memory ->
             if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
@@ -285,7 +286,7 @@ private class QuicDial(
 /**
  * Binds a QUIC server at [at] offering [alpn] with the certificate of [tls], and answers the listener, or why
  * nothing is served: [QuicRejected] before any socket opened, [NotBound] when the socket could not be opened,
- * [com.ditchoom.transport.ScopeEnded] when this owner began to end. The default [BindTo.Ephemeral] binds both families:
+ * [com.ditchoom.transport.ScopeEnded] when this owner began to end. [BindTo.Ephemeral] binds both families:
  * IPv4 clients reach it at their mapped addresses. The listener and every connection it accepts belong to this owner: its shutdown stops
  * accepting, lets the connections end, and then closes the socket. An ephemeral port is the system's pick; [QuicListener.port] says
  * which. The peer may open streams as [QuicOptions.incomingStreams] says: both kinds by default on a server.
@@ -407,7 +408,7 @@ private class ObservedListener(
     override suspend fun accept(): QuicAccept = listener.accept().also { if (it is QuicAccept.Accepted) accepted(it.connection) }
 
     override suspend fun serve(
-        group: (QuicArrival) -> ConnectionScope,
+        group: (ConnectionArrival) -> ConnectionScope,
         onDrain: suspend QuicConnection.() -> Unit,
         handler: suspend QuicConnection.() -> Unit,
     ) = listener.serve(group, onDrain) {

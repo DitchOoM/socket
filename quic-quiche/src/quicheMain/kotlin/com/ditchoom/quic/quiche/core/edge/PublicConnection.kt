@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
@@ -30,7 +31,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicLayerAbove
-import com.ditchoom.quic.QuicLeft
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -51,7 +51,6 @@ import com.ditchoom.quic.quiche.toPublic
 import com.ditchoom.quic.quiche.trace.CloserPlace
 import com.ditchoom.quic.quiche.trace.closeCallers
 import com.ditchoom.sansio.CloseAsker
-import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -287,7 +286,7 @@ internal class CoreQuicConnection(
                         ) { block(stream).also { stream.complete() } },
                     )
                 }
-                is StreamOpen.NotOpened -> opened
+                is StreamNotOpened -> opened
             }
         }
 
@@ -313,7 +312,7 @@ internal class CoreQuicConnection(
                         ) { block(stream).also { stream.complete() } },
                     )
                 }
-                is StreamOpen.NotOpened -> opened
+                is StreamNotOpened -> opened
             }
         }
 
@@ -585,14 +584,3 @@ private class Ownership(
     val onThrow: OnThrow,
     val layer: QuicLayerAbove,
 )
-
-/** No protocol above the connection: nothing to say before its close, nothing owed. */
-private object NoLayerAbove : QuicLayerAbove {
-    override suspend fun finish() = Unit
-
-    override fun owed(
-        at: Where.Link,
-        why: UnfinishedWhy,
-        left: QuicLeft,
-    ): List<Unfinished> = emptyList()
-}

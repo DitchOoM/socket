@@ -53,10 +53,11 @@ Enables TCP keep-alive probes. The OS will periodically send probes on idle conn
 
 Sets the OS-level socket buffer sizes (`KernelBuffer.Bytes`); left alone they are `KernelBuffer.System`. Larger buffers can improve throughput for high-bandwidth connections but use more memory.
 
-### `withReadBufferSize(bytes)`
+## The size of a read
 
-The most one read takes, 64 KiB by default.
+`IoTuning.withReadBufferSize(bytes)`, given to `TransportConfig.withIo`, is the most one read takes, 64 KiB by default. It is not a TCP option: it is the same
+for every transport.
 
-### `tls`
+## `tls`
 
-Configures TLS for the connection. Set to a `TlsConfig` to enable TLS, or leave as `null` (the default) for plaintext. See [TLS/SSL](./tls.md) and [TLS Support Matrix](./tls-support-matrix.md) for details.
+`connectTcp(..., tls = TlsConfig.Default)` speaks TLS. The default is `ClientTls.Plaintext`. See [TLS/SSL](./tls.md) and [TLS Support Matrix](./tls-support-matrix.md) for details.

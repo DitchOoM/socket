@@ -31,6 +31,7 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -82,7 +83,7 @@ class RollingDeployQuicheVirtualTests {
         override suspend fun accept(): QuicAccept = QuicAccept.Closed
 
         override suspend fun serve(
-            group: (com.ditchoom.quic.QuicArrival) -> ConnectionScope,
+            group: (ConnectionArrival) -> ConnectionScope,
             onDrain: suspend QuicConnection.() -> Unit,
             handler: suspend QuicConnection.() -> Unit,
         ) = coroutineScope { offered.forEach { connection -> launch { connection.handler() } } }

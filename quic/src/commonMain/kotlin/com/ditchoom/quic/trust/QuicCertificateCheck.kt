@@ -10,11 +10,11 @@ import com.ditchoom.transport.tls.ClientTrust
  * How a client checks that it talks to the right server: one value, set with `withCertificateCheck`. Each case names everything that decides,
  * so nothing that was asked for is left out without a word.
  *
- * ```
- * Required.Default                                                    // the system's roots and the server's name
- * Required.Default.withRoots(ClientTrust.Anchors(pem))                // an authority of your own, and no other
- * Required.Default.withPins(LeafPins.AnyOf.of(current, next))         // the chain, the name and one of two certificates
- * PinnedOnly.of(LeafPins.AnyOf.of(hash))                              // that certificate alone, as WebTransport's serverCertificateHashes
+ * ```kotlin given="pem: ReadBuffer, current: CertificateHash, next: CertificateHash, hash: CertificateHash"
+ * QuicCertificateCheck.Required.Default                                                    // the system's roots and the server's name
+ * QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem))                // an authority of your own, and no other
+ * QuicCertificateCheck.Required.Default.withPins(LeafPins.AnyOf.of(current, next))         // the chain, the name and one of two certificates
+ * QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(hash))                              // that certificate alone, as WebTransport's serverCertificateHashes
  * ```
  *
  * TCP's is [com.ditchoom.transport.tls.CertificateCheck], with the same words. QUIC checks the certificate's name whenever it checks the

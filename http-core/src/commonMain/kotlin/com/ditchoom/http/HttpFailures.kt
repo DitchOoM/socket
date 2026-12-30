@@ -10,7 +10,6 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.Value
-import com.ditchoom.outcome.Wait
 import com.ditchoom.outcome.describe
 import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.FieldName
@@ -91,7 +90,7 @@ public class AnsweredLater(
     override val evidence: Evidence,
 ) : HttpFailure,
     Evidenced {
-    override val kind: FailureKind get() = kindOf(status, hint.wait)
+    override val kind: FailureKind get() = status.failureKind(hint)
 
     override fun toString(): String = "Failure/Http/AnsweredLater(status=$status, hint=$hint, body=$evidence)"
 }
@@ -122,7 +121,7 @@ public class AnsweredNo(
     override val evidence: Evidence,
 ) : HttpFailure,
     Evidenced {
-    override val kind: FailureKind get() = kindOf(status, Wait.Unstated)
+    override val kind: FailureKind get() = status.failureKind(RetryHint.Unstated)
 
     override fun toString(): String = "Failure/Http/AnsweredNo(status=$status, body=$evidence)"
 }
@@ -353,7 +352,7 @@ public class LengthMismatch(
 
 /**
  * A response was given with a status of the wrong class for the call: a final answer takes 200 to 599, an interim head 100 to 199
- * but 101 (switching protocols is not an interim head). Nothing was sent.
+ * but 101 (switching protocols is not an interim head), and none once the final answer began. Nothing was sent.
  */
 @ExperimentalHttpApi
 public class StatusNotAllowedHere(

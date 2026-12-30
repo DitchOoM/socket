@@ -1122,7 +1122,7 @@ public class Http3Connection private constructor(
         }
     }
 
-    /** This side read a stream no further because the server sent too much to ignore on it: past what [StreamsGivenUp] allows, the connection ends. */
+    /** This side read a stream no further because the server sent too much to ignore on it: past what [StreamsGivenUp][com.ditchoom.http.h3.StreamsGivenUp] allows, the connection ends. */
     private suspend fun streamGivenUp() {
         if (link.givenUp.count() == AfterGivingUp.ConnectionEnds) abortConnection(Http3StreamException(tooManyGivenUp()))
     }
@@ -1447,7 +1447,7 @@ public class Http3Connection private constructor(
      *
      * Called wherever the FIN is *observed*, not from one place: the pumps and the control handler are
      * genuinely different readers of genuinely different streams, and on a static-only endpoint a
-     * critical stream has no pump at all (see [Http3ServerConnection.drainCriticalStream]).
+     * critical stream has no pump at all (the server reads one only for its end).
      *
      * Deliberately not [abandonStalledStream]: that names a stall and sends STOP_SENDING, and a stream
      * the peer has already closed neither stalled nor can be asked to stop sending. The report is the
@@ -1695,7 +1695,7 @@ public class Http3Connection private constructor(
      * that reaches here is idle by design, and the connection's idle timeout is its liveness.
      *
      * No **critical** stream reaches here on this role, which is why — unlike
-     * [Http3ServerConnection.drainCriticalStream] — there is nothing to escalate on end-of-stream:
+     * the server's — there is nothing to escalate on end-of-stream:
      * [route] gives each of the three a reader unconditionally. The server's drain is the one that has to
      * care, because a static-only server has no pump for the QPACK streams to hand them to.
      */

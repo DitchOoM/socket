@@ -2,12 +2,13 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.transport.PlatformDetail
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * Pure, deterministic tests for the neutral [WebTransportFailure] model — no I/O, so they run on every
@@ -63,7 +64,7 @@ class WebTransportFailureTests {
             WebTransportFailure.ConnectStreamReset(7L),
             WebTransportFailure.MalformedConnectResponse(PlatformDetail.None),
             WebTransportFailure.ConnectDeadlinePassed,
-            WebTransportFailure.ConnectionEnded(PlatformDetail.None, FailureKind.offline),
+            WebTransportFailure.ConnectionEnded(End.PeerFinished),
             WebTransportFailure.PlatformFailed(PlatformDetail.Text("dropped")),
             WebTransportFailure.Offer.AlreadyAnswered,
             WebTransportFailure.Offer.ProtocolNotOffered("c"),
@@ -76,6 +77,16 @@ class WebTransportFailureTests {
     fun everyVariant_hasADistinctTag_coveredExhaustively() {
         val tags = allVariants.map { it.tag() }
         assertEquals(tags.size, tags.toSet().size, "each variant must map to a distinct tag")
+    }
+
+    /** What to do about a session that never was follows from how its connection ended, which an app can ask. */
+    @Test
+    fun aConnectionThatEndedSaysHow() {
+        for (end in listOf(End.PeerFinished, End.WeClosed(RawCode(3L)), End.Lost(LossKind.NetworkGone))) {
+            val failure = WebTransportFailure.ConnectionEnded(end)
+            assertEquals(end.kind, failure.kind)
+            assertTrue(end.toString() in failure.describe(), failure.describe())
+        }
     }
 
     @Test

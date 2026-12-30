@@ -7,7 +7,7 @@ import com.ditchoom.outcome.Value
  * Paces a replayed peer by the server's FRAMES, not by its bytes: it releases the next [H2Phase] of a captured [connection] once the
  * server has written the first frame that phase awaited (the same type on the same stream), however many bytes the server wrote on
  * the way. A server that gains a SETTINGS value, a longer header block or a new field in a frame it answers with changes byte counts
- * but not frames, so the fixture still plays; a pacer counting bytes ([BytePacer] in this kit's tests, kept as the baseline) releases
+ * but not frames, so the fixture still plays; a pacer counting bytes (`BytePacer` in this kit's tests, kept as the baseline) releases
  * early or never.
  *
  * Feed it what the server wrote with [offer], in any chunking; ask [release] for the next phase after each. The first

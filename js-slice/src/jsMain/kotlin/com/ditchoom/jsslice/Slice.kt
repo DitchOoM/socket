@@ -53,7 +53,7 @@ external interface AbortSignal {
     )
 }
 
-/** A failure as JS sees it: one flat shape. [kind] names the leaf, [retryable] is a hint, [message] is for logs. */
+/** A failure as JS sees it: one flat shape. [kind] names the leaf, [message] is for logs. */
 @JsExport
 class SliceFailure internal constructor(
     val kind: String,

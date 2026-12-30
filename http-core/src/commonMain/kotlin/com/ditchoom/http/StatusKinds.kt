@@ -14,7 +14,15 @@ internal val RetryHint.wait: Wait
         }
 
 /**
- * What an answer with [status], which is no success, is to the caller; [wait] is what its `Retry-After` said. The one place that says it:
+ * What an answer with this status, which is no success, is to the caller: what to do about it, and what to say. [retryAfter] is what its
+ * `Retry-After` said, as [ResponseHead.retryAfter] reads it. A failed call of the client has asked this already: it is the `kind` of [AnsweredNo] and
+ * [AnsweredLater]. This is for an app that has a head in hand.
+ *
+ * ```kotlin given="head: ResponseHead"
+ * val kind = head.status.failureKind(head.retryAfter())
+ * ```
+ *
+ * The one place that says it:
  *
  * | status | kind | why |
  * |---|---|---|
@@ -31,21 +39,17 @@ internal val RetryHint.wait: Wait
  * | 1xx, 2xx | PeerBroken | no final answer, or none that is a failure: no server says this |
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public fun kindOf(
-    status: Status,
-    wait: Wait,
-): FailureKind =
-    when (status.code) {
+public fun Status.failureKind(retryAfter: RetryHint): FailureKind =
+    when (code) {
         401 -> FailureKind.loginNeeded
         407, 511 -> FailureKind.needsUser(UserAction.SignInToNetwork)
         408, 504 -> FailureKind.tooSlow
         413 ->
-            when (wait) {
-                is Wait.AtLeast -> FailureKind.busy(wait)
-                Wait.Unstated -> FailureKind.declined
+            when (retryAfter) {
+                is RetryHint.After -> FailureKind.busy(retryAfter.wait)
+                RetryHint.Unstated -> FailureKind.declined
             }
-        423, 425, 429, 503 -> FailureKind.busy(wait)
+        423, 425, 429, 503 -> FailureKind.busy(retryAfter.wait)
         502 -> FailureKind.noConnection
         501, 505, 507, 510 -> FailureKind.declined
         in 300..499 -> FailureKind.declined

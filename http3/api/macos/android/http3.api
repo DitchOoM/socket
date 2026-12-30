@@ -2184,31 +2184,13 @@ public final class com/ditchoom/http/h3/StreamDirection : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/http/h3/StreamDirection;
 }
 
-public abstract interface class com/ditchoom/http/h3/StreamNotOpened {
-}
-
-public final class com/ditchoom/http/h3/StreamNotOpened$ConnectionEnded : com/ditchoom/http/h3/StreamNotOpened {
-	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/h3/StreamNotOpened$OpenDeadlinePassed : com/ditchoom/http/h3/StreamNotOpened {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/StreamNotOpened$OpenDeadlinePassed;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/h3/StreamOpenFailed : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
 	public final fun getDirection ()Lcom/ditchoom/http/h3/StreamDirection;
 	public fun getLevel-al5wPf0 ()I
-	public final fun getWhy ()Lcom/ditchoom/http/h3/StreamNotOpened;
+	public final fun getWhy ()Lcom/ditchoom/io/StreamNotOpened;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -2549,6 +2531,12 @@ public final class com/ditchoom/http/h3/server/Http3ServerConnection$Companion {
 public abstract interface class com/ditchoom/http/h3/server/Http3ServerExchange : com/ditchoom/http/server/ServerExchange {
 	public abstract fun getScheme-Dap4Ng8 ()Ljava/lang/String;
 	public abstract fun reset-n2Z7yns (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/server/Http3ServerExchange$DefaultImpls {
+	public static fun respond-oNiQJk8 (Lcom/ditchoom/http/h3/server/Http3ServerExchange;ILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun respond-oNiQJk8 (Lcom/ditchoom/http/h3/server/Http3ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun respond-q1I_U84 (Lcom/ditchoom/http/h3/server/Http3ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h3/server/Http3ServerOptions {

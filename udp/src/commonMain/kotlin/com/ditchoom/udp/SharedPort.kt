@@ -30,7 +30,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * that are its own and is handed a typed handle that is a [AnyPeerDatagramChannel], so QUIC (and so HTTP/3 and WebTransport) can
  * share port 443 with the WebRTC family (STUN/ICE, DTLS, SRTP, TURN).
  *
- * ```
+ * ```kotlin skip="the claims are of the protocols that share the port"
  * val shared =
  *     udp.share(scope) {
  *         val quic = claim(QuicClaim)

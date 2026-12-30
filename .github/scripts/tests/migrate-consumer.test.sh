@@ -390,6 +390,46 @@ expect "a failure case follows" "$w" 'WebTransportFailure.ProtocolMismatch'
 cmp -s "$tmp/Socket.before" "$tmp/wd2/Socket.kt" && echo "ok: WebSocket's subprotocol is left alone" || { echo "FAIL: WebSocket's subprotocol was changed"; fails=$((fails + 1)); }
 expect "a second run changes nothing in the words" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd" || true)" "0 lines changed"
 
+# alpha20: one ConnectionArrival for a TCP and a QUIC server, why no stream was opened is a type of its own, and types nothing ever made are gone.
+mkdir -p "$tmp/pm"
+cat > "$tmp/pm/P.kt" <<'K'
+package app
+
+import com.ditchoom.io.StreamOpen
+import com.ditchoom.quic.QuicArrival
+import com.ditchoom.tcp.TcpDelivery
+import com.ditchoom.webtransport.WebTransportStreamDelivery
+
+fun groupOf(arrival: QuicArrival): ConnectionScope = groups.getValue(arrival.number)
+
+fun say(opened: StreamOpen<QuicStream>) =
+    when (opened) {
+        is StreamOpen.Opened -> "opened"
+        StreamOpen.NotOpened.DeadlinePassed -> "StreamOpen.NotOpened"
+        is StreamOpen.NotOpened -> "$opened"
+    }
+
+fun identity(fault: TlsIdentityFault) = fault == TlsIdentityFault.ClientIdentityUnsupported
+K
+cat > "$tmp/pm/T.kt" <<'K'
+package app
+
+import com.ditchoom.tcp.Accept
+
+fun groupOf(accept: Accept): ConnectionScope = groups.getValue(accept.number)
+K
+pm_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/pm") || true
+pm=$(cat "$tmp/pm/P.kt")
+expect "QuicArrival is ConnectionArrival" "$pm" "fun groupOf(arrival: ConnectionArrival)"
+expect "so is its import" "$pm" "import com.ditchoom.transport.ConnectionArrival"
+expect "Accept is ConnectionArrival" "$(cat "$tmp/pm/T.kt")" "fun groupOf(accept: ConnectionArrival)"
+expect "a stream that was not opened" "$pm" "        is com.ditchoom.io.StreamNotOpened ->"
+expect "and each case of it" "$pm" "        com.ditchoom.io.StreamNotOpened.DeadlinePassed ->"
+expect "TcpDelivery is said to be gone" "$pm_out" "P.kt:5: by hand: com.ditchoom.tcp.TcpDelivery: deleted in alpha20"
+expect "WebTransportStreamDelivery is said to be gone" "$pm_out" "P.kt:6: by hand: com.ditchoom.webtransport.WebTransportStreamDelivery: deleted in alpha20"
+expect "ClientIdentityUnsupported is said to be gone" "$pm_out" "P.kt:17: by hand: TlsIdentityFault.ClientIdentityUnsupported: deleted in alpha20"
+expect "a second run changes nothing in these names" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/pm" || true)" "0 lines changed"
+
 # alpha20: MigrationPolicy is two types, one for each side. Automatic is rewritten; Manual and Forbidden mean one thing on a client and another on a server, so they are said.
 mkdir -p "$tmp/mg"
 cat > "$tmp/mg/M.kt" <<'K'

@@ -28,7 +28,7 @@ connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt
             stream.closeWrite()
             stream.readEach { println(readString()) }
         }
-        is StreamOpen.NotOpened -> println("no stream: $opened")
+        is StreamNotOpened -> println("no stream: $opened")
     }
     close(WebTransportAppErrorCode(7u), "done")
 }.fold({ }, { println("no session: $it") })
@@ -86,8 +86,11 @@ bindQuic(
         if (offer.path == "/wt" && ours) {
             offer.accept { // this: WebTransportServerSession
                 acceptEach { arrival ->
-                    val stream = (arrival as Arrival.Confirmed).stream
-                    stream.readEach { println(readString()) }
+                    when (arrival) {
+                        is Arrival.Confirmed -> arrival.stream.readEach { println(readString()) }
+                        // Only where the server takes 0-RTT: wait for the handshake, as early data can be a replay.
+                        is Arrival.Early -> arrival.confirmed().fold({ it.readEach { println(readString()) } }, { println("no stream: $it") })
+                    }
                 }
             }
         } else {
@@ -159,8 +162,8 @@ when (val certificates = Quiche.peerCertificates) {
 
 The certificate never renews itself. Mint a successor before `renewAt(lead)` and publish both hashes
 while both are valid. `PeerCertificateValidity.of(duration)` picks a shorter lifetime; one longer than 14
-days cannot be constructed. The private key stays in memory until `close()`. It reaches the TLS stack only
-while the server binds, as owner-only files that are deleted as soon as the bind returns.
+days cannot be constructed. The private key stays in memory until `close()`, and the TLS stack is given it
+in memory too: it is never in a file.
 
 ## Streams
 

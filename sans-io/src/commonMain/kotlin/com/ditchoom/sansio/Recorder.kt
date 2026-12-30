@@ -18,7 +18,7 @@ public class Recorded<out F : Observed> internal constructor(
 }
 
 /**
- * Our memory of facts: it keeps every fact of the layers a config sends it ([TransportConfig.observe]), in a budget of
+ * Our memory of facts: it keeps every fact of the layers a config sends it (`TransportConfig.observe`), in a budget of
  * bytes, and does what [whenFull] says when the budget is spent. Any thread records into it, without a lock and without
  * waiting; recording never throws into the connection that records. It runs no app code except a [WhenFull.HandOver]
  * sink, on a worker.

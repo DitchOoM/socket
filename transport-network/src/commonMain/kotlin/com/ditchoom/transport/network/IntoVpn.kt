@@ -39,7 +39,7 @@ sealed interface IntoVpn : MovesIntoVpn {
 /**
  * This configuration's connections moving into a VPN that comes up beside them [into] says when; [IntoVpn.WhenBetter] by default.
  *
- * ```
+ * ```kotlin
  * val config = TransportConfig.Default.withIntoVpn(IntoVpn.OnceItAnswers)
  * ```
  *

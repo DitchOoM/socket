@@ -26,7 +26,7 @@ import kotlin.time.Duration
  * Every way a transport call fails, nested coarse to fine, each leaf with its [kind]: ask that first, and the leaf where you need
  * what only it knows.
  *
- * ```
+ * ```text
  * TransportFailure
  * ├── Closed    the connection is gone: ConnectionReset, BrokenPipe, EndOfStream, EndUnconfirmed, LinkLost, ClosedFault.*
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
@@ -34,7 +34,7 @@ import kotlin.time.Duration
  *             NoLocalPort, LinkLost, NotAllowed, NoAllowedNetwork, Unclassified
  * ├── Listen    AddressInUse, AddressNotLocal, PermissionDenied, NoAllowedNetwork, ChoosesNoNetwork
  * ├── UnknownHost  NoAddress, ResolveFailed
- * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write, StreamOpen
+ * ├── Timeout   Connect, CheckingAddress, Handshake, Read, Write
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial), NoSocket
  * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
  *               ClientCertificateRejected, IdentityUnusable
@@ -44,11 +44,12 @@ import kotlin.time.Duration
  * One final [TransportException] carries a failure where a throw is forced. Match the fine leaf for the detail and ask its kind
  * for the policy:
  *
- * ```kotlin
+ * ```kotlin given="exception: TransportException, reconnect: () -> Unit, showServerDown: () -> Unit, backoff: () -> Unit, giveUp: () -> Unit"
  * when (val failure = exception.failure) {
  *     is TransportFailure.Closed -> reconnect()
  *     is TransportFailure.Connect.Refused -> showServerDown()
- *     else -> when (failure.kind.retry) { Retry.Soon -> backoff(); else -> giveUp() }
+ *     else -> when (failure.kind.retry) { Retry.Soon -> backoff()
+ *         else -> giveUp() }
  * }
  * ```
  */
@@ -66,6 +67,8 @@ sealed interface TransportFailure : Failure {
         ) : Closed {
             override val description: String get() = "Connection reset by peer" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Closed/ConnectionReset(platform=$platform)"
         }
 
         /** A write reached a peer that had already closed its end (EPIPE). [platform] is the platform's own words, diagnostic only. */
@@ -75,12 +78,16 @@ sealed interface TransportFailure : Failure {
         ) : Closed {
             override val description: String get() = "Broken pipe" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Closed/BrokenPipe(platform=$platform)"
         }
 
         /** A clean end: the peer closed the connection gracefully (a read of no bytes). */
         data object EndOfStream : Closed {
             override val description: String get() = "Connection closed by peer"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Closed/EndOfStream"
         }
 
         /**
@@ -94,6 +101,8 @@ sealed interface TransportFailure : Failure {
         data object EndUnconfirmed : Closed {
             override val description: String get() = "The connection ended without TLS close_notify"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Closed/EndUnconfirmed"
         }
 
         /**
@@ -111,6 +120,8 @@ sealed interface TransportFailure : Failure {
         ) : Closed {
             override val description: String get() = "The link was lost: $why" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Closed/LinkLost(why=$why, platform=$platform)"
         }
 
         /**
@@ -125,6 +136,8 @@ sealed interface TransportFailure : Failure {
         ) : Closed {
             override val description: String get() = "The network of the connection is lost ($network): ${why.description}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Closed/NetworkLost(network=$network, why=$why)"
         }
     }
 
@@ -148,6 +161,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "Connection refused by peer: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Connect/Refused(dialed=$dialed, platform=$platform)"
         }
 
         /** This device has no network that leads anywhere (ENETUNREACH, ENETDOWN). */
@@ -158,6 +173,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "Network is unreachable: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.offline
+
+            override fun toString(): String = "Failure/Socket/Connect/NetworkUnreachable(dialed=$dialed, platform=$platform)"
         }
 
         /** No way to the destination, while the device has a network (EHOSTUNREACH; an IPv6 address from a network with only IPv4). */
@@ -168,6 +185,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "No route to host: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Connect/HostUnreachable(dialed=$dialed, platform=$platform)"
         }
 
         /** The peer reset the connection while it was being made: a reset racing the connect. Nothing was ever open. */
@@ -178,6 +197,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "Connection reset while connecting: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Connect/ResetWhileConnecting(dialed=$dialed, platform=$platform)"
         }
 
         /**
@@ -194,6 +215,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "The link was lost while connecting: $why, $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Connect/LinkLost(dialed=$dialed, why=$why, platform=$platform)"
         }
 
         /**
@@ -213,6 +236,9 @@ sealed interface TransportFailure : Failure {
                     16,
                 )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = quicTransportErrorKind(code)
+
+            override fun toString(): String =
+                "Failure/Socket/Connect/HandshakeClosedByPeer(dialed=$dialed, code=$code, reason=$reason, platform=$platform)"
         }
 
         /**
@@ -232,6 +258,9 @@ sealed interface TransportFailure : Failure {
                     16,
                 )}${reasonSuffix(reason)}: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String =
+                "Failure/Socket/Connect/HandshakeClosedByPeerApplication(dialed=$dialed, code=$code, reason=$reason, platform=$platform)"
         }
 
         /**
@@ -248,6 +277,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "${access.description}: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.needsUser(access.action)
+
+            override fun toString(): String = "Failure/Socket/Connect/AccessDenied(dialed=$dialed, access=$access, platform=$platform)"
         }
 
         /**
@@ -261,6 +292,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "Out of memory establishing connection: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String = "Failure/Socket/Connect/OutOfMemory(dialed=$dialed, platform=$platform)"
         }
 
         /** No file descriptor was left for the socket, as [exhaustion] says (`EMFILE` / `ENFILE`). */
@@ -272,6 +305,9 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "Socket could not be created: ${exhaustion.description}: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String =
+                "Failure/Socket/Connect/DescriptorsExhausted(dialed=$dialed, exhaustion=$exhaustion, platform=$platform)"
         }
 
         /**
@@ -286,6 +322,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "The system gave up connecting: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Connect/OsTimedOut(dialed=$dialed, platform=$platform)"
         }
 
         /**
@@ -299,6 +337,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "No local port was free to connect from: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String = "Failure/Socket/Connect/NoLocalPort(dialed=$dialed, platform=$platform)"
         }
 
         /**
@@ -316,6 +356,8 @@ sealed interface TransportFailure : Failure {
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "Not allowed to connect ($why): $dialed"
             override val kind: FailureKind get() = why.kind
+
+            override fun toString(): String = "Failure/Socket/Connect/NotAllowed(dialed=$dialed, why=$why)"
         }
 
         /**
@@ -331,6 +373,8 @@ sealed interface TransportFailure : Failure {
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "No allowed network (${why.description}): $dialed"
             override val kind: FailureKind get() = why.kind
+
+            override fun toString(): String = "Failure/Socket/Connect/NoAllowedNetwork(dialed=$dialed, why=$why)"
         }
 
         /**
@@ -345,6 +389,8 @@ sealed interface TransportFailure : Failure {
         ) : Connect {
             override val description: String get() = "Unclassified connection failure: $dialed${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.unexpected
+
+            override fun toString(): String = "Failure/Socket/Connect/Unclassified(dialed=$dialed, platform=$platform)"
         }
     }
 
@@ -364,6 +410,8 @@ sealed interface TransportFailure : Failure {
         ) : Listen {
             override val description: String get() = "Address already in use: port $port${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String = "Failure/Socket/Listen/AddressInUse(port=$port, platform=$platform)"
         }
 
         /**
@@ -376,6 +424,8 @@ sealed interface TransportFailure : Failure {
         ) : Listen {
             override val description: String get() = "The address is not assigned to this host" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun toString(): String = "Failure/Socket/Listen/AddressNotLocal(platform=$platform)"
         }
 
         /** This process may not bind [port]: a reserved port without the privilege, or a security module refused (EACCES at bind). */
@@ -386,6 +436,8 @@ sealed interface TransportFailure : Failure {
         ) : Listen {
             override val description: String get() = "Permission denied to bind port $port${platform.suffix()}"
             override val kind: FailureKind get() = FailureKind.declined
+
+            override fun toString(): String = "Failure/Socket/Listen/PermissionDenied(port=$port, platform=$platform)"
         }
 
         /**
@@ -400,6 +452,8 @@ sealed interface TransportFailure : Failure {
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "Not bound on $networks: ${why.description}"
             override val kind: FailureKind get() = why.kind
+
+            override fun toString(): String = "Failure/Socket/Listen/NoAllowedNetwork(networks=$networks, why=$why)"
         }
 
         /**
@@ -414,6 +468,8 @@ sealed interface TransportFailure : Failure {
             override val platform: PlatformDetail get() = PlatformDetail.None
             override val description: String get() = "A bind chooses its network by its address, not by $networks"
             override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun toString(): String = "Failure/Socket/Listen/ChoosesNoNetwork(networks=$networks)"
         }
     }
 
@@ -429,6 +485,8 @@ sealed interface TransportFailure : Failure {
         ) : UnknownHost {
             override val description: String get() = "Failed to get a socket address for hostname: $name (no address)"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/UnknownHost/NoAddress(name=$name)"
         }
 
         /** The resolver could not answer, for [why]. */
@@ -439,6 +497,8 @@ sealed interface TransportFailure : Failure {
         ) : UnknownHost {
             override val description: String get() = "Failed to get a socket address for hostname: $name ($why)"
             override val kind: FailureKind get() = why.kind
+
+            override fun toString(): String = "Failure/Socket/UnknownHost/ResolveFailed(name=$name, why=$why)"
         }
     }
 
@@ -459,6 +519,8 @@ sealed interface TransportFailure : Failure {
         ) : Timeout {
             override val description: String get() = "Connection to $dialed timed out after $deadline"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Timeout/Connect(deadline=$deadline, dialed=$dialed, localStall=$localStall)"
         }
 
         /**
@@ -473,6 +535,9 @@ sealed interface TransportFailure : Failure {
         ) : Timeout {
             override val description: String get() = "The dial check had not answered about $dialed after $deadline"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String =
+                "Failure/Socket/Timeout/CheckingAddress(deadline=$deadline, dialed=$dialed, localStall=$localStall)"
         }
 
         /**
@@ -485,6 +550,8 @@ sealed interface TransportFailure : Failure {
         ) : Timeout {
             override val description: String get() = "The handshake timed out"
             override val kind: FailureKind get() = FailureKind.noConnection
+
+            override fun toString(): String = "Failure/Socket/Timeout/Handshake(localStall=$localStall)"
         }
 
         /** A read exceeded [deadline] (the `Deadline.Within` contract). */
@@ -495,6 +562,8 @@ sealed interface TransportFailure : Failure {
         ) : Timeout {
             override val description: String get() = "Read timed out after $deadline"
             override val kind: FailureKind get() = FailureKind.tooSlow
+
+            override fun toString(): String = "Failure/Socket/Timeout/Read(deadline=$deadline, localStall=$localStall)"
         }
 
         /**
@@ -510,20 +579,9 @@ sealed interface TransportFailure : Failure {
         ) : Timeout {
             override val description: String get() = "Write timed out after $deadline, $bytesTaken bytes of it out"
             override val kind: FailureKind get() = FailureKind.tooSlow
-        }
 
-        /**
-         * Opening a stream waited [deadline] for the peer to allow another one (a multiplexed transport whose peer limits how many
-         * streams may be open at once, such as QUIC's MAX_STREAMS). Nothing was created: the connection is still usable and a
-         * later open may succeed.
-         */
-        @Value
-        class StreamOpen(
-            val deadline: Duration,
-            override val localStall: LocalStall,
-        ) : Timeout {
-            override val description: String get() = "Stream open timed out after $deadline waiting for the peer's stream limit"
-            override val kind: FailureKind get() = FailureKind.busy
+            override fun toString(): String =
+                "Failure/Socket/Timeout/Write(deadline=$deadline, localStall=$localStall, bytesTaken=$bytesTaken)"
         }
     }
 
@@ -543,6 +601,8 @@ sealed interface TransportFailure : Failure {
         ) : Resource {
             override val description: String get() = "Out of memory" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String = "Failure/Socket/Resource/OutOfMemory(platform=$platform)"
         }
 
         /** No file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`). */
@@ -553,6 +613,8 @@ sealed interface TransportFailure : Failure {
         ) : Resource {
             override val description: String get() = "Socket could not be created: ${exhaustion.description}" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String = "Failure/Socket/Resource/DescriptorsExhausted(exhaustion=$exhaustion, platform=$platform)"
         }
 
         /** The system made no datagram socket, or none it could tell the address of, and did not say what it ran out of. It passes. */
@@ -562,6 +624,8 @@ sealed interface TransportFailure : Failure {
         ) : Resource {
             override val description: String get() = "The system made no socket" + platform.suffix()
             override val kind: FailureKind get() = FailureKind.busy
+
+            override fun toString(): String = "Failure/Socket/Resource/NoSocket(platform=$platform)"
         }
     }
 
@@ -577,6 +641,8 @@ sealed interface TransportFailure : Failure {
         ) : Tls {
             override val description: String get() = "The server accepts none of the offered application protocols $offered"
             override val kind: FailureKind get() = FailureKind.declined
+
+            override fun toString(): String = "Failure/Socket/Tls/NoApplicationProtocol(offered=$offered)"
         }
 
         /**
@@ -589,6 +655,8 @@ sealed interface TransportFailure : Failure {
         ) : Tls {
             override val description: String get() = failure.description
             override val kind: FailureKind get() = FailureKind.notSecure
+
+            override fun toString(): String = "Failure/Socket/Tls/CertificateHashPinning(failure=$failure)"
         }
 
         /**
@@ -601,6 +669,8 @@ sealed interface TransportFailure : Failure {
         ) : Tls {
             override val description: String get() = rejection.description
             override val kind: FailureKind get() = FailureKind.notSecure
+
+            override fun toString(): String = "Failure/Socket/Tls/ServerCertificateRejected(rejection=$rejection)"
         }
 
         /**
@@ -613,6 +683,8 @@ sealed interface TransportFailure : Failure {
         ) : Tls {
             override val description: String get() = rejection.description
             override val kind: FailureKind get() = FailureKind.notSecure
+
+            override fun toString(): String = "Failure/Socket/Tls/ClientCertificateRejected(rejection=$rejection)"
         }
 
         /**
@@ -625,6 +697,8 @@ sealed interface TransportFailure : Failure {
         ) : Tls {
             override val description: String get() = "TLS identity unusable: ${fault.description}"
             override val kind: FailureKind get() = FailureKind.wrongCall
+
+            override fun toString(): String = "Failure/Socket/Tls/IdentityUnusable(fault=$fault)"
         }
     }
 
@@ -724,9 +798,6 @@ enum class TlsIdentityFault(
 
     /** The private key does not belong to the leaf certificate. */
     KeyDoesNotMatch("the private key does not match the leaf certificate"),
-
-    /** The platform cannot present a client certificate (`TlsConfig.withClientIdentity`) yet. */
-    ClientIdentityUnsupported("this platform cannot present a client certificate yet"),
 
     /** The platform cannot serve TLS from a TCP server. */
     ServerTlsUnsupported("this platform cannot terminate TLS on a TCP server yet"),

@@ -6,7 +6,7 @@ title: TCP Listener
 # TCP Listener
 
 `bindTcp(BindTo.anyAddress(port))` listens for inbound TCP connections and answers an `Outcome`: the `TcpListener`, or
-`NotBound(port, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
+`NotBound(at, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
 connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
 ```kotlin
@@ -42,7 +42,52 @@ suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
 }
 ```
 
-`port = 0` asks the OS for a free port; `server.port` is the one it picked.
+`BindTo.Ephemeral` takes a free port; `server.port` is the one the system picked.
+
+## TLS
+
+`tls` takes the certificate, and every accepted connection is encrypted before its handler sees it:
+
+```kotlin given="chain: ReadBuffer, key: ReadBuffer"
+val tls = TlsServerConfig.of(TlsIdentity.pem(chain, key))
+bindTcp(BindTo.anyAddress(Port(7443)), tls = tls) {
+    serve { readEach { write(this) } }
+}.orReturn { return Outcome.failed(it) }
+```
+
+A certificate or a key that cannot be used refuses the bind: `NotBound` with `TransportFailure.Tls.IdentityUnusable`. More in [TLS](./tls).
+
+## Time limits
+
+A read and a write of a handler wait as long as the peer needs: there is no limit by default. The `config` of the bind sets one for every connection it accepts, and
+one that passes answers `DeadlinePassed`:
+
+```kotlin
+val config = TransportConfig.Default.withReadPolicy(Deadline.Within(30.seconds)).withWritePolicy(Deadline.Within(30.seconds))
+bindTcp(BindTo.anyAddress(Port(7000)), config) {
+    serve { readEach { write(this) } }
+}.orReturn { return Outcome.failed(it) }
+```
+
+## Threads
+
+Each connection has a coroutine of its own, started where `serve` was called and with its dispatcher. Two handlers may run at the same time on two threads, so guard what
+they share. A handler that waits holds no thread, and one that blocks a thread takes it from the others.
+
+## Who hears of a failure
+
+- **The bind** answers it: `NotBound(at, why)`.
+- **One connection**: its reads and writes answer it, as on a client.
+- **What a handler throws** goes to nobody but the observer: the connection ends, and `ConnectionEnded` carries `End.Threw` with the exception. Without an observer
+  nothing is printed, so a server should have one.
+- **An accept that the system refused** (no descriptor, no memory) is told to the observer as `AcceptFailed`. The server waits a moment and goes on.
+- **A TLS handshake that failed** ends that client only; its handler never runs.
+
+```kotlin
+import com.ditchoom.sansio.AllLayers
+
+val config = TransportConfig.Default.observe(AllLayers.Warning) { fact -> println(fact) }
+```
 
 ## Echo Server
 

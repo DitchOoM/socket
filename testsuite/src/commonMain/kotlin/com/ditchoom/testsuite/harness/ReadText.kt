@@ -12,7 +12,7 @@ import kotlin.time.Duration
 
 /**
  * The next chunk the peer sent, as text, for the harness's ASCII protocols. A read that cannot answer throws the
- * [SocketClosedException] a peer finish or reset is, so a loop ends the way it did on the owned read.
+ * `TransportFailure.Closed` a peer finish or reset is, so a loop ends the way it did on the owned read.
  */
 suspend fun TcpConnection.readText(deadline: Duration): String =
     read(Deadline.Within(deadline)) { readString() }.orReturn { why ->

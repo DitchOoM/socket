@@ -19,6 +19,7 @@ import com.ditchoom.http.h3.webtransport.linkDatagrams
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
@@ -650,8 +651,8 @@ internal class FakeQuicConnection(
                 try {
                     select {
                         credit.onAwait { openScripted() }
-                        ended.onAwait { StreamOpen.NotOpened.ConnectionEnded(it.asEnd()) }
-                    }.also { if (it is StreamOpen.NotOpened) giveBack(credit) }
+                        ended.onAwait { StreamNotOpened.ConnectionEnded(it.asEnd()) }
+                    }.also { if (it is StreamNotOpened) giveBack(credit) }
                 } catch (e: CancellationException) {
                     giveBack(credit)
                     throw e
@@ -688,7 +689,7 @@ internal class FakeQuicConnection(
     override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
         when (opens) {
             Opens.Scripted -> StreamOpen.Opened(outgoing.removeFirst())
-            is Opens.Ended -> StreamOpen.NotOpened.ConnectionEnded(opens.end.asEnd())
+            is Opens.Ended -> StreamNotOpened.ConnectionEnded(opens.end.asEnd())
         }
 
     override suspend fun <R> openSendStreamBlock(
