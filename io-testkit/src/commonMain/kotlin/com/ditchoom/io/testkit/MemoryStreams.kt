@@ -116,7 +116,7 @@ class MemorySendStream internal constructor(
         }
 
     override suspend fun closeWrite(): Outcome<Unit> {
-        // What a codec write still owes leaves before our direction ends, as every stream's closeWrite does.
+        // What is queued leaves before our direction ends, as every stream's closeWrite does.
         val owed = scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(owed)
         when (val ended = pipe.writerEnd) {

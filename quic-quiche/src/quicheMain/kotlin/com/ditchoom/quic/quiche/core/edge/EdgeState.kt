@@ -12,12 +12,10 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTransportError
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.EarlyDataAcceptance
 import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.HandshakeRecord
@@ -277,9 +275,7 @@ internal class EdgeState(
             val error = end.error
             if (error is QuicTransportError && error !is QuicError.NoError) watch.violated(error.code)
         }
-        // One for all who keep it: the phase, the failure the accepts meet, what the watch is told.
-        val told = publicEndOf(end)
-        watch.ended(told.asEnd())
+        watch.ended(end)
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit
@@ -295,9 +291,9 @@ internal class EdgeState(
         for (stream in unmet) if (stream !in handedOut) returned(stream)
         // A caller that took its bytes before the line above found nothing to leave yet: it leaves here.
         inHand.forEachTaken(::returned)
-        publish(ConnectionPhase.Closed(told), crashSiteOf(end))
+        publish(ConnectionPhase.Closed(end), crashSiteOf(end))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
-        wake(ended, told)
+        wake(ended)
         // A caller that gave the connection up before it ended has no read to wait for: its held bytes go back here.
         if (before is Standing.GivenUp) letGoAll()
     }
@@ -325,12 +321,9 @@ internal class EdgeState(
      * Fails a parked accept and every later one, and returns every waiting `close()`; only after the end is published.
      * [closed] completes first, so whoever the incoming streams' close wakes finds the end already there to await.
      */
-    private fun wake(
-        ended: EdgeEnd.Ended,
-        told: QuicConnectionEnd,
-    ) {
+    private fun wake(ended: EdgeEnd.Ended) {
         closed.complete(ended)
-        incoming.close(closeOf(ended.end, told, QuicCloseCircumstance.Ended))
+        incoming.close(closeOf(ended.end, QuicCloseCircumstance.Ended))
     }
 
     /** Any thread, after the end: what a read of [stream] that needs [need] bytes is lent next, until it is done with it ([heldDone]). */

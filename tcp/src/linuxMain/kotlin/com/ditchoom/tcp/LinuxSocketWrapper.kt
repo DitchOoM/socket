@@ -230,7 +230,7 @@ internal class LinuxSocketWrapper(
         buffers.movedPastWritten()
     }
 
-    /** The writer for runs of codec writes: the descriptor's, while it is open. */
+    /** The writer for the queue's runs: the descriptor's, while it is open. */
     private fun packerNow(): PackingWriter? = if (descriptor.isOpen) packer.value else null
 
     /**
@@ -301,7 +301,7 @@ internal class LinuxSocketWrapper(
 
     override suspend fun close() {
         descriptor.askClose()
-        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        // What is queued leaves first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 

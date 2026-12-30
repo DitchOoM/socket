@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.Unreachable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,7 +23,7 @@ class AppleTlsAlertFoldingTests {
     fun aPeersBadCertificateAlertIsNoVerdictOnTheServer() =
         runTestNoTimeSkipping {
             for (tls in listOf(TlsConfig.Insecure, TlsConfig.Default)) {
-                val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(42, tls), "$tls")
+                val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(42, tls), "$tls")
                 assertIs<TlsFault.HandshakeFailed>(refused.why, "$tls: ${refused.why}")
                 assertEquals<Retry>(Retry.Soon, refused.kind.retry, "$tls")
             }
@@ -33,7 +33,7 @@ class AppleTlsAlertFoldingTests {
     @Test
     fun aPeersCertificateRequiredAlertClaimsNoNumber() =
         runTestNoTimeSkipping {
-            val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(116))
+            val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(116))
             val fault = assertIs<TlsFault.RefusedByPeerAs>(refused.why, "${refused.why}")
             assertEquals(listOf(TlsAlert(46), TlsAlert(116)), fault.oneOf)
         }
@@ -45,7 +45,7 @@ class AppleTlsAlertFoldingTests {
             // Reserved since TLS 1.1, or of an extension this client never offers: Security gives them their neighbours' statuses.
             val reserved = setOf(41, 114)
             for (number in 1..255) {
-                val refused = assertIs<Unreachable>(dialToAServerAnsweringWith(number), "alert $number")
+                val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(number), "alert $number")
                 val why = refused.why
                 if (number in reserved) continue
                 if (why is TlsFault.RefusedByPeer) assertEquals(TlsAlert(number), why.alert, "alert $number")

@@ -19,6 +19,9 @@ exact commit (`gh workflow run review.yaml --ref <branch>`; mode defaults to ful
 A run that went green on a rerun is judged by its latest attempt, and the earlier attempts that were red are printed with the names
 of their failed jobs (a note, no refusal): a rerun is seen, not hidden.
 
+A night (nightly-alpha.yaml) takes hours and a release does not wait for it: one that still runs, or was cancelled to make room, is a
+note. A RED night refuses like any other red run, because it found something on this very commit.
+
 By hand, before a publish run is started:
     python3 .github/scripts/release-commit-runs.py --repo DitchOoM/socket --sha "$(git rev-parse HEAD)"
 """
@@ -33,6 +36,8 @@ import sys
 EXPECTED = ("android_integration.yaml", "review.yaml")
 # Of these, only a run whose title carries the marker counts (review.yaml's run-name states the mode it chose).
 FULL_ONLY = {"review.yaml": "[full]"}
+# Not waited for: unfinished or cancelled is a note, red still refuses.
+NOT_WAITED_FOR = ("nightly-alpha.yaml",)
 GREEN = "success"
 RED = ("failure", "cancelled", "timed_out", "startup_failure", "action_required")
 
@@ -109,6 +114,8 @@ def judge(runs, own, accept, jobs_of=lambda run_id, attempt: None):
         what = f"{name} {title(run)} ({run['event']}, attempt {run['run_attempt']}): {state}"
         if state == GREEN:
             lines.append(f"green     {what}")
+        elif os.path.basename(run["path"].partition("@")[0]) in NOT_WAITED_FOR and (run["status"] != "completed" or state == "cancelled"):
+            lines.append(f"note      {what}: a release does not wait for a night")
         else:
             refuse(name, what)
         lines.extend(earlier_attempts(run, jobs_of))

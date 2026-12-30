@@ -33,13 +33,13 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.bindUdp
-import com.ditchoom.udp.connectUdp
+import com.ditchoom.udp.openUdp
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -138,7 +138,7 @@ internal object TwoCards {
     ) {
         val hello = hello()
         val heard = ArrayList<Boolean>()
-        connectUdp(Dial(SERVER, PORT) as Dial.HostPort, config = config) {
+        openUdp(Dial(SERVER, PORT) as Dial.HostPort, config = config) {
             send(hello)
             heard += withTimeoutOrNull(WAIT) { receive { } is DatagramReceipt.Received } == true
         }.getOrElse { error("not connected: $it") }
@@ -169,11 +169,11 @@ internal object TwoCards {
         because: String,
     ) {
         val failure = dialled.fold({ error("connected, though $because") }, { it })
-        if (failure is Unreachable) assertIsNot<TransportFailure.Connect.NoAllowedNetwork>(failure.why, "$because, not $failure")
+        if (failure is NotOpened) assertIsNot<TransportFailure.Connect.NoAllowedNetwork>(failure.why, "$because, not $failure")
     }
 
     private fun whyNot(dialled: com.ditchoom.outcome.Outcome<TcpConnection>): NetworkRefusal {
         val failure: Failure = dialled.fold({ error("connected") }, { it })
-        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<Unreachable>(failure).why).why
+        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
     }
 }

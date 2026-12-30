@@ -23,7 +23,7 @@ class OrderedWrites(
     private val write: suspend (ReadBuffer, Duration) -> Unit,
     /** The link's own gather: several buffers as one message. */
     private val gather: suspend (List<ReadBuffer>, Duration) -> Unit,
-    /** The link's packing writer when it is open and can take bytes at once; null otherwise. Used for the runs of codec writes only: a plain send is unchanged. */
+    /** The link's packing writer when it is open and can take bytes at once; null otherwise. Used for the queue's runs only: a plain send is unchanged. */
     private val packer: (() -> PackingWriter?)? = null,
     private val sealing: PortionSealing = PortionSealing.Never,
 ) : WriteRoute {

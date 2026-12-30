@@ -25,10 +25,8 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
-import com.ditchoom.udp.UdpConnectError
-import com.ditchoom.udp.UdpNotConnected
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -82,16 +80,14 @@ internal class TunnelAnswering(
     /** The target's socket was not made, for [failure]: what went wrong, and nothing of this machine or what the name resolved to. */
     suspend fun notOpened(failure: Failure) {
         when (failure) {
-            is Unreachable ->
+            is NotOpened ->
                 when (failure.why) {
                     is TransportFailure.Connect.NotAllowed -> status(UdpTunnelRefusal.AddressNotAllowed, 403, ProxyError.Prohibited)
                     is TransportFailure.UnknownHost -> status(UdpTunnelRefusal.NameNotFound, 502, ProxyError.NoName)
                     is TransportFailure.Timeout -> status(UdpTunnelRefusal.NameTooSlow, 504, ProxyError.NameTooSlow)
-                    else -> status(UdpTunnelRefusal.NoRoute, 502, ProxyError.Unroutable)
-                }
-            is UdpNotConnected ->
-                when (failure.error) {
-                    is UdpConnectError.Unreachable -> status(UdpTunnelRefusal.NoRoute, 502, ProxyError.Unroutable)
+                    is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.Connect.HostUnreachable,
+                    is TransportFailure.Connect.NoAllowedNetwork,
+                    -> status(UdpTunnelRefusal.NoRoute, 502, ProxyError.Unroutable)
                     else -> status(UdpTunnelRefusal.NoSocket, 503, ProxyError.Internal)
                 }
             else -> status(UdpTunnelRefusal.NoSocket, 503, ProxyError.Internal)

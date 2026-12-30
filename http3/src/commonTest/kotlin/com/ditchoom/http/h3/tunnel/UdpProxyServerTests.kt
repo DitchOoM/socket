@@ -1,8 +1,9 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.tunnel
 
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -34,8 +35,10 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.UdpConnectError
-import com.ditchoom.udp.UdpNotConnected
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -282,12 +285,17 @@ class UdpProxyServerTests {
 
     @Test
     fun aSocketThatCannotBeMadeIsSaidWithoutDetails() {
-        refused(
-            connectUdp(),
-            *status(502, "destination_ip_unroutable"),
-            opener = fails(UdpNotConnected(UdpConnectError.Unreachable(65))),
-        )
-        refused(connectUdp(), *status(503, "proxy_internal_error"), opener = fails(UdpNotConnected(UdpConnectError.AddressInUse(48))))
+        val target = Dialed.Target(Dial("192.0.2.6", 443))
+        for (noWay in listOf(TransportFailure.Connect.HostUnreachable(target), TransportFailure.Connect.NetworkUnreachable(target))) {
+            refused(connectUdp(), *status(502, "destination_ip_unroutable"), opener = fails(NotOpened(noWay, target)))
+        }
+        val ours =
+            listOf(
+                TransportFailure.Connect.NoLocalPort(target),
+                TransportFailure.Connect.AccessDenied(target, NetworkAccess.SystemPolicy),
+                TransportFailure.Resource.NoSocket(),
+            )
+        for (why in ours) refused(connectUdp(), *status(503, "proxy_internal_error"), opener = fails(NotOpened(why, target)))
     }
 
     /** The proxy's own public address is this machine: a packet to it leaves from it. */

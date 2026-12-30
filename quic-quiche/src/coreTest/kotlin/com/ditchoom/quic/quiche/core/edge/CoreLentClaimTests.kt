@@ -48,9 +48,9 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -99,7 +99,7 @@ class CoreLentClaimTests {
                     assertIs<TransportFailure.Listen.ChoosesNoNetwork>(whyNot.why)
                     val peer = SocketAddress(IpAddress("192.0.2.1"), Port(443))
                     val connected = connectQuic(Quiche, channel, peer, Host("localhost"), Alpn("relay"), coreTestOptions)
-                    val whyNotConnected = assertIs<Unreachable>(connected.fold({ error("connected") }, { it }))
+                    val whyNotConnected = assertIs<NotOpened>(connected.fold({ error("connected") }, { it }))
                     assertIs<TransportFailure.Connect.NoAllowedNetwork>(whyNotConnected.why)
                 }
                 assertTrue(claimable(channel))

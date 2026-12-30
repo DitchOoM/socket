@@ -48,6 +48,14 @@ for conclusion in timed_out startup_failure action_required skipped neutral stal
   ask --runs "$tmp/other.json"; wants "'$conclusion' is not green" 1 "attempt 1): $conclusion"
 done
 
+night() { # <status> <conclusion>: a green commit with one nightly run beside
+  runs "(.workflow_runs[0] | .id = 7 | .name = \"Nightly alpha\" | .display_title = .name | .path = \".github/workflows/nightly-alpha.yaml\" | .run_attempt = 1 | .status = \"$1\" | .conclusion = $2) as \$n | .workflow_runs |= (map(.conclusion = \"success\") + [\$n])" night
+  ask --runs "$tmp/night.json"
+}
+night in_progress null; wants "a release does not wait for a night that still runs" 0 "note      7 Nightly alpha"
+night completed '"cancelled"'; wants "nor for one that was cancelled to make room" 0 "note      7 Nightly alpha"
+night completed '"failure"'; wants "a red night refuses" 1 "REFUSED   7 Nightly alpha"
+
 runs '.workflow_runs |= map(select(.id == 51234829015))' alone
 ask --runs "$tmp/alone.json"; wants "a commit the emulator never ran on refuses" 1 "REFUSED   android_integration.yaml: never ran on this commit"
 ask --runs "$tmp/alone.json" --accept "android_integration.yaml: only a document changed; review.yaml: only a document changed"; wants "that can be named too" 0 "ACCEPTED  android_integration.yaml"

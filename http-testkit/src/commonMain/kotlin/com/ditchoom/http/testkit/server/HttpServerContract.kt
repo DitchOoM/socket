@@ -34,6 +34,7 @@ import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.copy
+import com.ditchoom.io.queue
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.MemoryByteIn
@@ -225,14 +226,14 @@ public class HttpServerContract(
     }
 
     /**
-     * A codec write returns once its bytes are owed, not once they left: when it is the last thing the block does, the end of the response
+     * `queue` returns once the message is in our queue, not once it left: when it is the last thing the block does, the end of the response
      * must still follow every byte of it.
      */
-    public suspend fun aStreamedAnswerWhoseLastWriteIsACodecWriteIsComplete() {
+    public suspend fun aStreamedAnswerThatEndsWithAQueuedMessageIsComplete() {
         serving({
             respond(head()) {
                 write { writeText("ab") }.value()
-                write("cd", TwoLetters).value()
+                queue("cd", TwoLetters).value()
             }
         }) {
             assertEquals("abcd", call(Method.Get, "/codec-last").answer().body)

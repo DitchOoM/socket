@@ -1,0 +1,208 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 858,
+   "bytes_in_flight_before_close": 858,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 57182.051,
+   "fin_sent_streams": 3,
+   "first_stream_ack_ms": 266.992,
+   "first_stream_tx_ms": 230.313,
+   "handshake_done_rx_ms": 235.096,
+   "last_rx_ms": 15213.956,
+   "late_probe_windows": [],
+   "late_probes": 0,
+   "local_closes": [],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 14487.491000000002,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "new_connection_ids_tx": 5,
+   "our_streams_unfinished": 1,
+   "our_unacked_streams": [],
+   "path_challenges_rx": 5,
+   "path_challenges_tx": 13,
+   "path_responses_rx": 5,
+   "path_responses_tx": 5,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_handshake_timeouts": [],
+   "peer_resets": [],
+   "peer_retired_connection_ids": 4,
+   "peer_source_cid_lengths": [
+    20
+   ],
+   "peer_stateless_resets": {
+    "datagrams": 2,
+    "id_seqs": [
+     5
+    ]
+   },
+   "peer_unasked_retirements": 1,
+   "peer_unfinished_stream_bytes": [],
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-075d5b9903fcfb40d5f9e85ea9f20671.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 2,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 1,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 8096,
+   "rx_stream_gaps": [],
+   "tx_after_last_rx": 19,
+   "tx_crypto": 2,
+   "wire": {
+    "capture_minus_qlog_ms": 1798629392315.918,
+    "idle_timeout_ms": 30000.0,
+    "key_windows": {
+     "1RTT": [
+      154.197,
+      null
+     ],
+     "handshake": [
+      151.436,
+      235.096
+     ],
+     "initial": [
+      84.406,
+      154.197
+     ]
+    },
+    "our_idle_timeout_ms": null,
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent": 6199,
+    "ours_sent_after_last_rx": 0,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 59512,
+    "scid": "075d5b9903fcfb40d5f9e85ea9f20671"
+   }
+  }
+ ],
+ "exits": {
+  "client": 1
+ },
+ "migrations": [],
+ "moves": [
+  {
+   "move": 1,
+   "result": "Succeeded"
+  },
+  {
+   "move": 2,
+   "result": "Succeeded"
+  },
+  {
+   "move": 3,
+   "result": "Succeeded"
+  },
+  {
+   "move": 4,
+   "result": "Succeeded"
+  },
+  {
+   "move": 5,
+   "result": "Succeeded"
+  },
+  {
+   "move": 6,
+   "path_challenges_tx": 0,
+   "result": "Hung"
+  }
+ ],
+ "peer_backend_unanswered": [],
+ "peer_connections": [],
+ "peer_new_destinations": [
+  {
+   "datagrams": 55,
+   "first_delivered": true,
+   "last_to": false,
+   "our_bytes": 13266,
+   "peer_bytes": 47416,
+   "reset_after_s": 49.457,
+   "to": "193.167.0.100:36433"
+  },
+  {
+   "datagrams": 25,
+   "first_delivered": true,
+   "last_to": false,
+   "our_bytes": 2469,
+   "peer_bytes": 7407,
+   "reset_after_s": 49.363,
+   "to": "193.167.0.100:41923"
+  },
+  {
+   "datagrams": 199,
+   "first_delivered": true,
+   "last_to": false,
+   "our_bytes": 8446,
+   "peer_bytes": 230683,
+   "reset_after_s": 49.292,
+   "to": "193.167.0.100:44363"
+  },
+  {
+   "datagrams": 131,
+   "first_delivered": true,
+   "last_to": false,
+   "our_bytes": 3510,
+   "peer_bytes": 113166,
+   "reset_after_s": 49.071,
+   "to": "193.167.0.100:48348"
+  },
+  {
+   "datagrams": 1455,
+   "first_delivered": true,
+   "last_to": true,
+   "our_bytes": 67981,
+   "peer_bytes": 200048,
+   "reset_after_s": 48.988,
+   "to": "193.167.0.100:51123"
+  }
+ ],
+ "peer_recv_failures": [],
+ "peer_relinked_paths": [],
+ "peer_sent_closes": [],
+ "peer_unanswered_requests": 0,
+ "requests_served": [],
+ "runner": {
+  "peer_no_client_id_for_new_path": 26,
+  "scenario": "simple-p2p"
+ },
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [
+   "0643e063a6dd1adb",
+   "21c3c2f79c5900ec",
+   "aaf9cfd983d083a0",
+   "c75743877d498dfe",
+   "d7b06d5e1297da22"
+  ],
+  "open_and_unanswered": [],
+  "our_responses": [
+   "0643e063a6dd1adb",
+   "21c3c2f79c5900ec",
+   "aaf9cfd983d083a0",
+   "c75743877d498dfe",
+   "d7b06d5e1297da22"
+  ],
+  "peer_sent_challenges": [
+   "0643e063a6dd1adb",
+   "21c3c2f79c5900ec",
+   "aaf9cfd983d083a0",
+   "c75743877d498dfe",
+   "d7b06d5e1297da22"
+  ]
+ }
+}

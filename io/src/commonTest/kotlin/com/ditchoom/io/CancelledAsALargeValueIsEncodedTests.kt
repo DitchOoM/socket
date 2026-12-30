@@ -82,7 +82,7 @@ class CancelledAsALargeValueIsEncodedTests {
                 override val scopedSends: ScopedSends = sends
             }
         lateinit var writer: Job
-        writer = launch(start = CoroutineStart.LAZY) { out.write(1, Large { encoded(writer) }).fold({ }, { }) }
+        writer = launch(start = CoroutineStart.LAZY) { out.queue(1, Large { encoded(writer) }).fold({ }, { }) }
         writer.join()
         sends.close()
     }

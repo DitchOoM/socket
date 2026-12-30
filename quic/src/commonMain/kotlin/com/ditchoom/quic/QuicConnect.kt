@@ -28,6 +28,7 @@ import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
@@ -38,7 +39,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.mayBind
@@ -61,14 +61,14 @@ import kotlin.time.Duration.Companion.seconds
  * connection once its handshake completed, or why there is none, in the leaves a TCP connect answers: [QuicRejected]
  * before any socket opened (an option this platform cannot honour); [Untrusted] (the server's certificate);
  * [NoCommonProtocol] (the server took none of [alpn]); [EarlyDataRefused]; [com.ditchoom.transport.ScopeEnded] (this owner
- * began to end, so nothing was dialled); or [Unreachable] (no such name, no route, refused, no answer in time, a handshake that
+ * began to end, so nothing was dialled); or [NotOpened] (no such name, no route, refused, no answer in time, a handshake that
  * failed). Only a cancellation raises. Suspends, never blocks a thread, and is safe from a main thread.
  *
  * The connection belongs to this owner: it ends with the owner's shutdown, or at once through [QuicConnection.close], and a
  * connection that ended by itself (the peer closed it, an error, the idle timeout) leaves the owner too. [onThrow] is what
  * a throw out of one of its stream blocks cuts, unless the block says otherwise. [TransportConfig.connectTimeout] of
  * [config] bounds the whole connect: resolving the name, its setup and every candidate's handshake; past it the connect
- * answers [Unreachable] with [ConnectionFailureReason.Timeout]. The peer may open streams as [QuicOptions.incomingStreams] says:
+ * answers [NotOpened] with [ConnectionFailureReason.Timeout]. The peer may open streams as [QuicOptions.incomingStreams] says:
  * none by default on a client.
  */
 suspend fun ConnectionScope.connectQuic(
@@ -463,9 +463,9 @@ fun <T> QuicConnect<T>.answer(
     when (this) {
         is QuicConnect.Connected -> Outcome.ok(value)
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
-        is QuicConnect.NameNotResolved -> Outcome.failed(Unreachable(why, dialed))
-        is QuicConnect.NotAllowed -> Outcome.failed(Unreachable(refusal, refusal.dialed))
-        is QuicConnect.NoAllowedNetwork -> Outcome.failed(Unreachable(failure, failure.dialed))
+        is QuicConnect.NameNotResolved -> Outcome.failed(NotOpened(why, dialed))
+        is QuicConnect.NotAllowed -> Outcome.failed(NotOpened(refusal, refusal.dialed))
+        is QuicConnect.NoAllowedNetwork -> Outcome.failed(NotOpened(failure, failure.dialed))
         is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed, network))
     }
 

@@ -1,7 +1,7 @@
 name: QUIC interop (quic-interop-runner)
 
 # Runs this library's QUIC client and server against every implementation the quic-interop-runner offers,
-# nightly on main and on demand, through the gate in quic-interop-gate.yaml (review.yaml runs the same gate
+# nightly on the newest alpha (nightly-alpha.yaml) and on demand, through the gate in quic-interop-gate.yaml (review.yaml runs the same gate
 # on every pull request).
 #
 # Every other QUIC lane here is quiche talking to quiche (the HTTP/3 lane's aioquic server and the browser
@@ -16,9 +16,14 @@ name: QUIC interop (quic-interop-runner)
 # improves. `record` (on demand) writes today's results as a new expectations file, an artifact.
 
 on:
-  schedule:
-    # 07:23 UTC, clear of flake-sweep (06:41) and native-deps-freshness (09:17).
-    - cron: "23 7 * * *"
+  # nightly-alpha.yaml, every night on the newest alpha: every lane, judged.
+  workflow_call:
+    inputs:
+      mode: { type: string, required: false, default: "gate" }
+      lanes: { type: string, required: false, default: "all" }
+      peers: { type: string, required: false, default: "" }
+      tests: { type: string, required: false, default: "" }
+      repeat: { type: string, required: false, default: "1" }
   workflow_dispatch:
     inputs:
       mode:
@@ -53,10 +58,9 @@ permissions:
   contents: read
   actions: read
 
-# A nightly run replaces the previous one; a manual run never cancels another (a recording, or a re-run of
-# one of its cells, would be lost).
+# A run never cancels another (a recording, or a re-run of one of its cells, would be lost).
 concurrency:
-  group: quic-interop-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || github.run_id }}
+  group: quic-interop-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:

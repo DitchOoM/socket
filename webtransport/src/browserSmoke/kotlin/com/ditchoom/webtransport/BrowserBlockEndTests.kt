@@ -9,6 +9,7 @@ package com.ditchoom.webtransport
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.BidiConnection
@@ -190,7 +191,7 @@ class BrowserBlockEndTests {
             val accept =
                 launch {
                     pages.remote.acceptEach {
-                        it.stream().write(7, Number).fold({ }, { why -> error("$why") })
+                        it.stream().queue(7, Number).fold({ }, { why -> error("$why") })
                         finishing.complete(Unit)
                         it.stream().closeWrite()
                     }

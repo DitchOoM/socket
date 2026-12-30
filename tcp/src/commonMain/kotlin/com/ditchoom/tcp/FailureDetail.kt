@@ -5,7 +5,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * What a failed connect knew that its public answer does not carry: the last few snapshots a stalled TLS handshake took of
- * itself (Linux native), newest last. A failed dial answers `Unreachable(why)`, which holds no cause and whose shape is public
+ * itself (Linux native), newest last. A failed dial answers `NotOpened(why)`, which holds no cause and whose shape is public
  * API, so the detail lives here for a test's failure text and its flight file. Written only on a failure path; bounded; text
  * that names no peer address and no host name.
  */

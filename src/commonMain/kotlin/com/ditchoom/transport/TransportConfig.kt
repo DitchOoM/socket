@@ -253,11 +253,11 @@ class TransportConfig private constructor(
 
     /**
      * This configuration dialing only the addresses [check] allows, for a program that connects to where a stranger says (a link
-     * preview, a webhook, a followed redirect). TCP, QUIC and `connectUdp` ask it about each address right before that address is
+     * preview, a webhook, a followed redirect). TCP, QUIC and `openUdp` ask it about each address right before that address is
      * dialled, IP literals included; a refused one is not dialled, and a connect with no address allowed fails with
      * [TransportFailure.Connect.NotAllowed]. It replaces the check set before.
      *
-     * A slow check fails the connect, and dials nothing: over TCP and `connectUdp` it has one [connectTimeout] for each address, and the
+     * A slow check fails the connect, and dials nothing: over TCP and `openUdp` it has one [connectTimeout] for each address, and the
      * dial then has its own; past it the failure is [TransportFailure.Timeout.CheckingAddress]. Over QUIC it uses up the connect's own time.
      *
      * The failure names the address a name came to, inside addresses included: log it, and tell the one who gave the name only that it

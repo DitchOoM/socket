@@ -24,6 +24,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.message.MessageLimit
 import com.ditchoom.io.message.ResettableBidiStream
 import com.ditchoom.io.message.asStream
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.message.MemoryKind
 import com.ditchoom.io.testkit.message.MemoryMessageChannel
@@ -94,7 +95,7 @@ class MessageStreamMemoryTests {
 
     private suspend fun ResettableBidiStream<MemoryStreamCode>.write(how: Write) =
         when (how) {
-            Write.Value -> write(7, Number)
+            Write.Value -> queue(7, Number)
             Write.Block -> write { writeInt(7) }
         }
 

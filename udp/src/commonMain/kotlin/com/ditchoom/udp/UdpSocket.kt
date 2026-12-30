@@ -51,7 +51,7 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  * - [resolve] is the DNS entry point: a name to one address of it.
  *
  * **Owned.** [bind], [connect] and [bindMulticast] are the platform openers, an internal seam (`@InternalSocketApi`) that opens a
- * channel nobody owns. The public openers are `ConnectionScope.bindUdp`, `connectUdp` and `bindUdpMulticast` (and
+ * channel nobody owns. The public openers are `ConnectionScope.bindUdp`, `openUdp` and `bindUdpMulticast` (and
  * `openDatagramLink` for a datagram link), each in three forms: the channel ends with its owner, gracefully or immediately, and
  * the owner's report says what it left. [resolve] stays here.
  */
@@ -64,7 +64,7 @@ expect object UdpSocket {
      *
      * [receiveBufferSize] bounds the staging buffer `receive()` reads into: the largest datagram that is sure to be delivered. One
      * there is no room for is dropped, as the network drops one, and never handed over cut: the receive goes on,
-     * and the observer of a channel its owner opened (`bindUdp`, `connectUdp`) is told. It defaults to the UDP payload ceiling; a caller that knows
+     * and the observer of a channel its owner opened (`bindUdp`, `openUdp`) is told. It defaults to the UDP payload ceiling; a caller that knows
      * its datagrams are small — e.g. the QUIC datapath, whose `max_recv_udp_payload_size` is ~1452 — passes
      * a smaller value to avoid a 64 KB allocation per received packet.
      *
@@ -127,7 +127,7 @@ expect object UdpSocket {
      * Resolve [host] on [port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
      * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; a name is looked up off the caller's thread, by the
      * resolver every connect uses, for as long as the caller waits. A name without an address answers
-     * [Unreachable][com.ditchoom.transport.Unreachable] with [UnknownHost][com.ditchoom.transport.TransportFailure.UnknownHost], on every
+     * [NotOpened][com.ditchoom.transport.NotOpened] with [UnknownHost][com.ditchoom.transport.TransportFailure.UnknownHost], on every
      * platform. An interface a literal's zone names stays a name when this host has none of it.
      */
     suspend fun resolve(

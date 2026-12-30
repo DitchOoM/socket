@@ -14,7 +14,7 @@ import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
@@ -34,7 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Codec writes over a real loopback connection on the owned loop: one operating-system call a burst, order kept, backpressure held. */
+/** `queue` over a real loopback connection on the owned loop: one operating-system call a burst, order kept, backpressure held. */
 class CodecWriteBurstTest {
     private fun withLink(
         config: TransportConfig = TransportConfig.Default.leaked(),
@@ -94,7 +94,7 @@ class CodecWriteBurstTest {
             val codec = Message(64)
             repeat(3) { round ->
                 val before = osCalls()
-                repeat(100) { link.write(it, codec).fold({ }, { error("$it") }) }
+                repeat(100) { link.queue(it, codec).fold({ }, { error("$it") }) }
                 link.flush().fold({ }, { error("$it") })
                 assertEquals(1L, osCalls() - before, "round $round: 100 messages, one OS call")
                 peer.expect(100, 64)
@@ -111,7 +111,7 @@ class CodecWriteBurstTest {
         ) { link, peer ->
             val codec = Message(64)
             val before = osCalls()
-            repeat(1000) { link.write(it, codec).fold({ }, { error("$it") }) }
+            repeat(1000) { link.queue(it, codec).fold({ }, { error("$it") }) }
             link.flush().fold({ }, { error("$it") })
             assertEquals(1L, osCalls() - before, "1000 messages (4 runs), one OS call")
             peer.expect(1000, 64)
@@ -121,7 +121,7 @@ class CodecWriteBurstTest {
     fun aCloseInTheTurnOfTheWritesLosesNoByte() =
         withLink { link, peer ->
             val codec = Message(64)
-            repeat(1000) { link.write(it, codec).fold({ }, { error("$it") }) }
+            repeat(1000) { link.queue(it, codec).fold({ }, { error("$it") }) }
             link.close() // no flush: close returns at once, a background flush finishes what was written
             peer.expect(1000, 64)
             val end = ByteBuffer.allocate(1)
@@ -132,7 +132,7 @@ class CodecWriteBurstTest {
     fun aCloseAfterAWriteWithNothingElseOwedClosesAtOnce() =
         withLink { link, peer ->
             val codec = Message(64)
-            link.write(7, codec).fold({ }, { error("$it") })
+            link.queue(7, codec).fold({ }, { error("$it") })
             link.flush().fold({ }, { error("$it") })
             peer.expect(0, 64)
             link.close()
@@ -152,7 +152,7 @@ class CodecWriteBurstTest {
                 val writer =
                     launch(Dispatchers.Default) {
                         for (i in 0 until total) {
-                            link.write(i, codec).fold({ }, { error("$it") })
+                            link.queue(i, codec).fold({ }, { error("$it") })
                             written.incrementAndGet()
                         }
                     }

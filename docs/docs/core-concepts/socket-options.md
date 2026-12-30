@@ -39,7 +39,7 @@ connectTcp(Dial("example.com", 80), options = options) { /* the socket is this *
 
 ### No-delay is always on
 
-Every TCP socket, dialled or accepted, has TCP_NODELAY on, and there is no setting to turn it off. Each awaited write goes out at once, so a request made of two small writes does not wait for the first one's ACK (44 ms on Linux). The cost is a flood of tiny awaited raw writes, which sends more segments than Nagle would; send many small messages with the codec write (`write(value, codec)`), or build them into one buffer and write that. Do not gather them into one write over TLS on the JVM, Android and native Linux: each buffer of a gathered write is sealed as a record of its own.
+Every TCP socket, dialled or accepted, has TCP_NODELAY on, and there is no setting to turn it off. Each awaited write goes out at once, so a request made of two small writes does not wait for the first one's ACK (44 ms on Linux). The cost is a flood of tiny awaited raw writes, which sends more segments than Nagle would; send many small messages with [`queue(value, codec)`](./sending), or build them into one buffer and write that. Do not gather them into one write over TLS on the JVM, Android and native Linux: each buffer of a gathered write is sealed as a record of its own.
 
 ### `withReuseAddress()` (`TcpOption.ReuseAddress`)
 

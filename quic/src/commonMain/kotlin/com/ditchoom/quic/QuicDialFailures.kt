@@ -3,6 +3,7 @@ package com.ditchoom.quic
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
@@ -14,6 +15,7 @@ import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
@@ -22,7 +24,6 @@ import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.sentHere
@@ -73,7 +74,7 @@ class EarlyDataRefused internal constructor(
 
 /**
  * Why a connect that offered [offered] has no connection when its last handshake ended as this: [Untrusted] (the
- * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), [EarlyDataRefused], or [Unreachable]
+ * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), [EarlyDataRefused], or [NotOpened]
  * with the reason TCP gives for the same thing. A client certificate the server refused after our check passed is the end an open
  * connection has for it, so when the refusal came changes nothing. Our own failures (a loop or a call that threw) are defects and raise.
  */
@@ -87,29 +88,29 @@ internal fun QuicConnectionEnd.dialFailure(
         is QuicConnectionEnd.Refused.Certificate.Ours -> clientCertificateRefused()
         is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
         is QuicConnectionEnd.Refused.BySystem.NoPermission ->
-            Unreachable(
+            NotOpened(
                 TransportFailure.Connect.AccessDenied(dialed, denial.access),
                 dialed,
             )
-        is QuicConnectionEnd.Refused.BySystem.NothingSent -> Unreachable(asSaid(network, dialed, refusal.failure(dialed)), dialed)
+        is QuicConnectionEnd.Refused.BySystem.NothingSent -> NotOpened(asSaid(network, dialed, refusal.failure(dialed)), dialed)
         is QuicConnectionEnd.Closed.ByPeer.Protocol ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
                 // The same words TCP's engines use for the same alert: what trying again promises is the alert's own.
-                error is QuicError.CryptoError -> Unreachable(TlsAlert(error.tlsAlert).sentByPeer(TlsIoPhase.Handshake), dialed)
-                else -> Unreachable(TransportFailure.Connect.HandshakeClosedByPeer(dialed, error.code, reason), dialed)
+                error is QuicError.CryptoError -> NotOpened(TlsAlert(error.tlsAlert).sentByPeer(TlsIoPhase.Handshake), dialed)
+                else -> NotOpened(TransportFailure.Connect.HandshakeClosedByPeer(dialed, error.code, reason), dialed)
             }
         is QuicConnectionEnd.Closed.ByPeer.App ->
-            Unreachable(TransportFailure.Connect.HandshakeClosedByPeerApplication(dialed, code.value, reason), dialed)
+            NotOpened(TransportFailure.Connect.HandshakeClosedByPeerApplication(dialed, code.value, reason), dialed)
         is QuicConnectionEnd.Closed.ByUs.App ->
             when {
                 error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS ->
                     Untrusted(
                         TrustFailure.Alerted(TlsAlert(error.tlsAlert)),
                     )
-                error is QuicError.CryptoError -> Unreachable(TlsAlert(error.tlsAlert).sentHere(), dialed)
+                error is QuicError.CryptoError -> NotOpened(TlsAlert(error.tlsAlert).sentHere(), dialed)
                 else ->
-                    Unreachable(
+                    NotOpened(
                         TransportFailure.Connect.Unclassified(
                             dialed,
                             PlatformDetail.Text("this side closed the handshake with ${error.describe()}"),
@@ -117,30 +118,30 @@ internal fun QuicConnectionEnd.dialFailure(
                         dialed,
                     )
             }
-        is QuicConnectionEnd.TimedOut.Idle -> Unreachable(TransportFailure.Timeout.Handshake(localStall), dialed)
-        is QuicConnectionEnd.TimedOut.Handshake -> Unreachable(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
+        is QuicConnectionEnd.TimedOut.Idle -> NotOpened(TransportFailure.Timeout.Handshake(localStall), dialed)
+        is QuicConnectionEnd.TimedOut.Handshake -> NotOpened(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
         is QuicConnectionEnd.TimedOut.NeverSent ->
-            Unreachable(
+            NotOpened(
                 when (held) {
                     QuicPreSendHold.CheckingAddress -> TransportFailure.Timeout.CheckingAddress(waited, dialed, LocalStall.Unsupported)
                     else -> TransportFailure.Timeout.Connect(waited, dialed, LocalStall.Unsupported)
                 },
                 dialed,
             )
-        is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.failure(), dialed)
+        is QuicConnectionEnd.Network.SocketFailed -> fault.notOpened(dialed)
         // A stateless reset (RFC 9000 §10.3): the peer forgot the handshake, as a TCP peer that resets one.
-        is QuicConnectionEnd.Network.Unexplained -> Unreachable(TransportFailure.Connect.ResetWhileConnecting(dialed), dialed)
+        is QuicConnectionEnd.Network.Unexplained -> NotOpened(TransportFailure.Connect.ResetWhileConnecting(dialed), dialed)
         QuicConnectionEnd.Network.Gone.NoNetwork ->
-            Unreachable(asSaid(network, dialed, TransportFailure.Connect.NetworkUnreachable(dialed)), dialed)
+            NotOpened(asSaid(network, dialed, TransportFailure.Connect.NetworkUnreachable(dialed)), dialed)
         // This way to the server is gone, which is not that this device has no network.
         is QuicConnectionEnd.Network.Gone.AddressGone, QuicConnectionEnd.Network.Gone.NoPathLeft ->
-            Unreachable(asSaid(network, dialed, TransportFailure.Connect.HostUnreachable(dialed)), dialed)
+            NotOpened(asSaid(network, dialed, TransportFailure.Connect.HostUnreachable(dialed)), dialed)
         is QuicConnectionEnd.Crashed -> throw cause
         // Its owner stopped the loop.
-        QuicConnectionEnd.Closed.ByUs.LoopStopped -> Unreachable(IoFault.ConnectCancelled, dialed)
+        QuicConnectionEnd.Closed.ByUs.LoopStopped -> NotOpened(IoFault.ConnectCancelled, dialed)
         // A server-side lifecycle a client's connect never reaches.
         is QuicConnectionEnd.Closed.ByUs.ServerStopped, is QuicConnectionEnd.Closed.ByUs.Released ->
-            Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString())), dialed)
+            NotOpened(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text(toString())), dialed)
     }
 
 /**
@@ -174,25 +175,58 @@ private fun QuicConnectionEnd.asSaid(
     }
 
 /** Why no listener was bound on [port] when its socket could not be opened as this fault says. */
-internal fun QuicSocketFault.notBound(at: BindTo): NotBound = NotBound(at, failure())
+internal fun QuicSocketFault.notBound(at: BindTo): NotBound =
+    NotBound(
+        at,
+        failure(SocketOperation.Listen) { refusal, unnamed ->
+            when (refusal) {
+                DatagramRefusal.Address.InUse -> TransportFailure.Listen.AddressInUse(at.port)
+                DatagramRefusal.Address.Unavailable -> TransportFailure.Listen.AddressNotLocal()
+                DatagramRefusal.Address.NotPermitted -> TransportFailure.Listen.PermissionDenied(at.port)
+                DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> TransportFailure.Resource.OutOfMemory()
+                else -> unnamed()
+            }
+        },
+    )
 
-private fun QuicSocketFault.failure(): TransportFailure =
-    when (this) {
+/** Why no socket was opened to dial [dialed]. The local end is the system's pick, so one that is in use or gone is no mistake of the call. */
+private fun QuicSocketFault.notOpened(dialed: Dialed): NotOpened =
+    NotOpened(
+        failure(SocketOperation.Connect) { refusal, unnamed ->
+            when (refusal) {
+                DatagramRefusal.Address.InUse, DatagramRefusal.Address.Unavailable -> TransportFailure.Connect.NoLocalPort(dialed)
+                DatagramRefusal.Address.NotPermitted -> TransportFailure.Connect.AccessDenied(dialed, NetworkAccess.SystemPolicy)
+                DatagramRefusal.LinkRefusal.Broken.OutOfMemory -> TransportFailure.Connect.OutOfMemory(dialed)
+                else -> unnamed()
+            }
+        },
+        dialed,
+    )
+
+/** This fault of a socket asked for at [site]; [named] says it where the engine names the refusal, else it is the exception's own. */
+private fun QuicSocketFault.failure(
+    site: SocketOperation,
+    named: (DatagramRefusal, unnamed: () -> TransportFailure) -> TransportFailure,
+): TransportFailure {
+    fun of(thrown: Throwable): TransportFailure {
+        val unnamed = {
+            IoFault.Unmapped(site, PlatformCode.Jdk(thrown::class.simpleName ?: "Throwable"), PlatformDetail.Text(thrown.toString()))
+        }
+        return when (thrown) {
+            is TransportException -> thrown.failure
+            is SocketOpenRefused -> named(thrown.why, unnamed)
+            else -> unnamed()
+        }
+    }
+    return when (this) {
         is QuicSocketFault.DescriptorsExhausted -> TransportFailure.Resource.DescriptorsExhausted(exhaustion)
         QuicSocketFault.Closed -> ClosedFault.Closed
-        is QuicSocketFault.Unnamed -> thrown.failure()
-        is QuicSocketFault.ReopenRefused -> thrown.failure()
-        is QuicSocketFault.MoveRefused -> thrown.failure()
-        is QuicSocketFault.OpenRefused -> thrown.failure()
+        is QuicSocketFault.Unnamed -> of(thrown)
+        is QuicSocketFault.ReopenRefused -> of(thrown)
+        is QuicSocketFault.MoveRefused -> of(thrown)
+        is QuicSocketFault.OpenRefused -> of(thrown)
     }
-
-private fun Throwable.failure(): TransportFailure =
-    (this as? TransportException)?.failure
-        ?: IoFault.Unmapped(
-            SocketOperation.Connect,
-            PlatformCode.Jdk(this::class.simpleName ?: "Throwable"),
-            PlatformDetail.Text(toString()),
-        )
+}
 
 private fun QuicSendRefusal.failure(dialed: Dialed): TransportFailure =
     when (this) {

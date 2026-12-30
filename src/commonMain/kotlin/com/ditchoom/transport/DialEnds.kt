@@ -31,8 +31,8 @@ fun dialEnd(
             is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TlsFault.CertificateInvalid ->
                 Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
-            is TransportFailure.Connect -> Unreachable(failure, failure.dialed)
-            else -> Unreachable(failure, dialed)
+            is TransportFailure.Connect -> NotOpened(failure, failure.dialed)
+            else -> NotOpened(failure, dialed)
         }
     }
 

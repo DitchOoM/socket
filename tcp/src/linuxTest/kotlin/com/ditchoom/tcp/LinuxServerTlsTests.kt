@@ -17,13 +17,13 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -240,7 +240,7 @@ class LinuxServerTlsTests {
                 val failure = TcpConnection.connect(Dial("127.0.0.1", port), connecting(junk)).fold({ null }, { it })
                 assertEquals(
                     TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
-                    assertIs<Unreachable>(failure).why,
+                    assertIs<NotOpened>(failure).why,
                 )
             }
         }

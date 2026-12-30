@@ -19,6 +19,7 @@ import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -405,9 +406,9 @@ class TcpOwnerTests {
             val idle = open()
             // Sends never complete: what each connection was given to write stays owed.
             backgroundScope.launch {
-                small.write(1, Blob(1_000))
-                large.write(2, Blob(4_000))
-                large.write(3, Blob(4_000))
+                small.queue(1, Blob(1_000))
+                large.queue(2, Blob(4_000))
+                large.queue(3, Blob(4_000))
             }
             runCurrent()
 

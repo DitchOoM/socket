@@ -9,8 +9,7 @@ name: BoGo (TLS over TCP)
 # minutes (native), the builds the rest.
 
 on:
-  schedule:
-    - cron: "43 11 * * *"
+  workflow_call: {} # nightly-alpha.yaml, every night
   workflow_dispatch: {}
   pull_request:
     paths:
@@ -33,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bogo-${{ github.ref }}
+  group: bogo-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

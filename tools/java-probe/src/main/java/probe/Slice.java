@@ -10,7 +10,7 @@ import com.ditchoom.tcp.ClientTls;
 import com.ditchoom.tcp.TlsConfig;
 import com.ditchoom.transport.NoCommonProtocol;
 import com.ditchoom.transport.ScopeEnded;
-import com.ditchoom.transport.Unreachable;
+import com.ditchoom.transport.NotOpened;
 import com.ditchoom.transport.Untrusted;
 import java.io.IOException;
 import java.io.InputStream;
@@ -104,8 +104,8 @@ public final class Slice {
             net.connectBlocking(Dial.Companion.invoke("127.0.0.1", closedPort), ClientTls.Plaintext.INSTANCE);
             check(false, "refused");
         } catch (Net.NetFailure failure) {
-            check(failure.failure instanceof Unreachable, "refused is Unreachable: " + describe(failure.failure));
-            if (failure.failure instanceof Unreachable u) {
+            check(failure.failure instanceof NotOpened, "refused is NotOpened: " + describe(failure.failure));
+            if (failure.failure instanceof NotOpened u) {
                 // the kind, read from Java as from Kotlin, and what follows from it
                 FailureKind kind = u.getKind();
                 check(kind instanceof FailureKind.NoConnection && FailureKindKt.getRetry(kind) == Retry.Soon.INSTANCE, "kind: " + kind + " / " + FailureKindKt.getRetry(kind));
@@ -115,7 +115,7 @@ public final class Slice {
             net.connectBlocking(Dial.Companion.invoke("no-such-host.invalid", 80), ClientTls.Plaintext.INSTANCE);
             check(false, "no such name");
         } catch (Net.NetFailure failure) {
-            check(failure.failure instanceof Unreachable, "unknown name is Unreachable: " + describe(failure.failure));
+            check(failure.failure instanceof NotOpened, "unknown name is NotOpened: " + describe(failure.failure));
         }
         try {
             Dial.Companion.invoke("127.0.0.1", 0);

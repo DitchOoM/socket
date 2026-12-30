@@ -9,7 +9,7 @@ The `TcpConnection` interface is the primary API for connecting to remote server
 
 ## Connecting
 
-`connectTcp(Dial(host, port), config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
+`connectTcp(Dial(host, port), config)` answers an `Outcome`: the block's value, or why there is no connection (`NotOpened`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
 returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
 
@@ -185,7 +185,8 @@ try {
 }
 ```
 
-Each call sends all of its bytes whole, and may be called from many coroutines. See
+Each call sends all of its bytes whole, and may be called from many coroutines. "Ok" says that the system has them. For many small messages there is
+a faster way, `queue(value, codec)` and then `flush()`: see [Sending: write, queue and flush](./sending). See
 [Memory: who owns a buffer](./memory-ownership) for which calls free for you.
 
 ### When the peer stops reading

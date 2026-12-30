@@ -16,13 +16,15 @@ import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.transport.TrustFailure
 import kotlin.time.Duration
 
-/** Whether the client's check of its server had passed. */
-internal enum class PeerKnown {
-    /** The check had not passed, the client asked for none, or this end is a server. */
-    NotChecked,
+/** Who can have sent the CONNECTION_CLOSE that ended a connection. */
+internal sealed interface CloseSender {
+    /** Whoever saw the client's first datagram, or a peer this end checks nothing of. */
+    data object Anybody : CloseSender
 
-    /** The handshake completed and the server passed the check the client asked for. */
-    ServerChecked,
+    /** Only the other end of the handshake, of whom [proof] says whether it is the server the client asked for. */
+    class TheHandshakesPeer(
+        val proof: ServerProof,
+    ) : CloseSender
 }
 
 /**
@@ -34,15 +36,23 @@ internal sealed interface ConnEnd {
     sealed interface ByPeer : ConnEnd
 
     /**
-     * The peer's transport CONNECTION_CLOSE (type 0x1c): its [error], the [frame] it blamed and its [reason] phrase, and who sent it, as
-     * far as that was [known] when it was read.
+     * The peer's transport CONNECTION_CLOSE (type 0x1c): its [error], the [frame] it blamed and its [reason] phrase, and who can have
+     * [sent] it.
      */
     class ByPeerTransport(
         val error: QuicTransportError,
         val frame: QuicCloseFrameType = QuicCloseFrameType.NotNamed,
         val reason: String = "",
-        val known: PeerKnown = PeerKnown.NotChecked,
-    ) : ByPeer
+        private val sent: CloseSender = CloseSender.Anybody,
+    ) : ByPeer {
+        /** Whether it is the word of the server the client checked, as far as that is known now: a check that passes later says so of it too. */
+        val known: PeerKnown
+            get() =
+                when (sent) {
+                    is CloseSender.Anybody -> PeerKnown.NotChecked
+                    is CloseSender.TheHandshakesPeer -> sent.proof.known()
+                }
+    }
 
     /** The peer's application CONNECTION_CLOSE (type 0x1d): its [code] and its [reason] phrase. */
     class ByPeerApplication(

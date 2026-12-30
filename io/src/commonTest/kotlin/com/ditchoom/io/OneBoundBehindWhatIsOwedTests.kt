@@ -51,7 +51,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A bounded write that waits for what codec writes owe has one bound, counted on the link's clock from the call on: for the room, for the drain
+ * A bounded write that waits for what is queued has one bound, counted on the link's clock from the call on: for the room, for the drain
  * and for its own bytes. The clock here moves by hand and is not the time of the coroutines, so a wait on another clock never ends.
  */
 class OneBoundBehindWhatIsOwedTests {
@@ -158,10 +158,10 @@ class OneBoundBehindWhatIsOwedTests {
         override val scopedSends: ScopedSends get() = sends
     }
 
-    /** What the link owes from codec writes when the bounded write comes: one run, under way. */
+    /** What the link has queued when the bounded write comes: one run, under way. */
     private suspend fun TestScope.owing(): Rig {
         val rig = Rig(this)
-        rig.write(1, Filled(RUN)).ok()
+        rig.queue(1, Filled(RUN)).ok()
         runCurrent()
         assertEquals(1, rig.link.asked.size, "the owed run is under way")
         return rig
@@ -227,10 +227,10 @@ class OneBoundBehindWhatIsOwedTests {
     fun aLargeValueHasOneBoundForTheRoomTheDrainAndItself() =
         runTest {
             val rig = Rig(this)
-            repeat(3) { rig.write(1, Filled(RUN * 2 / 3)).ok() }
+            repeat(3) { rig.queue(1, Filled(RUN * 2 / 3)).ok() }
             runCurrent()
             val large = Filled(3 * RUN)
-            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.write(2, large, Deadline.Within(1.seconds)) }
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.queue(2, large, Deadline.Within(1.seconds)) }
             repeat(4) {
                 if (rig.link.asked
                         .last()
@@ -268,12 +268,12 @@ class OneBoundBehindWhatIsOwedTests {
         runTest {
             val rig = Rig(this)
             val large = Filled(3 * RUN)
-            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.write(2, large, Deadline.Within(1.seconds)) }
+            val writing = async(start = CoroutineStart.UNDISPATCHED) { rig.queue(2, large, Deadline.Within(1.seconds)) }
             runCurrent()
             rig.clock.advance(1.seconds)
             runCurrent()
             assertEquals(0L, writing.await().passed().bytesTaken)
-            val next = async(start = CoroutineStart.UNDISPATCHED) { rig.write(3, large, Deadline.Within(1.seconds)) }
+            val next = async(start = CoroutineStart.UNDISPATCHED) { rig.queue(3, large, Deadline.Within(1.seconds)) }
             runCurrent()
             rig.link.asked
                 .last()

@@ -755,6 +755,11 @@ abstract interface com.ditchoom.quic/QuicStreamReceiver { // com.ditchoom.quic/Q
     open fun placeFor(com.ditchoom.buffer/ReadBuffer): com.ditchoom.quic/ReceiverPlace // com.ditchoom.quic/QuicStreamReceiver.placeFor|placeFor(com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
+abstract interface com.ditchoom.quic/SocketOpenRefused { // com.ditchoom.quic/SocketOpenRefused|null[0]
+    abstract val why // com.ditchoom.quic/SocketOpenRefused.why|{}why[0]
+        abstract fun <get-why>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.quic/SocketOpenRefused.why.<get-why>|<get-why>(){}[0]
+}
+
 sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/NextFrame // com.ditchoom.quic/NextFrame|null[0]
 
 sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/QuicConnect { // com.ditchoom.quic/QuicConnect|null[0]

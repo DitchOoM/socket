@@ -36,10 +36,10 @@ import com.ditchoom.transport.NetworkEnd
 import com.ditchoom.transport.NetworkHere
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.RunsBesideVpn
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.network.withNetworks
 import kotlinx.coroutines.async
@@ -88,7 +88,7 @@ class FakeNetworkChoiceTests {
         whyNot(connect(Dial("server", 80), may(allowed)).fold({ error("connected") }, { it }))
 
     private fun whyNot(failure: Any): NetworkRefusal =
-        assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<Unreachable>(failure).why).why
+        assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
 
     @Test
     fun aDialGoesOutOverTheAllowedNetworkAndNotTheDefaultOne() =

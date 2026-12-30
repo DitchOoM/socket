@@ -252,8 +252,8 @@ A step is asked for every attempt of a call. So an interceptor that gets a new t
 refresh serves all the calls that found the same token old.
 
 ```kotlin
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.FieldNames
-import com.ditchoom.http.Refused
 import com.ditchoom.http.Status
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpOrigin
@@ -277,7 +277,7 @@ class Tokens(private val login: suspend () -> String) : Interceptor {
         val used = current
         val first = attempt.run()
         val why = (first as? CallResult.Failed)?.failure
-        if ((why as? Refused)?.status != Status.Unauthorized) return first
+        if ((why as? AnsweredNo)?.status != Status.Unauthorized) return first
         refreshing.withLock { if (current == used) current = login() }
         return attempt.run() // once: a second 401 is the answer
     }

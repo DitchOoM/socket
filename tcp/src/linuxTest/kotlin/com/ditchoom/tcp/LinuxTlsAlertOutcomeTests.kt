@@ -8,12 +8,12 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Retry
 import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -68,7 +68,7 @@ class LinuxTlsAlertOutcomeTests {
                     error("connected")
                 }, { it })
             // The dial is of the kind of its fault.
-            return assertIs<Unreachable>(refused, "the dial's answer: $refused").also { assertEquals(it.why.kind, it.kind) }.why
+            return assertIs<NotOpened>(refused, "the dial's answer: $refused").also { assertEquals(it.why.kind, it.kind) }.why
         } finally {
             answer.await()
             peer.close()

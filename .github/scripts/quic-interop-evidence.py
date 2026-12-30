@@ -65,6 +65,9 @@ A test run under a scenario that drops or corrupts datagrams at random (the runn
 carried, read from both captures with the key logs; "late_probe_windows" and the wire's "capture_minus_qlog_ms" tie our qlog
 to it. quic-interop-verdict.py judges the failure from them. A ledger that cannot be built is {"missing": reason}.
 
+"moves" lists what became of each move our migrating client made, and for one that was not carried how many
+PATH_CHALLENGEs left for it.
+
 "peer_relinked_paths" lists the paths a stock quiche server's log shows it giving another of our connection ids.
 
 The output maps test -> {"connections": [...], "exits": {"client": n, "server": n}, "migrations": [...]}. A
@@ -107,6 +110,10 @@ SIM_DROPLIST = re.compile(r"\bDropping packet \d+ \(\d+ bytes\) from ([\d.]+)")
 OUR_ADDRESS = {"client": "193.167.0.100", "server": "193.167.100.100"}
 PEER_ADDRESS = {"client": OUR_ADDRESS["server"], "server": OUR_ADDRESS["client"]}
 MIGRATION_SUMMARY = re.compile(r"MIGRATION-SUMMARY attempted=(\d+) succeeded=(\d+)(?:.*?firstUnmoved=move \d+: (\w+))?")
+MIGRATION_MOVE = re.compile(r"MIGRATION move=(\d+) afterBytes=\d+ result=(\w+)(?: port=(\d+))?")
+MOVED = "Succeeded"
+# The results of a move our client let pass without opening a path (CoreMoves.kt's UnmovedWhy): it has no probe to send.
+REFUSED_BEFORE_A_PROBE = ("PeerForbids", "NoSpareConnectionId")
 PEER_IDLE_TIMEOUT = re.compile(r"connection timed out after [\d.]+s and only completed (\d+)/(\d+) requests")
 QUICHE_CLIENT_REQUEST = re.compile(r'sending HTTP request "(GET /\S+?)\\r\\n"')
 PEER_IDLE_REQUEST_FAILED = re.compile(r"Request \S+ failed: .*IdleTimerExpired")
@@ -1346,7 +1353,7 @@ CONNECTION_CLOSE_FRAMES = (0x1C, 0x1D)  # RFC 9000 §19.19
 
 
 def path_frames_of(capture, keylog):
-    """[(source address, "challenge" | "response" | "close", data)] in capture order, of every PATH_CHALLENGE,
+    """[(source address, "challenge" | "response" | "close", data, source port)] in capture order, of every PATH_CHALLENGE,
     PATH_RESPONSE and CONNECTION_CLOSE (no data) tshark decrypts in [capture] with [keylog]; None when tshark is
     absent or fails."""
     tshark = shutil.which("tshark")
@@ -1357,7 +1364,8 @@ def path_frames_of(capture, keylog):
             [tshark, "-n", "-r", capture, "-o", f"tls.keylog_file:{keylog}", "-d", "udp.port==443,quic",
              "-Y", "quic.path_challenge.data || quic.path_response.data || quic.frame_type == 0x1c || quic.frame_type == 0x1d",
              "-T", "fields", "-E", "separator=/t", "-E", "aggregator=,",
-             "-e", "ip.src", "-e", "quic.path_challenge.data", "-e", "quic.path_response.data", "-e", "quic.frame_type"],
+             "-e", "ip.src", "-e", "quic.path_challenge.data", "-e", "quic.path_response.data", "-e", "quic.frame_type",
+             "-e", "udp.srcport"],
             capture_output=True, text=True, timeout=600, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -1367,39 +1375,72 @@ def path_frames_of(capture, keylog):
     frames = []
     for line in done.stdout.splitlines():
         fields = line.split("\t")
-        if len(fields) < 4:
+        if len(fields) < 5:
             continue
+        port = int(fields[4])
         for kind, values in (("challenge", fields[1]), ("response", fields[2])):
-            frames += [(fields[0], kind, challenge_data(v)) for v in values.split(",") if v.strip()]
+            frames += [(fields[0], kind, challenge_data(v), port) for v in values.split(",") if v.strip()]
         if any(int(v, 0) in CONNECTION_CLOSE_FRAMES for v in fields[3].split(",") if v.strip()):
-            frames.append((fields[0], "close", ""))
+            frames.append((fields[0], "close", "", port))
     return frames
 
 
-def wire_path_frames(test_dir, side):
-    """The PATH_CHALLENGE data the peer sent on its side of the link, the challenges of its that reached our side,
-    those of them that were there before our CONNECTION_CLOSE left and got no response, and the PATH_RESPONSE data we
-    sent; None without both captures, a key log, or tshark."""
+def decrypted_path_frames(test_dir, side):
+    """[path_frames_of] our side of the link and the peer's; None without both captures, a key log, or tshark."""
     keylog = next((k for k in (os.path.join(test_dir, r, "keys.log") for r in ("client", "server")) if os.path.exists(k)), None)
     ours = os.path.join(test_dir, "sim", CAPTURE[side])
     theirs = os.path.join(test_dir, "sim", CAPTURE["server" if side == "client" else "client"])
     if keylog is None or not (os.path.exists(ours) and os.path.exists(theirs)):
         return None
     on_ours, on_theirs = path_frames_of(ours, keylog), path_frames_of(theirs, keylog)
-    if on_ours is None or on_theirs is None:
-        return None
-    responses = {d for src, kind, d in on_ours if kind == "response" and src == OUR_ADDRESS[side]}
-    closed_at = next((i for i, (src, kind, _) in enumerate(on_ours) if kind == "close" and src == OUR_ADDRESS[side]), len(on_ours))
+    return None if on_ours is None or on_theirs is None else (on_ours, on_theirs)
+
+
+def wire_path_frames(on_ours, on_theirs, side):
+    """The PATH_CHALLENGE data the peer sent on its side of the link, the challenges of its that reached our side,
+    those of them that were there before our CONNECTION_CLOSE left and got no response, and the PATH_RESPONSE data we
+    sent."""
+    responses = {d for src, kind, d, _ in on_ours if kind == "response" and src == OUR_ADDRESS[side]}
+    closed_at = next((i for i, (src, kind, _, _) in enumerate(on_ours) if kind == "close" and src == OUR_ADDRESS[side]), len(on_ours))
     # On its own side of the link the peer's address is its own; on ours, everything not from us is the peer's
     # (the simulator rewrites the rebinding endpoint's address on the far side).
     return {
-        "peer_sent_challenges": sorted({d for src, kind, d in on_theirs if kind == "challenge" and src == PEER_ADDRESS[side]}),
-        "challenges_reached_us": sorted({d for src, kind, d in on_ours if kind == "challenge" and src != OUR_ADDRESS[side]}),
+        "peer_sent_challenges": sorted({d for src, kind, d, _ in on_theirs if kind == "challenge" and src == PEER_ADDRESS[side]}),
+        "challenges_reached_us": sorted({d for src, kind, d, _ in on_ours if kind == "challenge" and src != OUR_ADDRESS[side]}),
         "open_and_unanswered": sorted(
-            {d for src, kind, d in on_ours[:closed_at] if kind == "challenge" and src != OUR_ADDRESS[side]} - responses
+            {d for src, kind, d, _ in on_ours[:closed_at] if kind == "challenge" and src != OUR_ADDRESS[side]} - responses
         ),
         "our_responses": sorted(responses),
     }
+
+
+def client_moves(test_dir, connections, frames):
+    """[{"move", "result", "path_challenges_tx"}] of each move our migrating client made, in order: the typed result it printed,
+    and for a move that was not carried how many PATH_CHALLENGEs of ours left on a port of its own, read from our side of the link
+    ([frames], None when it could not be decrypted: the count is then absent). A move that is carried names its port; the ports
+    that probed between two of those belong to the moves between them that were not carried and were not refused before a probe."""
+    printed = []
+    for log in (os.path.join(test_dir, "output.txt"), os.path.join(test_dir, "client", "container.log")):
+        if os.path.exists(log):
+            with open(log, errors="replace") as f:
+                printed.append(MIGRATION_MOVE.findall(f.read()))
+    # The container's own log is whole; the stream in output.txt can have lost its last lines.
+    lines = max(printed, key=len, default=[])
+    moves = [{"move": int(number), "result": result} for number, result, _ in lines]
+    if frames is None:
+        return moves
+    probed = collections.Counter(port for src, kind, _, port in frames if kind == "challenge" and src == OUR_ADDRESS["client"])
+    for c in connections:
+        probed.pop(c.get("wire", {}).get("port"), None)
+    ports, carried = list(probed), {int(port) for _, _, port in lines if port}
+    for move, (_, result, port) in zip(moves, lines):
+        if result == MOVED:
+            if int(port) in ports:
+                ports = ports[ports.index(int(port)) + 1 :]
+        elif result not in REFUSED_BEFORE_A_PROBE:
+            own = ports.pop(0) if ports and ports[0] not in carried else None
+            move["path_challenges_tx"] = probed[own]
+    return moves
 
 
 def peer_new_destinations(captures, side, tokens):
@@ -1639,9 +1680,11 @@ def evidence(logs, direction, peer):
             # ledger records it, datagram by datagram, for quic-interop-verdict.py.
             built = ledger_module().build(test_dir, side, sys.modules[__name__])
             tests[test]["ledger"] = {"missing": built.reason} if isinstance(built, ledger_module().Missing) else built
-        path_frames = wire_path_frames(test_dir, side)
-        if path_frames is not None:
-            tests[test]["wire_path_frames"] = path_frames
+        frames = decrypted_path_frames(test_dir, side)
+        if frames is not None:
+            tests[test]["wire_path_frames"] = wire_path_frames(*frames, side)
+        if side == "client":
+            tests[test]["moves"] = client_moves(test_dir, connections, None if frames is None else frames[0])
         resumed = resumed_client_losses(os.path.join(test_dir, "output.txt")) if side == "server" else []
         if resumed:
             tests[test]["peer_resumed_connections"] = resumed

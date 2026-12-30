@@ -2,7 +2,7 @@
 
 package com.ditchoom.http.client
 
-import com.ditchoom.http.Refused
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.api.HttpFailed
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.io.Lent
@@ -18,7 +18,7 @@ internal suspend fun Exchange.readPieces(each: suspend (Lent) -> Unit): Outcome<
         is HttpResult.Incomplete -> Outcome.failed(result.why)
         is HttpResult.NoResponse -> Outcome.failed(result.why)
         is HttpResult.NotSent -> Outcome.failed(result.why)
-        is HttpFailed -> Outcome.failed(Refused(result.status, result.content))
+        is HttpFailed -> Outcome.failed(AnsweredNo(result.status, result.content))
         else -> error("$result")
     }
 

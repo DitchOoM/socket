@@ -26,6 +26,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -286,7 +287,7 @@ class MainActivity : Activity() {
                 var failed = false
                 peer
                     .read(FrameCodec, policy = Deadline.Within(TIMEOUT)) { frame: Frame ->
-                        peer.write(frame, FrameCodec, Deadline.Within(TIMEOUT)).fold({ }, { failed = true })
+                        peer.queue(frame, FrameCodec, Deadline.Within(TIMEOUT)).fold({ }, { failed = true })
                     }.fold({ }, { break })
                 if (failed) break
             }
@@ -299,7 +300,7 @@ class MainActivity : Activity() {
 
     /** A frame sent and received through [FrameCodec] on a TCP link: the codec's encode, the placed decode, and the echo's both. */
     private suspend fun framesRoundTrip(link: TcpConnection) {
-        link.write(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
+        link.queue(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
         link
             .read(
                 FrameCodec,
@@ -310,7 +311,7 @@ class MainActivity : Activity() {
 
     /** The same on a QUIC stream: the echo peer is [echoQuic]'s bytes, so the frame comes back as it went. */
     private suspend fun framesRoundTrip(stream: QuicStream) {
-        stream.send.write(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
+        stream.send.queue(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
         stream.receive
             .read(
                 FrameCodec,

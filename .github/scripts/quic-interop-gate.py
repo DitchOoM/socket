@@ -1576,8 +1576,35 @@ class FrameEncodingErrorFromZeroLengthCidPeer:
         return NotMatched()
 
 
+# The results of a move our client let pass without opening a path, on what the peer told it: no probe is owed.
+REFUSED_BEFORE_A_PROBE = ("PeerForbids", "NoSpareConnectionId")
+MOVED = "Succeeded"
+
+
+def move_never_probed(test_evidence):
+    """Whether a move of ours was tried and not carried without the evidence showing a PATH_CHALLENGE sent for it: the peer
+    was never asked, so nothing it did after is why (runs 52707101044 and 52736480309)."""
+    moves = test_evidence.get("moves", [])
+    if not moves:
+        unmoved = [m["first_unmoved"] for m in test_evidence.get("migrations", []) if "first_unmoved" in m]
+        return any(result not in REFUSED_BEFORE_A_PROBE for result in unmoved)
+    tried = [m for m in moves if m["result"] != MOVED and m["result"] not in REFUSED_BEFORE_A_PROBE]
+    return any(m.get("path_challenges_tx", 0) == 0 for m in tried)
+
+
+def refusing_moves_never_probed(signature):
+    """[signature], matching no run with a move of ours that hung or failed unprobed: ours, whatever else the peer did."""
+    shown = signature.match
+
+    def match(self, test_evidence, peer_role):
+        return NotMatched() if move_never_probed(test_evidence) else shown(self, test_evidence, peer_role)
+
+    signature.match = match
+    return signature
+
+
 SIGNATURES = {
-    s.kind: s
+    s.kind: refusing_moves_never_probed(s)
     for s in (
         PeerExceededStreamLimit,
         PeerChallengeLostBeforeUs,

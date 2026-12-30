@@ -27,7 +27,7 @@ import kotlin.time.Duration
 /**
  * The body of every engine's `closeWrite()`: waits until every write already made has left ([writesLeft]), then runs [block], which ends our direction
  * (close_notify first under TLS, then a FIN) and throws as a write does when the connection is gone, and answers the outcome. A write
- * may still wait after its caller is gone: a codec write is owed when `write` returns ([com.ditchoom.io.ScopedSends.flushed]), and one
+ * may still wait after its caller is gone: a message is in the link's queue when `queue` returns ([com.ditchoom.io.ScopedSends.flushed]), and one
  * that was cancelled with a part out goes on from a copy in the engine's own queue ([writesLeft]). A connection this side closed answers
  * `End.WeClosed`; any other I/O failure ends as a write's does ([linkEnd]); a cancellation is not an outcome.
  */

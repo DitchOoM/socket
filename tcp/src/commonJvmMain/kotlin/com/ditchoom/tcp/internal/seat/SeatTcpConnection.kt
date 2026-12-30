@@ -408,13 +408,13 @@ internal abstract class SeatTcpConnection(
     }
 
     /**
-     * What the caller's close returns at once and the background finishes: the codec writes still owed, each within the
+     * What the caller's close returns at once and the background finishes: what is queued, each message within the
      * connection's own write policy, and then the goodbye (under TLS: close_notify after every byte written), within
      * [goodbyeLimit] counted from the moment the owed writes are gone; then the seat, then the channel.
      */
     override suspend fun close() {
         val limit = goodbyeLimit(writePolicy)
-        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        // What is queued leaves first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) {
             markClosing()
             claim.end()

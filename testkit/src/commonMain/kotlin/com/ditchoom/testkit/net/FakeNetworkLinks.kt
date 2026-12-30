@@ -257,7 +257,7 @@ internal class NetSocket private constructor(
         MemoryLink(DEFAULT_MAX_FRAME_BYTES, {
             wire.leg.load()?.carry(it)
         }, net.clocks.monotonic, net.dispatcher, config.bufferFactory, {
-            // The end follows what this side still owed: a close that returned before its codec writes left must not overtake them.
+            // The end follows what this side still owed: a close that returned before its queued messages left must not overtake them.
             wire.leg.load()?.closed()
         }),
     ),

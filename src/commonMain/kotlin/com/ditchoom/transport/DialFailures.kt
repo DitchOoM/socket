@@ -16,10 +16,10 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**
- * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. [dialed] says where the
- * connect was going when it failed. TCP and QUIC both answer it. Its [kind] is [why]'s.
+ * Nothing was opened, for [why]: refused, no route, no such host, no answer in time, a handshake that failed, an address that was not
+ * allowed, a local port in use. [dialed] says where it was going when it failed. TCP, QUIC and `openUdp` all answer it. Its [kind] is [why]'s.
  */
-class Unreachable
+class NotOpened
     @InternalSocketApi
     constructor(
         val why: TransportFailure,
@@ -33,11 +33,11 @@ class Unreachable
             out.put("dialed", Shown(dialed.toString()))
         }
 
-        override fun equals(other: Any?): Boolean = other is Unreachable && why == other.why && dialed == other.dialed
+        override fun equals(other: Any?): Boolean = other is NotOpened && why == other.why && dialed == other.dialed
 
         override fun hashCode(): Int = 31 * why.hashCode() + dialed.hashCode()
 
-        override fun toString(): String = "Failure/Socket/Unreachable($why at $dialed)"
+        override fun toString(): String = "Failure/Socket/NotOpened($why at $dialed)"
     }
 
 /** A server took no connection from a peer, for [why]: the connection was prepared and failed, or the peer was already gone. */
@@ -125,7 +125,7 @@ sealed interface TrustFailure : RefusalEvidence.OurVerdict {
         }
 }
 
-/** No server was bound at [at], for [why]: the port is in use, say, or not this process's to take. TCP and QUIC both answer it. */
+/** Nothing was bound at [at], for [why]: the port is in use, say, or not this process's to take. TCP, QUIC and `bindUdp` all answer it. */
 class NotBound
     @InternalSocketApi
     constructor(

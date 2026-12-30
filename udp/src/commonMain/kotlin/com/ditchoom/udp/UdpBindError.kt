@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.BindTo
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.outcome.Value
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Why [UdpSocket.bind] or [UdpSocket.bindMulticast] could not bind the requested local endpoint, as a
@@ -16,7 +17,10 @@ import com.ditchoom.outcome.Value
  * Where a backend reduces the errno to a type or a name before this library sees it (Node), the
  * member is still the contract and [errno][ERRNO_NOT_SURFACED] is what the number carries. The JDK's
  * phrase renders one errno, so on JVM/Android the member carries the host's number for it.
+ *
+ * An engine's own words: an app reads the [com.ditchoom.transport.TransportFailure] of [com.ditchoom.transport.NotBound].
  */
+@InternalSocketApi
 sealed interface UdpBindError {
     /** Another socket holds the requested address and port (`EADDRINUSE`). */
     @Value
@@ -79,6 +83,7 @@ sealed interface UdpBindError {
  * Thrown by [UdpSocket.bind] and [UdpSocket.bindMulticast] when the local endpoint could not be bound.
  * [at] is the endpoint that was asked of the kernel and [error] says why, as a value a caller can branch on.
  */
+@InternalSocketApi
 class UdpBindException(
     val at: BindTo,
     val error: UdpBindError,

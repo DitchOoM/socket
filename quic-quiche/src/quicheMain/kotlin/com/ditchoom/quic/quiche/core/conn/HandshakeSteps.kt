@@ -7,7 +7,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
-import com.ditchoom.quic.quiche.core.life.PeerKnown
 import com.ditchoom.quic.quiche.core.life.Refusal
 import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.sched.SendRecord
@@ -125,6 +124,7 @@ private fun ConnParts.report(
     now: Nanos,
     paths: Paths,
 ) {
+    life.proof.handshakeCompleted()
     slots.datagrams.wake(now)
     slots.qlog.established()
     val report = handshake.report(now, paths.read(), outcome(), slots.datagrams)
@@ -189,12 +189,11 @@ internal fun ConnParts.firstFlight(): FlightGate =
             }
     }
 
-/** A client is done with its check of the server, which is [known] by it: output held for it leaves. */
-internal fun ConnParts.serverPassed(known: PeerKnown) =
+/** A client is done with its check of the server: output held for it leaves. */
+internal fun ConnParts.serverPassed() =
     when (val r = slots.resumption) {
         is Resumption.Server -> Unit
         is Resumption.Client -> {
-            life.serverPassed(known)
             r.session.checked()
             when (val early = r.early) {
                 is EarlyPlan.None -> Unit

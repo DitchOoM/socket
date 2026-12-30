@@ -2,8 +2,12 @@ package docsamples
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 
 // Names the guide's samples use without defining: a value of the reader's own, or one of their functions.
 
@@ -23,6 +27,23 @@ object PingEncoder : Encoder<Ping> {
     ) {
         buffer.writeInt(value.sequence)
     }
+}
+
+object PingCodec : Codec<Ping> {
+    override val wireSize: WireSize = WireSize.exact(4.bytes)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Ping,
+        context: EncodeContext,
+    ) {
+        buffer.writeInt(value.sequence)
+    }
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Ping = Ping(buffer.readInt())
 }
 
 fun spkiOf(der: ReadBuffer): String = ""

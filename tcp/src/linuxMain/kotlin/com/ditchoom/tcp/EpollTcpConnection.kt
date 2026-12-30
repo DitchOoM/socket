@@ -467,7 +467,7 @@ internal abstract class EpollTcpConnection(
      * throw away what it has not read. The loop does all of it; the caller's close returns at once.
      */
     override suspend fun close() =
-        // Codec writes still owed leave first, in the background; then the link closes.
+        // What is queued leaves first, in the background; then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) {
             scopedReads.askedClose(CloseWaits.Nothing)
             val hadSocket = beginClosing()

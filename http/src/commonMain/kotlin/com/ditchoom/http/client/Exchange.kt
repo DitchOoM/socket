@@ -17,7 +17,6 @@ import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
 import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.Redirects
-import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Silent
 import com.ditchoom.http.Status

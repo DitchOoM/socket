@@ -13,8 +13,8 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.io.queue
 import com.ditchoom.io.readEach
-import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -77,7 +77,7 @@ class FakeNetworkLargeWriteTests {
                 }
             }
             bound.await()
-            net.connectTcp(Dial("big.test", 7100), config) { write(Fill(LARGE), FillCodec) }
+            net.connectTcp(Dial("big.test", 7100), config) { queue(Fill(LARGE), FillCodec) }
             val (total, end) = got.await()
             assertEquals(End.PeerFinished, end)
             assertEquals(LARGE, total)

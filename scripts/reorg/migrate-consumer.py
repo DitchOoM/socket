@@ -16,6 +16,7 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kotlin_calls  # noqa: E402
 import kotlin_opens  # noqa: E402
+import kotlin_queue  # noqa: E402
 
 MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../docs/migration/5.0-reorg.tsv")
 SKIP = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules"}
@@ -31,7 +32,7 @@ class Always(str):
 
 
 def load():
-    names, artifacts, builders, exprs, reports = {}, {}, defaultdict(dict), {}, {}
+    names, artifacts, builders, exprs, reports, calls = {}, {}, defaultdict(dict), {}, {}, {}
     for line in open(MAP, encoding="utf-8"):
         if line.startswith(("#", "kind\t")) or not line.strip():
             continue
@@ -52,15 +53,20 @@ def load():
         elif kind == "report":
             # ServerSocket.allocate(	ServerSocket.bind(…): text the map cannot rewrite, reported where it is found.
             reports[old] = new
+        elif kind == "call":
+            # A call whose text did not change and whose meaning did: rewritten by code of its own, which says [new] where it cannot tell.
+            calls[old] = new
         elif "<" not in old:
             names[old] = new
-    return names, artifacts, builders, exprs, reports
+    return names, artifacts, builders, exprs, reports, calls
 
 
 # The TCP names (scripts/reorg/tcp-names.py): ClientSocket became TcpConnection, ServerSocket TcpListener, and every name
 # that carries them followed, so a row that ends at the old name with these parts replaced is a rename of text too.
 TCP_PARTS = (("ClientToServerSocket", "TcpClientConnection"), ("ClientSocket", "TcpConnection"), ("ServerSocket", "TcpListener"))
 TCP_EXPLICIT = {"NWClientSocketWrapper": "NWTcpConnection", "NWServerWrapper": "NWTcpListener", "QuicOptions": "QuicClientOptions"}
+# Names that only changed their word: a rename of text, short uses included.
+WORDS = {"Unreachable": "NotOpened", "connectUdp": "openUdp"}
 
 
 def tcp_name(simple):
@@ -74,7 +80,7 @@ def tcp_name(simple):
 def moved(old, new):
     """Only the package changed, or the name is one of the TCP renames: what a rename of text gets right."""
     o, n = old.rpartition(".")[2], new.rpartition(".")[2]
-    return o == n or tcp_name(o) == n
+    return o == n or tcp_name(o) == n or WORDS.get(o) == n
 
 
 def say(new):
@@ -93,7 +99,7 @@ def alternatives(names):
 
 
 def main(root, dry):
-    names, artifacts, builders, exprs, reports = load()
+    names, artifacts, builders, exprs, reports, calls = load()
     expr = re.compile(rf"(?<![\w.])({alternatives(exprs)})(?![\w$])") if exprs else None
     name = re.compile(rf"(?<![\w.])({alternatives(names)})(?![\w$])")
     coordinate = re.compile(rf"({alternatives(a for a in artifacts if ' ' not in a)})(?![\w-])")
@@ -121,6 +127,7 @@ def main(root, dry):
                 text = kotlin_opens.place_todos(kotlin_calls.rewrite_copies(text, builders, path, manual))
                 text = kotlin_calls.rewrite_receiver_blocks(text)
                 text = kotlin_opens.place_todos(text)
+                text = kotlin_queue.rewrite_queue(text, path, manual, calls["ByteOut.write(value, codec)"])
                 if expr:
                     text = expr.sub(lambda m: exprs[m.group(1)], text)
             out = []
@@ -149,7 +156,11 @@ def main(root, dry):
             result = "\n".join(out)
             if renamed:
                 # the file imported or spelled a TCP type that changed its name: its short uses follow
-                short = re.compile(rf"(?<![\w.$])({alternatives(renamed)})(?![\w$])")
+                # a function is also called on an owner (`owner.connectUdp(...)`), a type stands behind no dot
+                called = [o for o in renamed if o[0].islower()]
+                behind_no_dot = [o for o in renamed if o not in called]
+                parts = ([rf"(?<!\.)(?:{alternatives(behind_no_dot)})"] if behind_no_dot else []) + ([alternatives(called)] if called else [])
+                short = re.compile(rf"(?<![\w$])({'|'.join(parts)})(?![\w$])")
                 literal = re.compile(r'("(?:[^"\\\n]|\\.)*")')  # a string's text is the consumer's own: left alone
                 result = "\n".join("".join(part if i % 2 else short.sub(lambda m: renamed[m.group(1)], part)
                                             for i, part in enumerate(literal.split(line))) for line in result.split("\n"))

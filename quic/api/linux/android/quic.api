@@ -4100,6 +4100,10 @@ public final class com/ditchoom/quic/SizedEncoder$DefaultImpls {
 	public static fun wireSize-fFbuUVc (Lcom/ditchoom/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
+public abstract interface class com/ditchoom/quic/SocketOpenRefused {
+	public abstract fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+}
+
 public abstract interface class com/ditchoom/quic/StandbyLinkChange {
 }
 

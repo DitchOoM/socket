@@ -37,12 +37,12 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
@@ -235,7 +235,7 @@ internal suspend fun bootstrapped(
         throw e
     } catch (e: Http3TransportException) {
         withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
-        return Outcome.failed(Unreachable(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("HTTP/3 setup: $e")), dialed))
+        return Outcome.failed(NotOpened(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("HTTP/3 setup: $e")), dialed))
     }
 }
 

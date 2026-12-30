@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.quiche.caughtSaying
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.shortModel
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Observer
@@ -55,7 +55,7 @@ class RealEdgeWatchModel : EdgeWatchModel() {
 
     override fun end() {
         if (edge.wantsTotals()) edge.totals(1, 1)
-        edge.ended(End.PeerFinished)
+        edge.ended(ConnEnd.Released)
     }
 
     override fun handlerThrew() = edge.threw(IllegalStateException("the app's"), 1, 1)

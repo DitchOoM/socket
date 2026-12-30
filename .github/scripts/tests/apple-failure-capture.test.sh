@@ -528,11 +528,11 @@ for f in sorted(glob.glob(sys.argv[1] + "/*.yaml")):
         q, log = re.search(r'quiet-minutes: "(\d+)"', w), re.search(r"quiet-log: (\S.*)", w)
         if "hang-budget-minutes" in w or not q or int(q[1]) < 15 or not log: bad.append(f"{f}: a clock, or silence without a log"); continue
         name = log[1].replace("${{ runner.temp }}", "$RUNNER_TEMP")
-        if not re.search(r"(stamp \"|tee -a )" + re.escape(name), t[m.end():]): bad.append(f"no later step writes {name}")
-print("; ".join(bad) or ("ok" if seen == 4 else f"{seen} watchdogs, expected 4"))
+        if not re.search(r"(stamp \"|tee -a |timing-loop\.py .*\\\n +--log \")" + re.escape(name), t[m.end():]): bad.append(f"no later step writes {name}")
+print("; ".join(bad) or ("ok" if seen == 5 else f"{seen} watchdogs, expected 5"))
 PY
 )"
-  [ "$pins" = ok ] && ok "workflows: the four watchdogs wait for silence in the log their step writes" || bad "workflows: $pins"
+  [ "$pins" = ok ] && ok "workflows: the five watchdogs wait for silence in the log their step writes" || bad "workflows: $pins"
 fi
 
 echo "---"

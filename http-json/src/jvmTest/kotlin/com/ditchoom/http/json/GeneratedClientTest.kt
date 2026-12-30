@@ -3,8 +3,8 @@ package com.ditchoom.http.json
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.Origin
-import com.ditchoom.http.Refused
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.body
@@ -181,7 +181,7 @@ class GeneratedClientTest {
             val shown =
                 api.item(9).fold(
                     ok = { it.name },
-                    no = { why -> "${(why as Refused).status} ${why.evidence.body(Bodies.Text, http.buffers).value()}" },
+                    no = { why -> "${(why as AnsweredNo).status} ${why.evidence.body(Bodies.Text, http.buffers).value()}" },
                 )
             assertEquals("""404 {"error":"no item"}""", shown)
         }

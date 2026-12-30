@@ -43,7 +43,7 @@ val (status, text) = connectHttp3(Quiche, Origin.Https("example.com", 443)) {
         body.readEach { text.append(readString()) } // `body` is a ByteIn: every read verb works on it
         status to text.toString()
     }
-}.orReturn { return Outcome.failed(it) }   // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
+}.orReturn { return Outcome.failed(it) }   // QuicRejected, Untrusted, NoCommonProtocol, NotOpened
 ```
 
 For large or streamed responses, read the DATA frames as they arrive with `body.readEach { readInto(out) }` (the bytes are lent, so

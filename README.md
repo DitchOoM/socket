@@ -87,7 +87,7 @@ val reply = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }
 }
-reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
+reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, NotOpened
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener). `identity` is the TlsIdentity a TCP server takes.
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(identity)) {
@@ -178,7 +178,7 @@ val response: Outcome<String> =
     connectTcp(Dial("example.com", 443), tls = tlsConfig) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
-    }.orReturn { return Outcome.failed(it) }                    // Unreachable, Untrusted, NoCommonProtocol
+    }.orReturn { return Outcome.failed(it) }                    // NotOpened, Untrusted, NoCommonProtocol
 ```
 
 A socket exists only inside its block, as a file does inside `fs.read { }`: the block runs with the socket as its receiver and the socket
@@ -195,7 +195,7 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) { read { readString() } }.
     { text -> println(text) },
     { why ->
         when (why) {
-            is Unreachable -> println("retry later: ${why.why}")        // refused, no route, timed out, unknown host
+            is NotOpened -> println("retry later: ${why.why}")        // refused, no route, timed out, unknown host
             is Untrusted -> println("not trusted: ${why.why}")          // the server's certificate was not trusted
             is NoCommonProtocol -> println("no ALPN: ${why.offered}")   // ALPN: the server speaks none of these
             else -> println(why)

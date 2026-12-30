@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -69,7 +69,7 @@ class TlsHandshakeBoundTests {
                         clock.advance(budget + 1.seconds)
                         withTimeout(20.seconds) { dial.await() }
                     }
-                val unreachable = assertIs<Unreachable>(why, "was $why")
+                val unreachable = assertIs<NotOpened>(why, "was $why")
                 val timeout = assertIs<TransportFailure.Timeout.Connect>(unreachable.why, "was ${unreachable.why}")
                 kotlin.test.assertEquals(budget, timeout.deadline)
             } finally {

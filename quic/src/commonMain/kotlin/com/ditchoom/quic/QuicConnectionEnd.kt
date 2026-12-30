@@ -151,8 +151,8 @@ sealed interface QuicConnectionEnd {
 
             /**
              * The server, checked and known, closed the open connection with TLS [alert]: it refuses this client's certificate, or that it
-             * has none, with [reason] as its words. A server says so only after its handshake with the client completed, so the connect had
-             * returned; the next connection ends the same way until the certificate changes.
+             * has none, with [reason] as its words. A server says so only after its handshake with the client completed, so the
+             * connect hands the connection over, open or already ended so; the next connection ends the same way until the certificate changes.
              */
             @Value
             class Ours

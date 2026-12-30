@@ -2,10 +2,10 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.Method
-import com.ditchoom.http.Refused
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpResult
@@ -37,7 +37,7 @@ class StepTest {
         ): CallResult<R> {
             val first = attempt.run()
             val why = (first as? CallResult.Failed)?.failure
-            if ((why as? Refused)?.status != Status.Unauthorized) return first
+            if ((why as? AnsweredNo)?.status != Status.Unauthorized) return first
             token++
             return attempt.run()
         }

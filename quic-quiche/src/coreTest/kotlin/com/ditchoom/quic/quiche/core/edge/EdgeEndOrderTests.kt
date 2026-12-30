@@ -67,7 +67,7 @@ class EdgeEndOrderTests {
             edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.NotCompleted)
             val seen = assertIs<Seen.Failed>(accept.await())
             assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError), seen.reason)
-            assertEquals<ConnectionPhase>(ConnectionPhase.Closed(seen.reason), seen.state)
+            assertEquals(seen.reason, assertIs<ConnectionPhase.Closed>(seen.state).end)
         }
 
     @Test

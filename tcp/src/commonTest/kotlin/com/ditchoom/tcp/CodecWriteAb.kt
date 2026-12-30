@@ -27,6 +27,7 @@ import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
+import com.ditchoom.io.queue
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
@@ -292,7 +293,7 @@ class CodecWriteAb {
                         v.link.write(scratch).fold({ }, { error("$it") })
                     }
                 } else {
-                    for (i in 0 until burst) v.link.write(i, codec).fold({ }, { error("$it") })
+                    for (i in 0 until burst) v.link.queue(i, codec).fold({ }, { error("$it") })
                     v.link.flush().fold({ }, { error("$it") })
                 }
                 val first = if (burst == 1) null else acks.receive()

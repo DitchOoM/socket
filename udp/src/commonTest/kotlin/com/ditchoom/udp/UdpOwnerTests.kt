@@ -31,7 +31,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * `bindUdp`, `connectUdp` and the datagram link on real sockets, on every platform: what an owner ends, and what the three forms
+ * `bindUdp`, `openUdp` and the datagram link on real sockets, on every platform: what an owner ends, and what the three forms
  * answer. No timing: each assertion follows a result.
  */
 class UdpOwnerTests {
@@ -58,7 +58,7 @@ class UdpOwnerTests {
             val server = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             val client =
                 assertNotNull(
-                    okOf(owner.connectUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))),
+                    okOf(owner.openUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))),
                 )
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
             assertFalse(client.isOpen)
@@ -84,7 +84,7 @@ class UdpOwnerTests {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             assertSame(ShutdownReport.Clean, owner.shutdown())
             assertIs<ScopeEnded>(failureOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
-            assertIs<ScopeEnded>(failureOf(owner.connectUdp(Dial("127.0.0.1", 9), from = BindTo.loopback(LocalPort.Ephemeral))))
+            assertIs<ScopeEnded>(failureOf(owner.openUdp(Dial("127.0.0.1", 9), from = BindTo.loopback(LocalPort.Ephemeral))))
         }
 
     @Test

@@ -28,9 +28,10 @@ import kotlin.time.Duration.Companion.seconds
 class TcpFrameHandlerTests {
     private suspend fun readTicks(
         wire: Wire,
-        codec: TickCodec,
         count: Int,
     ): List<Int> {
+        // The client's own: a TickCodec decodes into one Tick it keeps, and the server's decodes at the same time.
+        val codec = TickCodec()
         val ids = ArrayList<Int>()
         repeat(count) {
             wire.client
@@ -65,7 +66,7 @@ class TcpFrameHandlerTests {
                             codec,
                         ).orReturn { error("send $it") }
                 }
-                assertEquals((1..20).toList(), withTimeout(10.seconds) { readTicks(wire, codec, 20) })
+                assertEquals((1..20).toList(), withTimeout(10.seconds) { readTicks(wire, 20) })
                 assertEquals((1..20).toList(), seen)
             } finally {
                 wire.close()
@@ -103,7 +104,7 @@ class TcpFrameHandlerTests {
                 whole.setLimit(total)
                 withTimeout(10.seconds) { sawPartial.await() }
                 wire.client.write(whole).orReturn { error("send $it") }
-                assertEquals(listOf(7), withTimeout(10.seconds) { readTicks(wire, codec, 1) })
+                assertEquals(listOf(7), withTimeout(10.seconds) { readTicks(wire, 1) })
                 assertEquals(1, calls)
             } finally {
                 wire.close()

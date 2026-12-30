@@ -219,7 +219,7 @@ abstract class DialOpen<V>(
 @OptIn(InternalOutcomeApi::class)
 internal fun dialRepeat(why: Failure): Repeat =
     when (why) {
-        is Unreachable ->
+        is NotOpened ->
             when (val failure = why.why) {
                 is TransportFailure.Connect.AccessDenied,
                 is TransportFailure.Tls.NoApplicationProtocol,

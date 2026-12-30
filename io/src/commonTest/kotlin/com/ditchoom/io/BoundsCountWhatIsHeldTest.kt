@@ -88,7 +88,7 @@ class BoundsCountWhatIsHeldTest {
                 }
             // One message may carry the total past the high mark, and it lies in a run of its own.
             assertBoundIsHeld("a link's unsent writes", held, bound = budget.highBytes.bytes, beside = budget.runBytes.bytes) {
-                val writer = launch { repeat(200) { out.write(it, OverAThirdOfARun).fold({}, { fail("$it") }) } }
+                val writer = launch { repeat(200) { out.queue(it, OverAThirdOfARun).fold({}, { fail("$it") }) } }
                 advanceUntilIdle()
                 route.opened.complete(Unit)
                 advanceUntilIdle()

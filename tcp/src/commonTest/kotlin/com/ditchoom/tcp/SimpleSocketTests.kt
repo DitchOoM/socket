@@ -19,10 +19,10 @@ import com.ditchoom.tcp.harness.HarnessConfig
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.connectTcp
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.byteStream
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
@@ -65,7 +65,7 @@ class SimpleSocketTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why)
+            assertIs<TransportFailure.Timeout>(assertIs<NotOpened>(why).why)
         }
 
     @Test

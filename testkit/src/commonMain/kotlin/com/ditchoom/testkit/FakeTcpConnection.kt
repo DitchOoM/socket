@@ -110,7 +110,7 @@ open class FakeTcpConnection internal constructor(
     /** A FIN: sends fail from now on, and reads go on. A closed socket has nothing left to end. */
     override suspend fun closeWrite(): Outcome<Unit> {
         if (!open) return Outcome.failed(End.WeClosed(EndCode.None))
-        // As every engine's closeWrite: what a codec write still owes leaves before our direction ends.
+        // As every engine's closeWrite: what is queued leaves before our direction ends.
         val owed = link.scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(owed)
         link.finishSends()

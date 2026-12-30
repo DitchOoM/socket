@@ -269,13 +269,27 @@ abstract interface com.ditchoom.io.testkit/PeerDrivenRig : com.ditchoom.io.testk
 }
 
 sealed interface com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue|null[0]
-    final object CanBeForced : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced|null[0]
+    final class CanBeForced : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced|null[0]
+        constructor <init>(kotlin/Int, kotlin.coroutines/CoroutineContext) // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.<init>|<init>(kotlin.Int;kotlin.coroutines.CoroutineContext){}[0]
+
+        final val bound // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.bound|{}bound[0]
+            final fun <get-bound>(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.bound.<get-bound>|<get-bound>(){}[0]
+        final val undrained // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.undrained|{}undrained[0]
+            final fun <get-undrained>(): kotlin.coroutines/CoroutineContext // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.undrained.<get-undrained>|<get-undrained>(){}[0]
+
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.CanBeForced.toString|toString(){}[0]
     }
 
-    final object CanBeForcedRoomIsAnotherRigs : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs|null[0]
+    final class CanBeForcedRoomIsAnotherRigs : com.ditchoom.io.testkit.contract/FullQueue { // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs|null[0]
+        constructor <init>(kotlin/Int, kotlin.coroutines/CoroutineContext) // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.<init>|<init>(kotlin.Int;kotlin.coroutines.CoroutineContext){}[0]
+
+        final val bound // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.bound|{}bound[0]
+            final fun <get-bound>(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.bound.<get-bound>|<get-bound>(){}[0]
+        final val undrained // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.undrained|{}undrained[0]
+            final fun <get-undrained>(): kotlin.coroutines/CoroutineContext // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.undrained.<get-undrained>|<get-undrained>(){}[0]
+
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.testkit.contract/FullQueue.CanBeForcedRoomIsAnotherRigs.toString|toString(){}[0]
@@ -1684,7 +1698,7 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/LimitedMessagePair<#A, #B>>) // com.ditchoom.io.testkit.contract/MessageStreamContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.LimitedMessagePair<1:0,1:1>>){}[0]
 
     // Targets: [apple]
-    final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
+    final fun aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt|aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
 
     // Targets: [apple]
     final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt() // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
@@ -1708,7 +1722,7 @@ abstract class <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> com.ditchoom.io
     final fun whatAReadLeavesIsTheNextReads() // com.ditchoom.io.testkit.contract/MessageStreamContract.whatAReadLeavesIsTheNextReads|whatAReadLeavesIsTheNextReads(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
+    final fun aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt|aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/MessageStreamContract.aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt|aWriteLargerThanThePeersMaximumGoesOutAsMessagesNoLargerThanIt(){}[0]
@@ -1745,9 +1759,6 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aCloseUnderAWriteNeverEndsAPartOfAMessage() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCloseUnderAWriteNeverEndsAPartOfAMessage|aCloseUnderAWriteNeverEndsAPartOfAMessage(){}[0]
 
     // Targets: [apple]
-    final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
-
-    // Targets: [apple]
     final fun aFinishAfterACancelledWriteNeverEndsAPartOfAMessage() // com.ditchoom.io.testkit.contract/BidiStreamContract.aFinishAfterACancelledWriteNeverEndsAPartOfAMessage|aFinishAfterACancelledWriteNeverEndsAPartOfAMessage(){}[0]
 
     // Targets: [apple]
@@ -1763,7 +1774,16 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone() // com.ditchoom.io.testkit.contract/BidiStreamContract.aFinishCancelledWhileItWaitsLeavesTheWriteAlone|aFinishCancelledWhileItWaitsLeavesTheWriteAlone(){}[0]
 
     // Targets: [apple]
+    final fun aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt|aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
+
+    // Targets: [apple]
+    final fun aValueAfterCloseWriteFailsWeFinished() // com.ditchoom.io.testkit.contract/BidiStreamContract.aValueAfterCloseWriteFailsWeFinished|aValueAfterCloseWriteFailsWeFinished(){}[0]
+
+    // Targets: [apple]
     final fun aWriteAfterACancelledOneNeverFollowsAPartOfIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteAfterACancelledOneNeverFollowsAPartOfIt|aWriteAfterACancelledOneNeverFollowsAPartOfIt(){}[0]
+
+    // Targets: [apple]
+    final fun aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder|aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder(){}[0]
 
     // Targets: [apple]
     final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt() // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt|aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(){}[0]
@@ -1823,9 +1843,6 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aCloseUnderAWriteNeverEndsAPartOfAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCloseUnderAWriteNeverEndsAPartOfAMessage|aCloseUnderAWriteNeverEndsAPartOfAMessage(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt|aCodecWriteIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun aFinishAfterACancelledWriteNeverEndsAPartOfAMessage(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aFinishAfterACancelledWriteNeverEndsAPartOfAMessage|aFinishAfterACancelledWriteNeverEndsAPartOfAMessage(){}[0]
 
     // Targets: [js, wasmJs]
@@ -1841,7 +1858,16 @@ abstract class com.ditchoom.io.testkit.contract/BidiStreamContract { // com.ditc
     final fun aFinishCancelledWhileItWaitsLeavesTheWriteAlone(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aFinishCancelledWhileItWaitsLeavesTheWriteAlone|aFinishCancelledWhileItWaitsLeavesTheWriteAlone(){}[0]
 
     // Targets: [js, wasmJs]
+    final fun aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt|aQueuedMessageIsDeliveredBeforeTheFinThatFollowsIt(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aValueAfterCloseWriteFailsWeFinished(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aValueAfterCloseWriteFailsWeFinished|aValueAfterCloseWriteFailsWeFinished(){}[0]
+
+    // Targets: [js, wasmJs]
     final fun aWriteAfterACancelledOneNeverFollowsAPartOfIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteAfterACancelledOneNeverFollowsAPartOfIt|aWriteAfterACancelledOneNeverFollowsAPartOfIt(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder|aWriteAndAFlushHandOverWhatWasQueuedBeforeThemInOrder(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamContract.aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt|aWriteMadeWhileAnotherIsBuiltDoesNotWaitForIt(){}[0]
@@ -2245,6 +2271,12 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay() // com.ditchoom.io.testkit/FileContract.aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay|aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(){}[0]
 
     // Targets: [apple]
+    final fun aQueueAFileRefusesSaysSoItself() // com.ditchoom.io.testkit/FileContract.aQueueAFileRefusesSaysSoItself|aQueueAFileRefusesSaysSoItself(){}[0]
+
+    // Targets: [apple]
+    final fun aQueuedValueIsInTheFileWhenQueueAnswers() // com.ditchoom.io.testkit/FileContract.aQueuedValueIsInTheFileWhenQueueAnswers|aQueuedValueIsInTheFileWhenQueueAnswers(){}[0]
+
+    // Targets: [apple]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes() // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
 
     // Targets: [apple]
@@ -2366,6 +2398,12 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
 
     // Targets: [js, wasmJs]
     final fun aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay|aMoveThatSomethingIsInTheWayOfNamesWhatIsInTheWay(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aQueueAFileRefusesSaysSoItself(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aQueueAFileRefusesSaysSoItself|aQueueAFileRefusesSaysSoItself(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aQueuedValueIsInTheFileWhenQueueAnswers(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aQueuedValueIsInTheFileWhenQueueAnswers|aQueuedValueIsInTheFileWhenQueueAnswers(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]

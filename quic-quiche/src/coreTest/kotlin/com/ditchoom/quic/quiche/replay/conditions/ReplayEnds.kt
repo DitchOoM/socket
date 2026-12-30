@@ -108,6 +108,8 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.quic.quiche.loadNamedAnchors
+import com.ditchoom.quic.quiche.namedAnchors
 import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.TraceMemory
@@ -298,6 +300,9 @@ internal suspend fun replayClient(
     val config = api.configNew(QUIC_V1)
     encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), ceiling)
+    // The authorities the options name, as a connect loads them: without them no server passes a check of its chain.
+    val authorities = namedAnchors(options)
+    if (authorities.isNotEmpty()) loadNamedAnchors(api, config, authorities, factory)
     val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)
     val peer = peerKey.encodeToNative(factory)

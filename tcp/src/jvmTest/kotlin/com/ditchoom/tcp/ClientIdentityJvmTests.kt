@@ -13,11 +13,11 @@ import com.ditchoom.testkit.DeadlineMeter
 import com.ditchoom.testkit.metered
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.PeerCertificates
@@ -121,7 +121,7 @@ class ClientIdentityJvmTests {
                         config(TlsConfig.Insecure.withClientIdentity(bad)),
                     ) { }
                         .fold({ null }, { it })
-                val reason = assertIs<Unreachable>(failure).why
+                val reason = assertIs<NotOpened>(failure).why
                 assertIs<TransportFailure.Tls.IdentityUnusable>(reason)
             }
         }

@@ -47,7 +47,7 @@ class RetryTableTest {
 
     @OptIn(InternalSocketApi::class)
     private fun refusedBy(alert: TlsAlert): Failure =
-        com.ditchoom.transport.Unreachable(
+        com.ditchoom.transport.NotOpened(
             TlsFault.RefusedByPeer(alert, TlsIoPhase.Handshake),
             Dialed.Target(Dial("example.test", 443)),
         )

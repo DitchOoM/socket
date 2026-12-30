@@ -9,10 +9,10 @@ import com.ditchoom.transport.DialAnswer
 import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.DialRefusal
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -39,7 +39,7 @@ class FakeNetworkDialCheckTests {
     private suspend fun FakeNetwork.whyNot(
         host: String,
         config: TransportConfig,
-    ): TransportFailure = connectTcp(Dial(host, 80), config) { }.fold({ error("connected") }, { assertIs<Unreachable>(it).why })
+    ): TransportFailure = connectTcp(Dial(host, 80), config) { }.fold({ error("connected") }, { assertIs<NotOpened>(it).why })
 
     @Test
     fun anAllowedAddressAfterARefusedOneIsDialledOnce() =

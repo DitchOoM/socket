@@ -78,7 +78,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.OnePeerDatagramChannel
-import com.ditchoom.udp.connectUdp
+import com.ditchoom.udp.openUdp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
@@ -97,10 +97,10 @@ internal fun interface UdpTargetOpener {
     ): Outcome<OnePeerDatagramChannel>
 
     companion object {
-        /** [connectUdp]. The channel drops a packet over [LONGEST_FROM_TARGET], a jumbo frame's: no datagram of the connection carries it. */
+        /** [openUdp]. The channel drops a packet over [LONGEST_FROM_TARGET], a jumbo frame's: no datagram of the connection carries it. */
         val Udp =
             UdpTargetOpener { scope, target, config ->
-                scope.connectUdp(target, receiveBufferSize = LONGEST_FROM_TARGET, config = config)
+                scope.openUdp(target, receiveBufferSize = LONGEST_FROM_TARGET, config = config)
             }
 
         private val LONGEST_FROM_TARGET: ByteCount = 9_216.bytes

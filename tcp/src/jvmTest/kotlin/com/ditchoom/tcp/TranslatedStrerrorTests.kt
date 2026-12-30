@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -78,7 +78,7 @@ object RefusedChild {
     fun main(args: Array<String>) {
         val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
         val why = kotlinx.coroutines.runBlocking { dialFailure("127.0.0.1", port) }
-        val failure = assertIs<Unreachable>(why).why
+        val failure = assertIs<NotOpened>(why).why
         val name = if (failure is TransportFailure.Connect.Refused) "Connect.Refused" else failure::class.simpleName
         val message =
             try {

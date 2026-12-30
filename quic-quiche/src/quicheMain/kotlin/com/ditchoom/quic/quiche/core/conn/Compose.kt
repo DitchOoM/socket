@@ -12,6 +12,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
 import com.ditchoom.quic.quiche.core.life.Linger
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
+import com.ditchoom.quic.quiche.core.life.ServerProof
 import com.ditchoom.quic.quiche.core.life.localStall
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.path.ClientPaths
@@ -56,7 +58,7 @@ internal sealed interface ConnSide {
      * its server's session ticket through one of its loop's [scratch] slots; what it took from its stores, [kept], goes
      * back if it never sent; its server's NEW_TOKEN token goes to [tokens]; its loop's sockets are asked through [ask]; a handshake
      * the system refused every send of is judged by [access]; its server's certificates are copied at completion as
-     * [chain] says; its path's silence is watched as [silence] says; its 0-RTT bytes are kept for a replay as [early] says.
+     * [chain] says, and it is checked by whom [checkedBy] says; its path's silence is watched as [silence] says; its 0-RTT bytes are kept for a replay as [early] says.
      */
     class Client(
         val ids: SystemEntropy,
@@ -69,6 +71,7 @@ internal sealed interface ConnSide {
         val chain: ChainSource,
         val silence: SilenceRule,
         val early: EarlyPlan,
+        val checkedBy: ServerCheckedBy,
     ) : ConnSide
 
     /** A server hands its peer the ids its loop routes to it. */
@@ -242,6 +245,7 @@ private fun composed(
                     rules.close,
                     memory.factory,
                     flight.actions,
+                    ServerProof(side.checkedBy()),
                 ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory, counts.facts),
             streams =
@@ -302,6 +306,12 @@ private fun ConnSide.chainSource(): ChainSource =
     when (this) {
         is ConnSide.Client -> chain
         is ConnSide.Server -> ChainSource.NotAsked
+    }
+
+private fun ConnSide.checkedBy(): ServerCheckedBy =
+    when (this) {
+        is ConnSide.Client -> checkedBy
+        is ConnSide.Server -> ServerCheckedBy.Nobody
     }
 
 private fun ConnSide.earlyCopy(): EarlyCopy =

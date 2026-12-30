@@ -206,6 +206,7 @@ internal class ClientParts(
                         w.tickets.wonUnder(),
                         nativeOf(w.memory.factory()),
                     ),
+                    serverCheckedBy(w.options, chainSource),
                 ),
             address =
                 ConnAddress(

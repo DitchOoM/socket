@@ -89,7 +89,7 @@ internal class Readers private constructor(
     private val http: Attempt<*>,
 ) {
     fun answersFor(failure: Failure): Answers {
-        // What a transport's exception carries: a dial or a link that it ended is an [Unreachable] or an [End], which have rows of their own.
+        // What a transport's exception carries: a dial or a link that it ended is a [NotOpened] or an [End], which have rows of their own.
         if (failure is TransportFailure || failure is TcpFailure) {
             val race = if (failure is TransportFailure) "${AttemptVerdict.of(TransportException(failure))}" else Answers.NONE
             return Answers(

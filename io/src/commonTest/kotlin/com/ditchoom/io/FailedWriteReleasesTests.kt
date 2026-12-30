@@ -281,7 +281,7 @@ class FailedWriteReleasesTests {
             assertEquals(0L, out())
         }
 
-    // ---- the batched path: write(value, codec) ----------------------------------------------------------------------
+    // ---- the batched path: queue(value, codec) ----------------------------------------------------------------------
 
     private class Message(
         val size: Int,
@@ -321,13 +321,13 @@ class FailedWriteReleasesTests {
         runTest {
             val route = ParkedRoute()
             val link = link(route, budget)
-            launch { link.write(1, Message(64)) }
+            launch { link.queue(1, Message(64)) }
             runCurrent()
             assertTrue(route.entered.isCompleted)
             route.end(LinkEnded())
             runCurrent()
             var next: Outcome<Unit>? = null
-            launch { next = link.write(2, Message(64)) }
+            launch { next = link.queue(2, Message(64)) }
             runCurrent()
             assertFalse(next!!.isOk(), "a write after the failed flush is told")
             finish(link, route)
@@ -339,9 +339,9 @@ class FailedWriteReleasesTests {
         runTest {
             val route = ParkedRoute()
             val link = link(route, budget)
-            launch { link.write(1, Message(4096)) }
+            launch { link.queue(1, Message(4096)) }
             runCurrent()
-            val waiting = launch { link.write(2, Message(64)) }
+            val waiting = launch { link.queue(2, Message(64)) }
             runCurrent()
             waiting.cancel()
             runCurrent()
@@ -354,10 +354,10 @@ class FailedWriteReleasesTests {
         runTest {
             val route = ParkedRoute()
             val link = link(route, budget)
-            launch { link.write(1, Message(4096)) }
+            launch { link.queue(1, Message(4096)) }
             runCurrent()
             var late: Outcome<Unit>? = null
-            launch { late = link.write(2, Message(64), Deadline.Within(50.milliseconds)) }
+            launch { late = link.queue(2, Message(64), Deadline.Within(50.milliseconds)) }
             runCurrent()
             route.clock.advance(51.milliseconds.inWholeNanoseconds)
             runCurrent()
@@ -371,8 +371,8 @@ class FailedWriteReleasesTests {
         runTest {
             val route = ParkedRoute()
             val link = link(route, budget)
-            assertTrue(link.write(1, Message(64, throws = true)).notEncoded() is EncoderBroke)
-            assertTrue(link.write(2, Message(64)).isOk(), "the link went on")
+            assertTrue(link.queue(1, Message(64, throws = true)).notEncoded() is EncoderBroke)
+            assertTrue(link.queue(2, Message(64)).isOk(), "the link went on")
             finish(link, route)
             assertEquals(0L, out())
         }

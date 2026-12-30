@@ -85,7 +85,7 @@ internal class H3ServerExchange(
             val content = H3ResponseBody(response, writePolicy, memory, ContentClip.of(http3Request.head.method, head))
             try {
                 content.body()
-                // What a codec write still owes is written before the end of the response, never after it. An answer that lost some of it has no clean end.
+                // What is queued is written before the end of the response, never after it. An answer that lost some of it has no clean end.
                 content.flushOwed().fold({ }, { return response.endUnfinished(it) })
             } finally {
                 content.sends.close()
@@ -148,14 +148,14 @@ internal class H3ResponseBody(
     private val route = Frames(response)
     val sends: ChunkedSends =
         object : ChunkedSends(route, route, { memory }) {
-            // What codec writes owe leaves with no caller waiting: a client that reads nothing is given up as the server says.
+            // What is queued leaves with no caller waiting: a client that reads nothing is given up as the server says.
             override val owedWait: Deadline get() = writePolicy
         }
 
     // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) sends else ClippedSends(sends, clip)
 
-    /** Waits until every write already made was written to the stream: the codec writes a link batches are owed when `write` returns. */
+    /** Waits until every write already made was written to the stream: a message is in the link's queue when `queue` returns. */
     suspend fun flushOwed(): Outcome<Unit> {
         val owed = sends.flushed(Deadline.UntilClosed)
         return if (owed is Failure) Outcome.failed(owed) else Outcome.Ok

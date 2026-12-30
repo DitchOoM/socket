@@ -20,12 +20,12 @@ import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NetworksHere
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.routeAmong
 import kotlin.time.Duration
 
@@ -62,7 +62,7 @@ class BrowserWebTransport(
         val around = config.aroundVpnOr(AroundVpn.Never)
         when (val route = config.networks.routeAmong(Dialed.Target(url.origin.dial), around) { NetworksHere.CannotChoose }) {
             is RouteAnswer.By -> Unit
-            is RouteAnswer.Refused -> return Outcome.failed(Unreachable(route.failure, route.failure.dialed))
+            is RouteAnswer.Refused -> return Outcome.failed(NotOpened(route.failure, route.failure.dialed))
         }
         owner.refusal()?.let { return Outcome.failed(it) }
         val pooled = if (options.serverCertificateHashes.isEmpty()) pooling else BrowserPooling.Dedicated

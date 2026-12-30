@@ -477,7 +477,6 @@ quic/src/commonMain/kotlin/com/ditchoom/quic/QuicAppErrorCode.kt|Z:message-excep
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicCloseException.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicConnect.kt|N|2|(b) stopAccepting only refuses new connections (no wait for existing ones); closeAll of a listener whose first report threw, which waits for no peer
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicConnectionEnd.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-quic/src/commonMain/kotlin/com/ditchoom/quic/QuicDialFailures.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicLinkFacts.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOwned.kt|N|2|(b) closeAll runs after the last connection left (graceful) or as the immediate end: it closes the socket and does not wait for a peer
 quic/src/commonMain/kotlin/com/ditchoom/quic/QuicOwned.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception

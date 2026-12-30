@@ -18,7 +18,7 @@ name: Flake hunt
 # A treatment arm at 0/25 proves nothing unless the control arm reproduced.
 
 on:
-  # flake-sweep.yaml calls this once per suite every night; a dispatch is the manual two-arm hunt.
+  # nightly-alpha.yaml calls this for the suites with a known flake; a dispatch is the manual two-arm hunt.
   workflow_call:
     inputs:
       ref: { type: string, required: true }
@@ -26,6 +26,7 @@ on:
       gradle_task: { type: string, required: true }
       test_filter: { type: string, required: true }
       extra_load: { type: string, required: false, default: "0" }
+      natives_run_id: { type: string, required: false, default: "" }
     outputs:
       fails:
         description: "Iterations that failed"
@@ -59,7 +60,7 @@ on:
 concurrency:
   # Keyed on the ref so a control and a treatment arm can run at the same time, but a second
   # launch against the same arm replaces the first rather than competing with it for the runner.
-  # The suite is part of the key so the nightly sweep's legs, all on one ref, do not cancel each other.
+  # The suite is part of the key so the nightly's legs, all on one commit, do not cancel each other.
   group: flake-hunt-${{ inputs.ref }}-${{ inputs.gradle_task }}-${{ inputs.test_filter }}
   cancel-in-progress: true
 
@@ -94,6 +95,7 @@ jobs:
       # would check out a tree without the composite action this job needs. Take the actions from
       # the launching ref and the SOURCE from the arm.
       - name: Restore workflow actions from the launching ref
+        if: ${{ inputs.ref != github.sha }} # the same commit has the same actions
         run: |
           set -euo pipefail
           git fetch --depth=1 origin "${GITHUB_REF_NAME}"
@@ -111,8 +113,11 @@ jobs:
         id: natives
         env:
           GH_TOKEN: ${{ github.token }}
+          GIVEN: ${{ inputs.natives_run_id }}
         run: |
           set -euo pipefail
+          # The nightly names the run that holds the natives of the very commit it tests.
+          if [ -n "$GIVEN" ]; then echo "run-id=$GIVEN" >> "$GITHUB_OUTPUT"; echo "natives of run $GIVEN, as asked"; exit 0; fi
           RID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=quiche-linux-natives-full&per_page=100" \
                   --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[0].workflow_run.id // empty')
           if [ -z "$RID" ]; then
@@ -225,12 +230,34 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::${{ inputs.ref }} — ${F}/${N} iterations failed"
 
-      # One run of flake-sweep.yaml uploads from several legs that share a run id, so the suite is in
+      # One run of nightly-alpha.yaml uploads from several legs that share a run id, so the suite is in
       # the name; artifact names may not carry ':', '/', '*' and friends, which tasks and filters do.
       - name: Name the failure evidence
         id: evidence
-        if: ${{ always() && steps.hunt.outputs.fails != '0' }}
+        if: ${{ always() }}
         run: echo "slug=$(printf '%s' '${{ inputs.test_filter }}' | tr -c 'A-Za-z0-9._-' '_')" >> "$GITHUB_OUTPUT"
+
+      # The form timing-loop.py writes, so nightly-report.py puts this suite beside the timing legs. A hunt itself stays green.
+      - name: Write the counts for the nightly report
+        if: ${{ always() && steps.hunt.outputs.total != '' }}
+        env:
+          SUITE: ${{ inputs.test_filter }}
+          LOAD: ${{ inputs.extra_load }}
+          FAILS: ${{ steps.hunt.outputs.fails }}
+          TOTAL: ${{ steps.hunt.outputs.total }}
+        run: |
+          mkdir -p /tmp/flake-result
+          jq -n --arg suite "$SUITE" --arg load "$LOAD" --arg commit "$(git rev-parse HEAD)" --argjson fails "$FAILS" --argjson total "$TOTAL" --argjson tests "${TESTS_PER_ITER:-0}" \
+            '{leg: "Linux x64, JDK 25, \($suite | split(".") | last) alone", commit: $commit,
+              iterations: [range($total) | {n: (. + 1), condition: "\($load) busy processes", seconds: 0, tests: $tests, failed: (if . < $fails then [$suite] else [] end)}]}' \
+            > /tmp/flake-result/result.json
+      - name: Upload the counts
+        if: ${{ always() && steps.hunt.outputs.total != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-result-${{ steps.evidence.outputs.slug }}
+          path: /tmp/flake-result/result.json
+          retention-days: 90
 
       - name: Upload failure evidence
         if: ${{ always() && steps.hunt.outputs.fails != '0' }}
@@ -238,4 +265,5 @@ jobs:
         with:
           name: flake-failures-${{ github.run_id }}-${{ steps.evidence.outputs.slug }}
           path: /tmp/flake-failures
+          retention-days: 14
           if-no-files-found: warn

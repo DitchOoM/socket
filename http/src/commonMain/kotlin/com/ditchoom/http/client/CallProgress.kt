@@ -2,10 +2,10 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.http.AnsweredLater
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Later
-import com.ditchoom.http.Refused
 import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
@@ -141,10 +141,10 @@ public class CallProgress internal constructor(
     ) = ends(
         outcome.fold(
             { CallState.Ended.Completed(if (status == 0) Status.Ok else Status(status)) },
-            // Later, Refused: what a status that is no success is, as an outcome.
+            // AnsweredLater, AnsweredNo: what a status that is no success is, as an outcome.
             { why ->
                 if (status != 0 &&
-                    (why is Refused || why is Later)
+                    (why is AnsweredNo || why is AnsweredLater)
                 ) {
                     CallState.Ended.Completed(Status(status))
                 } else {

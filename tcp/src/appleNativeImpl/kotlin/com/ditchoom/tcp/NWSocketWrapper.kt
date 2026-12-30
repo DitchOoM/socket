@@ -211,6 +211,9 @@ internal open class NWSocketWrapper(
     @Volatile
     private var endedByError: TransportException? = null
 
+    /** What a call on the closed socket answers: a connection a receive saw fail ended with that failure (a reset), not with a close of ours. */
+    private fun whyClosed(): TransportException = endedByError ?: TransportException(ClosedFault.Closed)
+
     override val readPolicy: Deadline get() = config.readPolicy
     override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
     override val writePolicy: Deadline get() = config.writePolicy
@@ -257,7 +260,7 @@ internal open class NWSocketWrapper(
      *    fires, so a gave-up caller can never free a buffer a live receive is still filling.
      */
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
-        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        if (closedLocally) throw whyClosed()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         // A send that failed after its write returned: this read is where the caller learns of it.
         val sendFailure = packerCell.value?.sink?.failure()
@@ -334,8 +337,8 @@ internal open class NWSocketWrapper(
                 errorDomain != 0 -> {
                     val failure =
                         mapSocketException(errorDomain, errorDesc, WhileDialing.Not(SocketOperation.Read), errorCode, peer = peer.value)
-                    // Kept before the close, whoever waited for this receive: a read cancelled meanwhile never sees it, and a closeWrite must not
-                    // answer that this side closed.
+                    // Kept before the close, whoever waited for this receive: a read cancelled meanwhile never sees it, and a later write, read or
+                    // closeWrite must not answer that this side closed.
                     endedByError = failure
                     closeInternal()
                     deferred.completeExceptionally(failure)
@@ -350,7 +353,7 @@ internal open class NWSocketWrapper(
         return deferred
     }
 
-    /** The writer for runs of codec writes: the connection's, once it is ready and while this side has not closed it. */
+    /** The writer for the queue's runs: the connection's, once it is ready and while this side has not closed it. */
     private fun packerNow(): PackingWriter? {
         if (closedLocally || !connectionReady || ourDirection.isEnded()) return null
         return connection?.let(::packerFor)
@@ -442,7 +445,7 @@ internal open class NWSocketWrapper(
         buffer: ReadBuffer,
         deadline: Duration,
     ) {
-        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        if (closedLocally) throw whyClosed()
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val packer = packerFor(conn)
@@ -477,7 +480,7 @@ internal open class NWSocketWrapper(
         buffers: List<ReadBuffer>,
         deadline: Duration,
     ) {
-        if (closedLocally) throw TransportException(ClosedFault.Closed)
+        if (closedLocally) throw whyClosed()
         ourDirection.refuseWrite()
         val conn = connection ?: throw TransportException(ClosedFault.Closed)
         val written = packerFor(conn).writeGroupWithin(buffers, deadline, config.clocks.monotonic)
@@ -498,8 +501,7 @@ internal open class NWSocketWrapper(
     override suspend fun closeWrite(): Outcome<Unit> {
         if (underTls) return Outcome.failed(HalfCloseNotOnTheWire)
         return endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
-            // A connection a receive saw fail ended with that failure (a reset), not with a close of ours.
-            if (closedLocally) throw endedByError ?: TransportException(ClosedFault.Closed)
+            if (closedLocally) throw whyClosed()
             val conn = connection ?: throw TransportException(ClosedFault.Closed)
             // The first call sends the final context; a second sends nothing.
             if (ourDirection.end()) {
@@ -545,7 +547,7 @@ internal open class NWSocketWrapper(
      * holds this socket until the records are out, to tell its owner and its observer how the close went.
      */
     override suspend fun close() {
-        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        // What is queued leaves first, in the background (the caller's close returns at once); then the link closes.
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 

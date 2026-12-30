@@ -1,8 +1,8 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.http.Later
+import com.ditchoom.http.AnsweredLater
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.NotProcessed
-import com.ditchoom.http.Refused
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.h1.H1Frame
@@ -504,7 +504,7 @@ class PoolTest {
             assertEquals(
                 "404 missing",
                 why.fold({ "ok" }, {
-                    it as Refused
+                    it as AnsweredNo
                     "${it.status} ${it.evidence.body(Bodies.Text, o.http.buffers).value()}"
                 }),
             )
@@ -513,7 +513,7 @@ class PoolTest {
             runCurrent()
             link.requestLine()
             link.feed("HTTP/1.1 503 Service Unavailable\r\nretry-after: 7\r\ncontent-length: 0\r\n\r\n")
-            val later = assertIs<Later>(b.await().failure())
+            val later = assertIs<AnsweredLater>(b.await().failure())
             assertEquals(503, later.status.code)
             assertEquals(7.seconds, assertIs<RetryHint.After>(later.hint).delay)
             assertEquals(1, o.net.dials, "a complete error response leaves the connection reusable")
@@ -625,7 +625,7 @@ class PoolTest {
             o.http.endNow()
             assertEquals(0, o.held())
             why.fold({ error("ok") }, {
-                val body = (it as Refused).evidence
+                val body = (it as AnsweredNo).evidence
                 assertEquals(64 * 1024, body.size)
                 assertEquals(OriginalSize.Exactly(long.length.toLong()), body.originalSize)
                 assertFailsWith<EvidenceReleased> { body.decodeToString() }
@@ -685,7 +685,7 @@ class PoolTest {
             val refused = NotJson()
             val bug = IllegalStateException("a decoder bug")
             a.await().fold({ fail("a 404 is not the call's success") }, {
-                val body = (it as Refused).evidence
+                val body = (it as AnsweredNo).evidence
                 val refuses = BodyDecoder<String> { _, _ -> throw refused }
                 val undecodable = assertIs<Undecodable.WrongFormat>(body.body(refuses, o.http.buffers).failure())
                 assertSame(refused, undecodable.cause)

@@ -2,11 +2,11 @@
 
 package com.ditchoom.http.client
 
+import com.ditchoom.http.AnsweredLater
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.ContentUnreadable
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.Later
 import com.ditchoom.http.RedirectChain
-import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpResult
@@ -38,8 +38,8 @@ internal fun httpResultOf(
         ok = { value -> HttpResult.of(head, Evidence.None) { if (withHead) WithHead(head, value) else value } },
         no = { failure ->
             when (failure) {
-                is Later -> byStatus(head, failure.evidence.copy(), declared, read, chain)
-                is Refused -> byStatus(head, failure.evidence.copy(), declared, read, chain)
+                is AnsweredLater -> byStatus(head, failure.evidence.copy(), declared, read, chain)
+                is AnsweredNo -> byStatus(head, failure.evidence.copy(), declared, read, chain)
                 is ContentUnreadable -> HttpResult.unreadable(head, failure)
                 else -> notAnswered(failure, true)
             }

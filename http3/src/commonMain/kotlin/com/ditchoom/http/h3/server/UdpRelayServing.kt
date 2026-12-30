@@ -57,12 +57,12 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.UdpBindError
-import com.ditchoom.udp.UdpNotBound
 import com.ditchoom.udp.bindUdp
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -141,7 +141,7 @@ internal class UdpRelayServing(
         for (port in rested + resting) {
             val open = opener.open(scope, BindTo.anyAddress(port, stackOf(relay.at)), config)
             open.fold({ return RelayPort.Got(it, port) }) { failed ->
-                if (failed !is UdpNotBound || failed.error !is UdpBindError.AddressInUse) return RelayPort.NoSocket
+                if (failed !is NotBound || failed.why !is TransportFailure.Listen.AddressInUse) return RelayPort.NoSocket
             }
         }
         return RelayPort.NoneFree

@@ -20,18 +20,18 @@ import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.coroutineContext
 
 /**
- * Sends every remaining byte of [bytes], waiting while the peer takes none. They are borrowed until this returns, so the caller
+ * Sends every remaining byte of [bytes], behind all that was [queued][queue] before it, waiting while the peer takes none. Success says that the
+ * link took them, and all that was queued before them ([ByteOut] says what that means on each link). They are borrowed until this returns, so the caller
  * still frees them, and their position moves past what was sent: to the limit once this answers success, and never past a byte that was not
  * handed over when it does not (bytes behind the position may be out too, unless the link goes on: then none is). The limit stays where it was.
  * For every outcome, sent, refused, past [policy]'s bound or cancelled: the link never frees [bytes], never gives them back to a pool, and keeps no reference to them once the call has returned or thrown. Safe from any number of coroutines: each call's bytes go out whole.
  *
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
- * bound passed. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);
+ * bound passed, or what a message queued before it met: then nothing of [bytes] is sent. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);
  * one that passes with part of them out ends the link. A write that ends as cancelled may have been sent whole.
  *
  * On a TCP socket each awaited write goes out at once (no-delay is always on, the system never holds a small one back to join
- * it to the next), so a flood of tiny writes, each awaited, sends a segment each. Many small messages belong in [write] with a
- * codec, or in one buffer built with `write { ... }`. A gathered write ([ByteSegments]) is not one message under TLS on the JVM, Android and
+ * it to the next), so a flood of tiny writes, each awaited, sends a segment each. Many small messages belong in [queue], or in one buffer built with `write { ... }`. A gathered write ([ByteSegments]) is not one message under TLS on the JVM, Android and
  * native Linux: each of its buffers is sealed as a record of its own.
  */
 suspend inline fun ByteOut.write(
@@ -60,9 +60,12 @@ suspend inline fun ByteOut.write(
     val sends = scopedSends
     var sent: Any = Unit
     try {
-        if (segmentsRunTotal(handleOf(segments)) > 1) {
+        val runs = segmentsRunTotal(handleOf(segments))
+        if (runs > 1) {
             sent = sends.sendRunsNow(segments, policy)
             if (sent !== Unit && sent !is Failure) sent = sends.sendRunsWaiting(sent, segments, policy)
+        } else if (runs == 0) {
+            sent = sends.flushed(policy) // no bytes, and still behind what was queued
         } else {
             segments.forEachRunInPlace { run ->
                 sent = sends.sendRunNow(segments, 0, run, policy)
@@ -138,7 +141,8 @@ suspend inline fun ByteOut.write(
 ): Outcome<Unit> = write(lent.unguarded(), policy)
 
 /**
- * [value] as [encoder] writes it, sent as [write] sends bytes. When [encoder] throws, nothing is sent and the link goes on: the
+ * [value] as [encoder] writes it, sent as [write] sends bytes: success says that the link took it, and all that was [queued][queue] before it. A
+ * [Codec] is an [Encoder], so this is also the write of a value with a codec; [queue] is the one that does not wait for the link. When [encoder] throws, nothing is sent and the link goes on: the
  * answer is [com.ditchoom.outcome.NotEncoded] with what it threw (a cancellation is thrown as it is).
  * The memory it was encoded in goes back whatever the outcome: sent, failed, past [policy]'s bound, or cancelled.
  */
@@ -176,17 +180,31 @@ suspend inline fun <T> ByteOut.write(
 }
 
 /**
- * Writes [value] as [codec] encodes it, to leave with the other writes of the same turn in one gather: a small value is
- * encoded straight into the link's pending run (no handle, no chain, no thread hop, no allocation), and everything written
- * since the caller's dispatcher last ran leaves when it next does, so a burst is one operating-system call and nothing
- * waits on a timer. A value over a run is encoded on a worker and written whole, after what was written before it.
+ * Puts [value], as [codec] encodes it, into this link's queue: the fast way to send many small messages. Success says that the message is in
+ * OUR memory, in its place in the order. It does not say that it was sent: a failure of the send is answered by the next [queue], [write] or
+ * [flush], and by nobody when none follows. To know that a message was sent, [write] it, or [flush] after the last one.
  *
- * Returns once [value] is owed, not once the peer has it: a failure of the send surfaces from the next write or from [flush].
- * A writer that finds the link owing its high mark waits until it owes less than its low mark ([policy] bounds the wait).
- * When [codec] throws, nothing is taken, the link goes on and the answer is [com.ditchoom.outcome.NotEncoded] with what it
- * threw (a cancellation is thrown as it is). On a link that does not batch this is [send].
+ * **When it leaves.** By itself, with no timer and also if nobody ever calls [flush]: once the caller's dispatcher has run what it holds (the
+ * end of the turn), all that was queued since leaves in one operating-system call. The first 16 KiB of a turn leave as soon as they are full. A caller
+ * with no later turn (`Dispatchers.Unconfined`, no dispatcher) sends at once. [flush], [write] and [SendStream.closeWrite] send it
+ * sooner, and a graceful close sends it before it closes.
+ *
+ * **When it waits.** Once 256 KiB are queued (unless the link was configured otherwise), until 64 KiB are left; [policy] bounds that wait, and a
+ * bound that passes there has queued nothing. A value larger than 16 KiB is not queued: it is encoded on a worker and this returns when the link
+ * has taken it whole, behind everything queued before it, as a [write] does.
+ *
+ * [value] is read during the call only and the memory is the link's: there is nothing to free. A small value costs no allocation. When [codec]
+ * throws, nothing is queued, the link goes on and the answer is [com.ditchoom.outcome.NotEncoded] with what it threw. A caller cancelled while this waits
+ * for room has queued nothing; what was queued is never taken back by a cancellation.
+ *
+ * A link with no queue of ours in front of it (a QUIC stream, a file) does here what [write] does: the message is with the link when this answers.
+ *
+ * ```
+ * for (reading in readings) socket.queue(reading, ReadingCodec).orReturn { why -> return why }
+ * socket.flush().orReturn { why -> return why }
+ * ```
  */
-suspend inline fun <T> ByteOut.write(
+suspend inline fun <T> ByteOut.queue(
     value: T,
     codec: Codec<T>,
     policy: Deadline = writePolicy,
@@ -204,7 +222,17 @@ suspend inline fun <T> ByteOut.write(
     return if (done is Failure) Outcome.failed(done) else Outcome.Ok
 }
 
-/** Waits until every [write] before it has left the link, answering the failure of the send that met one. */
+/**
+ * Sends what is [queued][queue] now and waits until the link has taken it. Success says what a [write]'s says, for every message queued before
+ * the call; the failure is why one of them was not sent, and every later [queue], [write] and [flush] answers it too. With nothing queued, and on a link with no queue of
+ * ours (a QUIC stream, a file), it answers success at once and says nothing about the link.
+ *
+ * On a file it puts nothing safely on the disk, and neither does [write]: the system has the bytes, so a crash of the app loses nothing, but a
+ * power loss may. The file's `sync` is the call for that.
+ *
+ * It waits until nothing is queued, so also for what other coroutines queue meanwhile. When [policy]'s bound passes, or the caller is
+ * cancelled, only the wait ends: what is queued still leaves.
+ */
 suspend inline fun ByteOut.flush(policy: Deadline = writePolicy): Outcome<Unit> {
     val done = scopedSends.flushed(policy)
     return if (done is Failure) Outcome.failed(done) else Outcome.Ok

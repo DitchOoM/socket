@@ -21,6 +21,7 @@ import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
 import com.ditchoom.http.tunnel.testkit.TunnelPeer
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +76,7 @@ class TunnelStreamBufferTests {
         val server = peer.accept()
         val stream = (opening.await() as? TunnelOpen.Opened)?.stream ?: fail("not opened")
         if (staged && codec) {
-            stream.write("one ", FourLetters).fold({ }, { fail("write: $it") })
+            stream.queue("one ", FourLetters).fold({ }, { fail("write: $it") })
         } else if (staged) {
             stream.write { writeText("one") }.fold({ }, { fail("write: $it") })
         }
@@ -115,7 +116,7 @@ class TunnelStreamBufferTests {
         assertTrue(withWrite.second - control.second <= 0L, "$protocol $kind $ending: what the write left out after the connection ended")
     }
 
-    // A codec write stages in the sends' own pending runs, which are not the builder's chain.
+    // A queued message stages in the sends' own pending runs, which are not the builder's chain.
 
     /** The owner of the connection ends while a closed tunnel still waits for the peer's goodbye, or before that wait began. */
     private suspend fun cancelledClose(

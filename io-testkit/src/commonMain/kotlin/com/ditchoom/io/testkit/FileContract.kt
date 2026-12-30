@@ -10,10 +10,15 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeText
 import com.ditchoom.file.AppendScope
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
@@ -22,6 +27,7 @@ import com.ditchoom.file.FileFeature
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
+import com.ditchoom.file.FileWriter
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
@@ -40,6 +46,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.ByteInContract
@@ -609,6 +616,57 @@ abstract class FileContract {
                 }.fold({ }, { error("$it") })
             assertEquals("alpha beta gamma", rig.contentOf("w"))
         }
+
+    /** A file has no queue of ours: nobody closes a writer, so nothing may be left in one when the block returns. */
+    @Test
+    @JupiterTest
+    fun aQueuedValueIsInTheFileWhenQueueAnswers() =
+        runTest {
+            val rig = rig()
+            val path = rig.path("queued")
+            rig.fs
+                .write(path, Create.New) {
+                    val out = writer()
+                    out.write("one ", Word).mustSucceed()
+                    out.queue("two ", Word).mustSucceed()
+                    assertEquals(8L, out.position.fromStart, "it is stored already")
+                    out.write("tri ", Word).mustSucceed()
+                    out.queue("last", Word)
+                }.mustSucceed()
+            assertEquals("one two tri last", rig.contentOf("queued"))
+            rig.fs.append(path) { appender().queue(" end", Word) }.mustSucceed()
+            assertEquals("one two tri last end", rig.contentOf("queued"))
+        }
+
+    @Test
+    @JupiterTest
+    fun aQueueAFileRefusesSaysSoItself() =
+        runTest {
+            val rig = rig()
+            lateinit var out: FileWriter
+            rig.fs.write(rig.path("closed"), Create.New) { Outcome.ok(writer().let { out = it }) }.mustSucceed()
+            assertIs<End.WeClosed>(out.queue("late", Word).fold({ "ok" }, { it }))
+            assertIs<End.WeClosed>(out.write("late", Word).fold({ "ok" }, { it }))
+            assertEquals("", rig.contentOf("closed"))
+        }
+
+    /** Four letters. */
+    private object Word : Codec<String> {
+        override val wireSize: WireSize = WireSize.exact(4.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: String,
+            context: EncodeContext,
+        ) {
+            buffer.writeText(value)
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): String = buffer.readText(4)
+    }
 
     /** The three stream views of a file, by the rules of every other sink and source ([ByteOutContract], [ByteInContract]). */
     @Test

@@ -30,10 +30,10 @@ import com.ditchoom.testsuite.quic.runQuicTest
 import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.tls.Tls
@@ -313,7 +313,7 @@ abstract class NetworkHarnessTestSuite {
     /**
      * The [NetworkHarnessScope.blackhole] endpoint answers ARP and accepts the SYN, but an egress `tc`
      * filter drops every TCP packet it sends from its port (the SYN-ACK), so the client retransmits
-     * until its connect deadline fires, which every backend answers as `Unreachable(Timeout)`;
+     * until its connect deadline fires, which every backend answers as `NotOpened(Timeout)`;
      * anything else — a completed connect, or `NoRouteToHostException` from a blackhole that has
      * stopped answering ARP, which is what the first CI run of this test found (PR #501) — fails.
      *
@@ -331,7 +331,7 @@ abstract class NetworkHarnessTestSuite {
                     }
                     blackhole { ep ->
                         val deadline = 2.seconds.scaled
-                        // A connect that hits its own deadline answers Unreachable(Timeout); a completed connect, or any
+                        // A connect that hits its own deadline answers NotOpened(Timeout); a completed connect, or any
                         // other failure (NoRouteToHost from a blackhole that stopped answering ARP, PR #501), fails.
                         connectTcp(Dial(ep.host, ep.port), TransportConfig.Default.withConnectTimeout(deadline)) {
                             // unreachable: the SYN-ACK is dropped, connect times out
@@ -342,7 +342,7 @@ abstract class NetworkHarnessTestSuite {
                                 )
                             },
                             no = { why ->
-                                assertIs<TransportFailure.Timeout>(assertIs<Unreachable>(why).why, "the blackhole connect failed as $why")
+                                assertIs<TransportFailure.Timeout>(assertIs<NotOpened>(why).why, "the blackhole connect failed as $why")
                             },
                         )
                     }

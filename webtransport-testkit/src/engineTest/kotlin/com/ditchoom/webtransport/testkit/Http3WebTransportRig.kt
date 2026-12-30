@@ -4,6 +4,7 @@
 package com.ditchoom.webtransport.testkit
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
@@ -35,6 +36,9 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.forServer
@@ -44,6 +48,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
@@ -70,6 +75,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -87,11 +93,30 @@ internal class Http3WebTransportRig(
     private val tls = engineTestTlsConfig()
     private val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
 
+    private val dials = HeardDials()
+
+    /** The connection under the client's session, once [sessions] answered. */
+    fun dialed(): QuicConnection = dials.last.getCompleted()
+
     private val engine =
         Http3WebTransport(
-            Quiche,
+            dials,
             Http3WebTransportOptions.Default.withQuic(options.withIncomingStreams(IncomingStreams.Accept(bidirectional = streams))),
         )
+
+    /** quiche, whose client connection a test can ask for: a session shows none of the connection it runs on. */
+    @OptIn(InternalSocketApi::class)
+    private class HeardDials : QuicEngine by Quiche {
+        val last = CompletableDeferred<QuicConnection>()
+
+        override suspend fun connect(
+            to: Dial,
+            options: QuicClientOptions,
+            transport: TransportConfig,
+            timeout: Duration,
+        ): QuicConnect<QuicConnection> =
+            Quiche.connect(to, options, transport, timeout).also { if (it is QuicConnect.Connected) last.complete(it.value) }
+    }
 
     /** The server's block threw on purpose. */
     private class ServerBlockFailed : IllegalStateException("the server's block failed")

@@ -281,7 +281,7 @@ expect "ResetCode is RawCode" "$out" "G.kt:6: by hand: com.ditchoom.sansio.Reset
 expect "FailureKind has other cases" "$out" "G.kt:7: by hand: com.ditchoom.sansio.FailureKind: use com.ditchoom.outcome.FailureKind"
 expect "HttpFailure is reported at its import" "$out" "G.kt:10: by hand: com.ditchoom.http.HttpFailure: use com.ditchoom.outcome.Failure"
 expect "HttpException is gone" "$out" "G.kt:11: by hand: com.ditchoom.http.client.HttpException: deleted: a call answers an Outcome and never throws"
-expect "a leaf of HttpFailure names its successor" "$out" "G.kt:18: by hand: HttpFailure.Unavailable.Later: use com.ditchoom.http.Later(status, hint, evidence)"
+expect "a leaf of HttpFailure names its successor" "$out" "G.kt:18: by hand: HttpFailure.Unavailable.Later: use com.ditchoom.http.AnsweredLater(status, hint, evidence)"
 expect "the longest key says it, not the group" "$out" "G.kt:19: by hand: HttpFailure.Unavailable.Interrupted: use the connection's End itself"
 expect "an untrusted dial is the transport's" "$out" "G.kt:20: by hand: HttpFailure.Rejected.Untrusted: use com.ditchoom.transport.Untrusted"
 if grep -q "G.kt:18: by hand: HttpFailure.Unavailable:" <<<"$out"; then echo "FAIL: a group said where a leaf was"; fails=$((fails + 1)); fi
@@ -308,6 +308,36 @@ again=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/app") || true
 expect "a second run changes nothing" "$again" "0 lines changed"
 echo 'import com.ditchoom.socket.ClientSocket' > "$tmp/plain/B.kt"
 python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/plain" >/dev/null && echo "ok: nothing to do exits 0" || { echo "FAIL: nothing to do must exit 0"; fails=$((fails + 1)); }
+
+# alpha20: opening a UDP socket and what a dial that failed answers have other words. A pure rename is made, where the shape changed too it is said.
+mkdir -p "$tmp/udp"
+cat > "$tmp/udp/U.kt" <<'K'
+package app
+
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.udp.UdpBindError
+import com.ditchoom.udp.UdpNotBound
+import com.ditchoom.udp.UdpNotConnected
+import com.ditchoom.udp.connectUdp
+
+suspend fun open(owner: ConnectionScope) {
+    owner.connectUdp(Dial("h", 9)).fold({ }, { if (it is Unreachable) println(it.why) })
+    connectUdp(Dial("h", 9)) { send(hello) }
+    val kept = "connectUdp Unreachable"
+    val other = DatagramSendError.Unreachable(65)
+}
+K
+udp_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/udp") || true
+u=$(cat "$tmp/udp/U.kt")
+expect "openUdp is imported" "$u" "import com.ditchoom.udp.openUdp"
+expect "a connectUdp on an owner is openUdp, and Unreachable NotOpened" "$u" '    owner.openUdp(Dial("h", 9)).fold({ }, { if (it is NotOpened) println(it.why) })'
+expect "a connectUdp of its own is openUdp" "$u" '    openUdp(Dial("h", 9)) { send(hello) }'
+expect "the text of a string stays" "$u" 'val kept = "connectUdp Unreachable"'
+expect "another type's Unreachable stays" "$u" 'DatagramSendError.Unreachable(65)'
+expect "UdpNotConnected names its successor" "$udp_out" "U.kt:6: by hand: com.ditchoom.udp.UdpNotConnected: use com.ditchoom.transport.NotOpened"
+expect "UdpNotBound names its successor" "$udp_out" "U.kt:5: by hand: com.ditchoom.udp.UdpNotBound: use com.ditchoom.transport.NotBound"
+expect "UdpBindError names its successor" "$udp_out" "U.kt:4: by hand: com.ditchoom.udp.UdpBindError: use com.ditchoom.transport.TransportFailure"
+expect "a second run changes nothing in the UDP code" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/udp" || true)" "0 lines changed"
 
 # No-delay is no setting any more (TCP always sends at once): every old way to ask for it migrates to code without it, and only
 # turning it off, which no longer exists, is said in the report.
@@ -394,6 +424,88 @@ expect "alpha API: a held TcpOptions is the default" "$al" '    val o = TcpOptio
 expect "alpha API: no-delay in the middle of options" "$al" 'val o2 = TcpOptions.Default.withKeepAlive().withReuseAddress()'
 if grep 'Alpha.kt' <<<"$nd_out" | grep -qi 'no-delay'; then echo "FAIL: an alpha no-delay (on) is reported"; fails=$((fails + 1)); fi
 expect "a second run changes nothing in no-delay code" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/nd" || true)" "0 lines changed"
+
+# alpha20: write(value, codec) is queue(value, codec). The old text still compiles and means the other thing, so the tool says what it cannot tell.
+mkdir -p "$tmp/qw"
+cat > "$tmp/qw/Sends.kt" <<'K'
+package app
+
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.flush
+import com.ditchoom.io.write
+
+object Wire : Codec<Reading>
+class Sized(val size: Int) : Codec<Int>
+object Head : Encoder<Reading>
+
+suspend fun <T> all(out: ByteOut, reading: Reading, codec: Codec<T>, encoder: Encoder<T>, given: Any, bytes: ReadBuffer, writePolicy: Deadline, text: T) {
+    out.write(text, codec)
+    out.write(reading, ReadingCodec)
+    out.write(
+        Reading(1, "write(reading, ReadingCodec)"),
+        Wire,
+        Deadline.Within(5.seconds),
+    )
+    write(7, Sized(4)).orReturn { return }
+    out.write(value = reading, codec = given.codec)
+    out.write(text, encoder)
+    out.write(reading, Head)
+    out.write(reading, ReadingEncoder)
+    out.write(bytes, writePolicy)
+    out.write(bytes, Deadline.UntilClosed)
+    out.write(bytes, SendEnd.Finish)
+    out.write(bytes)
+    out.write { writeInt(1) }
+    out.write(reading, given)
+    out.write(reading, pick())
+    out.flush()
+}
+
+suspend fun write(value: Reading, codec: ReadingCodec) = Unit
+K
+cat > "$tmp/qw/OnlyQueues.kt" <<'K'
+package app
+
+import com.ditchoom.io.write
+
+suspend fun one(out: ByteOut, reading: Reading) = out.write(reading, ReadingCodec)
+K
+cat > "$tmp/qw/NotOurs.kt" <<'K'
+package app
+
+import okio.write
+
+fun one(out: Sink, reading: Reading) = out.write(reading, ReadingCodec)
+K
+cat > "$tmp/qw/Migrated.kt" <<'K'
+package app
+
+import com.ditchoom.io.queue
+import com.ditchoom.io.write
+
+suspend fun last(out: ByteOut, reading: Reading) = out.write(reading, ReadingCodec)
+K
+cp "$tmp/qw/NotOurs.kt" "$tmp/NotOurs.before"; cp "$tmp/qw/Migrated.kt" "$tmp/Migrated.before"
+q_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/qw" || true)
+sends=$(cat "$tmp/qw/Sends.kt")
+expect "queue: a parameter declared a Codec" "$sends" '    out.queue(text, codec)'
+expect "queue: a name that says it is a codec" "$sends" '    out.queue(reading, ReadingCodec)'
+expect "queue: over many lines, with a bound; a string's text is left" "$(tr '\n' '~' <<<"$sends")" '    out.queue(~        Reading(1, "write(reading, ReadingCodec)"),~        Wire,~'
+expect "queue: a class of the file, made in the call" "$sends" '    queue(7, Sized(4)).orReturn { return }'
+expect "queue: the argument's own name" "$sends" '    out.queue(value = reading, codec = given.codec)'
+expect "queue: its import" "$sends" 'import com.ditchoom.io.queue'
+for kept in 'out.write(text, encoder)' 'out.write(reading, Head)' 'out.write(reading, ReadingEncoder)' 'out.write(bytes, writePolicy)' 'out.write(bytes, Deadline.UntilClosed)' \
+    'out.write(bytes, SendEnd.Finish)' 'out.write(bytes)' 'out.write { writeInt(1) }' 'suspend fun write(value: Reading, codec: ReadingCodec)' 'import com.ditchoom.io.write'; do
+    expect "queue: left alone: $kept" "$sends" "$kept"
+done
+expect "queue: a second argument nothing says the type of is reported" "$q_out" 'Sends.kt:31: by hand: write(…, given): queue(value, codec) if this is a Codec'
+expect "queue: so is the answer of a call" "$q_out" 'Sends.kt:32: by hand: write(…, pick()): queue(value, codec) if this is a Codec'
+expect "queue: nothing else is reported" "$q_out" ', 2 to do by hand'
+expect "queue: an import nobody uses any more goes" "$(tr '\n' '~' < "$tmp/qw/OnlyQueues.kt")" 'package app~~import com.ditchoom.io.queue~~suspend fun one(out: ByteOut, reading: Reading) = out.queue(reading, ReadingCodec)'
+cmp -s "$tmp/NotOurs.before" "$tmp/qw/NotOurs.kt" && echo "ok: queue: another library's write is left alone" || { echo "FAIL: another library's write was changed"; fails=$((fails + 1)); }
+cmp -s "$tmp/Migrated.before" "$tmp/qw/Migrated.kt" && echo "ok: queue: a file that knows queue is left alone" || { echo "FAIL: a write of alpha20 was changed"; fails=$((fails + 1)); }
+expect "queue: a second run changes nothing" "$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/qw" || true)" "0 lines changed, 0 to do by hand"
 
 # THE GUARD for this kind of fault: what the tool writes names only members the current ABI dumps have. (1) every
 # `TcpOptions.Default.withX` / `TcpOption.X` its sources and its map spell, (2) every one it wrote into the sample above.

@@ -3,7 +3,7 @@ name: Browser tests
 # The JS and Wasm browser tests (Karma, headless Chrome) of the modules we publish for browsers: 28 and 30 modules declare them and no
 # other workflow runs one. Linux only, the runner's own Chrome, never a Mac.
 #
-# Where it runs: every night, on demand (workflow_dispatch), and on each full alpha run (alpha.yaml calls it, and `validate` needs it:
+# Where it runs: every night on the newest alpha (nightly-alpha.yaml), on demand (workflow_dispatch), and on each full alpha run (alpha.yaml calls it, and `validate` needs it:
 # a red browser run stops the alpha before it is staged). A test that needs Node (files, processes, resources read from disk) is not
 # a browser test: it sits under src/jsNodeOnlyTest of its module, which jsBrowserTest leaves out (build.gradle.kts). First the
 # modules that open no socket (listed below); the others follow.
@@ -11,9 +11,6 @@ name: Browser tests
 # Nothing here publishes, deploys or writes a cache that another lane reads.
 
 on:
-  schedule:
-    # 11:07 UTC: after nightly-deep-checks (10:17), off the top of the hour.
-    - cron: "7 11 * * *"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -36,7 +33,8 @@ env:
     :address:jsBrowserTest :address:wasmJsBrowserTest :file-path:jsBrowserTest :file:jsBrowserTest :file-path:wasmJsBrowserTest :file:wasmJsBrowserTest :io:jsBrowserTest :io:wasmJsBrowserTest :io-testkit:jsBrowserTest :io-testkit:wasmJsBrowserTest :outcome:jsBrowserTest :outcome:wasmJsBrowserTest :sans-io:jsBrowserTest :sans-io:wasmJsBrowserTest :sans-io-call:jsBrowserTest :sans-io-call:wasmJsBrowserTest :sans-io-testkit:jsBrowserTest :sans-io-testkit:wasmJsBrowserTest :trace:jsBrowserTest :trace:wasmJsBrowserTest :http-core:jsBrowserTest :http-core:wasmJsBrowserTest :http-json:jsBrowserTest :http-json:wasmJsBrowserTest :http1:jsBrowserTest :http1:wasmJsBrowserTest :http2:jsBrowserTest :http2:wasmJsBrowserTest
 
 concurrency:
-  group: browser-tests-${{ github.ref }}
+  # The caller's name is part of it: a night and an alpha run of one branch must not cancel each other's.
+  group: browser-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

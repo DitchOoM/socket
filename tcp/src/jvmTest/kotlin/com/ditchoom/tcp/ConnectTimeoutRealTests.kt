@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.Unreachable
 import org.junit.Assume
 import java.net.InetSocketAddress
 import kotlin.test.Test
@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A real engine enforces the connect timeout, against a destination on this machine that stays silent by construction, so no
  * outside network decides the outcome. The shape (what the outcome is) is `ConnectShapeTests` in virtual time; this shows the
- * real selector loop ends a dial that nothing answers at its limit, as exactly `Unreachable(Timeout.Connect)`.
+ * real selector loop ends a dial that nothing answers at its limit, as exactly `NotOpened(Timeout.Connect)`.
  *
  * Silent by construction, per kernel: macOS drops the SYN sent to a loopback port that is bound and never listens; Linux
  * answers that with a reset, so there a listener whose accept queue is full (queue of one, filled) drops it. Windows refuses both, so
@@ -59,7 +59,7 @@ class ConnectTimeoutRealTests {
             }
             try {
                 val config = TransportConfig.Default.leaked().withConnectTimeout(1.seconds)
-                val why = assertIs<Unreachable>(dialFailure("127.0.0.1", port, config))
+                val why = assertIs<NotOpened>(dialFailure("127.0.0.1", port, config))
                 val timeout = assertIs<TransportFailure.Timeout.Connect>(why.why, "was ${why.why}")
                 assertEquals(1.seconds, timeout.deadline)
             } finally {

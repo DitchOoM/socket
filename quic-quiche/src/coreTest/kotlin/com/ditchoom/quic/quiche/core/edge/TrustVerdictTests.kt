@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
@@ -7,8 +9,7 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.forServer
-import com.ditchoom.quic.quiche.core.life.PeerKnown
-import com.ditchoom.quic.quiche.knownByCheck
+import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.pinnedLeaves
 import com.ditchoom.quic.quiche.resolveVerifyPeer
 import com.ditchoom.quic.quiche.verifiersOf
@@ -24,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 
 /** What the words of trust ask for is done or refused, typed: a check is never quietly weaker than the one asked for. */
 class TrustVerdictTests {
@@ -80,12 +82,19 @@ class TrustVerdictTests {
             val options = QuicClientOptions.Default.withCertificateCheck(check)
             assertIs<OptionVerdict.Honoured>(verdictOn(options))
             assertEquals(check in chain, resolveVerifyPeer(options), "$check")
-            assertEquals(PeerKnown.ServerChecked, knownByCheck(options), "$check")
+            assertNotEquals(ServerCheckedBy.Nobody, checkedBy(options), "$check")
         }
         val unchecked = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
         assertFalse(resolveVerifyPeer(unchecked))
-        assertEquals(PeerKnown.NotChecked, knownByCheck(unchecked))
+        assertEquals(ServerCheckedBy.Nobody, checkedBy(unchecked))
+        // With roots of its own and nothing beside them a chain is TLS's to check on every platform; a pin or a verifier is the connect's.
+        assertEquals(ServerCheckedBy.Tls, checkedBy(QuicClientOptions.Default.withCertificateCheck(own)))
+        for (check in noChain + own.withPins(pins) + own.withVerifiers(listOf(verifier))) {
+            assertEquals(ServerCheckedBy.TheConnect, checkedBy(QuicClientOptions.Default.withCertificateCheck(check)), "$check")
+        }
         assertEquals(listOf(hash), pinnedLeaves(QuicClientOptions.Default.withCertificateCheck(own.withPins(pins))))
         assertEquals(listOf(verifier), verifiersOf(QuicClientOptions.Default.withCertificateCheck(own.withVerifiers(listOf(verifier)))))
     }
+
+    private fun checkedBy(options: QuicClientOptions) = serverCheckedBy(options, chainSourceOf(options, BufferFactory.deterministic()))
 }

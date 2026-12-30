@@ -5,12 +5,12 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.AnsweredLater
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Later
 import com.ditchoom.http.NotProcessed
-import com.ditchoom.http.Refused
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.RetryHint
@@ -217,7 +217,7 @@ internal class AnswerReader(
             }
         }
         val body = if (declaredValue !== NoDeclared) Evidence.None else kept(r, view, from)
-        return CallResult.failed(if (status.asksLater) Later(status, r.hint, body) else Refused(status, body))
+        return CallResult.failed(if (status.asksLater) AnsweredLater(status, r.hint, body) else AnsweredNo(status, body))
     }
 
     /** A decoder threw [e]: the content's fault, with what was kept of it, or its own. */

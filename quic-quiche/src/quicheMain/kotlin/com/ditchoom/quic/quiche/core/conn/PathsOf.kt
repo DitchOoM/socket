@@ -6,6 +6,8 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicConnStats
+import com.ditchoom.quic.quiche.QuicRole
+import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
@@ -57,15 +59,34 @@ internal fun ConnParts.feed(
     val info = slots.paths.recvFrom(from, now, on)
     slots.ack.received()
     life.heard()
-    when (ingress.direct(bytes, length, info.recvInfo, flight)) {
-        Fed.Taken -> Unit
-        Fed.Refused -> quicheCloses()
+    when (writerFor(bytes, length)) {
+        DatagramWriter.TheHandshakesPeer -> read(bytes, length, info.recvInfo)
+        DatagramWriter.Anybody -> life.hearsAnybody { read(bytes, length, info.recvInfo) }
     }
     when (slots.paths.fed()) {
         Followed.Yes -> Unit
         Followed.NoRoom -> ingress.noRoom()
     }
 }
+
+private fun ConnParts.read(
+    bytes: NativeBytes,
+    length: Int,
+    info: QuicheRecvInfo,
+) = when (ingress.direct(bytes, length, info, flight)) {
+    Fed.Taken -> Unit
+    Fed.Refused -> quicheCloses()
+}
+
+/** Who can have written the datagram, as far as this end asks: a server checks nobody, so its client's word never counts for more. */
+private fun ConnParts.writerFor(
+    bytes: NativeBytes,
+    length: Int,
+): DatagramWriter =
+    when (role) {
+        QuicRole.Client -> writerOf(bytes, length)
+        QuicRole.Server -> DatagramWriter.TheHandshakesPeer
+    }
 
 /** Quiche read the datagram [recvFrom] was asked for. */
 private fun Paths.fed(): Followed =

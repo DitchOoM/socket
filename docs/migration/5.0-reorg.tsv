@@ -22,7 +22,7 @@ type	com.ditchoom.socket.quic.PeerTransportParams	internal
 type	com.ditchoom.socket.quic.ProbeOutcome	internal
 type	com.ditchoom.socket.quic.PtoCeiling	internal
 type	com.ditchoom.socket.quic.QuicConnStats	com.ditchoom.quic.QuicConnectionStats
-type	com.ditchoom.socket.quic.QuicPathStats	com.ditchoom.quic.QuicActivePathStats
+type	com.ditchoom.socket.quic.QuicPathStats	com.ditchoom.quic.QuicPath, in the list QuicConnectionStats.paths (alpha19: the path that carries is `paths.firstOrNull { it.use is QuicPathUse.Carries }`, its round trip `roundTrip.expected`)
 type	com.ditchoom.socket.quic.QuicRacedConnect	com.ditchoom.quic.QuicCandidateRace
 type	com.ditchoom.socket.quic.QuicRole	internal
 type	com.ditchoom.socket.quic.QuicheApi	internal
@@ -498,7 +498,7 @@ type	com.ditchoom.socket.quic.InvalidQuicOption.NoApplicationProtocol	(deleted: 
 type	com.ditchoom.socket.quic.InvalidQuicOption.KeepAliveNotBelowIdleTimeout	com.ditchoom.quic.QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout (a connect or serve refuses it; QuicOptions construction no longer throws for it)
 member	com.ditchoom.socket.quic.connectQuic	com.ditchoom.quic.connectQuic (engine, Dial(host, port), Alpn, options, config): Outcome<QuicConnection>
 member	com.ditchoom.socket.quic.serveQuic	com.ditchoom.quic.bindQuic (engine, BindTo.., Alpn, tls, options, config): Outcome<QuicListener>
-type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected; Failed is Untrusted, NoCommonProtocol, EarlyDataRefused or Unreachable, the leaves TCP answers; the race is not carried)
+type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected; Failed is Untrusted, NoCommonProtocol, EarlyDataRefused or NotOpened, the leaves TCP answers; the race is not carried)
 type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is NotBound, as TCP's)
 type	com.ditchoom.socket.quic.ServerCertificateRefusal	com.ditchoom.socket.TrustFailure (Pin and Chain as before; Alerted when the TLS library refused the chain itself)
 member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
@@ -520,8 +520,8 @@ report	.readFlowLines(	receiveEach(LineCodec) { } on a TcpConnection
 report	SuspendingSocketInputStream(	(deleted in alpha09) com.ditchoom.transport.byteStream(processor) on a ByteIn (a TcpConnection), a buffer SuspendingStreamProcessor refilled with read { retain() }
 type	com.ditchoom.socket.BoundServer	(deleted: bindTcp answers the TcpListener itself)
 type	com.ditchoom.socket.IpAddress	com.ditchoom.address.IpAddress
-type	com.ditchoom.socket.LinuxClientSocket	com.ditchoom.tcp.LinuxTcpConnection
-type	com.ditchoom.socket.LinuxServerSocket	com.ditchoom.tcp.LinuxTcpListener
+type	com.ditchoom.socket.LinuxClientSocket	com.ditchoom.tcp.TcpConnection, as connectTcp answers it (the Linux class is internal)
+type	com.ditchoom.socket.LinuxServerSocket	com.ditchoom.tcp.TcpListener, as bindTcp answers it (the Linux class is internal)
 type	com.ditchoom.socket.LinuxSocketWrapper	internal
 type	com.ditchoom.socket.NWClientSocketWrapper	internal
 type	com.ditchoom.socket.NWServerWrapper	internal
@@ -597,7 +597,7 @@ type	com.ditchoom.socket.ConnectTiming	com.ditchoom.transport.ConnectTiming
 type	com.ditchoom.socket.Connected	com.ditchoom.transport.Connected
 type	com.ditchoom.socket.ConnectionDsl	com.ditchoom.io.IoDsl
 type	com.ditchoom.socket.ConnectionFailure	internal (deleted: TransportFailure carries facts; match the leaf)
-type	com.ditchoom.socket.ConnectionFailureReason	internal (deleted: the failure tree's leaf plus its facts replace it; the reason of Unreachable, NotBound and NotAccepted is a TransportFailure)
+type	com.ditchoom.socket.ConnectionFailureReason	internal (deleted: the failure tree's leaf plus its facts replace it; the reason of NotOpened, NotBound and NotAccepted is a TransportFailure)
 type	com.ditchoom.socket.DecodeRejected	com.ditchoom.io.DecodeRejected
 type	com.ditchoom.socket.DecoderFindsNoFrames	com.ditchoom.io.DecoderFindsNoFrames
 type	com.ditchoom.socket.Defect	com.ditchoom.transport.Defect
@@ -679,7 +679,7 @@ type	com.ditchoom.socket.TlsVersion	com.ditchoom.transport.tls.TlsVersion
 type	com.ditchoom.socket.TransportConfig	com.ditchoom.transport.TransportConfig
 type	com.ditchoom.socket.TrustFailure	com.ditchoom.transport.TrustFailure
 type	com.ditchoom.socket.TrustStoreUsed	com.ditchoom.transport.TrustStoreUsed
-type	com.ditchoom.socket.Unreachable	com.ditchoom.transport.Unreachable
+type	com.ditchoom.socket.Unreachable	com.ditchoom.transport.NotOpened
 type	com.ditchoom.socket.Untrusted	com.ditchoom.transport.Untrusted
 type	com.ditchoom.socket.WaitKind	com.ditchoom.transport.WaitKind
 type	com.ditchoom.socket.benchmark.CallLayerCostBenchmarks	com.ditchoom.benchmark.CallLayerCostBenchmarks
@@ -850,7 +850,8 @@ type	com.ditchoom.socket.quic.QuicAbortCodes	com.ditchoom.quic.QuicAbortCodes
 type	com.ditchoom.socket.quic.QuicAccept	com.ditchoom.quic.QuicAccept
 type	com.ditchoom.socket.quic.QuicAccessDenial	com.ditchoom.quic.QuicAccessDenial
 type	com.ditchoom.socket.quic.QuicAccessRemedy	com.ditchoom.quic.QuicAccessRemedy
-type	com.ditchoom.socket.quic.QuicActivePathStats	com.ditchoom.quic.QuicActivePathStats
+type	com.ditchoom.socket.quic.QuicActivePathStats	com.ditchoom.quic.QuicPath, in the list QuicConnectionStats.paths (alpha19: the path that carries is `paths.firstOrNull { it.use is QuicPathUse.Carries }`, its round trip `roundTrip.expected`)
+type	com.ditchoom.quic.QuicActivePathStats	com.ditchoom.quic.QuicPath, in the list QuicConnectionStats.paths (alpha19: the path that carries is `paths.firstOrNull { it.use is QuicPathUse.Carries }`, its round trip `roundTrip.expected`)
 type	com.ditchoom.socket.quic.QuicAppErrorCode	com.ditchoom.quic.QuicAppErrorCode
 type	com.ditchoom.socket.quic.QuicCandidateLoss	com.ditchoom.quic.QuicCandidateLoss
 type	com.ditchoom.socket.quic.QuicCandidateRace	com.ditchoom.quic.QuicCandidateRace
@@ -1007,8 +1008,8 @@ type	com.ditchoom.socket.sansio.ReofferSpin	com.ditchoom.io.ReofferSpin
 type	com.ditchoom.socket.sansio.Spin	com.ditchoom.io.Spin
 type	com.ditchoom.socket.tcp.BoundServer	(deleted: bindTcp answers the TcpListener itself)
 type	com.ditchoom.socket.tcp.IpAddress	com.ditchoom.address.IpAddress
-type	com.ditchoom.socket.tcp.LinuxClientSocket	com.ditchoom.tcp.LinuxTcpConnection
-type	com.ditchoom.socket.tcp.LinuxServerSocket	com.ditchoom.tcp.LinuxTcpListener
+type	com.ditchoom.socket.tcp.LinuxClientSocket	com.ditchoom.tcp.TcpConnection, as connectTcp answers it (the Linux class is internal)
+type	com.ditchoom.socket.tcp.LinuxServerSocket	com.ditchoom.tcp.TcpListener, as bindTcp answers it (the Linux class is internal)
 type	com.ditchoom.socket.tcp.LinuxSocketWrapper	internal
 type	com.ditchoom.socket.tcp.NWClientSocketWrapper	internal
 type	com.ditchoom.socket.tcp.NWServerWrapper	internal
@@ -1221,7 +1222,7 @@ type	com.ditchoom.socket.udp.DatagramSendOptions	com.ditchoom.udp.DatagramSendOp
 type	com.ditchoom.socket.udp.DatagramSink	com.ditchoom.udp.DatagramSink
 type	com.ditchoom.socket.udp.DatagramSocketPin	(deleted in alpha19: a config chooses the network with TransportConfig.withNetworks; an engine opens with the NetworkBinding that AllowedRoutes.on(pin) answers)
 type	com.ditchoom.socket.udp.DatagramSource	com.ditchoom.udp.DatagramSource
-type	com.ditchoom.socket.udp.DeniedAccess	com.ditchoom.udp.DeniedAccess
+type	com.ditchoom.socket.udp.DeniedAccess	com.ditchoom.transport.NetworkAccess, in TransportFailure.Connect.AccessDenied(dialed, access) (alpha20)
 type	com.ditchoom.socket.udp.Ecn	com.ditchoom.udp.Ecn
 type	com.ditchoom.socket.udp.EcnPreference	com.ditchoom.udp.EcnPreference
 type	com.ditchoom.socket.udp.ExperimentalDatagramApi	com.ditchoom.transport.ExperimentalDatagramApi
@@ -1239,17 +1240,17 @@ type	com.ditchoom.socket.udp.MultiplexedUdpSocket	(deleted in alpha10 O9: `AnyPe
 type	com.ditchoom.socket.udp.TurnRelays	(deleted in alpha10 O9: `ClaimSources.Only(relays)` for TURN's claim, `ClaimSources.AnyExcept(relays)` for QUIC beside TURN)
 type	com.ditchoom.socket.udp.NonSuspendingAddressedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
 type	com.ditchoom.socket.udp.NonSuspendingConnectedSend	(deleted in alpha10, DS8: a send never suspends now and answers com.ditchoom.io.datagram.DatagramSend; see the com.ditchoom.udp row of the same name)
-type	com.ditchoom.socket.udp.NwRequiredInterface	com.ditchoom.udp.NwRequiredInterface
+type	com.ditchoom.socket.udp.NwRequiredInterface	TransportConfig.withNetworks(AllowedNetworks.only(InterfaceKind.Cellular)) on the config of openUdp (alpha20: for engines only, as UdpSocket.connect is)
 type	com.ditchoom.socket.udp.OutboundDatagram	com.ditchoom.udp.OutboundDatagram
 type	com.ditchoom.socket.udp.SockAddrLayout	com.ditchoom.udp.SockAddrLayout
 type	com.ditchoom.socket.udp.SocketAddress	com.ditchoom.address.SocketAddress
 type	com.ditchoom.socket.udp.SocketAddressCodec	com.ditchoom.udp.SocketAddressCodec
 type	com.ditchoom.socket.udp.SocketAddressResolver	(deleted: SocketAddress(ip, port); resolve through TransportConfig.nameResolution)
 type	com.ditchoom.socket.udp.SourceAddressRejection	com.ditchoom.io.datagram.SourceAddressRejection
-type	com.ditchoom.socket.udp.UdpBindError	com.ditchoom.udp.UdpBindError
-type	com.ditchoom.socket.udp.UdpBindException	com.ditchoom.udp.UdpBindException
-type	com.ditchoom.socket.udp.UdpConnectError	com.ditchoom.udp.UdpConnectError
-type	com.ditchoom.socket.udp.UdpConnectException	com.ditchoom.udp.UdpConnectException
+type	com.ditchoom.socket.udp.UdpBindError	com.ditchoom.transport.TransportFailure, the `why` of com.ditchoom.transport.NotBound (alpha20: the words TCP and QUIC answer in; the old type is an engine's, @InternalSocketApi)
+type	com.ditchoom.socket.udp.UdpBindException	com.ditchoom.transport.NotBound, in an Outcome: bindUdp throws nothing (alpha20)
+type	com.ditchoom.socket.udp.UdpConnectError	com.ditchoom.transport.TransportFailure, the `why` of com.ditchoom.transport.NotOpened (alpha20: the words TCP and QUIC answer in; the old type is an engine's, @InternalSocketApi)
+type	com.ditchoom.socket.udp.UdpConnectException	com.ditchoom.transport.NotOpened, in an Outcome: openUdp throws nothing (alpha20)
 type	com.ditchoom.socket.udp.UdpSocket	com.ditchoom.udp.UdpSocket
 type	com.ditchoom.socket.webtransport.BrowserWebTransportInteropTest	com.ditchoom.webtransport.BrowserWebTransportInteropTest
 type	com.ditchoom.socket.webtransport.Http3WebTransportConfig	(deleted in alpha10 A4: the engine is the first argument of com.ditchoom.http.h3.webtransport.connectWebTransport(engine, url, ..., quicOptions = ...))
@@ -1818,19 +1819,19 @@ report	.receiveOrThrow(	(deleted: no throwing form; Exchange.read answers an Out
 report	.receiveEachOrThrow(	(deleted: no throwing form; Exchange.readEach answers an Outcome, use orReturn or getOrElse)
 facade	com.ditchoom.http.client.ResultsKt	(deleted: HttpResult and orThrow are gone, a call answers an Outcome)
 type	com.ditchoom.http.HttpFailure	com.ditchoom.outcome.Failure (an HTTP call's failure is a com.ditchoom.http.HttpFailure, or the connection's End; every one has a `kind`)
-report	HttpFailure.Answered	com.ditchoom.http.Later or com.ditchoom.http.Refused (their evidence is the lent body, where content was a ReadBuffer)
+report	HttpFailure.Answered	com.ditchoom.http.AnsweredLater or com.ditchoom.http.AnsweredNo (their evidence is the lent body, where content was a ReadBuffer)
 report	HttpFailure.Unavailable.NotProcessed	com.ditchoom.http.NotProcessed(code), a class now
-report	HttpFailure.Unavailable.NotConnected	the dial's own failure, as the transport answered it (com.ditchoom.transport.Unreachable)
+report	HttpFailure.Unavailable.NotConnected	the dial's own failure, as the transport answered it (com.ditchoom.transport.NotOpened)
 report	HttpFailure.Unavailable.Busy	com.ditchoom.outcome.Busy(HttpBusy.Connections)
 report	HttpFailure.Unavailable.Interrupted	the connection's End itself, as the call answers it
 report	HttpFailure.Unavailable.Declined	com.ditchoom.sansio.call.RetryBudgetSpent, or a Failure of your own; Attempt.failure(kind) is gone
-report	HttpFailure.Unavailable.Later	com.ditchoom.http.Later(status, hint, evidence)
+report	HttpFailure.Unavailable.Later	com.ditchoom.http.AnsweredLater(status, hint, evidence)
 report	HttpFailure.Unavailable	com.ditchoom.http.HttpFailure (its `kind` says whether trying again helps)
 report	HttpFailure.Closed	the connection's End, as the call answers it (there is no HttpFailure.Closed)
 report	HttpFailure.Rejected.Untrusted	com.ditchoom.transport.Untrusted, the dial's own failure
 report	HttpFailure.Rejected.HeadTooLarge	com.ditchoom.http.HeadTooLarge
 report	HttpFailure.Rejected.ContentTooLarge	com.ditchoom.http.ResponseTooLarge (allowed is a ByteCount; evidence is the content's start)
-report	HttpFailure.Rejected.Refused	com.ditchoom.http.Refused (evidence is the lent body)
+report	HttpFailure.Rejected.Refused	com.ditchoom.http.AnsweredNo (evidence is the lent body)
 report	HttpFailure.Rejected.Undecodable	com.ditchoom.http.Undecodable (cause is what the decoder threw)
 report	HttpFailure.Rejected.Unsupported	com.ditchoom.http.Unsupported
 report	HttpFailure.Rejected	com.ditchoom.http.HttpFailure (its `kind` says whether trying again helps)
@@ -1855,7 +1856,7 @@ report	End.ByPeer.Reset	End.PeerReset(code), or End.PeerClosed(code, reason) for
 report	End.ByUs.Finished	End.WeFinished
 report	End.ByUs.Reset	End.WeReset(code); close() answers End.WeClosed(code)
 report	End.Failed.Link.Lost	End.Lost(why: LossKind)
-report	End.Failed.Link.Unreachable	not an End: the dial's own failure (com.ditchoom.transport.Unreachable)
+report	End.Failed.Link.Unreachable	not an End: the dial's own failure (com.ditchoom.transport.NotOpened)
 report	End.Failed.Link.Refused	not an End: the dial's own failure (com.ditchoom.transport.Untrusted, NoCommonProtocol)
 report	End.Failed.Link.Other	End.Lost(LossKind.Other), or a LossKind of your own
 report	End.Failed.Protocol.Violation	your protocol's End.Violated type (H1Violation, H2Violation, Http3Violation)
@@ -1954,8 +1955,8 @@ report	enableWebTransportLegacy	(deleted: unused; the peer's WebTransport suppor
 report	.pkcs12Path	(deleted: QuicTlsConfig's PKCS#12 fields were never read)
 report	.pkcs12Password	(deleted: QuicTlsConfig's PKCS#12 fields were never read)
 facade	com.ditchoom.tcp.ClientSocketAllocateKt	com.ditchoom.tcp.TcpConnectionAllocateKt
-type	com.ditchoom.tcp.LinuxClientSocket	com.ditchoom.tcp.LinuxTcpConnection
-type	com.ditchoom.tcp.LinuxServerSocket	com.ditchoom.tcp.LinuxTcpListener
+type	com.ditchoom.tcp.LinuxClientSocket	com.ditchoom.tcp.TcpConnection, as connectTcp answers it (the Linux class is internal)
+type	com.ditchoom.tcp.LinuxServerSocket	com.ditchoom.tcp.TcpListener, as bindTcp answers it (the Linux class is internal)
 type	com.ditchoom.tcp.NWClientSocketWrapper	internal
 type	com.ditchoom.tcp.NWServerWrapper	internal
 type	com.ditchoom.tcp.NodeClientSocket	internal
@@ -2521,3 +2522,16 @@ type	com.ditchoom.transport.Dialling	com.ditchoom.transport.Dialing (alpha19: Am
 member	com.ditchoom.transport.TransportConfig.dialling	com.ditchoom.transport.TransportConfig.dialing (alpha19)
 type	com.ditchoom.http.client.CallState.InFlight.Connecting.Dialling	com.ditchoom.http.client.CallState.InFlight.Connecting.Dialing (alpha19)
 member	com.ditchoom.http.client.HttpRequest.withVersions	(alpha19: for engines only, @InternalHttpApi; an app sets HttpSettings.withVersions on its client)
+type	com.ditchoom.http.Later	com.ditchoom.http.AnsweredLater (alpha20: Later is a common word)
+type	com.ditchoom.http.Refused	com.ditchoom.http.AnsweredNo (alpha20: not HttpResultOr.Refused, which stays)
+type	com.ditchoom.udp.DeniedAccess	com.ditchoom.transport.NetworkAccess, in TransportFailure.Connect.AccessDenied(dialed, access) (alpha20)
+type	com.ditchoom.udp.UdpBindError	com.ditchoom.transport.TransportFailure, the `why` of com.ditchoom.transport.NotBound (alpha20: the words TCP and QUIC answer in; the old type is an engine's, @InternalSocketApi)
+type	com.ditchoom.udp.UdpBindException	com.ditchoom.transport.NotBound, in an Outcome: bindUdp throws nothing (alpha20)
+type	com.ditchoom.udp.UdpConnectError	com.ditchoom.transport.TransportFailure, the `why` of com.ditchoom.transport.NotOpened (alpha20: the words TCP and QUIC answer in; the old type is an engine's, @InternalSocketApi)
+type	com.ditchoom.udp.UdpConnectException	com.ditchoom.transport.NotOpened, in an Outcome: openUdp throws nothing (alpha20)
+type	com.ditchoom.transport.Unreachable	com.ditchoom.transport.NotOpened
+member	com.ditchoom.udp.connectUdp	com.ditchoom.udp.openUdp
+type	com.ditchoom.udp.UdpNotConnected	com.ditchoom.transport.NotOpened (alpha20: `error` is `why`, a TransportFailure, as a TCP or QUIC dial has it)
+type	com.ditchoom.udp.UdpNotBound	com.ditchoom.transport.NotBound (alpha20: `error` is `why`, a TransportFailure, as bindTcp has it)
+type	com.ditchoom.udp.NwRequiredInterface	TransportConfig.withNetworks(AllowedNetworks.only(InterfaceKind.Cellular)) on the config of openUdp (alpha20: for engines only, as UdpSocket.connect is)
+call	ByteOut.write(value, codec)	queue(value, codec) if this is a Codec and the caller flushes later or needs no answer (alpha20: write answers once the system has it, for a Codec too); leave it for an Encoder, or where the answer matters

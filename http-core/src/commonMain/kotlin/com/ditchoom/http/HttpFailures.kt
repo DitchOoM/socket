@@ -85,7 +85,7 @@ public class Silent(
  * [hint] when it said how much later. [evidence] is the response's body, as far as the client's evidence limits keep it.
  */
 @ExperimentalHttpApi
-public class Later(
+public class AnsweredLater(
     public val status: Status,
     public val hint: RetryHint,
     override val evidence: Evidence,
@@ -93,7 +93,7 @@ public class Later(
     Evidenced {
     override val kind: FailureKind get() = kindOf(status, hint.wait)
 
-    override fun toString(): String = "Failure/Http/Later(status=$status, hint=$hint, body=$evidence)"
+    override fun toString(): String = "Failure/Http/AnsweredLater(status=$status, hint=$hint, body=$evidence)"
 }
 
 /** When a server that asked to try later said to (`Retry-After`, RFC 9110 section 10.2.3). */
@@ -117,14 +117,14 @@ public sealed interface RetryHint {
  * far as the client's evidence limits keep it.
  */
 @ExperimentalHttpApi
-public class Refused(
+public class AnsweredNo(
     public val status: Status,
     override val evidence: Evidence,
 ) : HttpFailure,
     Evidenced {
     override val kind: FailureKind get() = kindOf(status, Wait.Unstated)
 
-    override fun toString(): String = "Failure/Http/Refused(status=$status, body=$evidence)"
+    override fun toString(): String = "Failure/Http/AnsweredNo(status=$status, body=$evidence)"
 }
 
 /** The request's head is larger than [which] allows: [asked] where [allowed] is the bound. */

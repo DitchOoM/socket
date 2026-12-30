@@ -23,6 +23,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkRefusal
+import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.notPut
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -323,13 +324,15 @@ private fun nodeConnectError(error: Any?): UdpConnectError =
         "EHOSTUNREACH", "ENETUNREACH", "ENETDOWN", "EHOSTDOWN", "EAFNOSUPPORT" -> UdpConnectError.Unreachable(ERRNO_NOT_SURFACED)
         "EACCES", "EPERM" -> UdpConnectError.NotPermitted(ERRNO_NOT_SURFACED)
         "EMFILE", "ENFILE", "ENOBUFS", "ENOMEM" -> UdpConnectError.SocketUnavailable(ERRNO_NOT_SURFACED)
-        else -> UdpConnectError.Transport(NodeConnectFailure(error.toString()))
+        else -> UdpConnectError.Transport(NodeConnectFailure(error.toString(), nodeCodeOf(error)))
     }
 
 /** Carrier for a `dgram` connect error that is not one of the recognised POSIX conditions. */
 internal class NodeConnectFailure(
     message: String,
-) : RuntimeException(message)
+    override val code: PlatformCode.Node,
+) : RuntimeException(message),
+    CarriesPlatformCode
 
 /**
  * Classify a `dgram` bind fault onto [UdpBindError] by the errno *name* Node reports — the same table
@@ -341,13 +344,15 @@ private fun nodeBindError(error: Any?): UdpBindError =
         "EADDRNOTAVAIL", "EAFNOSUPPORT" -> UdpBindError.LocalAddressUnavailable(ERRNO_NOT_SURFACED)
         "EACCES", "EPERM" -> UdpBindError.NotPermitted(ERRNO_NOT_SURFACED)
         "EMFILE", "ENFILE", "ENOBUFS", "ENOMEM" -> UdpBindError.SocketUnavailable(ERRNO_NOT_SURFACED)
-        else -> UdpBindError.Transport(NodeBindFailure(error.toString()))
+        else -> UdpBindError.Transport(NodeBindFailure(error.toString(), nodeCodeOf(error)))
     }
 
 /** Carrier for a `dgram` bind error that is not one of the recognised POSIX conditions. */
 internal class NodeBindFailure(
     message: String,
-) : RuntimeException(message)
+    override val code: PlatformCode.Node,
+) : RuntimeException(message),
+    CarriesPlatformCode
 
 /** The browser and Node open `UdpSocket` over the platform's own API: there is no datagram engine, so `openDatagramLink` answers `NoDatagramEngine`. */
 @OptIn(InternalDatagramLoopApi::class)

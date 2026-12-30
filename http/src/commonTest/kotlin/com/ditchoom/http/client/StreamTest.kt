@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.Refused
+import com.ditchoom.http.AnsweredNo
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.RetryPolicy
@@ -257,7 +257,7 @@ class StreamTest {
             link.feed("HTTP/1.1 404 Not Found\r\ncontent-length: 4\r\n\r\nnope")
             val why =
                 call.await().fold({ "ok" }, {
-                    it as Refused
+                    it as AnsweredNo
                     "${it.status} ${it.evidence.decodeToString()}"
                 })
             assertEquals("404 nope", why)

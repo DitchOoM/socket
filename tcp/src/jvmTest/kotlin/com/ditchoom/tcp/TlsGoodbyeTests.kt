@@ -20,6 +20,7 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
@@ -308,7 +309,7 @@ class TlsGoodbyeTests {
 
     private suspend fun TcpConnection.owe(messages: Int) {
         val codec = Message(MESSAGE_BYTES)
-        repeat(messages) { write(it, codec).fold({ }, { why -> error("not owed: $why") }) }
+        repeat(messages) { queue(it, codec).fold({ }, { why -> error("not owed: $why") }) }
     }
 
     /**

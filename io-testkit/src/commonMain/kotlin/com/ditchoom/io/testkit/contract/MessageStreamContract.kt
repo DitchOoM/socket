@@ -14,6 +14,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.message.asStream
 import com.ditchoom.io.message.send
+import com.ditchoom.io.queue
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
@@ -31,7 +32,7 @@ import kotlin.test.assertSame
  * - the messages' bytes read end to end, in order, boundaries gone, then the peer's finish;
  * - a write goes out as messages none larger than the peer's maximum, whatever its size, and every byte arrives;
  * - `closeWrite` is the channel's: the peer reads the end after every byte;
- * - a codec write is a write: `closeWrite` right after it ends the channel after its bytes, not before;
+ * - a queued message is delivered: `closeWrite` right after it ends the channel after its bytes, not before;
  * - `reset(code)` is the channel's: the peer's read ends `PeerReset(code)`;
  * - the engine says that our sending direction is over once, however it ended, so what the view keeps for it is given back.
  *
@@ -128,14 +129,14 @@ abstract class MessageStreamContract<K, C : StreamCode>(
             reading.await()
         }
 
-    /** A codec write returns once its bytes are owed, not sent: the end that follows must leave after them. */
+    /** `queue` returns once the message is in our queue, not sent: the end that follows must leave after them. */
     @Test
     @JupiterTest
-    fun aCodecWriteIsDeliveredBeforeTheFinishThatFollowsIt() =
+    fun aQueuedMessageIsDeliveredBeforeTheFinishThatFollowsIt() =
         runTest {
             val pair = factory.create()
             val stream = pair.left.asStream(pair.kind)
-            stream.write("bye", ThreeLetters).mustSucceed()
+            stream.queue("bye", ThreeLetters).mustSucceed()
             stream.closeWrite().mustSucceed()
             val read = pair.right.asStream(pair.kind).readToEnd()
             assertEquals("bye", read.text)

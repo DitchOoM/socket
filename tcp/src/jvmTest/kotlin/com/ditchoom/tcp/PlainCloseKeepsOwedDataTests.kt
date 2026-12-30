@@ -12,7 +12,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
-import com.ditchoom.io.write
+import com.ditchoom.io.queue
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +61,7 @@ class PlainCloseKeepsOwedDataTests {
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 peer.use {
                     val codec = Message(MESSAGE_BYTES)
-                    repeat(OWED_MESSAGES) { client.write(it, codec).fold({ }, { why -> error("not owed: $why") }) }
+                    repeat(OWED_MESSAGES) { client.queue(it, codec).fold({ }, { why -> error("not owed: $why") }) }
                     client.close()
                     val total =
                         withContext(Dispatchers.IO) {

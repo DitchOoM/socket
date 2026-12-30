@@ -2,6 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.flush
+import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -173,7 +175,8 @@ class ScopedSocketTests {
         (0 until SENDERS)
             .map { sender ->
                 async {
-                    repeat(EACH) { number -> to.write("$sender:$number:${"x".repeat(sizeOf(sender, number))}", TextCodec).ok() }
+                    repeat(EACH) { number -> to.queue("$sender:$number:${"x".repeat(sizeOf(sender, number))}", TextCodec).ok() }
+                    to.flush().ok()
                 }
             }.awaitAll()
         reading.await()

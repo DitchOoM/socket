@@ -134,7 +134,7 @@ class TlsAlertTests {
     fun aDialIsRepeatedOnlyWhenTheAlertMayPass() {
         val dialed = Dialed.Target(Dial("example.test", 443))
         for (number in refusedForGood.keys + mayPass.keys) {
-            val failure = Unreachable(TlsAlert(number).sentByPeer(TlsIoPhase.Handshake), dialed)
+            val failure = NotOpened(TlsAlert(number).sentByPeer(TlsIoPhase.Handshake), dialed)
             val expected = if (number in refusedForGood.keys) Repeat.Never else Repeat.Always
             assertEquals(expected, dialRepeat(failure), "alert $number")
         }
@@ -295,7 +295,7 @@ class TlsAlertTests {
             val transient = step === TlsSetupStep.HandshakeThread
             val fault = TlsFault.SetupFailed(step)
             assertEquals<Retry>(if (transient) Retry.Soon else Retry.NotAsIs, fault.kind.retry, "$step")
-            assertEquals(if (transient) Repeat.Always else Repeat.Never, dialRepeat(Unreachable(fault, dialed)), "$step")
+            assertEquals(if (transient) Repeat.Always else Repeat.Never, dialRepeat(NotOpened(fault, dialed)), "$step")
         }
     }
 

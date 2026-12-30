@@ -35,7 +35,7 @@ connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt
 ```
 
 A failure of WebTransport's own is a `WebTransportRejected`, whose `failure` says which (`ConnectRejected(status)`, `PeerDoesNotSupport`,
-`SessionLimitReached`, ...). The others are the dial's: `Unreachable`, `Untrusted` and so on.
+`SessionLimitReached`, ...). The others are the dial's: `NotOpened`, `Untrusted` and so on.
 
 On an owner, a session lives until a side ends it or the owner does:
 
