@@ -623,6 +623,7 @@ abstract interface com.ditchoom.quic/QuicConnection : com.ditchoom.io/BidiStream
     open fun layerAbove(com.ditchoom.quic/QuicLayerAbove) // com.ditchoom.quic/QuicConnection.layerAbove|layerAbove(com.ditchoom.quic.QuicLayerAbove){}[0]
     open fun onEnded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.quic/QuicConnection.onEnded|onEnded(kotlin.Function0<kotlin.Unit>){}[0]
     open fun ownedWith(com.ditchoom.transport/OnThrow) // com.ditchoom.quic/QuicConnection.ownedWith|ownedWith(com.ditchoom.transport.OnThrow){}[0]
+    open fun whenAcknowledged(kotlin.collections/List<com.ditchoom.quic/QuicStreamId>, kotlin.time/Duration, kotlin/Function1<kotlin.collections/List<com.ditchoom.quic/QuicStreamId>, kotlin/Unit>) // com.ditchoom.quic/QuicConnection.whenAcknowledged|whenAcknowledged(kotlin.collections.List<com.ditchoom.quic.QuicStreamId>;kotlin.time.Duration;kotlin.Function1<kotlin.collections.List<com.ditchoom.quic.QuicStreamId>,kotlin.Unit>){}[0]
     open suspend fun awaitEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/QuicConnection.awaitEnd|awaitEnd(){}[0]
     open suspend fun closeAs(com.ditchoom.transport/Shutdown, com.ditchoom.sansio/CloseAsker, com.ditchoom.sansio/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.closeAs|closeAs(com.ditchoom.transport.Shutdown;com.ditchoom.sansio.CloseAsker;com.ditchoom.sansio.UnfinishedWhy){}[0]
 

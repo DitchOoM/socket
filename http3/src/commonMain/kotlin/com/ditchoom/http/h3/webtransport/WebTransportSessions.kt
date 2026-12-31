@@ -87,7 +87,7 @@ internal class WebTransportSessions(
     private val finishing = AtomicInt(0)
     private val cut = AtomicReference<List<CutSession>>(emptyList())
 
-    /** A running session the connection's end cut short, with the ids of the streams it had open then. */
+    /** A running session the connection's end cut short, with the ids of the streams it had open then, or one that ended with [streams] not all delivered. */
     private class CutSession(
         val id: QuicStreamId,
         val streams: List<QuicStreamId>,
@@ -225,8 +225,11 @@ internal class WebTransportSessions(
         }
     }
 
-    /** A running session, [id], ended because the connection did, with [streams] open: the connection's close left it unfinished. */
-    internal fun cutByConnection(
+    /**
+     * The session [id] left something undelivered, on [streams]: its connection ended under it with those open, or its graceful end came to its
+     * limit before the peer had acknowledged them. The connection's report lists it.
+     */
+    internal fun leftUndelivered(
         id: QuicStreamId,
         streams: List<QuicStreamId>,
     ) {
@@ -238,8 +241,8 @@ internal class WebTransportSessions(
     }
 
     /**
-     * What the sessions of this connection left when it ended: those still running and those its end cut, each with the part
-     * of [left] on the streams it had open, in session-id order. The datagrams are the connection's, which on a connection
+     * What the sessions of this connection left when it ended: those still running, those its end cut and those whose own end came before all was
+     * delivered, each with the part of [left] on the streams it had open, in session-id order. The datagrams are the connection's, which on a connection
      * carrying sessions are the sessions'.
      */
     internal fun owed(left: QuicLeft): List<WebTransportSessionUnfinished> {

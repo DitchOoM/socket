@@ -118,6 +118,7 @@ internal abstract class EpollTcpConnection(
     private val loops: ChannelLoopGroup,
 ) : TcpConnection,
     KernelAcks,
+    SendProgress,
     LoopReceivable,
     SeatedLink {
     /** Whose the socket is: a close or a reset that began has closed it to callers, whatever the socket still does. */
@@ -239,6 +240,8 @@ internal abstract class EpollTcpConnection(
                 if (ioctl(fd, SIOCOUTQ_REQUEST.convert(), queued.ptr) == 0) queued.value.toLong() else -1L
             }
         }
+
+    override suspend fun sendProgress(): Long = withDescriptorOr(0L, ::bytesAcked)
 
     // ---- reads ----
 
@@ -571,7 +574,10 @@ internal abstract class EpollTcpConnection(
      * The handshake of the seated connection as the end that [make] makes. However it fails, or is cancelled, nothing of it is left: the
      * socket is closed, after the alert that says why when the refusal was ours.
      */
-    protected suspend fun shakeHands(make: () -> LinuxTlsEnd) {
+    protected suspend fun shakeHands(
+        arrival: Arrival = Arrival.Unwatched,
+        make: () -> LinuxTlsEnd,
+    ) {
         try {
             val tls =
                 LinuxTlsRecords(
@@ -585,7 +591,7 @@ internal abstract class EpollTcpConnection(
                 )
             layer = Layer.Records(tls)
             try {
-                tls.handshake()
+                tls.handshake(arrival)
             } catch (stopped: CancellationException) {
                 // Its bound passed, as a rule: whether the peer was quiet or a wake-up was lost is told by the descriptor now.
                 val look = withDescriptorOr("closed") { HandshakeWitness.descriptorLook(it, POLLIN.toShort()) }
@@ -703,8 +709,11 @@ internal class EpollAcceptedConnection(
     }
 
     /** The server's handshake under [tls]. What it throws is the connection's refusal, and the connection is closed then. */
-    suspend fun acceptTls(tls: LinuxServerTls) {
-        shakeHands { LinuxTlsEnd.Server.of(tls, config.bufferFactory) }
+    suspend fun acceptTls(
+        tls: LinuxServerTls,
+        arrival: Arrival,
+    ) {
+        shakeHands(arrival) { LinuxTlsEnd.Server.of(tls, config.bufferFactory) }
         handOver(SocketOperation.Accept)
     }
 }

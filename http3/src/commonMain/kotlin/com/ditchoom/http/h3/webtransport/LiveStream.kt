@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.StreamResetByUs
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.quic.QuicAppErrorCode
@@ -83,6 +85,54 @@ internal class LiveStream(
             is SendMemory.Kept -> was.by.close()
             SendMemory.None, SendMemory.Over -> Unit
         }
+    }
+
+    /**
+     * The sending direction was asked to end, by its finish or by a reset that waits for what was written, and will: a session that ends in order
+     * lets that arrive first ([EndsUnderWay]). Told once, before the direction is [left].
+     */
+    fun endBegins() {
+        while (true) {
+            val now = open.load()
+            if (now and SEND == 0 || now and ENDING != 0) return
+            if (open.compareAndSet(now, now or ENDING)) return session.streams.ending.add(this)
+        }
+    }
+
+    /** The finish [endBegins] told of was refused, and the direction goes on. */
+    fun endRefused() {
+        while (true) {
+            val now = open.load()
+            if (now and ENDING == 0) return
+            if (open.compareAndSet(now, now and ENDING.inv())) return session.streams.ending.remove(listOf(this))
+        }
+    }
+
+    /** The peer has everything of the sending direction, its end included: the session's end has nothing to reset there. */
+    fun arrived() {
+        while (true) {
+            val now = open.load()
+            if (open.compareAndSet(now, now or ARRIVED)) break
+        }
+        left(SEND).let { }
+    }
+
+    /** Whether [arrived] was told: then the direction was finished, whoever left it. */
+    fun hasArrived(): Boolean = open.load() and ARRIVED != 0
+
+    /**
+     * The sending direction ends with its session at the end of a graceful limit, before the peer had all of it: it is reset with the HTTP/3
+     * [code], also when it was finished, so that what the peer has does not look whole.
+     */
+    fun cutUndelivered(code: Long) {
+        left(SEND).let { }
+        val quic = QuicAppErrorCode(code)
+        when (raw) {
+            is RawStream.Both -> raw.send.reset(quic)
+            is RawStream.SendOnly -> raw.send.reset(quic)
+            is RawStream.ReceiveOnly -> return
+        }
+        tell { StreamResetByUs(it, quic, ResetWhy.SessionGone) }
     }
 
     /** Whether [side] ([SEND] or [RECEIVE]) is still open. */
@@ -199,5 +249,9 @@ internal class LiveStream(
 
         // Beside the open directions: a read met the peer's reset, with bytes kept from before it.
         private const val RESET_MET = 4
+
+        // Beside them too: the sending direction's end is on its way, and it came whole to the peer.
+        private const val ENDING = 8
+        private const val ARRIVED = 16
     }
 }

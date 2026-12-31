@@ -78,6 +78,9 @@ internal sealed interface UnsentLimit {
     /** The limit now, in bytes; 0 where there is none. */
     val limit: Long
 
+    /** The bytes the kernel holds that were never sent, or -1 when it cannot say. */
+    fun unsentNow(): Long
+
     /** The seat left its loop: the limit asks nothing more of the socket. */
     fun release() = Unit
 
@@ -96,6 +99,8 @@ internal sealed interface UnsentLimit {
             absentSince: Long,
         ) = Unit
 
+        override fun unsentNow(): Long = -1L
+
         override val peakUnsent: Long get() = 0L
         override val limit: Long get() = 0L
     }
@@ -113,6 +118,8 @@ internal sealed interface UnsentLimit {
         override val limit: Long get() = rule.limit
 
         override fun nanos(): Long = socket.roundTripNanos()
+
+        override fun unsentNow(): Long = socket.unsent()
 
         override fun release() = socket.release()
 

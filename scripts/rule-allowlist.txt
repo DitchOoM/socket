@@ -680,7 +680,7 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerTls.kt|Z:nullable|12|burn-down:
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.js.kt|RT|1|real integration or CPU proof: Node drops a really reset socket; no clock can stand in for the kernel
@@ -737,7 +737,7 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCancelledWriteTest.kt|
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatCloseTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 7
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatDrainParkedWriteTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer markers: 6
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatGathersInterleavingTest.kt|RT|5|real integration or CPU proof: real threads: gathers interleaved with a writev held by another thread, ordered by latches; the 10 s of each await is only the bound that fails a hang
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|RT|1|real integration or CPU proof: real sockets with a non-draining peer; test-chosen bounds (shorten)
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|RT|3|real integration or CPU proof: real sockets with a non-draining peer; test-chosen bounds (shorten)
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/UnsentLimitSocketTest.kt|TC|2|real integration or CPU proof: real sockets with a non-draining peer; test-chosen bounds (shorten)
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMemoryTest.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer markers: 11
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/retained/RetainedMeter.kt|RT|2|real integration or CPU proof: a measurement: the heap is read after collections that need real time to finish
@@ -1038,7 +1038,6 @@ src/posixNativeImpl/kotlin/com/ditchoom/transport/PosixHostResolver.kt|Z:nullabl
 src/scopedIoModel/kotlin/com/ditchoom/transport/ByteVerbsModel.kt|RT|2|the model's 0-4 ms jitter only varies interleaving: virtual under runTest in :tcp ScopedReadsModelTests, real on the live QUIC streams of :quic-quiche StreamVerbsModelTests
 src/commonMain/kotlin/com/ditchoom/transport/Releases.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
 src/commonTestSupport/kotlin/com/ditchoom/transport/ScriptedInPlace.kt|TC|1|burn-down: convert to a clock of the test's own
-webtransport/src/browserInterop/kotlin/com/ditchoom/webtransport/BrowserWebTransportInteropTest.kt|RT|1|real integration: a browser page against the real WebTransport harness; the STOP_SENDING reaches the page on the network's clock; bounded by a withTimeout
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:bare-exception|3|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Parts.kt|Z:boolean-property|4|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
 api-ksp/src/main/kotlin/com/ditchoom/api/ksp/Shapes.kt|Z:boolean-property|1|burn-down: the rules' scope grew to this folder (a JVM module's src/main, which only *Main sets were read before), no rule was weakened; predates the scope, not a measured performance exception
@@ -1197,6 +1196,8 @@ tcp/src/appleTest/kotlin/com/ditchoom/tcp/AppleRefusedClientCertificateTests.kt|
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxRefusedClientCertificateTests.kt|RT|1|real integration or CPU proof: a real loopback TLS 1.3 server refuses the client's missing certificate after the dial
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/SendRoomTests.kt|RT|2|waits on the real ring for a socket that has room, or for one pause of 100 ms
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeRefusedClientCertificateTests.kt|RT|1|real integration or CPU proof: a real loopback TLS 1.3 server refuses the client's missing certificate after the dial
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ClientCertificateOrderTests.kt|RT|2|real integration or CPU proof: a real loopback TLS server on each platform's own TLS library says what it saw of the client's certificate
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/AskingTlsServer.kt|S|1|a platform divergence that is documented (tls-support-matrix.md): Node offers a client certificate only over TLS 1.3, every other platform over 1.2 too; the test asserts each exactly
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/edge/BufferKinds.kt|Z:memory-not-injected|4|a test kit whose job is to offer each kind of memory, native among them
 quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/BoringSslPeerCertificateBackend.kt|Z:memory-not-injected|4|making a certificate has no connection and no config: scratch of at most a message's size, freed in the same call
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/LeafCert.kt|Z:memory-not-injected|1|a certificate hashed by address on Apple: scratch freed in the same call, where no factory reaches
@@ -1547,3 +1548,9 @@ testkit/src/blockingMain/kotlin/com/ditchoom/testkit/fixtures/PemIdentity.kt|BW|
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:boolean-property|1|burn-down: isOpen moved here from ByteSink, where it predates the rule; not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/WriteSettledBeforeItsCallerGoesOnTests.kt|TC|3|the bounds given are zero or below: the timer of the process clock is what the case is about, and it never runs
 io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/OrderedTurnsTests.kt|RT|1|a delay on the dispatcher of a world (World.turns()): it waits for an event of that world, never in real time
+tcp/src/appleTest/kotlin/com/ditchoom/tcp/TlsServerPlacesAppleTests.kt|RT|1|real integration or CPU proof: real loopback sockets on a held clock fill every handshake place of a real listener; no time is measured
+tcp/src/jsTest/kotlin/com/ditchoom/tcp/TlsServerPlacesNodeTests.kt|RT|2|real integration or CPU proof: real loopback sockets on a held clock fill every handshake place of a real listener; no time is measured
+tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TlsServerPlacesJvmTests.kt|RT|2|real integration or CPU proof: real loopback sockets on a held clock fill every handshake place of a real listener; no time is measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxTlsServerPlacesTests.kt|RT|1|real integration or CPU proof: real loopback sockets on a held clock fill every handshake place of a real listener; no time is measured
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxSendProgressTests.kt|RT|3|real integration or CPU proof: what the kernel sent is asked again until it says another number; no time is measured
+http/src/jvmTest/kotlin/com/ditchoom/http/h2/server/Http2ServerTlsPlacesTest.kt|TC|1|real integration or CPU proof: real loopback sockets fill every handshake place of a real listener; the monotonic clock stands still and the wall clock is read for the certificate alone

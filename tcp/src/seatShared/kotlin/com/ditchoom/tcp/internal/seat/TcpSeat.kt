@@ -200,10 +200,7 @@ internal class TcpSeat(
     /** Whether the calling thread is this seat's loop thread. */
     fun onLoopThread(): Boolean = loop.onLoop
 
-    /**
-     * Any thread: [block] runs on the loop's thread, in a turn of its own. When the loop stopped it runs where [LoopTask.gone] is
-     * told, on a worker: what it carries (a suspended handler's resumption) must still run, to end.
-     */
+    /** Any thread: [block] runs on the loop, in a turn of its own; on a worker once the loop stopped, for what it carries (a suspended handler's resumption) must end. */
     fun runOnLoop(block: Runnable) {
         loop.submit(
             object : LoopTask() {
@@ -213,6 +210,9 @@ internal class TcpSeat(
             },
         )
     }
+
+    /** On the loop, for [sentOut]: as ever once the seat left it. */
+    fun sentOutNow(): Long = if (key is SeatPlace.Detached) 0L else gathers.sentOut()
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = TransportException(ClosedFault.Closed)) {

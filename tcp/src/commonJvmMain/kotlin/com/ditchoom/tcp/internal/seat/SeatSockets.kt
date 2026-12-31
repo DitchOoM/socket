@@ -6,6 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.within
+import com.ditchoom.tcp.Arrival
 import com.ditchoom.tcp.JsseServerName
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
@@ -151,7 +152,10 @@ internal class SeatAcceptedTcpConnection(
      * listener's one bound for the whole handshake (`handshakenFlow`, on the config's clock) ends it, as the client's dial does,
      * and no read of it has a timeout of its own.
      */
-    suspend fun acceptTls(tls: JvmServerTls) {
+    suspend fun acceptTls(
+        tls: JvmServerTls,
+        arrival: Arrival = Arrival.Unwatched,
+    ) {
         val handler =
             JvmTlsHandler(
                 config = TlsConfig.Default.withApplicationProtocols(tls.config.applicationProtocols),
@@ -167,7 +171,7 @@ internal class SeatAcceptedTcpConnection(
                 clock = config.clocks.monotonic,
             )
         try {
-            handler.handshake(Duration.INFINITE)
+            handler.handshake(Duration.INFINITE, arrival)
         } catch (e: Throwable) {
             handler.release()
             throw e

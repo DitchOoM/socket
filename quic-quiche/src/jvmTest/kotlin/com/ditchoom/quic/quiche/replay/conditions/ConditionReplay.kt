@@ -161,7 +161,7 @@ internal class ConditionReplay(
                 linkClassOf(monitor.state.value.networkId),
                 openedOn(PeerReach.OverANetwork, FirstPin.Default, monitor.heardSoFar(), monitor.heardSoFar(), peerKeyOf(LOCALHOST, 0)),
             )
-        link.client = client.local
+        link.clientBound(client.local)
         client.parts.start()
         client.scope.feedNetwork(
             monitor,

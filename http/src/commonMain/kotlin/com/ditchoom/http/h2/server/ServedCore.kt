@@ -86,6 +86,15 @@ private sealed interface Over {
     ) : Over
 }
 
+/** Whether the client stopped taking what is written to it. */
+internal sealed interface SendStall {
+    object None : SendStall
+
+    class Seen(
+        val how: SendStalled,
+    ) : SendStall
+}
+
 /**
  * What one served HTTP/2 connection is, as its owner holds it: the transport it runs on, the session that pumps it, the handler it
  * calls for each request, and its place in the owner. Every end may come twice or at once (the owner's graceful end, then its immediate
@@ -113,6 +122,9 @@ internal class ServedCore(
     /** Set by [serveOn]'s caller side ([close]) and read by the lane: the connection says its goodbye. */
     val closing = AtomicBoolean(false)
 
+    /** Set once the client took nothing for the whole of [Http2ServerOptions.writeWait], and read by the lane, which ends the connection. */
+    val sendStall = AtomicReference<SendStall>(SendStall.None)
+
     /** What the lane saw unanswered when the link ended. */
     val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
 
@@ -122,6 +134,16 @@ internal class ServedCore(
     private val over = AtomicReference<Over>(Over.No)
     private val ended = CompletableDeferred<Failure>()
     private val placed = OwnerPlace()
+
+    init {
+        val wait = options.writeWait
+        if (wait is Deadline.Within) session.watchMoves(SendWatch(wait.duration, clock, work, transport, ::sendStalled))
+    }
+
+    private fun sendStalled(how: SendStalled) {
+        sendStall.store(SendStall.Seen(how))
+        session.laneWake.wake()
+    }
 
     // An end asked for (the owner's) reports what it cut itself; only a link that ended by itself reports from [serve].
     private val askers = AtomicInt(0)
@@ -333,6 +355,10 @@ internal class ServedMachine(
         out: Outlet,
         now: Nanos,
     ): Next {
+        when (val stall = core.sendStall.load()) {
+            SendStall.None -> Unit
+            is SendStall.Seen -> return server.sendStalled(stall.how.lasted, stall.how.limit)
+        }
         if (!said && core.closing.load()) {
             said = true
             server.close()

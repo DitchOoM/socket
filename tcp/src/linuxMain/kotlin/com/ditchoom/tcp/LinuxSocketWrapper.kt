@@ -49,7 +49,8 @@ internal class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
     private val config: TcpConfig = TcpConfig.Default,
 ) : TcpConnection,
-    KernelAcks {
+    KernelAcks,
+    SendProgress {
     override val tls: Tls get() = Tls.None
 
     /**
@@ -87,6 +88,13 @@ internal class LinuxSocketWrapper(
             }
         } catch (_: Throwable) {
             -1L
+        }
+
+    override suspend fun sendProgress(): Long =
+        try {
+            withDescriptorNow(::bytesAcked)
+        } catch (_: TransportException) {
+            0L
         }
 
     override val isOpen: Boolean get() = descriptor.isOpen

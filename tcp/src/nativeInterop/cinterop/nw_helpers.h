@@ -185,6 +185,9 @@ int32_t nw_helper_unsatisfied_reason(nw_connection_t _Nonnull conn);
 int32_t nw_helper_local_port(nw_connection_t _Nonnull conn);
 int32_t nw_helper_remote_port(nw_connection_t _Nonnull conn);
 
+// The peer's IP address: 4 (its 32 bits in *hi, host order) or 6 (*hi and *lo, host order), or 0 when the system does not tell it.
+int32_t nw_helper_remote_address(nw_connection_t _Nonnull conn, uint64_t *_Nonnull hi, uint64_t *_Nonnull lo);
+
 // ============================================================
 // TCP-specific receive/send (K/N-safe callbacks only)
 // ============================================================

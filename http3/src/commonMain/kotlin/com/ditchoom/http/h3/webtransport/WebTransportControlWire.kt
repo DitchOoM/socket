@@ -59,16 +59,20 @@ internal class ControlWire(
     /**
      * Puts on the wire what the session's end [owes] the CONNECT stream (draft-17 §6): WT_CLOSE_SESSION and the FIN at once for a close of
      * this side; the FIN for a peer's close; a reset in both directions for a cut or a broken rule; nothing once the connection has ended.
-     * A close QUIC refuses is not told: the session is over by this side's close, and the peer learns it from the stream's own end.
+     * A close QUIC refuses is not told: the session is over by this side's close, and the peer learns it from the stream's own end. One that QUIC
+     * has not taken within [wait] is left with it, and goes when the peer has room for it.
      */
-    suspend fun afterEnd(owes: ConnectOwes) {
+    suspend fun afterEnd(
+        owes: ConnectOwes,
+        wait: Deadline,
+    ) {
         when (owes) {
             is ConnectOwes.Close -> {
-                closeAndFinish(owes)
+                closeAndFinish(owes, wait)
                 connect.receive.stop(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
             }
             ConnectOwes.Finish -> {
-                connect.send.seam.writeEnd()
+                connect.send.seam.writeEnd(wait)
                 connect.receive.stop(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
             }
             is ConnectOwes.Reset, ConnectOwes.Nothing -> abandon(owes)
@@ -89,14 +93,17 @@ internal class ControlWire(
         connect.receive.stop(QuicAppErrorCode(code))
     }
 
-    private suspend fun closeAndFinish(close: ConnectOwes.Close) {
+    private suspend fun closeAndFinish(
+        close: ConnectOwes.Close,
+        wait: Deadline,
+    ) {
         val reasonBytes = Utf8.Lenient.size(close.reason).toInt()
         val frame =
             dataFrame(WebTransportWire.closeSessionCapsuleSize(reasonBytes)) {
                 WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, reasonBytes)
             }
         try {
-            connect.send.seam.write(frame, SendEnd.Finish, policy)
+            connect.send.seam.write(frame, SendEnd.Finish, wait)
         } finally {
             frame.freeIfNeeded()
         }

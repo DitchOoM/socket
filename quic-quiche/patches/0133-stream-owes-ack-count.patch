@@ -1,0 +1,39 @@
+Patch:  stream-owes-ack-count
+For:    `quiche_conn_stream_send_count` with `which` 3: whether the peer still owes an acknowledgement
+        of a stream's data or of its FIN, so a protocol over QUIC can end one of several sessions on a
+        connection once the streams of that session were delivered.
+Proof:  QuichePatchStreamTests (names this patch)
+Kind:   our need: a fact quiche's C API lacks
+Order:  after 0028-stream-data-unacknowledged-ffi.patch and 0032-stream-send-counts-ffi.patch, whose text it edits
+
+Details:
+
+  The counts of 0032 are bytes: a stream whose bytes are all acknowledged may still have its FIN under way, and a stream
+  that was reset keeps the counts it had. `which` 3 is 1 while the peer owes an acknowledgement of data or of the FIN, and 0 once it
+  has both, or when the send side was reset or stopped: the rule of `SendBuf::socket_unacknowledged` (0028), for one stream.
+  `UINT64_MAX` for a stream quiche holds no more, as for the other counts.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2712,6 +2712,7 @@ pub extern "C" fn quiche_conn_peer_cert_chain_at(
+ }
+ 
+ // socket-stream-send-counts: a stream's send-side count: which 0 = written, 1 = sent, 2 = acknowledged, kept across a reset;
++// 3 = 1 while the peer owes an acknowledgement of data or of the FIN, else 0 (socket-stream-owes-ack);
+ // UINT64_MAX for a stream no longer held or another `which`.
+ #[no_mangle]
+ pub extern "C" fn quiche_conn_stream_send_count(conn: &Connection, stream_id: u64, which: u32) -> u64 {
+diff --git a/quiche/src/stream/send_buf.rs b/quiche/src/stream/send_buf.rs
+--- a/quiche/src/stream/send_buf.rs
++++ b/quiche/src/stream/send_buf.rs
+@@ -240,6 +240,8 @@ impl<F: BufFactory> SendBuf<F> {
+             0 => written,
+             1 => sent,
+             2 => acked,
++            // socket-stream-owes-ack: 1 while the peer owes an acknowledgement of data or of the FIN, else 0.
++            3 => self.socket_unacknowledged() as u64,
+             _ => u64::MAX,
+         }
+     }

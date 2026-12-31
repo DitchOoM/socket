@@ -53,6 +53,7 @@ http/Reception.kt:Octets modelled HeadCopyLincheckTest.kt
 http/Reception.kt:Reception modelled LateEventLincheckTest.kt
 http/RequestBody.kt:Outflow owed
 http/RequestBody.kt:Writer owed
+http/SendWatch.kt:SendWatch reason the lane writes what waits and then reads whether somebody looks; the looker writes that it stops and then reads what waits, so one of the two sees the other; the counts are one word each
 http/ServedCore.kt:ServedCore reason its place on its owner is modelled (OwnerPlace); its end writes that it is over and then reads who asks, an asker that leaves counts itself out and then reads whether it is over, so one of the two reports; an idle connection only asks its lane for the goodbye, which still serves a request that came first
 http/ServerLane.kt:ServerLane owed
 http/ServersRoom.kt:ServersRoom reason one reference to an immutable value, moved by the connection's lane alone; any thread reads it once
@@ -69,6 +70,7 @@ http2/HpackBenchmarks.kt:Churn owed
 http3/BindHttp3.kt:LiveHttp3Connections reason its set and its stopped flag are read and written under one mutex, so a layer joins before the stop, which tells it, or after, and is told as it joins
 http3/CriticalStreamGuard.kt:CriticalStreamGuard modelled PeerRulesLincheckTest.kt
 http3/DatagramRingReader.kt:DatagramRingReader reason one word: a compare-and-set lets one receive in at a time, and it gives the word back as it leaves; what it reads is SessionDatagramRing, modelled
+http3/EndsUnderWay.kt:EndsUnderWay modelled EndsUnderWayLincheckTest.kt
 http3/FieldsEdge.kt:Held owed
 http3/HeldContent.kt:Chunk modelled HeldContentLincheckTest.kt via HeldContent.kt
 http3/HeldContent.kt:HeldContent modelled HeldContentLincheckTest.kt
@@ -403,7 +405,7 @@ socket/SocketReads.kt:SocketReads owed
 socket/StagedMemory.kt:StagedMemory reason one number of copied bytes, moved by additions alone; nothing is decided by it
 tcp/AcceptedTransport.kt:AcceptedTransport reason one step from 0 to 1 by a compare-and-set: the first run is the only one
 tcp/AppleDeadlineTimer.kt:AppleDeadlineTimer owed
-tcp/AppleServerTls.kt:AppleServerHandshakes reason one compare-and-set per connection settles its handshake; the timer is stored before the connection is started, and the count is one word
+tcp/AppleServerTls.kt:Shaking reason one compare-and-set settles the handshake; the timer is stored before the connection is started; who has a place is modelled (HandshakePlaces)
 tcp/ByteBufferTcpConnection.kt:ByteBufferTcpConnection owed
 tcp/CloseDrain.kt:CloseDrain reason each side writes its own word and then reads the other's, so whichever comes second cancels the job
 tcp/ConnectStates.kt:ConnectStates reason one reference whose every step is a compare-and-set, and the winner alone answers the connect
@@ -418,6 +420,10 @@ tcp/FrameFeed.kt:FeedUsers modelled FrameFeedLincheckTest.kt via FrameFeed.kt
 tcp/FrameFeed.kt:FrameFeed modelled FrameFeedLincheckTest.kt
 tcp/HandshakeLanes.kt:HandshakeLane modelled HandshakeLaneLincheckTest.kt
 tcp/HandshakeLanes.kt:Seat modelled HandshakeLaneLincheckTest.kt via HandshakeLanes.kt
+tcp/HandshakeLanes.kt:Turns modelled HandshakeLaneLincheckTest.kt via HandshakeLanes.kt
+tcp/HandshakePlaces.kt:HandshakePlaces modelled HandshakePlacesLincheckTest.kt
+tcp/HandshakePlaces.kt:HandshakingClient modelled HandshakePlacesLincheckTest.kt via HandshakePlaces.kt
+tcp/HandshakePlaces.kt:TurnedAwayCount modelled HandshakePlacesLincheckTest.kt via HandshakePlaces.kt
 tcp/HandshakeWitness.kt:HandshakeSeam owed
 tcp/JvmTlsHandler.kt:JvmTlsHandler owed
 tcp/LinuxAccepting.kt:LinuxAccepting owed

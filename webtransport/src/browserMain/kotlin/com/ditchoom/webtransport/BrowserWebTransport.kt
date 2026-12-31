@@ -69,7 +69,12 @@ class BrowserWebTransport(
         return openBrowserSession(url.toString(), options, pooled, config).fold(
             { session ->
                 // A page can end a session with a close only.
-                owner.holds(session, OwnedBrowserSession(session, LinkNames.next("webtransport"), onThrow)) { val _ = session.close() }
+                owner.holds(
+                    session,
+                    OwnedBrowserSession(session, LinkNames.next("webtransport"), onThrow),
+                    finish = { val _ = session.finish(it) },
+                    cut = { val _ = session.closeNow() },
+                )
             },
             { Outcome.failed(it) },
         )
@@ -90,12 +95,12 @@ internal class OwnedBrowserSession(
     override val at: Where.Link,
     override val onThrow: OnThrow,
 ) : Owned {
-    /** Closes the session. One that the peer reset, or that the browser lost, before that is told ([WebTransportSessionCut]). */
+    /** Closes the session once the finishes under way are answered. One that the peer reset, or that the browser lost, before that is told ([WebTransportSessionCut]). */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd =
-        when (val closing = session.closeNow()) {
+        when (val closing = session.finish(within)) {
             BrowserWebTransportSession.Closing.Begun -> OwnedEnd.Clean
             is BrowserWebTransportSession.Closing.OverBefore -> leftBy(closing.end)
         }

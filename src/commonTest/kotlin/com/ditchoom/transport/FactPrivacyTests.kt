@@ -48,6 +48,7 @@ class FactPrivacyTests {
             Ended(threw, totals, 1.seconds, at),
             Ended(closedWithText, totals, 1.seconds, at),
             HandshakeRefused(443, TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake refused: $marker"))), at),
+            HandshakesTurnedAway(3, at),
             Defect(IllegalStateException("token=$marker"), at),
             StillWaiting(WaitKind.Close, 2.seconds, at),
             StepHeld(StepSite.Unnamed, 3.seconds, 1.seconds, at),

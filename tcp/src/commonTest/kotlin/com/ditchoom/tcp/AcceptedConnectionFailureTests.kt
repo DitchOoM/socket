@@ -97,24 +97,30 @@ class AcceptedConnectionFailureTests {
             assertTrue(events.tryReceive().isFailure, "nothing was told")
         }
 
+    /** A shortage passes: it costs the connection that met it, as any other failure to prepare one does, and never the server. */
     @Test
-    fun anExhaustedDescriptorTableIsTheListenersAndEndsItAsItAlwaysDid() =
+    fun aConnectionThatMeetsAFullDescriptorTableEndsAloneAndTheNextOneIsServed() =
         runTestNoTimeSkipping {
             val (config, events) = observed()
-            val exhausted =
-                TransportException(
+            val shortages =
+                listOf(
                     TransportFailure.Connect.DescriptorsExhausted(
                         Dialed.Target(Dial("localhost", 7000)),
                         descriptorExhaustion(DescriptorTable.Process),
                         PlatformDetail.Text("no descriptor left"),
                     ),
+                    TransportFailure.Resource.DescriptorsExhausted(
+                        descriptorExhaustion(DescriptorTable.System),
+                        PlatformDetail.Text("no descriptor left"),
+                    ),
                 )
-            val thrown =
-                assertFailsWith<TransportException> {
-                    config.preparingAccepted<String>(remotePort = 1, serverPort = { 7000 }) { throw exhausted }
-                }
-            assertSame(exhausted, thrown)
-            assertTrue(events.tryReceive().isFailure, "nothing was told")
+            for (shortage in shortages) {
+                assertNull(
+                    config.preparingAccepted<String>(remotePort = 4242, serverPort = { 7000 }) { throw TransportException(shortage) },
+                )
+                assertEquals(4242, assertIs<AcceptFailed>(withTimeout(10.seconds) { events.receive() }).remotePort)
+                assertEquals("ok", config.preparingAccepted(remotePort = 4243, serverPort = { 7000 }) { "ok" })
+            }
         }
 
     /**

@@ -21,6 +21,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -36,6 +37,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.webtransport.WebTransportAnswer
+import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOptions
 import com.ditchoom.webtransport.WebTransportOrigin
@@ -422,6 +424,39 @@ class Http3WebTransportFacadeTest {
                     }
                 }
             }
+        }
+
+    /** What either side finished is with the other when the session is over, whether its block returned or the app closed it. */
+    @Test
+    fun whatWasFinishedArrivesWholeBeforeTheSessionEnds() =
+        recordedBlocking {
+            val size = 300_000
+            val atServer = Channel<Pair<Int, End>>(Channel.UNLIMITED)
+            val server: suspend (WebTransportServerSession) -> Unit = { session ->
+                session.acceptUniEach { arrival ->
+                    var got = 0
+                    val end = (arrival as Arrival.Confirmed).stream.readEach { got += remaining.also { skip() } }
+                    atServer.send(got to assertIs<End>(end))
+                }
+            }
+
+            suspend fun WebTransportSession.sendWhole() {
+                val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(openUni()).stream
+                val bytes = text("a".repeat(size))
+                stream.write(bytes).value()
+                bytes.freeIfNeeded()
+                stream.closeWrite().value()
+            }
+            echoServer(onSession = server) { port ->
+                val url = Url.Https("https://localhost:$port/wt")
+                connectWebTransport(engine, url) { sendWhole() }.value()
+                connectWebTransport(engine, url) {
+                    sendWhole()
+                    close(WebTransportAppErrorCode(7u), "done").let { }
+                }.value()
+                repeat(2) { assertEquals(size to End.PeerFinished, withTimeout(10.seconds) { atServer.receive() }) }
+            }
+            Unit
         }
 }
 

@@ -148,8 +148,9 @@ internal class SessionSendStream(
     override suspend fun closeWrite(): Outcome<Unit> {
         // A call that is cancelled leaves it so: the stream's owner finishes what was asked for.
         val asked = direction.compareAndSet(Sending.Open, Sending.Finishing)
+        if (asked) live.endBegins()
         val finished = sends.finishing { finish() }
-        if (asked) finished.fold({ }, { direction.compareAndSet(Sending.Finishing, Sending.Open).let { } })
+        if (asked) finished.fold({ }, { if (direction.compareAndSet(Sending.Finishing, Sending.Open)) live.endRefused() })
         return finished
     }
 
@@ -165,7 +166,7 @@ internal class SessionSendStream(
 
     /** QUIC took the finish: the direction is finished, unless the session's end or its block's cut had it first and reset it. */
     private fun finished(): Outcome<Unit> {
-        if (live.left(LiveStream.SEND)) {
+        if (live.left(LiveStream.SEND) || live.hasArrived()) {
             over(End.WeFinished)
             return Outcome.Ok
         }

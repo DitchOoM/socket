@@ -217,6 +217,33 @@ val lincheckTest by tasks.registering(Test::class) {
     group = "verification"
     dependsOn("compileTestKotlinJvm")
 }
+
+// Compares two deciders of routes over the recordings of real phones, which are nobody's but their owner's: they are named by a folder and
+// never part of a build. Not run by any other task, and red without the folder: a comparison of nothing is no comparison.
+val recordedRoutesTest by tasks.registering(Test::class) {
+    description = "Compares the deciders of routes over recordings: -PrecordedRoutes=<folder> [-PrecordedRoutesReport=<file>]"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+    val folder = providers.gradleProperty("recordedRoutes")
+    val report =
+        providers.gradleProperty("recordedRoutesReport").orElse(
+            layout.buildDirectory.file("recorded-routes.txt").map {
+                it.asFile.path
+            },
+        )
+    maxHeapSize = "6g"
+    outputs.upToDateWhen { false }
+    doFirst {
+        val named =
+            folder.orNull
+                ?: throw GradleException(
+                    "recordedRoutesTest compares nothing without recordings: name their folder with -PrecordedRoutes=<folder>",
+                )
+        if (!File(named).isDirectory) throw GradleException("recordedRoutesTest: no folder $named")
+        systemProperty("route.recordings", named)
+        systemProperty("route.report", report.get())
+    }
+}
 afterEvaluate {
     dependencies.add("jvmTestImplementation", libs.lincheck)
     val jvmTestTask = tasks.named<Test>("jvmTest").get()
@@ -225,9 +252,15 @@ afterEvaluate {
         classpath = jvmTestTask.classpath
         filter { includeTestsMatching("*Lincheck*") }
     }
+    tasks.named<Test>("recordedRoutesTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*RecordedRoutesTests") }
+    }
     tasks.named<Test>("jvmTest") {
         filter {
             excludeTestsMatching("*Lincheck*")
+            excludeTestsMatching("*RecordedRoutesTests")
             isFailOnNoMatchingTests = false
         }
     }

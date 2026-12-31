@@ -46,7 +46,8 @@ internal object AcceptedOnce : Failure {
 private class AcceptedTransport(
     private val socket: TcpConnection,
     private val config: TransportConfig,
-) : Transport {
+) : Transport,
+    SendProgress {
     private val runs = AtomicInt(0)
 
     override val clock: Clock get() = config.clocks.monotonic
@@ -57,6 +58,8 @@ private class AcceptedTransport(
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce
         return onOnePumpThread { drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize, memory) }
     }
+
+    override suspend fun sendProgress(): Long = if (socket is SendProgress) socket.sendProgress() else 0L
 
     override fun watch(): Watch = config.watch
 

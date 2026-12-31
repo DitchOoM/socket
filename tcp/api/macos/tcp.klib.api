@@ -123,6 +123,10 @@ abstract interface com.ditchoom.tcp/ReplyNow { // com.ditchoom.tcp/ReplyNow|null
     abstract fun sendNow(com.ditchoom.buffer/PlatformBuffer, com.ditchoom.tcp/RepliesOut): kotlin/Boolean // com.ditchoom.tcp/ReplyNow.sendNow|sendNow(com.ditchoom.buffer.PlatformBuffer;com.ditchoom.tcp.RepliesOut){}[0]
 }
 
+abstract interface com.ditchoom.tcp/SendProgress { // com.ditchoom.tcp/SendProgress|null[0]
+    abstract suspend fun sendProgress(): kotlin/Long // com.ditchoom.tcp/SendProgress.sendProgress|sendProgress(){}[0]
+}
+
 abstract interface com.ditchoom.tcp/SocketNetwork { // com.ditchoom.tcp/SocketNetwork|null[0]
     abstract fun allocateClient(com.ditchoom.tcp/TcpConfig, com.ditchoom.transport/DialRoute): com.ditchoom.tcp/TcpClientConnection // com.ditchoom.tcp/SocketNetwork.allocateClient|allocateClient(com.ditchoom.tcp.TcpConfig;com.ditchoom.transport.DialRoute){}[0]
     abstract fun allocateServer(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/PlatformTcpListener // com.ditchoom.tcp/SocketNetwork.allocateServer|allocateServer(com.ditchoom.tcp.TcpConfig){}[0]

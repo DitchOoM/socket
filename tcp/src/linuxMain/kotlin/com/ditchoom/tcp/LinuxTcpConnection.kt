@@ -84,7 +84,8 @@ internal class LinuxTcpConnection(
     private val config: TcpConfig,
     private val tlsContexts: LinuxTlsContexts,
 ) : TcpClientConnection,
-    KernelAcks {
+    KernelAcks,
+    SendProgress {
     constructor(config: TcpConfig = TcpConfig.Default) : this(config, LinuxTlsContexts.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
@@ -140,6 +141,13 @@ internal class LinuxTcpConnection(
             }
         } catch (_: Throwable) {
             -1L
+        }
+
+    override suspend fun sendProgress(): Long =
+        try {
+            withDescriptorNow(::bytesAcked)
+        } catch (_: TransportException) {
+            0L
         }
 
     override val isOpen: Boolean get() = descriptor.isOpen
@@ -261,10 +269,11 @@ internal class LinuxTcpConnection(
         fd: Int,
         tls: LinuxServerTls,
         timeout: Duration,
+        arrival: Arrival,
     ) {
         descriptor.adopt(fd)
         try {
-            descriptor.withOpen { open -> serverHandshake(open, tls, timeout) }
+            descriptor.withOpen { open -> serverHandshake(open, tls, timeout, arrival) }
         } catch (e: Throwable) {
             closeInternal()
             scopedSends.close()
@@ -277,6 +286,7 @@ internal class LinuxTcpConnection(
         fd: Int,
         tls: LinuxServerTls,
         timeout: Duration,
+        arrival: Arrival,
     ) {
         val end = LinuxTlsEnd.Server.of(tls, config.bufferFactory)
         tlsEnd = end
@@ -290,9 +300,16 @@ internal class LinuxTcpConnection(
             ssl_socket_moved_nothing()
             val result = SSL_accept(ssl)
             if (result == 1) break
-            turns = turns.again(ssl_socket_moved() != 0)
+            val moved = ssl_socket_moved() != 0
+            // Before the client's hello nothing moves, and with it something does.
+            if (moved) arrival.heard()
+            turns = turns.again(moved)
             when (val error = SSL_get_error(ssl, result)) {
-                SSL_ERROR_WANT_READ -> awaitHandshake(witness, fd, POLLIN, until, turns)
+                SSL_ERROR_WANT_READ -> {
+                    arrival.waits()
+                    awaitHandshake(witness, fd, POLLIN, until, turns)
+                    arrival.heard()
+                }
                 SSL_ERROR_WANT_WRITE -> awaitHandshake(witness, fd, POLLOUT, until, turns)
                 else -> throw end.refusal(error)
             }

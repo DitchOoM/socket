@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.peerReasonOf
+import kotlin.time.Duration
 
 internal enum class Conn { Preface, Open, Draining, Closing, Closed, Failing, Failed, Ended, EndedFailed }
 
@@ -485,6 +486,16 @@ internal class H2Link(
             if (probeAt < at) at = probeAt
         }
         return if (at == Long.MAX_VALUE) Next.Idle else Next.wakeAt(Nanos(at))
+    }
+
+    /** The peer took nothing of what waits for it, for [lasted] of the [limit] it had: no GOAWAY could reach it, so the link is cut. */
+    fun sendStalled(
+        lasted: Duration,
+        limit: Duration,
+    ): Next {
+        tripped(H2Flood.SendStall, lasted.inWholeMilliseconds, limit.inWholeMilliseconds)
+        fail(H2Violation.Abuse.SendStall).discard()
+        return Next.abort(failCode)
     }
 
     // ── closed streams ───────────────────────────────────────────────────────────────────────────────────────────

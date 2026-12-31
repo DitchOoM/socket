@@ -18,8 +18,8 @@ This document details the TLS/SSL support levels across different platforms in t
 | Certificate Validation | ✅ Default | ✅ Configurable | ✅ Configurable | ✅ Configurable | N/A |
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
 | Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
-| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ✅ | ❌ typed failure | N/A |
-| TLS on a TCP server (`bindTcp(..., tls = TlsServerConfig)`) | ✅ | ❌ typed failure | ✅ `ClientAuth.None` / `Required` (not `Optional`) | ❌ typed failure | N/A |
+| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ✅ | ✅ | ✅ TLS 1.3 only | N/A |
+| TLS on a TCP server (`bindTcp(..., tls = TlsServerConfig)`) | ✅ | ✅ | ✅ `ClientAuth.None` / `Required` (not `Optional`) | ✅ | N/A |
 
 ## TLS Configuration
 
@@ -48,7 +48,7 @@ val negotiated = connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 |--------|---------|-------------|
 | `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
-| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM, Android and Apple; elsewhere the connect answers `TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientIdentityUnsupported)`. On Apple both forms are built in process memory (PKCS#12 with `SecPKCS12Import` and `kSecImportToMemoryOnly`; PEM, an RSA or EC key, with `SecKeyCreateWithData` and `SecIdentityCreate`): no keychain is read or written |
+| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. It goes only to a server whose certificate passed `certificateCheck`. On Node.js it is offered only over TLS 1.3 (see [Node.js](#nodejs)). An identity that cannot be used answers `TransportFailure.Tls.IdentityUnusable`. On Apple both forms are built in process memory (PKCS#12 with `SecPKCS12Import` and `kSecImportToMemoryOnly`; PEM, an RSA or EC key, with `SecKeyCreateWithData` and `SecIdentityCreate`): no keychain is read or written |
 
 ```kotlin
 // Chain checked, name not
@@ -153,7 +153,7 @@ On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
 - **Trust Store**: System CA store or bundled Mozilla CA bundle
 - **Certificate Validation**: Configurable via `rejectUnauthorized` option
 - **Hostname Verification**: The library's own check, on every full handshake, in place of `tls.checkServerIdentity` (see [The server's name](./tls#the-servers-name))
-- **Client certificate**: Node presents a client certificate before the server's chain and name have been judged; that is Node's own order. This library gives it none yet: a connect with `withClientIdentity` ends in a typed failure
+- **Client certificate**: Offered only over TLS 1.3, and only to a server whose chain and name passed the check. A connect with `withClientIdentity` therefore speaks TLS 1.3 only, whatever `certificateCheck` says and whether or not the server asks for the certificate: a server that has no TLS 1.3 refuses it before any certificate is shown, usually with `TlsFault.RefusedByPeer(TlsAlert.ProtocolVersion, ...)`. Without a client certificate a connect speaks TLS 1.2 too
 - **SNI**: Configurable via `servername` option
 
 ### Browser

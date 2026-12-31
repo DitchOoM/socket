@@ -7,6 +7,7 @@ import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NO_STREAM_COUNT
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.STREAM_COUNT_ACKED
+import com.ditchoom.quic.quiche.STREAM_COUNT_OWED
 import com.ditchoom.quic.quiche.STREAM_COUNT_SENT
 import com.ditchoom.quic.quiche.STREAM_COUNT_WRITTEN
 import com.ditchoom.quic.quiche.StreamRecvResult
@@ -450,6 +451,38 @@ class QuichePatchStreamTests {
         val RETRY_STEP = 100.milliseconds
         val FIN_DELIVERED_WITHIN = 30.seconds
     }
+
+    /**
+     * Whether the peer still owes an acknowledgement of a stream, its FIN included (`which` 3 of `quiche_conn_stream_send_count`,
+     * patched in by `0133-stream-owes-ack-count.patch`): the bytes alone say nothing of a FIN that went after them. A stream that was reset owes nothing.
+     */
+    @Test
+    fun aStreamOwesItsAcknowledgementUntilItsFinIsAcknowledgedToo() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.settle()
+                assertEquals(7, pair.streamSend(pair.client, stream, "request", fin = false))
+                assertEquals(1L, pair.streamSendCount(pair.client, stream, STREAM_COUNT_OWED), "nothing was acknowledged")
+                pair.settle()
+                assertEquals(0L, pair.streamSendCount(pair.client, stream, STREAM_COUNT_OWED), "the bytes were, and no FIN went")
+                assertEquals(0, pair.streamSend(pair.client, stream, "", fin = true))
+                val fin = pair.sends(pair.client)
+                assertEquals(7L, pair.streamSendCount(pair.client, stream, STREAM_COUNT_ACKED), "every byte is acknowledged")
+                assertEquals(1L, pair.streamSendCount(pair.client, stream, STREAM_COUNT_OWED), "the FIN is not")
+                pair.deliver(fin, pair.server)
+                pair.settle()
+                assertEquals(0L, pair.streamSendCount(pair.client, stream, STREAM_COUNT_OWED), "it is now")
+
+                val other = QuicStreamId(4)
+                assertEquals(7, pair.streamSend(pair.client, other, "request", fin = false))
+                assertEquals(0, pair.streamShutdown(pair.client, other, direction = 1, error = 7))
+                assertEquals(0L, pair.streamSendCount(pair.client, other, STREAM_COUNT_OWED), "a stream that was reset owes nothing")
+            } finally {
+                pair.close()
+            }
+        }
 }
 
 private const val STAGED_REPLY_BYTES = 6000

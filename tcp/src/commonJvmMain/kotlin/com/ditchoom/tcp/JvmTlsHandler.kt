@@ -141,23 +141,31 @@ internal class JvmTlsHandler(
      * process reads the platform's trust store from disk, the engine draws its randomness, and a trust check may block for as
      * long as it likes (a revocation lookup), in the JDK's delegated task or inside Conscrypt's unwrap. No cancel ends such a
      * call, so the caller does not wait for it: cancelled, it leaves at once, and the handshake ends by itself when the call returns.
+     * [arrival] hears whether the peer said anything.
      */
-    suspend fun handshake(timeout: Duration) {
+    suspend fun handshake(
+        timeout: Duration,
+        arrival: Arrival = Arrival.Unwatched,
+    ) {
         // The moment the budget ends, read once: whatever is still sent for a handshake that failed is bound by it.
         val until = clock.now().after(timeout)
         // A seat on this end's lane: waiting for one is the caller's wait, so its budget ends it. A lane whose threads are all held by
         // checks that outlived their callers refuses here, typed.
-        val seat =
+        val lane =
             when (side) {
                 is TlsSide.Client -> lanes.dials
                 is TlsSide.Server -> lanes.accepts
-            }.admit()
+            }
+        val turns = lane.Turns(lane.admit())
 
         // The scope is this call's own, so only the cancel below ends it; a handshake cancelled before its first turn made no engine and no
         // records, so its release would find nothing. The seat is given back by the completion, which comes also then.
         @Suppress("LAUNCH_WITHOUT_END")
-        val shaking = CoroutineScope(currentCoroutineContext().minusKey(Job) + handshakeThreads).async { shakeHands(timeout, until) }
-        shaking.invokeOnCompletion { seat.threadReturned() }
+        val shaking =
+            CoroutineScope(currentCoroutineContext().minusKey(Job) + handshakeThreads).async {
+                shakeHands(timeout, until, turns, arrival)
+            }
+        shaking.invokeOnCompletion { turns.threadReturned() }
         try {
             shaking.await()
         } catch (e: CancellationException) {
@@ -172,8 +180,8 @@ internal class JvmTlsHandler(
             throw e
         } finally {
             // The seat is free as the caller leaves; a thread still inside a check it cannot leave is counted apart.
-            if (shaking.isCompleted) seat.threadReturned()
-            seat.callerLeft()
+            if (shaking.isCompleted) turns.threadReturned()
+            turns.callerLeft()
         }
     }
 
@@ -181,6 +189,8 @@ internal class JvmTlsHandler(
     private suspend fun shakeHands(
         timeout: Duration,
         until: Nanos,
+        turns: HandshakeLane.Turns,
+        arrival: Arrival,
     ) {
         try {
             makeEngine()
@@ -189,7 +199,7 @@ internal class JvmTlsHandler(
             throw ended(e) { e }
         }
         try {
-            val session = doHandshake(timeout)
+            val session = doHandshake(timeout, turns, arrival)
             val version = jsseVersion(engine.session.protocol)
             when (side) {
                 is TlsSide.Client -> records.shookHands(checked(side, version))
@@ -519,11 +529,15 @@ internal class JvmTlsHandler(
     private enum class Wire { InTheClear, MayBeSealed }
 
     /** Shakes hands until the engine is done; what the server's flight said of the session. */
-    private suspend fun doHandshake(timeout: Duration): SessionOnTheWire {
+    private suspend fun doHandshake(
+        timeout: Duration,
+        turns: HandshakeLane.Turns,
+        arrival: Arrival,
+    ): SessionOnTheWire {
         // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for
         // the next), from the pool and only while it holds bytes: a connection waiting for the peer's next flight holds none.
         val most = engine.session.packetBufferSize
-        val inbound = HandshakeInbound(plaintexts, most)
+        val inbound = HandshakeInbound(plaintexts, most, arrival)
         val steps = TlsEngineSteps(engine)
         val serverFlight = ServerFlight()
         var wire = Wire.InTheClear
@@ -550,7 +564,8 @@ internal class JvmTlsHandler(
                     else -> { // UNWRAP + UNWRAP AGAIN
                         if (!inbound.hasRemaining()) {
                             inbound.release()
-                            rawRead(inbound, timeout).let { }
+                            arrival.waits()
+                            turns.away { rawRead(inbound, timeout) }.let { }
                             inbound.readable()
                         }
                         val ciphertext = inbound.buffer().byteBuffer
@@ -564,7 +579,7 @@ internal class JvmTlsHandler(
                                 // Part of a record: the rest of it after what is kept.
                                 val kept = inbound.buffer().remaining()
                                 inbound.buffer().compact()
-                                rawRead(inbound, timeout).let { }
+                                turns.away { rawRead(inbound, timeout) }.let { }
                                 inbound.readable()
                                 if (inbound.buffer().remaining() == kept) throw steps.handshakeStuck("read", engine.handshakeStatus)
                             }

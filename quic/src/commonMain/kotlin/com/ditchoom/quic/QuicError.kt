@@ -9,7 +9,7 @@ import com.ditchoom.outcome.Value
  * An end by a side carries it: `End.PeerClosed` and `End.WeClosed` with a [QuicErrorCode], for streams and datagrams alike.
  */
 sealed interface QuicError {
-    /** The error code as defined by RFC 9000, or -1 for non-transport errors. */
+    /** The error code as defined by RFC 9000 section 20, an application's own, or -1 for [PlatformError], which has none. */
     val code: Long
 
     // Transport errors (RFC 9000 §20.1)
@@ -101,30 +101,45 @@ sealed interface QuicError {
      * A transport error code this library does not recognize — reserved, currently unassigned,
      * or defined by a future QUIC extension. Preserves the original wire [code] instead of
      * collapsing it to [InternalError], so the numeric value survives decoding for diagnostics
-     * and forward compatibility.
+     * and forward compatibility. Throws an [IllegalArgumentException] for a [code] no QUIC frame can carry: a code is `0..2^62-1`.
      */
     @Value
     class UnknownTransport(
         override val code: Long,
-    ) : QuicTransportError
+    ) : QuicTransportError {
+        init {
+            checkCarriable(code)
+        }
+    }
 
-    /** TLS alert mapped to QUIC crypto error (0x100 + alert code). */
+    /** TLS alert mapped to QUIC crypto error (0x100 + alert code). Throws an [IllegalArgumentException] for a number that leaves no code, under -256. */
     @Value
     class CryptoError(
         val tlsAlert: Int,
     ) : QuicTransportError {
         override val code: Long = 0x100L + tlsAlert
+
+        init {
+            checkCarriable(code)
+        }
     }
 
-    /** Application-level error (opaque code defined by the application protocol). */
+    /**
+     * Application-level error (opaque code defined by the application protocol). Throws an [IllegalArgumentException] for a code no QUIC
+     * frame can carry: a code is `0..2^62-1`, as [QuicAppErrorCode]'s is.
+     */
     @Value
     class ApplicationError(
         val applicationCode: Long,
     ) : QuicError {
         override val code: Long = applicationCode
+
+        init {
+            checkCarriable(code)
+        }
     }
 
-    /** Platform-specific error that doesn't map to a QUIC transport code. */
+    /** Platform-specific error that has no QUIC code: a connection aborted with it tells its peer [InternalError]. */
     @Value
     class PlatformError(
         val cause: Throwable,
@@ -170,3 +185,8 @@ sealed interface QuicError {
  * library does not name. Never a [QuicError.ApplicationError], which travels in a type-0x1d frame.
  */
 sealed interface QuicTransportError : QuicError
+
+/** An error whose code goes into a frame has one that fits there (RFC 9000 section 16). */
+private fun checkCarriable(code: Long) {
+    if (code !in 0..QuicAppErrorCode.MAX_VARINT) throw QuicVarIntOutOfRange(code)
+}

@@ -329,6 +329,9 @@ public sealed class H2Violation(
         /** A response with content to send waited [H2AbuseLimits.windowStallWait] for a window of at least [H2AbuseLimits.minDataFrame] (CVE-2019-9511). */
         public object WindowStall : Abuse("Http2/Abuse/WindowStall")
 
+        /** The peer took no byte of what was written to it for as long as the server's `writeWait` lets it. */
+        public object SendStall : Abuse("Http2/Abuse/SendStall")
+
         /** A peer's frames earned more RST_STREAMs than this side keeps unwritten (CVE-2019-9514). */
         public object ResetsOwed : Abuse("Http2/Abuse/ResetsOwed")
     }

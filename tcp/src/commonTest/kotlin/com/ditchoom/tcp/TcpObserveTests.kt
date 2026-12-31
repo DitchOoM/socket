@@ -45,6 +45,7 @@ import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.HandshakesTurnedAway
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LookedUpOffChoice
 import com.ditchoom.transport.LoopLate
@@ -196,7 +197,7 @@ class TcpObserveTests {
                         is PhaseStarted, is PhaseEnded -> "phase"
                         is Connected -> "connected"
                         is ConnectFailed, is LookedUpOffChoice -> "connect failed"
-                        is Accepted, is AcceptFailed, is HandshakeRefused -> "server"
+                        is Accepted, is AcceptFailed, is HandshakeRefused, is HandshakesTurnedAway -> "server"
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"
                         is BesideVpn -> "beside a VPN"

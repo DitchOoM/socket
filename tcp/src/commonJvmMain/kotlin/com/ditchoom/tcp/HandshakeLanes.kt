@@ -6,6 +6,7 @@ import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.channels.Channel
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** How many callers may wait on one lane's handshakes at once. */
 internal const val HANDSHAKE_CALLERS = 64
@@ -16,7 +17,8 @@ internal const val HANDSHAKE_LEFT_BEHIND = 128
 /**
  * The seats handshakes run in: one lane for the dials of a process and one for its accepts, which share nothing.
  *
- * A seat belongs to the caller that waits for the handshake, and is free the moment that caller leaves (its budget rang, or it was
+ * A handshake has a seat while there is work for it (sealing, opening, a trust check), not while it waits for the peer ([Turns]): peers that
+ * say nothing keep no seat from the ones that do. A seat belongs to the caller that waits for the handshake, and is free the moment that caller leaves (its budget rang, or it was
  * cancelled). The thread it leaves behind (a trust check that blocks cannot be called back) is counted apart, and no longer takes a
  * seat from anyone: when [leftBehindCap] of them are still out, the lane refuses the next handshake at once, typed, and never makes
  * it wait for them. The most threads a lane has at any time is [callers] plus the left behind, which are [leftBehindCap] and the
@@ -60,6 +62,80 @@ internal class HandshakeLane(
         /** The handshake's coroutine ended, and its thread is free. */
         fun threadReturned() {
             if (thread.getAndSet(RETURNED) == LEFT_BEHIND) left.decrementAndGet()
+        }
+    }
+
+    /** The seats of one handshake, one after the other: it begins in [first], which its caller waited for. */
+    inner class Turns(
+        first: Seat,
+    ) {
+        private val now = AtomicReference<Turn>(Turn.Working(first))
+
+        /** Waits for the peer with [wait], in no seat, and for the next seat after it. Only the handshake calls this. */
+        suspend fun <T> away(wait: suspend () -> T): T {
+            when (val turn = now.get()) {
+                is Turn.Working ->
+                    // A caller that leaves now finds this turn and gives its seat back itself; the handshake is cancelled then.
+                    if (now.compareAndSet(turn, Turn.Away)) {
+                        turn.seat.threadReturned()
+                        turn.seat.callerLeft()
+                    }
+                Turn.Away, is Turn.Left -> Unit
+            }
+            val came = wait()
+            if (now.get() === Turn.Away) {
+                val seat = admit()
+                if (!now.compareAndSet(Turn.Away, Turn.Working(seat))) {
+                    seat.threadReturned()
+                    seat.callerLeft()
+                }
+            }
+            return came
+        }
+
+        /** The caller is done waiting, with the answer or without. */
+        fun callerLeft() {
+            while (true) {
+                val turn = now.get()
+                val left =
+                    when (turn) {
+                        is Turn.Working -> Turn.Left.InASeat(turn.seat)
+                        Turn.Away -> Turn.Left.Away
+                        is Turn.Left -> return
+                    }
+                if (!now.compareAndSet(turn, left)) continue
+                if (turn is Turn.Working) turn.seat.callerLeft()
+                return
+            }
+        }
+
+        /** The handshake's coroutine ended, and its thread is free. */
+        fun threadReturned() {
+            when (val turn = now.get()) {
+                is Turn.Working -> turn.seat.threadReturned()
+                is Turn.Left.InASeat -> turn.seat.threadReturned()
+                Turn.Away, Turn.Left.Away -> Unit
+            }
+        }
+    }
+
+    /** Where a handshake is between its seats. */
+    private sealed interface Turn {
+        class Working(
+            val seat: Seat,
+        ) : Turn
+
+        /** It waits for the peer, or for its next seat. */
+        data object Away : Turn
+
+        /** Its caller left, and it takes no seat any more. */
+        sealed interface Left : Turn {
+            /** Its thread was in [seat] then. */
+            class InASeat(
+                val seat: Seat,
+            ) : Left
+
+            data object Away : Left
         }
     }
 

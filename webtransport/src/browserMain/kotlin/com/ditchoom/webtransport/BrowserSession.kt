@@ -15,6 +15,7 @@ import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.toldItsEnd
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -23,6 +24,7 @@ import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +38,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 /**
  * A [WebTransportSession] backed by the browser `WebTransport` object, its [page]. The browser does HTTP/3 itself, so this source set pulls
@@ -61,6 +64,7 @@ internal class BrowserWebTransportSession(
     private val making = CoroutineScope(SupervisorJob())
     private val ended = CompletableDeferred<End>()
     private val drainAsked = CompletableDeferred<Unit>()
+    private val finishes = BrowserFinishes()
 
     init {
         // The page is watched whether or not anybody waits for the end: a stream's end is the session's.
@@ -101,10 +105,10 @@ internal class BrowserWebTransportSession(
         }
 
     override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
-        opened(wait, { it.unwanted() }) { BrowserBidiStream(page.openBidi(), ended) }
+        opened(wait, { it.unwanted() }) { BrowserBidiStream(page.openBidi(), ended, finishes) }
 
     override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
-        opened(wait, { it.unwanted() }) { BrowserSendStream(page.openUni(), ended) }
+        opened(wait, { it.unwanted() }) { BrowserSendStream(page.openUni(), ended, finishes = finishes) }
 
     // The browser creates a stream once the peer's stream limit has room; a session that ended answers the open with its end. An open whose
     // caller left, or ran out of time, cannot be taken back: the stream the page makes for it is [unwanted].
@@ -144,7 +148,7 @@ internal class BrowserWebTransportSession(
     }
 
     override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End =
-        accepting(page.bidi, each, { BrowserBidiStream(it, ended) }) { stream, how -> stream.leave(how) }
+        accepting(page.bidi, each, { BrowserBidiStream(it, ended, finishes) }) { stream, how -> stream.leave(how) }
 
     override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End =
         accepting(page.uni, each, { BrowserReceiveStream(it, ended) }) { stream, _ -> stream.leave() }
@@ -187,10 +191,24 @@ internal class BrowserWebTransportSession(
         code: WebTransportAppErrorCode,
         reason: String,
     ): End =
-        when (val before = closeNow(code, reason)) {
+        // On the session's own scope: a caller that leaves does not take the close with it.
+        when (val before = making.async(start = CoroutineStart.UNDISPATCHED) { finish(Shutdown.DEFAULT_WITHIN, code, reason) }.await()) {
             Closing.Begun -> ended.await()
             is Closing.OverBefore -> before.end
         }
+
+    /**
+     * Closes the session in order: the finishes under way are waited for, at most [within], as a page's close cuts every stream it has.
+     * What the page has not answered by then is cut, and it does not say how much of it arrived.
+     */
+    internal suspend fun finish(
+        within: Duration,
+        code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,
+        reason: String = "",
+    ): Closing {
+        clock.within(within, elapsed = { }) { finishes.awaitNone() }
+        return closeNow(code, reason)
+    }
 
     /** What [closeNow] found. */
     internal sealed interface Closing {
@@ -203,7 +221,7 @@ internal class BrowserWebTransportSession(
         ) : Closing
     }
 
-    /** [close], which never waits. */
+    /** The page's own close, at once: it cuts every stream the session has. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal fun closeNow(
         code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,

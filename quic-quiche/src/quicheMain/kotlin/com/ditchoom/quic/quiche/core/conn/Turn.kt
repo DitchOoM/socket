@@ -251,7 +251,7 @@ internal class Turn(
         }
         if (c.firstFlight() === FlightGate.Held) return Collected.Everything
         c.room.look(now)
-        if (!c.slots.resetsAfterAck.isEmpty()) c.slots.resetsAfterAck.due(now, c.streams.io)
+        if (!c.slots.waitsForAcks.isEmpty()) c.slots.waitsForAcks.due(now, c.streams)
         c.ackStep(now).let { if (it !== AckStep.Write) return it.collected() }
         val wrote = c.writeOut(out, paths)
         c.wrote(now)

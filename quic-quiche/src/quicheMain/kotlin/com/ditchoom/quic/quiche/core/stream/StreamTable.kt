@@ -174,7 +174,7 @@ internal class StreamTable(
         why: AbortWhy,
     ) {
         book.cut(io, id)
-        io.shutdown(id, ShutdownSide.Write, code.value, why)
+        io.shutdown(id, ShutdownSide.Write, code, why)
         entries.getOrDefault(id.id, absent).holder.resetByUs()
         sendEnded(id, Side.Reset(code))
     }
@@ -196,7 +196,7 @@ internal class StreamTable(
         when (val side = drain.drop(id, DiscardWhy.ReadingStopped)) {
             is Side.Ended -> entry.receiveEnded(side)
             is Side.Open, is Side.Abandoned -> {
-                io.shutdown(id, ShutdownSide.Read, code.value, why)
+                io.shutdown(id, ShutdownSide.Read, code, why)
                 entry.receiveEnded(Side.Stopped)
             }
         }

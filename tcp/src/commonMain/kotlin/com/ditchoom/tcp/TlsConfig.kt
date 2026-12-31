@@ -44,8 +44,10 @@ class TlsConfig private constructor(
     fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols, clientIdentity)
 
     /**
-     * This config presenting [identity] to a server that asks for a certificate (mutual TLS).
+     * This config presenting [identity] to a server that asks for a certificate (mutual TLS), once the server passed [certificateCheck].
      * A connect whose identity cannot be used answers [TransportFailure.Tls.IdentityUnusable][com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable] with the [TlsIdentityFault].
+     *
+     * On Node a client certificate is offered only over TLS 1.3: a connect with one to a server without TLS 1.3 fails, and nothing is presented.
      */
     fun withClientIdentity(identity: TlsIdentity): TlsConfig =
         TlsConfig(certificateCheck, applicationProtocols, ClientIdentityUse.Presents(identity))

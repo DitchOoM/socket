@@ -704,7 +704,7 @@ internal object JniQuicheApi : QuicheApi {
     override fun connClose(
         conn: QuicheConn,
         error: QuicError,
-    ): Int = nConnClose(conn.handle, error is QuicError.ApplicationError, error.code, 0L, 0)
+    ): Int = nConnClose(conn.handle, error is QuicError.ApplicationError, error.closeCode(), 0L, 0)
 
     override fun connSetQlogPath(
         conn: QuicheConn,

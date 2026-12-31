@@ -506,29 +506,15 @@ internal fun getLocalPort(sockfd: Int): Int {
     return -1
 }
 
-/**
- * Get remote port number from socket (supports both IPv4 and IPv6).
- */
+/** The peer's port of [sockfd], or -1 when the system does not tell it (any more). */
 @OptIn(ExperimentalForeignApi::class)
-internal fun getRemotePort(sockfd: Int): Int {
-    memScoped {
-        val addr = alloc<sockaddr_storage>()
-        val addrLen = alloc<socklen_tVar>()
-        addrLen.value = sizeOf<sockaddr_storage>().convert()
-
-        val sockaddrPtr = addr.ptr.reinterpret<sockaddr>()
-        if (socket_getpeername(sockfd, sockaddrPtr, addrLen.ptr) == 0) {
-            return getPortFromSockaddr(sockaddrPtr, addr.ss_family.toInt())
-        }
-    }
-    return -1
-}
+internal fun getRemotePort(sockfd: Int): Int = withRemoteAddress(sockfd, none = { -1 }, ::getPortFromSockaddr)
 
 /**
  * Extract port from sockaddr based on address family.
  */
 @OptIn(ExperimentalForeignApi::class)
-private fun getPortFromSockaddr(
+internal fun getPortFromSockaddr(
     addr: CPointer<sockaddr>,
     family: Int,
 ): Int =

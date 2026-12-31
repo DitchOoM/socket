@@ -21,6 +21,8 @@ internal interface CiphertextRoom {
 internal class HandshakeInbound(
     private val source: ReadBufferSource,
     private val size: Int,
+    /** Hears that bytes came as their room is asked for, before the handshake has its next turn. */
+    private val arrival: Arrival,
 ) : CiphertextRoom {
     private sealed interface Held {
         data object Nothing : Held
@@ -47,6 +49,7 @@ internal class HandshakeInbound(
     }
 
     override fun room(): BaseJvmBuffer {
+        arrival.heard()
         // After a partial record the buffer is the one already holding it, compacted into write mode.
         if (held === Held.Nothing) {
             held = Held.Lease(source.takeRaw(size.bytes))

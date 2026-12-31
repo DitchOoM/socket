@@ -322,6 +322,7 @@ internal class NWTcpListener(
             while (true) it.tryReceive().getOrNull()?.closeInternal() ?: break
         }
         val nwListener = listener ?: return
+        if (tls != null) handshakes.ended()
         suspendCoroutine { continuation ->
             val cancelled = ListenerCancelSettle(continuation)
 

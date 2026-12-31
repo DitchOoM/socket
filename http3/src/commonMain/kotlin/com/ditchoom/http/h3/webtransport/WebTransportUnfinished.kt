@@ -13,8 +13,8 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 
 /**
- * One WebTransport session that had not ended when its connection did: its [id], and the [streams] it still had a direction open on
- * that owed the peer bytes, in the stream's own delivery words (as `QuicUnfinished.streams` lists them). A stream the session had
+ * One WebTransport session that had not ended when its connection did, or whose own end came to its limit before the peer had acknowledged what
+ * was finished: its [id], and the [streams] it still had a direction open on, or that were cut at that limit, that owed the peer bytes, in the stream's own delivery words (as `QuicUnfinished.streams` lists them). A stream the session had
  * already left on both sides is not listed here, though the connection's own `QuicUnfinished` still lists it if bytes were owed.
  */
 @ExperimentalHttpApi
@@ -27,9 +27,9 @@ public class WebTransportSessionUnfinished internal constructor(
 
 /**
  * One HTTP/3 connection that ended with WebTransport sessions unfinished (the [Unfinished] of `Http3Connection.close(how)` and of an
- * owner's `shutdown`, beside the connection's own `QuicUnfinished`): the [sessions] that were open, oldest first, and the
+ * owner's `shutdown`, beside the connection's own `QuicUnfinished`): the [sessions] that were open or ended with something undelivered, oldest first, and the
  * [datagramsNotSent] that never left the connection (a datagram that left has no ack and is never listed). [why] says what cut them
- * short. A connection whose sessions all ended is not listed.
+ * short. A connection whose sessions all ended with everything delivered is not listed.
  *
  * An owner of a session on a connection that is somebody else's ([webTransportEngine]) answers a [com.ditchoom.webtransport.WebTransportSessionCut] for it instead.
  */

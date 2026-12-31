@@ -5,6 +5,7 @@ import com.ditchoom.quic.AckInClose
 import com.ditchoom.quic.OwedMoment
 import com.ditchoom.quic.PacketCounts
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.closeCode
 
 /**
  * What a connection's driver hands quiche besides datagrams and timeouts, recorded into its flight ring as it happens,
@@ -31,7 +32,7 @@ internal class DriverActions(
     /** quiche was asked to close the connection with [error]. */
     fun closeAsked(error: QuicError) {
         val space = if (error is QuicError.ApplicationError) CloseSpace.Application else CloseSpace.Transport
-        ring.put(FlightKind.CloseAsked, newest(), space.ordinal, 0, 0, 0, error.code, 0L)
+        ring.put(FlightKind.CloseAsked, newest(), space.ordinal, 0, 0, 0, error.closeCode(), 0L)
     }
 
     /** quiche took one more id of ours for the peer, as sequence number [seq], told to do as the `AtLimit` of ordinal [atLimit]. */

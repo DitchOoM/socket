@@ -81,13 +81,17 @@ private suspend fun <T : JsAny?> Promise<T>.awaitClassified(): T =
     }
 
 /**
- * A WHATWG abort/cancel reason carrying the WebTransport application [code] as the stream error code.
- * W3C WebTransport maps a `WebTransportError.streamErrorCode` onto RESET_STREAM / STOP_SENDING in the
- * HTTP/3 error space. Returns `null` when the runtime lacks the `WebTransportError` constructor, so the
- * caller falls back to a plain abort (RESET_STREAM with code 0).
+ * A WHATWG abort/cancel reason carrying the WebTransport application [code] as the stream error code, which W3C WebTransport puts on
+ * RESET_STREAM / STOP_SENDING. The W3C's constructor is `(message, options)`; a Chrome that has only the older one, a single dictionary, throws a
+ * `TypeError` for it. That dictionary's code is one byte, clamped, so such a Chrome sends 255 for every code above it. `null` when the
+ * runtime has no `WebTransportError`: the caller falls back to a plain abort (code 0).
  */
 private fun webTransportResetReason(code: Double): JsAny? =
-    js("typeof WebTransportError === 'function' ? new WebTransportError('stream reset', { streamErrorCode: code }) : null")
+    js(
+        "(function () { if (typeof WebTransportError !== 'function') return null; " +
+            "try { return new WebTransportError('stream reset', { streamErrorCode: code }); } catch (olderConstructor) { " +
+            "return new WebTransportError({ message: 'stream reset', streamErrorCode: code }); } })()",
+    )
 
 /** A `WritableStream`'s writer. */
 internal class WasmWriter(

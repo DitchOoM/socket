@@ -11,6 +11,7 @@ import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
+import com.ditchoom.http.positiveWait
 import com.ditchoom.http.server.HttpServer
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.io.Deadline
@@ -68,7 +69,7 @@ public sealed interface Http2Security {
 
 /**
  * What an HTTP/2 server connection is told: the protocol's [settings] (what it advertises, and the bounds it keeps), how long a handler's
- * read of a request's content waits ([readPolicy]) and a write of a response for the peer's window ([writePolicy]), where the
+ * read of a request's content waits ([readPolicy]) and a write of a response for the peer's window ([writePolicy]), how long a client may take nothing at all ([writeWait]), where the
  * connection is pumped ([dispatcher], never a main dispatcher) and where handlers run ([workers]). Built from [Default] with one `with…`
  * per field.
  */
@@ -84,7 +85,20 @@ public class Http2ServerOptions private constructor(
      * bytes are not a request's content and have no limit from here.
      */
     public val readPolicy: Deadline,
+    /**
+     * How long one write of a handler's may wait for the client's window, however much of it went out meanwhile. [Deadline.UntilClosed] by
+     * default: a client that takes the content slowly is served to the end. [writeWait] ends one that takes nothing.
+     */
     public val writePolicy: Deadline,
+    /**
+     * How long a client may take not one byte of what waits to be sent to it: past it the connection is reset, every handler on it ends, its
+     * writes answering [com.ditchoom.http.h2.H2Violation.Abuse.SendStall], and the observer hears [com.ditchoom.http.h2.H2Flooded]. Any progress begins the wait anew, so
+     * it is no limit for a response. Sixty seconds by default, as the `writeWait` of an HTTP/3 server; [Deadline.UntilClosed] never ends one.
+     *
+     * Progress is read from the system's own count on Linux, Android and the JVM. On Apple, on Node and on the JVM of Windows it is seen by pieces
+     * of up to 64 KiB, so there a client that takes less than about a kilobyte a second needs a longer wait.
+     */
+    public val writeWait: Deadline,
     /**
      * Where the connection is pumped, and where its lane runs. The default, on the JVM and Android, is the library's pump threads, one per
      * connection for life; elsewhere `Dispatchers.Default`, one task at a time.
@@ -95,34 +109,43 @@ public class Http2ServerOptions private constructor(
     /** How long a connection may carry no exchange (no request head arrived, or every stream ended) before the server says goodbye to it. [Deadline.UntilClosed]: never. */
     public val idleWait: Deadline,
 ) {
-    public fun withSettings(settings: H2ServerSettings): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+    public fun withSettings(settings: H2ServerSettings): Http2ServerOptions = copy(settings = settings)
 
-    public fun withReadPolicy(policy: Deadline): Http2ServerOptions =
-        Http2ServerOptions(settings, policy, writePolicy, dispatcher, workers, idleWait)
+    public fun withReadPolicy(policy: Deadline): Http2ServerOptions = copy(readPolicy = policy)
 
-    public fun withWritePolicy(policy: Deadline): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, policy, dispatcher, workers, idleWait)
+    public fun withWritePolicy(policy: Deadline): Http2ServerOptions = copy(writePolicy = policy)
+
+    /** @throws com.ditchoom.http.WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
+    public fun withWriteWait(wait: Deadline): Http2ServerOptions = copy(writeWait = positiveWait(wait))
 
     /** These options with [dispatcher]. A thread of your own is closed after the server: what waits on a closed one may never go on. */
-    public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+    public fun withDispatcher(dispatcher: CoroutineDispatcher): Http2ServerOptions = copy(dispatcher = dispatcher)
 
-    public fun withIdleWait(wait: Deadline): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, wait)
+    public fun withIdleWait(wait: Deadline): Http2ServerOptions = copy(idleWait = wait)
 
-    public fun withWorkers(workers: CoroutineDispatcher): Http2ServerOptions =
-        Http2ServerOptions(settings, readPolicy, writePolicy, dispatcher, workers, idleWait)
+    public fun withWorkers(workers: CoroutineDispatcher): Http2ServerOptions = copy(workers = workers)
 
-    override fun toString(): String = "Http2ServerOptions($settings, readPolicy=$readPolicy, writePolicy=$writePolicy)"
+    private fun copy(
+        settings: H2ServerSettings = this.settings,
+        readPolicy: Deadline = this.readPolicy,
+        writePolicy: Deadline = this.writePolicy,
+        writeWait: Deadline = this.writeWait,
+        dispatcher: CoroutineDispatcher = this.dispatcher,
+        workers: CoroutineDispatcher = this.workers,
+        idleWait: Deadline = this.idleWait,
+    ): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, writePolicy, writeWait, dispatcher, workers, idleWait)
+
+    override fun toString(): String =
+        "Http2ServerOptions($settings, readPolicy=$readPolicy, writePolicy=$writePolicy, writeWait=$writeWait)"
 
     public companion object {
-        /** [H2ServerSettings.Default], sixty seconds for a read of a request's content, no bound on a write wait, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
+        /** [H2ServerSettings.Default], sixty seconds for a read of a request's content, no bound on a write's wait, sixty seconds for a client that takes nothing, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
         public val Default: Http2ServerOptions =
             Http2ServerOptions(
                 H2ServerSettings.Default,
                 Deadline.Within(60.seconds),
                 Deadline.UntilClosed,
+                Deadline.Within(60.seconds),
                 defaultPump(),
                 Dispatchers.Default,
                 Deadline.Within(2.minutes),

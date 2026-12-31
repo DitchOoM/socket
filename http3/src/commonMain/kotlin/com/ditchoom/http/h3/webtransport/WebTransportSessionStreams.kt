@@ -28,6 +28,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /** What taking a stream into a session came to. */
 internal sealed interface StreamAdoption {
@@ -50,13 +51,21 @@ internal sealed interface StreamAdoption {
 internal class WebTransportSessionStreams(
     private val session: WebTransportSessionCore,
 ) {
-    private val live = AtomicReference<Live>(Live.Open(emptyList()))
+    private val live = AtomicReference<Live>(Live.Open(emptyList(), Taking.Streams))
+
+    /** Those whose sending direction ends, until the peer has it whole. */
+    internal val ending =
+        EndsUnderWay<LiveStream> { asked, arrived ->
+            session.table.link.connection
+                .whenAcknowledged(asked.map { it.id }, Duration.ZERO) { owed -> arrived(asked.arrived(owed)) }
+        }
     private val bidi = Unclaimed<Held<WebTransportStream>>()
     private val uni = Unclaimed<Held<WebTransportReceiveStream>>()
 
     private sealed interface Live {
         class Open(
             val streams: List<LiveStream>,
+            val taking: Taking,
         ) : Live
 
         /** [unread]: the streams whose receiving direction was open at the end, which keep what QUIC holds until read or [sweep]. */
@@ -64,6 +73,14 @@ internal class WebTransportSessionStreams(
             val over: SessionOver,
             val unread: List<LiveStream>,
         ) : Live
+    }
+
+    /** Whether a stream may still join the session. */
+    private enum class Taking {
+        Streams,
+
+        /** The session is being ended in order: this side opens no stream, and one the peer opens is refused. */
+        NoMore,
     }
 
     /** A stream the peer opened, [live], until the block that takes it ends. */
@@ -78,6 +95,11 @@ internal class WebTransportSessionStreams(
         /** The block that had the stream ended, as [how] says: a cut or a reset is done before anyone else hears of it, the session's end too. */
         fun ended(how: WorkEnd) {
             val send = how.sendAfter(finishAsked())
+            when (send) {
+                // Before [done] tells who completes the stream, so a session that ends in order meanwhile waits for it.
+                SendAfterBlock.Finish, SendAfterBlock.Reset -> live.endBegins()
+                SendAfterBlock.Cut -> Unit
+            }
             when (send) {
                 SendAfterBlock.Finish ->
                     when (how) {
@@ -123,7 +145,15 @@ internal class WebTransportSessionStreams(
                     stream.abandon(WebTransportWire.WT_SESSION_GONE)
                     return StreamAdoption.SessionEnded(now.over)
                 }
-                is Live.Open -> if (live.compareAndSet(now, Live.Open(now.streams + stream))) return StreamAdoption.Adopted(stream)
+                is Live.Open ->
+                    when (now.taking) {
+                        Taking.NoMore -> {
+                            stream.abandon(WebTransportWire.WT_SESSION_GONE)
+                            return StreamAdoption.SessionEnded(SessionOver.WeClosedClean)
+                        }
+                        Taking.Streams ->
+                            if (live.compareAndSet(now, Live.Open(now.streams + stream, now.taking))) return StreamAdoption.Adopted(stream)
+                    }
             }
         }
     }
@@ -133,7 +163,29 @@ internal class WebTransportSessionStreams(
         while (true) {
             val now = live.load()
             if (now !is Live.Open) return
-            if (live.compareAndSet(now, Live.Open(now.streams.filterNot { it === stream }))) return
+            if (live.compareAndSet(now, Live.Open(now.streams.filterNot { it === stream }, now.taking))) return
+        }
+    }
+
+    /** The session is being ended in order: no stream joins it from now on. Those it has go on until its end. */
+    fun takeNoMore() {
+        while (true) {
+            when (val now = live.load()) {
+                is Live.Closed -> return
+                is Live.Open -> if (live.compareAndSet(now, Live.Open(now.streams, Taking.NoMore))) return
+            }
+        }
+    }
+
+    /** Runs [refused] with the end the session is about to have, once it takes no more streams. */
+    private inline fun ifTakingNoMore(refused: (SessionOver) -> Unit) {
+        when (val now = live.load()) {
+            is Live.Closed -> refused(now.over)
+            is Live.Open ->
+                when (now.taking) {
+                    Taking.NoMore -> refused(SessionOver.WeClosedClean)
+                    Taking.Streams -> Unit
+                }
         }
     }
 
@@ -258,6 +310,7 @@ internal class WebTransportSessionStreams(
     /** Opens a bidirectional stream whose first send carries the `WT_STREAM` signal and the session id (draft-17 §4.3). */
     suspend fun openBidi(wait: Deadline): StreamOpen<WebTransportStream> {
         session.ifEnded { return sessionEnded(it) }
+        ifTakingNoMore { return sessionEnded(it) }
         return when (val opened = session.table.link.openRawStream(wait)) {
             is StreamOpen.Opened -> {
                 val quic = opened.stream
@@ -275,6 +328,7 @@ internal class WebTransportSessionStreams(
     /** Opens a unidirectional stream whose first send carries its type, 0x54, and the session id (draft-17 §4.2). */
     suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> {
         session.ifEnded { return sessionEnded(it) }
+        ifTakingNoMore { return sessionEnded(it) }
         return when (val opened = session.table.link.openRawSendStream(wait)) {
             is StreamOpen.Opened -> {
                 val quic = opened.stream

@@ -31,6 +31,7 @@ import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.LoopReceivable
+import com.ditchoom.tcp.SendProgress
 import com.ditchoom.tcp.SocketClaim
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
@@ -77,6 +78,7 @@ internal abstract class SeatTcpConnection(
     private val adaptiveReads: Boolean = true,
 ) : ByteBufferTcpConnection<SocketChannel>(config),
     LoopReceivable,
+    SendProgress,
     SeatedLink {
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
@@ -364,6 +366,8 @@ internal abstract class SeatTcpConnection(
     final override fun takesInPlace(buffer: ReadBuffer): Boolean = buffer.unwrapFully() is BaseJvmBuffer
 
     final override val linkSeat: TcpSeat get() = seat
+
+    final override suspend fun sendProgress(): Long = seat.sentOut()
 
     final override val linkClock: Clock get() = config.clocks.monotonic
 

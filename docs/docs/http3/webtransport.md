@@ -34,6 +34,15 @@ connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt
 }.fold({ }, { println("no session: $it") })
 ```
 
+The end of the block and `close(code, reason)` lose nothing that was finished. The session takes no new stream, what you wrote and ended with
+`closeWrite()` arrives, and only then the peer is told that the session is closed. That takes ten seconds at most (`Shutdown.DEFAULT_WITHIN`):
+what the peer has not acknowledged by then is cut, and the `ShutdownReport` of the connection lists it as a `WebTransportUnfinished`. A stream you
+did not finish ends with the session. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
+In a browser the page tells us when a finished stream has arrived, so the same holds there, but it does not say what was cut at the limit.
+
+Arrived means that the peer's machine has acknowledged the bytes, not that its app has read them. A browser drops what its page has not read when it
+is told of the close. So when a server sends to a page, let the page close once it has read to the finish, or have it answer that it has everything.
+
 A failure of WebTransport's own is a `WebTransportRejected`, whose `failure` says which (`ConnectRejected(status)`, `PeerDoesNotSupport`,
 `SessionLimitReached`, ...). The others are the dial's: `NotOpened`, `Untrusted` and so on.
 
@@ -249,7 +258,8 @@ A session is owned by the HTTP/3 connection it runs on. When that connection end
 or a server's `stopAccepting()`), every session on it is asked to wind down with `WT_DRAIN_SESSION` and the connection takes no new
 session. The sessions go on until the app ends them, within the limit; the end waits for them. A session still open at the limit, or
 cut by an immediate end, is listed in the `ShutdownReport` as a `WebTransportUnfinished`: the sessions (by their CONNECT stream) with
-the streams that still owed the peer bytes, and the datagrams that never left. A connection whose sessions all ended is not listed.
+the streams that still owed the peer bytes, and the datagrams that never left. So is a session whose own end reached its limit with something
+undelivered. A connection whose sessions all ended with everything delivered is not listed.
 
 A session on a connection that somebody else owns (the connection's own engine below, or a browser) is listed by its owner as a
 `WebTransportSessionCut`, with the reason, when it was cut, reset by the peer or lost. One that a side closed is clean.

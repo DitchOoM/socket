@@ -52,6 +52,9 @@ object FullDescriptorTableChild {
     /** The third row: one descriptor is left, which the socket takes, and none for the first loop of the process. */
     const val NONE_FOR_THE_LOOP = "none-for-the-loop"
 
+    /** The fourth row: the listener is bound on the only loop there is, and one descriptor is left, which the accepted connection takes. */
+    const val ONE_FOR_THE_CONNECTION = "one-for-the-connection"
+
     @JvmStatic
     fun main(args: Array<String>) {
         val watchdog = java.util.Timer(true)
@@ -76,6 +79,7 @@ object FullDescriptorTableChild {
             when (args.getOrElse(1) { BOUND_FIRST }) {
                 BOUND_FIRST -> boundThenFull(input)
                 NONE_FOR_THE_LOOP -> noneForTheLoop()
+                ONE_FOR_THE_CONNECTION -> oneForTheConnection(input)
                 else -> fullThenBound(input)
             }
         }
@@ -151,6 +155,22 @@ object FullDescriptorTableChild {
         check(input.readLine() == "TLS")
         sayWhatStillWorks()
         check(input.readLine() == "END")
+        server.close()
+        serving.cancelAndJoin()
+    }
+
+    /** Each connection takes the last descriptor, so the loop whose turn it is can never be made: `PORT n`, `ONE`, then `SERVED p` for each. */
+    private suspend fun CoroutineScope.oneForTheConnection(input: java.io.BufferedReader) {
+        SocketChannel.open().close()
+        val server = allocate()
+        val flow = server.bindLoopback()
+        val held = ArrayList(fill())
+        held.removeAt(held.size - 1).close()
+        println("PORT ${server.port().number}")
+        val serving = serve(flow)
+        println("ONE")
+        check(input.readLine() == "END")
+        held.forEach { it.close() }
         server.close()
         serving.cancelAndJoin()
     }

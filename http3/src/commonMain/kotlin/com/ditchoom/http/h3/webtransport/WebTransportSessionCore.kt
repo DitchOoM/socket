@@ -1,16 +1,27 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalQuicApi::class, ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.tell
+import com.ditchoom.io.Begins
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.WaitEnd
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.selects.select
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /**
  * One WebTransport session's state, shared lock-free between its owner coroutine (the CONNECT stream's handler, which
@@ -49,6 +60,9 @@ internal class WebTransportSessionCore(
     /** Completed by the owner once what the end owes the CONNECT stream was written, or could not be. */
     internal val closeSent = CompletableDeferred<Unit>()
 
+    /** The end in order this side asked for first: whoever asks later waits for that one. */
+    private val goodbye = AtomicReference<Goodbye>(Goodbye.NotAsked)
+
     /** Where the session is now. */
     fun state(): SessionState = state.load()
 
@@ -74,18 +88,93 @@ internal class WebTransportSessionCore(
         }
 
     /**
-     * Ends the session with a close of [code] and [reason], unless it has ended: answers how it ended, once QUIC took the capsule or refused
-     * it. What the streams of the session still hold that nobody read goes back.
+     * The app's own close, with [code] and [reason], unless the session has ended or is being ended in order already: answers how it ended, once
+     * the peer has what was finished ([endInOrder], within [Shutdown.DEFAULT_WITHIN]) and QUIC took the capsule or refused it.
      */
     suspend fun close(
         code: UInt,
         reason: String,
     ): End {
-        endedBy(SessionOver.weClosed(code, reason)).let { }
+        endInOrder(SessionOver.weClosed(code, reason), Shutdown.DEFAULT_WITHIN)
         return awaitEnd()
     }
 
-    /** [close] with nothing to say, and whether it is what ended the session. */
+    /** Ends the session in order with nothing to say, unless it has ended: the end of its block. */
+    suspend fun finish(within: Duration) = endInOrder(SessionOver.WeClosedClean, within)
+
+    /**
+     * Ends the session as [over], once the peer has what this side finished, at the latest after [within], which is for the close itself too. The
+     * first of several says how it ends and when, and the others wait for it. A cancelled caller goes at once, and the end goes on without
+     * it, by the same limit. What the session's streams still hold that nobody read goes back.
+     */
+    private suspend fun endInOrder(
+        over: SessionOver,
+        within: Duration,
+    ) {
+        val asked = Goodbye.Asked(over, WaitEnd.of(within, table.link.clock))
+        if (!goodbye.compareAndSet(Goodbye.NotAsked, asked)) {
+            awaitEnd().let { }
+            return closeSent.await()
+        }
+        try {
+            endedBy(delivered(asked)).let { }
+        } catch (cancelled: CancellationException) {
+            ifEnded { throw cancelled }
+            CoroutineScope(SupervisorJob() + table.link.endWork).startOwed(
+                begins = Begins.Always,
+                work = { endedBy(delivered(asked)).let { } },
+            ) { } // Nobody waits for it.
+            throw cancelled
+        }
+    }
+
+    /**
+     * Lets what this side finished on the session's streams arrive: no stream joins from now on, and this returns once the peer has acknowledged
+     * every finished stream, its end included, the session ended, or the time is up; what is not acknowledged then is reset, and
+     * told ([WebTransportSessions.leftUndelivered]). A stream nobody finished is not waited for: it ends with the session, as one a QUIC connection's
+     * block leaves open does with the connection. Answers the end to [settle] with: the one [asked] for, or the same as one that left something.
+     */
+    private suspend fun delivered(asked: Goodbye.Asked): SessionOver {
+        streams.takeNoMore()
+        while (true) {
+            ifEnded { return asked.over }
+            val waited = streams.ending.all()
+            if (waited.isEmpty()) return asked.over
+            when (val heard = acknowledged(waited, asked.until.left(table.link.clock))) {
+                Acknowledged.SessionEnded -> return asked.over
+                is Acknowledged.But -> {
+                    val left = waited.filter { it.id in heard.owed }
+                    waited.arrived(heard.owed).forEach { it.arrived() }
+                    streams.ending.remove(waited)
+                    if (left.isEmpty()) continue // A stream may have been finished meanwhile.
+                    left.forEach { it.cutUndelivered(WebTransportWire.WT_SESSION_GONE) }
+                    table.leftUndelivered(id, left.map { it.id })
+                    return asked.over.atLimit()
+                }
+            }
+        }
+    }
+
+    private suspend fun acknowledged(
+        waited: List<LiveStream>,
+        within: Duration,
+    ): Acknowledged {
+        val answer = CompletableDeferred<List<QuicStreamId>>()
+        table.link.connection.whenAcknowledged(waited.map { it.id }, within) { answer.complete(it).let { } }
+        return select {
+            answer.onAwait { Acknowledged.But(it) }
+            ended.onAwait { Acknowledged.SessionEnded }
+        }
+    }
+
+    /** What is left of the limit of an end in order, for what comes after it (the close itself, the connection's end); [otherwise] without one. */
+    fun goodbyeWithin(otherwise: Duration): Duration =
+        when (val asked = goodbye.load()) {
+            Goodbye.NotAsked -> otherwise
+            is Goodbye.Asked -> minOf(asked.until.left(table.link.clock), otherwise)
+        }
+
+    /** Closes the session at once, with nothing to say, and answers whether that ended it: what is on its way then is lost. */
     suspend fun closeNow(): Settled = endedBy(SessionOver.WeClosedClean)
 
     /** Ends the session because the app's block threw [thrown]: a reset and no close. */
@@ -146,7 +235,7 @@ internal class WebTransportSessionCore(
                         // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
                         val open = streams.sessionGone(over)
                         // A running session the connection's end cut short is one its connection's close left unfinished.
-                        if (now.isRunning() && over.owes === ConnectOwes.Nothing) table.cutByConnection(id, open.ids)
+                        if (now.isRunning() && over.owes === ConnectOwes.Nothing) table.leftUndelivered(id, open.ids)
                         tell { SessionEnded(it, over.end, open.streams, open.receiving) }
                         ended.complete(over)
                         leaveTable()
@@ -205,6 +294,34 @@ internal class WebTransportSessionCore(
 
     /** Takes the session out of its connection's table. */
     internal fun leaveTable() = table.remove(this, SessionLeft.Ended)
+}
+
+/** Whether this side asked for the session to end in order. */
+private sealed interface Goodbye {
+    data object NotAsked : Goodbye
+
+    /** To end as [over], and all of it by [until]. */
+    class Asked(
+        val over: SessionOver,
+        val until: WaitEnd,
+    ) : Goodbye
+}
+
+/** Of these streams, those that are not among the [owed]: the peer has them whole. */
+internal fun List<LiveStream>.arrived(owed: List<QuicStreamId>): Set<LiveStream> {
+    val left = owed.toSet()
+    return filterTo(HashSet()) { it.id !in left }
+}
+
+/** What came of waiting for acknowledgements. */
+private sealed interface Acknowledged {
+    /** All was, but what is [owed]. */
+    class But(
+        val owed: List<QuicStreamId>,
+    ) : Acknowledged
+
+    /** The session ended first. */
+    data object SessionEnded : Acknowledged
 }
 
 // Whether an ended session still owes its CONNECT stream's wire an end. Only a session that ran owes one.

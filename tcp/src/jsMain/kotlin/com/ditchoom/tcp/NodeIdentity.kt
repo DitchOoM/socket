@@ -35,7 +35,8 @@ internal object NodeIdentity {
     }
 
     /**
-     * A secure context holding [identity] and, when given, [roots] as the CAs it trusts; Node's own roots otherwise.
+     * A client's secure context holding [identity] and, when given, [roots] as the CAs it trusts; Node's own roots otherwise. It speaks
+     * [clientCertificateMinimumTlsVersion] or newer.
      * Throws [TransportFailure.Tls.IdentityUnusable] for an identity Node cannot use: this is where a wrong password, a key that is not the
      * certificate's, or text that is not PEM is found, once, instead of at every handshake.
      */
@@ -46,7 +47,7 @@ internal object NodeIdentity {
         val options: dynamic = js("({})")
         applyTo(identity, options)
         refuseRenegotiation(options)
-        stateMinimumTlsVersion(options, clientMinimumTlsVersion)
+        stateMinimumTlsVersion(options, clientCertificateMinimumTlsVersion)
         if (roots != null) options.ca = roots
         try {
             return nodeModule("tls").createSecureContext(options)
@@ -82,6 +83,12 @@ internal object NodeIdentity {
 internal fun refuseRenegotiation(options: dynamic) {
     options.secureOptions = SSL_OP_NO_RENEGOTIATION
 }
+
+/**
+ * A client certificate is offered only over TLS 1.3. There Node answers the server's Finished, the last of its proof, and judges the chain and the
+ * name ([NodeServerCheck]) in the same turn, before the client's own flight is written: a server that is refused is sent no certificate.
+ */
+internal val clientCertificateMinimumTlsVersion: MinimumTlsVersion = MinimumTlsVersion.Tls13
 
 /**
  * The lowest TLS version, said to Node as `minVersion` instead of taken from its default (`tls.DEFAULT_MIN_VERSION`, which an app or the

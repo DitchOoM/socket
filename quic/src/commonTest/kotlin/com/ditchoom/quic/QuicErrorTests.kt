@@ -5,6 +5,7 @@ import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.failureFacts
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -294,5 +295,17 @@ class QuicErrorTests {
             assertIs<QuicError.CryptoError>(error)
             assertEquals(code, error.code)
         }
+    }
+
+    /** A CONNECTION_CLOSE carries its code as a varint (RFC 9000 section 19.19): an error with a code that is none is refused where it is made. */
+    @Test
+    fun anErrorWhoseCodeNoFrameCanCarryIsNotMade() {
+        val largest = QuicAppErrorCode.MAX_VARINT
+        for (code in listOf(-1L, -5L, Long.MIN_VALUE, largest + 1, Long.MAX_VALUE)) {
+            assertFailsWith<IllegalArgumentException>("application $code") { QuicError.ApplicationError(code) }
+            assertFailsWith<IllegalArgumentException>("transport $code") { QuicError.UnknownTransport(code) }
+        }
+        assertFailsWith<IllegalArgumentException> { QuicError.CryptoError(Int.MIN_VALUE) }
+        for (code in listOf(0L, largest)) assertEquals(code, QuicError.ApplicationError(code).code)
     }
 }

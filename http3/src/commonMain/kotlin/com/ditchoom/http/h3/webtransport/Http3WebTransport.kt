@@ -133,16 +133,27 @@ public class Http3WebTransport(
                 )
         }
 
-    // [connection] is the session's: it goes when the session has ended, whoever ended it, the peer was told, and nothing of it is left to read.
+    // [connection] is the session's: it goes when the session has ended, whoever ended it, the peer was told, and nothing of it is left to read;
+    // within what the session's own graceful end left of the limit they share.
     private fun Http3WebTransportSession.on(connection: Http3Connection): DialedWebTransport {
         CoroutineScope(SupervisorJob() + ownWork).startOwed(
             begins = Begins.Always,
             work = {
                 core.awaitLeft()
-                val _ = connection.close(Shutdown.Graceful())
+                val _ = connection.close(Shutdown.Graceful(core.goodbyeWithin(Shutdown.DEFAULT_WITHIN)))
             },
         ) { } // Nobody waits for it.
-        return DialedWebTransport(this, core::cut) { val _ = connection.close(it) }
+        return DialedWebTransport(
+            this,
+            finish = {
+                core.finish(it)
+                val _ = connection.close(Shutdown.Graceful(core.goodbyeWithin(Shutdown.DEFAULT_WITHIN)))
+            },
+            cut = {
+                core.cut(it)
+                val _ = connection.close(Shutdown.Immediate)
+            },
+        )
     }
 
     override fun toString(): String = "Http3WebTransport($engine)"
@@ -174,7 +185,12 @@ private class HeldHttp3WebTransport(
         owner.refusal()?.let { return Outcome.failed(it) }
         return connection.sessionTo(url, options, Http3WebTransportOptions.Default).fold(
             { session ->
-                owner.holds(session, OwnedHttp3Session(session, LinkNames.next("webtransport"), onThrow), session.core::cut)
+                owner.holds(
+                    session,
+                    OwnedHttp3Session(session, LinkNames.next("webtransport"), onThrow),
+                    session.core::finish,
+                    session.core::cut,
+                )
             },
             { Outcome.failed(it) },
         )

@@ -17,6 +17,7 @@ import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.HandshakesTurnedAway
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
@@ -80,12 +81,13 @@ internal interface ListenerEngine {
 
     /**
      * The connection on the accepted [fd] once its handshake under [tls] is done. It takes [fd] over: whatever this throws is the
-     * connection's refusal, and closed it. It has no bound of its own: the caller's cancels it.
+     * connection's refusal, and closed it. It has no bound of its own: the caller's cancels it. [arrival] hears whether the client said anything.
      */
     suspend fun secured(
         fd: Int,
         config: TcpConfig,
         tls: LinuxServerTls,
+        arrival: Arrival,
     ): TcpConnection
 
     /** Any thread: ends a pending accept and closes the socket, no earlier than nothing uses it. */
@@ -211,7 +213,7 @@ internal class LinuxAccepting(
     /**
      * Accepted connections as they finish their TLS handshakes: each runs its own on its own coroutine, so one slow or hostile
      * client holds up nobody, and a failed one is closed and reported ([HandshakeRefused]) while the listener goes on. At most
-     * [MAX_PENDING_HANDSHAKES] are in flight; a connection past that is closed unread.
+     * [MAX_PENDING_HANDSHAKES] are in flight; past that [HandshakePlaces] says who makes room.
      */
     private fun handshaken(tls: LinuxServerTls): Flow<TcpConnection> =
         handshakenFlow<AcceptedFd>(
@@ -227,7 +229,9 @@ internal class LinuxAccepting(
                             orClosed(fd) {
                                 setNonBlocking(fd)
                                 applySocketOptions(fd, config.options)
-                                AcceptedFd(fd, getRemotePort(fd))
+                                withRemoteAddress(fd, none = { AcceptedFd(fd, -1, ClientKey.Untold) }) { address, family ->
+                                    AcceptedFd(fd, getPortFromSockaddr(address, family), clientKeyOf(address, family))
+                                }
                             }
                         }
                     if (accepted != null) deliver(accepted)
@@ -236,15 +240,17 @@ internal class LinuxAccepting(
             closeRaw = { closeSocket(it.fd) },
             // No bound of its own: the flow's one bound for the whole handshake (config clock) ends it. A second bound here raced the first
             // at the same instant and gave the refusal either of two reasons.
-            handshake = { accepted -> engine.secured(accepted.fd, config.forAccepted(), tls) },
+            handshake = { accepted -> engine.secured(accepted.fd, config.forAccepted(), tls, accepted) },
             refused = { accepted, failure -> refused(accepted.remotePort, failure) },
+            turnedAway = { count -> config.watch.tell { HandshakesTurnedAway(count, Where.Server(boundPort)) } },
         )
 
-    /** An accepted descriptor and the peer's port, read before anything can close it. */
+    /** An accepted descriptor and the peer's address and port, read before anything can close it. */
     private class AcceptedFd(
         val fd: Int,
         val remotePort: Int,
-    )
+        from: ClientKey,
+    ) : AcceptedClient(from)
 
     private fun refused(
         remotePort: Int,
@@ -387,11 +393,6 @@ internal class LinuxAccepting(
         listening.value = 0
         engine.close()
         sharedTls.close()
-    }
-
-    private companion object {
-        /** Handshakes a server runs at once; a connection past it is closed before it is read. */
-        const val MAX_PENDING_HANDSHAKES = 1024
     }
 }
 

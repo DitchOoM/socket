@@ -5,13 +5,13 @@ public final class com/ditchoom/webtransport/ConnectWebTransportKt {
 	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/webtransport/WebTransportEngine;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/webtransport/WebTransportEngine;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/webtransport/WebTransportEngine;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun holds (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/transport/Owned;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun holds (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/transport/Owned;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/DialedWebTransport {
 	public fun <init> (Lcom/ditchoom/webtransport/WebTransportSession;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;)V
-	public final fun getCloseConnection ()Lkotlin/jvm/functions/Function2;
 	public final fun getCut ()Lkotlin/jvm/functions/Function2;
+	public final fun getFinish ()Lkotlin/jvm/functions/Function2;
 	public final fun getSession ()Lcom/ditchoom/webtransport/WebTransportSession;
 }
 

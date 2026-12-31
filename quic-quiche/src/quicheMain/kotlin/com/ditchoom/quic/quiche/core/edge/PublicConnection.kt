@@ -36,6 +36,7 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.acceptEachStream
@@ -212,12 +213,17 @@ internal class CoreQuicConnection(
     }
 
     @InternalQuicApi
-    override fun onEnded(action: () -> Unit) {
-        core.edge.closed.invokeOnCompletion { action() }
-    }
+    override fun onEnded(action: () -> Unit) = core.onEnded(action)
 
     @InternalQuicApi
     override fun blockEnded() = plain.blockEnded()
+
+    @InternalQuicApi
+    override fun whenAcknowledged(
+        streams: List<QuicStreamId>,
+        within: Duration,
+        heard: (List<QuicStreamId>) -> Unit,
+    ) = core.whenAcknowledged(streams, within, heard)
 
     /**
      * Runs [block] as a served connection's block. When it ends, the plain-form streams still open are cut, and the

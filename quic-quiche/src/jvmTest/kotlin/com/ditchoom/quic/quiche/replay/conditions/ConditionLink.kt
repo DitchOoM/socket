@@ -56,6 +56,7 @@ internal class ConditionLink(
 ) {
     /** Where each end's datagrams come from, as the other end's socket reports them; set once both are bound. */
     var client = PeerKey.v4(0, 0L)
+        private set
     var server = PeerKey.v4(0, 0L)
 
     private class InFlight(
@@ -148,6 +149,14 @@ internal class ConditionLink(
     fun rebind() {
         rebinds++
         client = client.withPort(client.port + 1)
+    }
+
+    /**
+     * The client's socket is bound at [local]: on the link it has the same address on a port of the link's own, with room above it for the
+     * ports its moves and rebinds take. The port the host's stack gave the socket is a draw, and it may be the last one there is.
+     */
+    fun clientBound(local: PeerKey) {
+        client = local.withPort(FIRST_CLIENT_PORT)
     }
 
     /** Every client address in use goes dark for good: nothing from or to it crosses again. */
@@ -353,6 +362,9 @@ internal class ConditionLink(
 
     private companion object {
         const val PER_MILLE = 1000
+
+        /** Below every range a host draws its own ports from, so it is not the server's either. */
+        const val FIRST_CLIENT_PORT = 20_000
 
         /** How long after the first copy a duplicate arrives: 1 ms, in nanoseconds. */
         const val DUPLICATE_LAG = 1_000_000L

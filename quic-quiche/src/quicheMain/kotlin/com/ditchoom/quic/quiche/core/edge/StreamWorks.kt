@@ -5,7 +5,9 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.conn.EndsAcked
 import com.ditchoom.quic.quiche.core.conn.Inside
+import com.ditchoom.quic.quiche.core.conn.ResetWhenAcked
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamTable
@@ -134,11 +136,25 @@ internal class ResetAfterAckWork(
         val streams = inside.streams
         val slots = inside.slots
         val deadline = inside.now() + within.inWholeNanoseconds
-        slots.resetsAfterAck.add(stream, deadline, queued) {
-            release.run()
-            streams.sendReset(stream, code, AbortWhy.AppAsked)
-        }
+        slots.waitsForAcks.add(
+            ResetWhenAcked(stream, deadline, queued) {
+                release.run()
+                streams.sendReset(stream, code, AbortWhy.AppAsked)
+            },
+        )
     }
 
     override fun gone(end: ConnEnd) = release.run()
+}
+
+/** Inside: [heard] is told, once, which of the finished [streams] the peer still owes an acknowledgement, when none is left or after [within]. */
+internal class EndsAckedWork(
+    private val streams: List<QuicStreamId>,
+    private val within: Duration,
+    private val heard: (List<QuicStreamId>) -> Unit,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.slots.waitsForAcks.add(EndsAcked(streams, inside.now() + within.inWholeNanoseconds, heard))
+
+    // The connection ended: its end tells what was left.
+    override fun gone(end: ConnEnd) = Unit
 }

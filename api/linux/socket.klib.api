@@ -4043,6 +4043,21 @@ final class com.ditchoom.transport/HandshakeRefused : com.ditchoom.sansio/Fact, 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/HandshakeRefused.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.transport/HandshakesTurnedAway : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/HandshakesTurnedAway|null[0]
+    constructor <init>(kotlin/Int, com.ditchoom.sansio/Where) // com.ditchoom.transport/HandshakesTurnedAway.<init>|<init>(kotlin.Int;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.transport/HandshakesTurnedAway.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/HandshakesTurnedAway.at.<get-at>|<get-at>(){}[0]
+    final val count // com.ditchoom.transport/HandshakesTurnedAway.count|{}count[0]
+        final fun <get-count>(): kotlin/Int // com.ditchoom.transport/HandshakesTurnedAway.count.<get-count>|<get-count>(){}[0]
+    final val level // com.ditchoom.transport/HandshakesTurnedAway.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/HandshakesTurnedAway.level.<get-level>|<get-level>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/HandshakesTurnedAway.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/HandshakesTurnedAway.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/HandshakesTurnedAway.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/IoTuning { // com.ditchoom.transport/IoTuning|null[0]
     final val readBufferSize // com.ditchoom.transport/IoTuning.readBufferSize|{}readBufferSize[0]
         final fun <get-readBufferSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/IoTuning.readBufferSize.<get-readBufferSize>|<get-readBufferSize>(){}[0]

@@ -48,7 +48,7 @@ internal class BrowserDatagrams(
     private val lender = DatagramLender()
 
     // getWriter / getReader lock their stream, so each is taken once.
-    private val writer by lazy { wt.datagrams.writable.getWriter() }
+    private val writer by lazy { datagramWritable(wt.datagrams).getWriter() }
     private val reader by lazy { wt.datagrams.readable.getReader() }
 
     override val isOpen: Boolean get() =
@@ -115,6 +115,10 @@ internal class BrowserDatagrams(
         const val TAKEN = 1
     }
 }
+
+/** Where the page takes datagrams: the W3C's `createWritable()` replaced the `writable` attribute, and a browser may have either or both. */
+private fun datagramWritable(datagrams: WebTransportDatagramDuplexStream): WritableStreamJs =
+    js("(datagrams.writable ? datagrams.writable : datagrams.createWritable())")
 
 private sealed interface Flow {
     data object Open : Flow

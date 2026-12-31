@@ -60,6 +60,7 @@ internal class BrowserSendStream(
     private val writer: BrowserWriter,
     private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
     memory: BufferFactory = BufferFactory.Default,
+    private val finishes: BrowserFinishes = BrowserFinishes(),
 ) : WebTransportSendStream {
     private var state: SendState = SendState.Open
 
@@ -104,7 +105,9 @@ internal class BrowserSendStream(
             is SendState.Over -> if (now.end === End.WeFinished) FinishAsked.Yes else FinishAsked.No
         }
 
-    override suspend fun closeWrite(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit> = finishes.counted { closeInOrder() }
+
+    private suspend fun closeInOrder(): Outcome<Unit> {
         if (state === SendState.Open) state = SendState.Finishing
         // What is queued leaves before our direction ends, as every stream's closeWrite does. A call that is cancelled leaves
         // the direction finishing: the block's end goes on with it.
@@ -224,8 +227,9 @@ internal class BrowserReceiveStream(
 internal class BrowserBidiStream(
     stream: BrowserBidi,
     sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
+    finishes: BrowserFinishes = BrowserFinishes(),
 ) : WebTransportStream {
-    override val send = BrowserSendStream(stream.writer, sessionEnd)
+    override val send = BrowserSendStream(stream.writer, sessionEnd, finishes = finishes)
     override val receive = BrowserReceiveStream(stream.reader, sessionEnd)
 
     /** Its opener left before the page made it: both directions end. */

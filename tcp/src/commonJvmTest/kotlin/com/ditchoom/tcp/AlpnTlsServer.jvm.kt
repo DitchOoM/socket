@@ -14,6 +14,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
 import kotlin.concurrent.thread
 
 /** A JSSE [SSLServerSocket]: JSSE answers an offer it shares nothing with by `no_application_protocol`. */
@@ -77,8 +78,8 @@ private class JvmAlpnTlsServer(
     }
 }
 
-/** A server [SSLContext] holding the test certificate ([AlpnTestCertificate]): for JSSE peers in tests. */
-internal fun testServerTlsContext(): SSLContext {
+/** A server [SSLContext] holding the test certificate ([AlpnTestCertificate]): for JSSE peers in tests; [clientsJudgedBy] judges a client's certificate, else the platform. */
+internal fun testServerTlsContext(clientsJudgedBy: Array<TrustManager>? = null): SSLContext {
     val password = "alpn".toCharArray()
     val der =
         Base64.getMimeDecoder().decode(
@@ -92,7 +93,7 @@ internal fun testServerTlsContext(): SSLContext {
     val keyStore = KeyStore.getInstance("PKCS12").apply { load(null, null) }
     keyStore.setKeyEntry("server", key, password, arrayOf(certificate))
     val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, password) }
-    return SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, null) }
+    return SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, clientsJudgedBy, null) }
 }
 
 internal actual val tlsHalfClose: TlsHalfClose = TlsHalfClose.OnTheWire

@@ -54,7 +54,7 @@ class LinuxAcceptedWithoutALoopTests {
     fun aConnectionUnderTls() {
         val tls = LinuxServerTls.of(testServerTls())
         try {
-            closesWhatItCannotSeat { fd -> secured(fd, TcpConfig.Default, tls) }
+            closesWhatItCannotSeat { fd -> secured(fd, TcpConfig.Default, tls, Arrival.Unwatched) }
         } finally {
             tls.release()
         }

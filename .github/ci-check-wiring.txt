@@ -63,3 +63,4 @@ The release takes the AARs with their profile | publish-to-central.yaml | publis
 The release on main generates the profile | merged.yaml | baseline-profile | baseline-profile.yaml
 The release on main waits for the profile before it publishes | merged.yaml | publish | baseline-profile
 A full CI run generates the profile (a missing emulator is a warning there) | review.yaml | baseline-profile | require: false
+Our WebTransport server and browser client in a real Chrome (browser-interop.sh) | build-linux.yaml | browser-interop | webtransport/scripts/browser-interop.sh

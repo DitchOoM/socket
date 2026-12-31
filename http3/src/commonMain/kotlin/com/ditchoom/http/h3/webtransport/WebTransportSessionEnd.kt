@@ -38,6 +38,9 @@ internal class SessionOver private constructor(
     val owes: ConnectOwes,
     val leftAs: SessionLeftAs,
 ) {
+    /** This end at the end of a graceful limit: the peer had not acknowledged all that was finished, and the rest was cut. */
+    fun atLimit(): SessionOver = SessionOver(end, owes, SessionLeftAs.CutShort(UnfinishedWhy.LimitReached))
+
     override fun toString(): String = "SessionOver($end, $owes)"
 
     companion object {

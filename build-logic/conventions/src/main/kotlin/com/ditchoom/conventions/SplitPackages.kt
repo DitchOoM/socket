@@ -63,6 +63,7 @@ private val NOT_MAIN =
     setOf(
         "acceptedSocketScope",
         "browserInterop",
+        "browserInteropShared",
         "browserSmoke",
         "checkerPin",
         "commonTestSupport",

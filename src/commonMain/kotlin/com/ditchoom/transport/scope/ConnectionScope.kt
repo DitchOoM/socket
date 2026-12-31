@@ -14,6 +14,7 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -259,14 +260,15 @@ class ConnectionScope private constructor(
             }
         }
 
-    /** At [within] from now, whatever is still ending is cut: the first limit to pass wins. */
+    /** At [within] from now, whatever is still ending is cut: the first limit to pass wins. An infinite one never does. */
     private fun arm(
         run: Run,
         within: Duration,
     ) {
+        if (within.isInfinite()) return
         val clock = config.clocks.monotonic
         // Read here, on the caller's step, not in the background: the limit counts from the call.
-        val deadline = Nanos(clock.now().raw + within.inWholeNanoseconds)
+        val deadline = clock.now().after(within)
         closers.launch(run.timers) {
             clock.sleepUntil(deadline)
             run.cutoff.complete(UnfinishedWhy.LimitReached)
@@ -385,9 +387,9 @@ class ConnectionScope private constructor(
     ): OwnedEnd =
         supervisorScope {
             val own = CompletableDeferred<UnfinishedWhy>()
-            if (itemLimit != null) {
+            if (itemLimit != null && itemLimit.isFinite()) {
                 val clock = config.clocks.monotonic
-                val deadline = Nanos(clock.now().raw + itemLimit.inWholeNanoseconds)
+                val deadline = clock.now().after(itemLimit)
                 closers.launch(run.timers) {
                     clock.sleepUntil(deadline)
                     own.complete(UnfinishedWhy.LimitReached)

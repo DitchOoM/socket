@@ -196,6 +196,66 @@ class UnsentLimitSocketTest {
             }
         }
 
+    /** Waits until [read] answers the same as often as nothing more can be on its way, and answers it. */
+    private suspend fun settled(read: suspend () -> Long): Long =
+        withTimeout(60_000) {
+            var last = read()
+            var steady = 0
+            while (steady < 15) {
+                delay(100)
+                val now = read()
+                steady = if (now == last) steady + 1 else 0
+                last = now
+            }
+            last
+        }
+
+    private suspend fun changedFrom(
+        before: Long,
+        read: suspend () -> Long,
+    ): Long =
+        withTimeout(60_000) {
+            var now = read()
+            while (now == before) {
+                delay(10)
+                now = read()
+            }
+            now
+        }
+
+    @Test
+    fun whatThePeerTakesOfOneWriteThatWaitsIsSeen_withALimitAndWithout() =
+        runBlocking<Unit> {
+            for (limited in listOf(true, false)) {
+                Rig(limited).use { rig ->
+                    val whole = BufferFactory.Default.allocate((64 * 1024 * 1024).bytes)
+                    whole.position(0)
+                    whole.setLimit(64 * 1024 * 1024)
+                    val writing =
+                        async(Dispatchers.IO) {
+                            try {
+                                rig.seat.writer.write(whole)
+                                null
+                            } catch (e: Exception) {
+                                e // The rig closes under it.
+                            }
+                        }
+                    var before = settled(rig.seat::sentOut)
+                    // Settled, it stays: a peer that takes nothing is no progress.
+                    assertEquals(before, settled(rig.seat::sentOut), "limited=$limited")
+                    val sink = ByteBuffer.allocateDirect(1 shl 20)
+                    repeat(4) {
+                        var taken = 0
+                        while (taken < 1 shl 20) taken += rig.peer.read(sink.clear())
+                        val now = changedFrom(before, rig.seat::sentOut)
+                        assertTrue(now > before, "limited=$limited: $now after $before")
+                        before = settled(rig.seat::sentOut)
+                    }
+                    assertTrue(writing.isActive, "limited=$limited: it is one write all the time")
+                }
+            }
+        }
+
     @Test
     fun theParkedWriteWakesWithNoTimerWhenThePeerReadsAgain_andEveryByteArrives() =
         runBlocking<Unit> {

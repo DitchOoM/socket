@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.Shutdown
 
 /**
  * Runs [block] on a session of this connection that [request] asks for, and closes the session when the block ends, as the block form of
@@ -16,7 +17,7 @@ internal suspend fun <R> Http3Connection.withSession(
             try {
                 Outcome.ok(session.block())
             } finally {
-                session.close().let { }
+                session.core.finish(Shutdown.DEFAULT_WITHIN)
             }
         },
         { Outcome.failed(it) },

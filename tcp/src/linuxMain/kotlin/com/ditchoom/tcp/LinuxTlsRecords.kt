@@ -170,15 +170,18 @@ internal class LinuxTlsRecords(
 
     /**
      * Shakes hands. A refusal of ours is told to the peer before this throws it. It has no bound of its own: its caller's cancels it, and then,
-     * as after any failure, [release] frees everything.
+     * as after any failure, [release] frees everything. [arrival] hears whether the peer said anything.
      */
-    suspend fun handshake() {
+    suspend fun handshake(arrival: Arrival = Arrival.Unwatched) {
         order.take()
         try {
             writeBegins(Duration.INFINITE)
             while (true) {
                 if (shake() == TlsStep.Done) return
-                arrive(receivedInHandshake())
+                arrival.waits()
+                val bytes = receivedInHandshake()
+                arrival.heard()
+                arrive(bytes)
             }
         } finally {
             order.give()

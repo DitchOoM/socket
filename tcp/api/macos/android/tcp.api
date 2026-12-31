@@ -633,6 +633,10 @@ public abstract interface class com/ditchoom/tcp/ReplyNow {
 	public abstract fun sendNow (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/tcp/RepliesOut;)Z
 }
 
+public abstract interface class com/ditchoom/tcp/SendProgress {
+	public abstract fun sendProgress (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/tcp/Sent : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;

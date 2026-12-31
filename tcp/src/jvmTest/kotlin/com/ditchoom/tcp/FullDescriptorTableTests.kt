@@ -155,6 +155,24 @@ class FullDescriptorTableTests {
         }
     }
 
+    /** The accepted connection's own needs meet the full table, not its accept: a loop that runs takes it, and the listener serves on. */
+    @Test
+    fun aListenerServesOnWhileEachConnectionTakesTheLastDescriptor() {
+        Assume.assumeFalse(NO_TABLE_TO_FILL, System.getProperty("os.name").startsWith("Windows"))
+        Child(FullDescriptorTableChild.ONE_FOR_THE_CONNECTION).use {
+            val port = port()
+            next("ONE")
+            repeat(3) {
+                connect(port).use { client ->
+                    assertEquals(client.localPort, servedPort(), "$seen")
+                    // The child closed it: its descriptor is free for the next once our end is read.
+                    assertEquals(-1, client.getInputStream().read(), "$seen")
+                }
+            }
+            say("END")
+        }
+    }
+
     /** A socket whose loop cannot be made is closed, and its opener hears the shortage by its name. */
     @Test
     fun aDialAndABindWithNoDescriptorLeftForTheirLoopSaySoAndKeepNone() {

@@ -5,7 +5,9 @@ import com.ditchoom.http.h3.AfterGivingUp
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.tooManyGivenUp
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
@@ -17,7 +19,8 @@ import kotlinx.coroutines.selects.select
  * Runs an established session on its CONNECT stream [connect] until it ends, and answers how; the caller is the CONNECT
  * stream's handler, so nothing of the session outlives it. Three things run in one scope: [block], the app's; the capsule reader; and this coroutine, the only writer of [connect], which writes WT_DRAIN_SESSION when asked
  * and, once the session has ended, what its end puts on the wire. A [block] that throws ends the session as
- * [End.Threw], which carries what it threw; one that returns closes it cleanly. The session leaves
+ * [End.Threw], which carries what it threw; one that returns closes it cleanly, once the peer has what was finished
+ * ([WebTransportSessionCore.finish], within [Shutdown.DEFAULT_WITHIN]). The session leaves
  * its table as soon as it has ended; this returns once [block] has returned too.
  */
 internal suspend fun WebTransportSessionCore.run(
@@ -34,7 +37,7 @@ internal suspend fun WebTransportSessionCore.run(
             val app = launch { settle(blockEnd(block)) }
             val over = writeUntilEnded(wire)
             reader.cancelAndJoin()
-            wire.afterEnd(over.owes)
+            wire.afterEnd(over.owes, Deadline.Within(goodbyeWithin(config.writePolicy.toDuration())))
             closeSent.complete(Unit)
             wireFinished()
             leaveTable()
@@ -104,15 +107,19 @@ private suspend fun WebTransportSessionCore.readCapsules(reader: ConnectStreamRe
     }
 }
 
-private suspend fun blockEnd(block: suspend () -> Unit): SessionOver =
+private suspend fun WebTransportSessionCore.blockEnd(block: suspend () -> Unit): SessionOver {
     try {
         block()
-        SessionOver.WeClosedClean
+        // A session that has ended has nothing more to deliver, and what it still holds is its app's to read.
+        ifEnded { return it }
+        finish(Shutdown.DEFAULT_WITHIN)
+        return SessionOver.WeClosedClean
     } catch (cancelled: CancellationException) {
-        SessionOver.cancelled(Http3ErrorCode.REQUEST_CANCELLED)
+        return SessionOver.cancelled(Http3ErrorCode.REQUEST_CANCELLED)
     } catch (thrown: Throwable) {
-        SessionOver.threw(thrown)
+        return SessionOver.threw(thrown)
     }
+}
 
 // Writes WT_DRAIN_SESSION once when asked, until the session ends; an end seen first wins, so no drain follows a close.
 private suspend fun WebTransportSessionCore.writeUntilEnded(wire: ControlWire): SessionOver {

@@ -1,175 +1,342 @@
+@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class)
+
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Url
+import com.ditchoom.io.Arrival
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.SendStream
 import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.tls.CertificateHash
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlin.test.fail
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CoroutineScope
+import com.ditchoom.webtransport.interop.InteropAsk
+import com.ditchoom.webtransport.interop.heard
+import com.ditchoom.webtransport.interop.heardWhole
+import com.ditchoom.webtransport.interop.writePattern
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.promise
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * **Browser** WebTransport conformance, driven through the *production* `browserMain` wrapper
- * ([connectWebTransport] → `openBrowserSession`, which wraps the platform `WebTransport` object)
- * in **real headless Chrome via Karma**. Unlike the JVM/Linux/Apple [WebTransportTestSuite], the browser
- * has no in-process QUIC server, so this dials an **externally-launched** `bindHttp3`
- * ([BrowserInteropServer]) presenting the `pinned` EC P-256 leaf, accepted via the W3C
- * `serverCertificateHashes` trust check (the only self-signed path a browser allows).
+ * Our browser client ([connectWebTransport] with [BrowserWebTransport]) in a real Chrome against our own HTTP/3 server
+ * (`BrowserInteropServerMain` of `:http3`), which `scripts/browser-interop.sh` starts first. The server's port and the hash of the certificate it
+ * minted are compiled in ([BrowserInteropConfig]). Chrome takes that certificate for its hash alone: no flag tells it to ignore certificates.
  *
- * The server's ephemeral port + leaf SHA-256 are injected at build time through the generated
- * [BrowserInteropConfig] (the orchestration script starts the server, then runs `jsBrowserTest`). When no
- * server was configured ([BrowserInteropConfig.URL] empty — e.g. a plain `jsBrowserTest`), every test
- * **skips** so this never fails a server-less run. The whole source set is opt-in behind
- * `-PwtBrowserInterop`, so default builds/CI never require Chrome.
- *
- * Tests return a `Promise` (the Kotlin/JS + Kotlin/Wasm async-test shape) so real WebTransport I/O runs
- * on the browser event loop. This source set compiles for **both** `jsTest` and `wasmJsTest` (added as a
- * shared `srcDir` under `-PwtBrowserInterop`), so the wasmJs reset → neutral-exception mapping is exercised
- * in Chrome too, not just compile-checked.
+ * What the server does with a session is what its path asks: [InteropAsk]. The same tests run as JS and as Wasm.
  */
-@OptIn(com.ditchoom.io.ExperimentalIoApi::class)
 class BrowserWebTransportInteropTest {
-    private val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
-
-    private suspend fun connectOnOwner(
-        url: String,
-        options: WebTransportOptions,
-    ): WebTransportSession = 
-        owner
-            .connectWebTransport(BrowserWebTransport(), com.ditchoom.http.Url.Https(url), options)
-            .getOrElse { fail("no session to $url: $it") }
-
     @Test
-    fun bidiRoundTrip() =
-        browserTest {
-            val base = BrowserInteropConfig.URL
-            if (base.isEmpty()) return@browserTest // no interop server configured → skip
-            val session = connectOnOwner("${base}wt", pinnedOptions())
-            try {
-                assertEquals("echo:hello", session.roundTripBidi("hello"))
-            } finally {
-                session.close()
-            }
+    fun aBidirectionalStreamEchoes() =
+        inThePage {
+            session(InteropAsk.Echo) { assertEquals("echo:hello", echoed("hello")) }
         }
 
+    /** The side that reads last closes: then every byte is the page's. */
     @Test
-    fun twoSessionsEachRoundTrip() =
-        browserTest {
-            val base = BrowserInteropConfig.URL
-            if (base.isEmpty()) return@browserTest // no interop server configured → skip
-            // Two sessions (the browser pools their HTTP/3 connection transparently); each round-trips
-            // its own bidi stream — the browser analogue of the multiplexed Phase-4 DONE bar.
-            val a = connectOnOwner("${base}a", pinnedOptions())
-            val b = connectOnOwner("${base}b", pinnedOptions())
-            try {
-                assertEquals("echo:from-a", a.roundTripBidi("from-a"))
-                assertEquals("echo:from-b", b.roundTripBidi("from-b"))
-            } finally {
-                a.close()
-                b.close()
-            }
+    fun everyByteTheServerFinishedIsThePagesWhenThePageCloses() =
+        inThePage {
+            for (size in SIZES) session(InteropAsk.Give(size)) { assertEquals(heardWhole(size), onTheFirstUni { heard() }) }
         }
 
+    /**
+     * The server's close waits until this machine has acknowledged every byte (`close-after-ack.py` reads that in Chrome's net log), but Chrome drops
+     * what its page has not read by then. So the page has all of it or a front of it, and a front never ends as a finished stream.
+     */
     @Test
-    fun streamReset_surfacesNeutralExceptionWithCode() =
-        browserTest {
-            val base = BrowserInteropConfig.URL
-            if (base.isEmpty()) return@browserTest // no interop server configured → skip
-            // The `/reset` route makes the server abort both directions of the stream with 0x1e7 (kept in
-            // sync with BrowserInteropServer.BROWSER_RESET_CODE). The browser must surface it as the SAME
-            // neutral stream-abort exception the native backends raise (cross-backend parity).
-            //
-            // W3C WebTransport §7.4 errors the writable with a WebTransportError whose streamErrorCode is
-            // the STOP_SENDING code, so a conforming browser raises WebTransportStreamException(0x1e7).
-            // Chrome does not always: when the stream's data pipe closes before the STOP_SENDING
-            // notification is dispatched (blink OutgoingStream::HandlePipeClosed), it errors the writable
-            // with a code-less NetworkError and drops the notification — the WithoutCode variant.
-            val session = connectOnOwner("${base}reset", pinnedOptions())
-            try {
-                withTimeout(5.seconds) {
-                    val stream = session.openedStream()
-                    stream.write("hello".toReadBuffer()).fold({ }, { fail("the first write failed: $it") })
-                    // Writes go on until the peer's STOP_SENDING reaches the page: then the write answers the reset.
-                    var end: End? = null
-                    while (end == null) {
-                        stream.write("x".toReadBuffer()).fold({ }, { end = it as End })
-                        if (end == null) delay(25)
+    fun aServerThatClosesFirstMayCutWhatThePageHasNotRead() =
+        inThePage {
+            for (size in SIZES) {
+                session(InteropAsk.GiveAndClose(size)) {
+                    val got = onTheFirstUniOrTheEnd { heard() }
+                    println("of $size bytes before the server's close the page has: $got")
+                    if (got !=
+                        heardWhole(size)
+                    ) {
+                        assertTrue(got.endsWith("$CLOSED_WITH_CODE_AND_REASON") && "End/ByPeer/PeerFinished" !in got, got)
                     }
-                    val reset = end as? End.PeerReset ?: fail("the write ended as $end, not as the peer's reset")
-                    // Chrome may drop the code (a code-less NetworkError); a conforming browser carries it.
-                    if (reset.code != EndCode.None) assertEquals(RawCode(0x1e7L), reset.code)
-                    // The peer's RESET_STREAM ends the read side as a reset, never as a clean end.
-                    val read = stream.read { }.fold({ fail("the read took bytes") }, { it })
-                    assertTrue(read is End.PeerReset, "the read ended as $read")
+                    if ("wrong" in got) assertTrue(", 0 wrong, " in got, got)
+                    assertEquals("$CLOSED_WITH_CODE_AND_REASON", "${awaitEnd()}")
                 }
-            } finally {
-                session.close()
             }
         }
 
-    private fun pinnedOptions(): WebTransportOptions =
-        WebTransportOptions.Default.withServerCertificateHashes(listOf(CertificateHash.sha256(hexToBuffer(BrowserInteropConfig.CERT_SHA256_HEX)).getOrElse { fail("$it") }))
+    @Test
+    fun twoSessionsEchoEachItsOwn() =
+        inThePage {
+            session(InteropAsk.Echo) {
+                val outer = this
+                session(InteropAsk.Echo) {
+                    assertEquals("echo:from-b", echoed("from-b"))
+                    assertEquals("echo:from-a", outer.echoed("from-a"))
+                }
+            }
+        }
+
+    @Test
+    fun aUnidirectionalStreamGoesEachWay() =
+        inThePage {
+            session(InteropAsk.Echo) {
+                openedUni().say("one way")
+                assertEquals("echo:one way", onTheFirstUni { text() })
+            }
+        }
+
+    /** A datagram may be lost, so one is sent until an echo came. */
+    @Test
+    fun aDatagramEchoes() =
+        inThePage {
+            session(InteropAsk.Echo) {
+                var sent = 0
+                while (true) {
+                    datagrams.send("datagram ${sent++}".toReadBuffer()).let { }
+                    when (val came = withTimeoutOrNull(500.milliseconds) { datagrams.receive { it.payload.readString() } }) {
+                        null -> continue
+                        is DatagramReceipt.Received -> {
+                            assertTrue(came.value in (0 until sent).map { "datagram $it" }, came.value)
+                            break
+                        }
+                        is DatagramReceipt.Closed -> fail("the datagrams ended after $sent sent: $came")
+                    }
+                }
+            }
+        }
+
+    /** The page is told no more than that the connect failed; the server that refused it is there, as the right hash shows at once. */
+    @Test
+    fun aWrongHashIsRefused() =
+        inThePage {
+            val hash = BrowserInteropConfig.CERT_SHA256_HEX
+            val wrong = (if (hash.first() == '0') "1" else "0") + hash.drop(1)
+            assertIs<WebTransportFailure.PlatformFailed>(refused(InteropAsk.Echo, pinned(wrong)))
+            session(InteropAsk.Echo) { assertEquals("echo:right", echoed("right")) }
+        }
+
+    @Test
+    fun aCertificateNoHashNamesIsRefused() =
+        inThePage {
+            assertIs<WebTransportFailure.PlatformFailed>(refused(InteropAsk.Echo, WebTransportOptions.Default))
+        }
+
+    @Test
+    fun aSessionTheServerRefusesIsAFailure() =
+        inThePage {
+            assertIs<WebTransportFailure.PlatformFailed>(refused(InteropAsk.Refuse, pinned()))
+        }
+
+    /**
+     * W3C WebTransport errors the writable with the code of the server's STOP_SENDING. Chrome may tell none: when the stream's pipe closes before
+     * the notification is there, it drops the code.
+     */
+    @Test
+    fun aStreamTheServerResetsEndsAsAReset() =
+        inThePage {
+            session(InteropAsk.Reset) {
+                val stream = opened()
+                stream.write { writeText("hello") }.fold({ }, { fail("the first write failed: $it") })
+                val read = assertIs<End.PeerReset>(stream.readEach { skip() })
+                assertResetCode(read.code)
+                val write = CompletableDeferred<Failure>()
+                while (!write.isCompleted) stream.write { writeText("x") }.fold({ }, { write.complete(it) })
+                assertResetCode(assertIs<End.PeerReset>(write.await()).code)
+            }
+        }
+
+    /** The write before the reset may be dropped with it, so only the end is certain. */
+    @Test
+    fun theServerIsToldTheCodeOfThePagesReset() =
+        inThePage {
+            for (code in CODES) {
+                val name = newName()
+                session(InteropAsk.TakeOne(name)) {
+                    val stream = openedUni()
+                    stream.writePattern(8)
+                    stream.reset(code)
+                    assertToldReset(code, told(name))
+                }
+            }
+        }
+
+    @Test
+    fun theServerIsToldTheCodeOfThePagesStop() =
+        inThePage {
+            for (code in CODES) {
+                val name = newName()
+                session(InteropAsk.Pour(name)) {
+                    onTheFirstUni { stop(code) }
+                    assertToldReset(code, told(name))
+                }
+            }
+        }
+
+    /** A Chrome with the older constructor of `WebTransportError` has one byte for the code: a larger one arrives as 255, never as 0. */
+    private fun assertToldReset(
+        code: WebTransportAppErrorCode,
+        told: String,
+    ) {
+        println("the page's ${code.end} is the server's $told")
+        val mayBe = setOf(code, WebTransportAppErrorCode(minOf(code.value, 255u)))
+        assertTrue(mayBe.any { told.endsWith("${End.PeerReset(it.end)}") }, "of ${code.end}: $told")
+    }
+
+    @Test
+    fun everyByteThePageFinishedArrivesBeforeItsClose() =
+        thePageWritesFinishesAndEnds(CLOSED_WITH_CODE_AND_REASON) { close(CLOSE_CODE, InteropAsk.CLOSE_REASON).let { } }
+
+    @Test
+    fun everyByteThePageFinishedArrivesBeforeItsBlockEnds() =
+        thePageWritesFinishesAndEnds(End.PeerClosed(WebTransportAppErrorCode.None.end, PeerReason.of(""))) { }
+
+    /** [last] is the last thing the session's block does, with the finish still under way: nobody waited for the page to say that the server has it. */
+    private fun thePageWritesFinishesAndEnds(
+        heard: End,
+        last: suspend WebTransportSession.() -> Unit,
+    ) = inThePage {
+        for (size in SIZES) {
+            val name = newName()
+            coroutineScope {
+                session(InteropAsk.Take(name)) {
+                    val stream = openedUni()
+                    stream.writePattern(size)
+                    launch(
+                        start = CoroutineStart.UNDISPATCHED,
+                    ) { stream.closeWrite().fold({ }, { fail("the finish of $size bytes failed: $it") }) }
+                    last()
+                }
+            }
+            assertEquals("${heardWhole(size)}\n$heard", told(name))
+        }
+    }
+
+    /** [block] in a session that asks for [ask]. */
+    private suspend fun <R> session(
+        ask: InteropAsk,
+        block: suspend WebTransportSession.() -> R,
+    ): R = connectWebTransport(BrowserWebTransport(), urlOf(ask), pinned()) { block() }.getOrElse { fail("no session to ${ask.path}: $it") }
+
+    private suspend fun refused(
+        ask: InteropAsk,
+        options: WebTransportOptions,
+    ): WebTransportFailure {
+        val why = connectWebTransport(BrowserWebTransport(), urlOf(ask), options) { }.fold({ fail("a session was made") }, { it })
+        return assertIs<WebTransportRejected>(why).failure.also { println("refused ${ask.path}: ${it.describe()}") }
+    }
+
+    private fun urlOf(ask: InteropAsk) = Url.Https(BrowserInteropConfig.URL + ask.path)
+
+    /** Accepts the server's certificate for its hash and for nothing else. */
+    private fun pinned(hex: String = BrowserInteropConfig.CERT_SHA256_HEX): WebTransportOptions {
+        val hash = CertificateHash.sha256(BufferFactory.deterministic().fromHexString(hex)).getOrElse { fail("$it") }
+        return WebTransportOptions.Default.withServerCertificateHashes(listOf(hash))
+    }
+
+    /** Names what the server keeps; the server outlives the JS run and serves the Wasm one too. */
+    private fun newName() = "${Random.nextLong().toULong()}"
+
+    /** What the server kept under [name]. */
+    private suspend fun told(name: String): String = session(InteropAsk.Told(name)) { onTheFirstUni { text() } }
+
+    private fun assertResetCode(code: EndCode) {
+        if (code != EndCode.None) assertEquals(RawCode(InteropAsk.RESET_CODE.toLong()), code)
+    }
+
+    private companion object {
+        /** One packet, more than one flight, and more than a stream's first window. */
+        val SIZES = listOf(8, 20_000, 1_000_000)
+        val CODES = listOf(WebTransportAppErrorCode(7u), WebTransportAppErrorCode(InteropAsk.CLOSE_CODE))
+        val CLOSE_CODE = WebTransportAppErrorCode(InteropAsk.CLOSE_CODE)
+        val CLOSED_WITH_CODE_AND_REASON = End.PeerClosed(CLOSE_CODE.end, PeerReason.of(InteropAsk.CLOSE_REASON))
+    }
 }
 
-/**
- * Run [block] as a browser async test on the **real** event loop (not a virtual-time test dispatcher —
- * this drives actual WebTransport network I/O). [GlobalScope.promise]'s wasmJs builder constrains the
- * lambda result to `JsAny?` (js is unconstrained), so end on `null` once here — keeping each test body a
- * plain `suspend` block that may early-`return@browserTest` to skip when no interop server is configured.
- */
+/** Runs [block] on the page's own event loop, as real I/O needs, within less than Mocha's limit, so that a hang names its test. */
 @OptIn(DelicateCoroutinesApi::class)
-private fun browserTest(block: suspend () -> Unit) =
+private fun inThePage(block: suspend () -> Unit) =
     GlobalScope.promise {
-        block()
+        withTimeout(25.seconds) { block() }
         null
     }
 
-/**
- * Decode a hex string into a read-ready [PlatformBuffer] (the 32-byte sha-256 leaf hash).
- *
- * `fromHexString` allocates from the receiver and returns the buffer read-ready, which is the whole of
- * what this used to stage by hand (allocate → `toReadBuffer` the digits → `decodeHexInto` → reset). The
- * factory is `deterministic()` because it is native-backed on js and wasmJs alike, so this one source
- * set still compiles unchanged into both browser test binaries.
- */
-private fun hexToBuffer(hex: String): PlatformBuffer = BufferFactory.deterministic().fromHexString(hex)
-
-/** The bidirectional stream this session opened, or the test fails with why none was. */
-private suspend fun WebTransportSession.openedStream(): WebTransportStream =
+private suspend fun WebTransportSession.opened(): WebTransportStream =
     when (val opened = open()) {
         is StreamOpen.Opened -> opened.stream
         is StreamNotOpened -> fail("no stream: $opened")
     }
 
-/** Open a bidi stream, send [msg], half-close the send side, read the echoed reply to end-of-stream. */
-private suspend fun WebTransportSession.roundTripBidi(msg: String): String {
-    val stream = openedStream()
-    stream.write(msg.toReadBuffer()).fold({ }, { fail("the write failed: $it") }) // String -> ReadBuffer directly (no ByteArray hop)
-    stream.closeWrite().fold({ }, { fail("closeWrite failed: $it") })
-    return withTimeout(5.seconds) {
-        val all = StringBuilder()
-        stream.readEach { all.append(readString()) }
-        all.toString()
+private suspend fun WebTransportSession.openedUni(): WebTransportSendStream =
+    when (val opened = openUni()) {
+        is StreamOpen.Opened -> opened.stream
+        is StreamNotOpened -> fail("no stream: $opened")
     }
+
+/** Sends [text] on a stream of its own and answers what comes back on it. */
+private suspend fun WebTransportSession.echoed(text: String): String {
+    val stream = opened()
+    stream.say(text)
+    return stream.text()
+}
+
+/** What [read] makes of the first unidirectional stream the server opens. */
+private suspend fun <R> WebTransportSession.onTheFirstUni(read: suspend WebTransportReceiveStream.() -> R): R =
+    firstUni(read, none = { fail("the session ended before a stream came: $it") })
+
+/** [onTheFirstUni], or how the session ended before a stream came. */
+private suspend fun WebTransportSession.onTheFirstUniOrTheEnd(read: suspend WebTransportReceiveStream.() -> String): String =
+    firstUni(read, none = { "$it" })
+
+private suspend fun <R> WebTransportSession.firstUni(
+    read: suspend WebTransportReceiveStream.() -> R,
+    none: (End) -> R,
+): R =
+    coroutineScope {
+        val got = CompletableDeferred<R>()
+        val accepting =
+            launch {
+                val end = acceptUniEach { got.complete(assertIs<Arrival.Confirmed<WebTransportReceiveStream>>(it).stream.read()) }
+                if (!got.isCompleted) got.complete(none(end))
+            }
+        got.await().also { accepting.cancel() }
+    }
+
+/** Writes [text] and finishes. */
+private suspend fun SendStream.say(text: String) {
+    write { writeText(text) }.fold({ }, { fail("the write failed: $it") })
+    closeWrite().fold({ }, { fail("the finish failed: $it") })
+}
+
+/** Everything to the server's finish, as text. */
+private suspend fun ByteIn.text(): String {
+    val all = StringBuilder()
+    val end = readEach { all.append(readString()) }
+    assertEquals<End>(End.PeerFinished, end, "after \"$all\"")
+    return all.toString()
 }

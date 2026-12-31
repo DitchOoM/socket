@@ -44,7 +44,7 @@ internal fun ConnParts.rearm(
     slots.ack.offerWake(timer.sink)
     handshake.offerWake(timer.sink)
     life.offerWake(timer.sink)
-    slots.resetsAfterAck.offerWake(timer.sink)
+    slots.waitsForAcks.offerWake(timer.sink)
     offerPathWake(timer.sink)
     if (slots.ack.deadlineLeft() == Stale.Yes) timer.disarm()
     timer.rearm(now, fire)

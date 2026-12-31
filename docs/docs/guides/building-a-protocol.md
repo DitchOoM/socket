@@ -181,13 +181,19 @@ suspend fun TcpConnection.sendCompressed(text: String): Outcome<Unit> {
 }
 ```
 
-Read the length, then the frame. A read leaves the bytes it does not take for the next read, so the frame can follow the length in the same chunk:
+Read the length, then the frame. A read leaves the bytes it does not take for the next read, so the frame can follow the length in the same chunk. The length is
+the other side's word, so hold it to a limit of your protocol before you allocate: four bytes could ask for 2 GiB.
 
 ```kotlin
 import com.ditchoom.buffer.compression.*
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Limit
+
+val MAX_FRAME = 64 * 1024
 
 suspend fun TcpConnection.receiveCompressed(): Outcome<String> {
     val length = read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
+    if (length !in 1..MAX_FRAME) return Outcome.failed(End.Overrun(Limit.MessageBytes, MAX_FRAME.toLong()))
     val frame = BufferFactory.Default.allocate(length.bytes)
     try {
         var filled = 0
@@ -206,6 +212,9 @@ suspend fun TcpConnection.receiveCompressed(): Outcome<String> {
     }
 }
 ```
+
+A small frame can hold a lot: gzip packs up to about a thousand to one, so 64 KiB can become 64 MiB here. If that is too much for your app,
+unpack with a `StreamingDecompressor`, which hands you the text piece by piece, and stop at your limit.
 
 ## Layer 6: Large Data with Constant Memory
 

@@ -77,9 +77,10 @@ interface WebTransportOffer {
     val headers: Fields
 
     /**
-     * Accepts the session with [answer] and runs [block] on it; the session is closed when [block] ends, cleanly after a return. Answers the
-     * block's value, or, as a [WebTransportRejected] with a [WebTransportFailure.Offer], why no session ran. What [block] throws ends the
-     * session and goes on to the caller. How the session ended is [WebTransportSession.awaitEnd]'s, or its `close`'s, to say in [block].
+     * Accepts the session with [answer] and runs [block] on it; the session is closed when [block] ends: after a return as
+     * [WebTransportSession.close] does it, once what [block] finished has arrived. Answers the block's value, or, as a [WebTransportRejected] with
+     * a [WebTransportFailure.Offer], why no session ran. What [block] throws ends the session at once and goes on to the caller. How the session
+     * ended is [WebTransportSession.awaitEnd]'s, or its `close`'s, to say in [block].
      */
     suspend fun <R> accept(
         answer: WebTransportAnswer = WebTransportAnswer.Default,

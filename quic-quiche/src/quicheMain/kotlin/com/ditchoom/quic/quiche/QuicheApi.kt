@@ -505,8 +505,9 @@ internal interface QuicheApi {
     /**
      * One count of [stream]'s send side (`quiche_conn_stream_send_count`, a patched-in export): [which] is
      * [STREAM_COUNT_WRITTEN] (the highest offset the application wrote), [STREAM_COUNT_SENT] (the highest offset put in
-     * a packet) or [STREAM_COUNT_ACKED] (the contiguous prefix the peer acknowledged). The counts are kept across a reset
-     * of the send side, as they stood at the reset. [NO_STREAM_COUNT] for a stream quiche no longer holds, which carried
+     * a packet), [STREAM_COUNT_ACKED] (the contiguous prefix the peer acknowledged) or [STREAM_COUNT_OWED] (1 while the peer owes an
+     * acknowledgement of data or of our FIN, else 0). The first three are kept across a reset
+     * of the send side, as they stood at the reset; nothing is owed after one. [NO_STREAM_COUNT] for a stream quiche no longer holds, which carried
      * nothing unacknowledged. Same threading contract as [connStats]. A default of [NO_STREAM_COUNT] for a backend with no
      * such export.
      */
@@ -586,7 +587,7 @@ internal interface QuicheApi {
 
     /**
      * Close the connection with the given [error].
-     * Implementations decompose [QuicError] into the C API's `app` flag and error code.
+     * Implementations decompose [QuicError] into the C API's `app` flag and [closeCode].
      */
     fun connClose(
         conn: QuicheConn,
@@ -1417,6 +1418,13 @@ internal sealed interface QuichePeerClose {
     ) : QuichePeerClose
 }
 
+/** The code of the CONNECTION_CLOSE this error is told with, always one a frame can carry: an error with no QUIC code is an INTERNAL_ERROR to the peer. */
+internal fun QuicError.closeCode(): Long =
+    when (this) {
+        is QuicError.PlatformError -> QuicError.InternalError.code
+        else -> code
+    }
+
 /** The connection handle [QuicheApi.qlogBuiltOut] passes: non-null for the bindings, never read by either qlog answer. */
 internal const val PLACEHOLDER_HANDLE = 1L
 
@@ -1428,6 +1436,9 @@ internal const val STREAM_COUNT_SENT: Int = 1
 
 /** [QuicheApi.connStreamSendCount]'s `which` for the bytes the peer acknowledged, as a contiguous prefix. */
 internal const val STREAM_COUNT_ACKED: Int = 2
+
+/** [QuicheApi.connStreamSendCount]'s `which` for whether the peer owes an acknowledgement, of data or of our FIN: 1 when it does, else 0. */
+internal const val STREAM_COUNT_OWED: Int = 3
 
 /** What [QuicheApi.connStreamSendCount] answers for a stream quiche no longer holds: quiche's `UINT64_MAX`, as a signed -1. */
 internal const val NO_STREAM_COUNT: Long = -1L

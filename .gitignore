@@ -79,7 +79,6 @@ quic-quiche/src/androidInstrumentedTest/resources/certs/dns-only.key
 # ≤14-day), so committing one would be a guaranteed expiry flake — like `localhost`, none are committed.
 # Covers *.crt / *.key / *.sha256 (the leaf-DER hash the K/N tests pin).
 quic-quiche/testcerts/pinned*
-webtransport/testcerts/pinned*
 quic-quiche/src/jvmTest/resources/certs/pinned*
 quic-quiche/src/androidInstrumentedTest/resources/certs/pinned*
 

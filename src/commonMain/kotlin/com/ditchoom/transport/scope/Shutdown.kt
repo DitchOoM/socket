@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 sealed interface Shutdown {
     /**
      * Stop accepting, refuse opens, let handlers finish, send what was written, wait for acks, say goodbye, close; what is
-     * left at [within] ends as with [Immediate].
+     * left at [within] ends as with [Immediate]; with [Duration.INFINITE] nothing is cut, however long it takes.
      */
     @Value
     class Graceful(

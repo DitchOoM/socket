@@ -79,7 +79,8 @@ private class RingListenerEngine(
         fd: Int,
         config: TcpConfig,
         tls: LinuxServerTls,
-    ): TcpConnection = LinuxTcpConnection(config).also { it.acceptTls(fd, tls, Duration.INFINITE) }
+        arrival: Arrival,
+    ): TcpConnection = LinuxTcpConnection(config).also { it.acceptTls(fd, tls, Duration.INFINITE, arrival) }
 
     override suspend fun accept(): Int =
         try {

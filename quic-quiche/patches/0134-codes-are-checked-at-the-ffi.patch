@@ -1,0 +1,65 @@
+Patch:  codes-are-checked-at-the-ffi
+For:    `quiche_conn_close`, `quiche_conn_stream_shutdown` and `quiche_refuse` answer an error for an
+        error code no frame can carry (2^62 and above), where quiche would panic as it writes the frame.
+Proof:  QuicheApiCallSurfaceTests (names this patch)
+Kind:   our need: a panic may not cross the C API
+Order:  after 0090-refuse-ffi.patch, beside whose text it stands
+
+Details:
+
+  An error code is a variable-length integer (RFC 9000 section 16), at most 2^62 - 1. quiche keeps the code it is given and encodes it when
+  it writes the CONNECTION_CLOSE, RESET_STREAM or STOP_SENDING; `octets` panics on a larger value, and a panic in an `extern "C"` function ends
+  the process. The three exports that take a code answer QUICHE_ERR_INVALID_STATE instead and change nothing. A code that came from the
+  peer was decoded from such an integer and always passes.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -699,6 +699,15 @@ pub extern "C" fn quiche_retry(
+     }
+ }
+ 
++// socket-codes-are-checked: an error code as a frame can carry it (RFC 9000 section 16: under 2^62). Encoding a larger one would panic.
++fn socket_wire_code(code: u64) -> Result<u64> {
++    if code > octets::MAX_VAR_INT {
++        return Err(Error::InvalidState);
++    }
++
++    Ok(code)
++}
++
+ // socket-refuse-ffi: writes the CONNECTION_CLOSE that refuses the version 1 Initial whose ids are given, keeping nothing.
+ #[no_mangle]
+ pub extern "C" fn quiche_refuse(
+@@ -709,7 +718,9 @@ pub extern "C" fn quiche_refuse(
+     let dcid = unsafe { slice::from_raw_parts(dcid, dcid_len) };
+     let out = unsafe { slice::from_raw_parts_mut(out, out_len) };
+ 
+-    match packet::refuse(scid, dcid, version, error_code, out) {
++    match socket_wire_code(error_code)
++        .and_then(|code| packet::refuse(scid, dcid, version, code, out))
++    {
+         Ok(v) => v as ssize_t,
+ 
+         Err(e) => e.to_c(),
+@@ -1145,7 +1156,9 @@ pub extern "C" fn quiche_conn_stream_priority(
+ pub extern "C" fn quiche_conn_stream_shutdown(
+     conn: &mut Connection, stream_id: u64, direction: Shutdown, err: u64,
+ ) -> c_int {
+-    match conn.stream_shutdown(stream_id, direction, err) {
++    match socket_wire_code(err)
++        .and_then(|code| conn.stream_shutdown(stream_id, direction, code))
++    {
+         Ok(_) => 0,
+ 
+         Err(e) => e.to_c() as c_int,
+@@ -1234,7 +1247,7 @@ pub extern "C" fn quiche_conn_close(
+         unsafe { slice::from_raw_parts(reason, reason_len) }
+     };
+ 
+-    match conn.close(app, err, reason) {
++    match socket_wire_code(err).and_then(|code| conn.close(app, code, reason)) {
+         Ok(_) => 0,
+ 
+         Err(e) => e.to_c() as c_int,

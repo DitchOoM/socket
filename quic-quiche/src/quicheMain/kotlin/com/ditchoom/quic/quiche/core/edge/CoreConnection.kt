@@ -298,6 +298,18 @@ internal class CoreConnection(
     /** Closes with NO_ERROR as the options' close linger says, returning once the connection ended, with how the close went. */
     internal suspend fun closeAsConfigured(by: CloseAsker): CloseOutcome = closed { ConfiguredCloseWork(by) }.outcome
 
+    /** Runs [action] once the connection is over, at once when it is already. */
+    fun onEnded(action: () -> Unit) {
+        edge.closed.invokeOnCompletion { action() }
+    }
+
+    /** Tells [heard], inside, which of the finished [streams] the peer has not acknowledged whole: once all are, or after [within]. */
+    fun whenAcknowledged(
+        streams: List<QuicStreamId>,
+        within: Duration,
+        heard: (List<QuicStreamId>) -> Unit,
+    ) = conn.submit(EndsAckedWork(streams, within, heard), CallerPlace.HandToLoop)
+
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
 

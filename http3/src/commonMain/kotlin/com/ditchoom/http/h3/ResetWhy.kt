@@ -76,7 +76,7 @@ public sealed interface ResetWhy {
     /** A WebTransport stream arrived while as many wait for their session as the connection allows. */
     public data object HoldsFull : ResetWhy
 
-    /** A WebTransport stream named a session that ended. */
+    /** A WebTransport stream named a session that ended, or its session's end came to its limit before the peer had acknowledged it. */
     public data object SessionGone : ResetWhy
 
     /** A WebTransport stream named a session that was refused, or that did not appear in time. */

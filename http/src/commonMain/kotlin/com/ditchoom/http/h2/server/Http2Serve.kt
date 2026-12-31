@@ -198,13 +198,13 @@ internal class ServedServer(
     private val handler: suspend Http2ServerExchange.() -> Responded,
     override val onThrow: OnThrow,
     private val members: ConnectionScope,
+    private val serving: CoroutineScope = CoroutineScope(SupervisorJob() + ownWork),
 ) : Http2Server,
     Owned {
     override val at: Where.Link = LinkNames.next("h2-server")
     override val port: Port get() = listener.port
 
     private val sockets = ConnectionScope(CoroutineScope(SupervisorJob()), config, onThrow)
-    private val serving = CoroutineScope(SupervisorJob() + ownWork)
     private val standing = OwnerPlace()
 
     fun placed(
@@ -225,9 +225,9 @@ internal class ServedServer(
 
     override suspend fun stopAccepting() {
         listener.stopAccepting()
-        // The goodbye of every connection is under way, in the background, bounded as a graceful shutdown is.
-        // A server that ended meanwhile has said it already.
-        serving.startOwed(begins = Begins.WhileActive, work = { members.shutdown().let { } }) { }
+        // The goodbye of every connection is under way, in the background, for as long as the requests in flight take: only the owner's end
+        // sets a limit, the nearer one. A server that ended meanwhile has said it already.
+        serving.startOwed(begins = Begins.WhileActive, work = { members.shutdown(Shutdown.Graceful(Duration.INFINITE)).let { } }) { }
     }
 
     override suspend fun drain(

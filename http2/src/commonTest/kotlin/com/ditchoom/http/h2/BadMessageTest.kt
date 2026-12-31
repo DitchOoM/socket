@@ -57,6 +57,7 @@ class BadMessageTest {
             H2Violation.Abuse.EmptyFrames -> "Http2/Abuse/EmptyFrames"
             H2Violation.Abuse.PriorityFlood -> "Http2/Abuse/PriorityFlood"
             H2Violation.Abuse.WindowStall -> "Http2/Abuse/WindowStall"
+            H2Violation.Abuse.SendStall -> "Http2/Abuse/SendStall"
             H2Violation.Abuse.ResetsOwed -> "Http2/Abuse/ResetsOwed"
             H2Violation.Message.MalformedFields -> "Http2/Message/MalformedFields"
             H2Violation.Message.MalformedHost -> "Http2/Message/MalformedHost"
@@ -98,6 +99,7 @@ class BadMessageTest {
             H2Violation.Abuse.EmptyFrames,
             H2Violation.Abuse.PriorityFlood,
             H2Violation.Abuse.WindowStall,
+            H2Violation.Abuse.SendStall,
             H2Violation.Abuse.ResetsOwed,
             H2Violation.Message.MalformedFields,
             H2Violation.Message.MalformedHost,
@@ -110,7 +112,7 @@ class BadMessageTest {
 
     @Test
     fun everyRuleIsInTheListAndNamedOnce() {
-        assertEquals(37, rules.size)
+        assertEquals(38, rules.size)
         assertEquals(rules.size, rules.map { pathOf(it) }.toSet().size)
     }
 
@@ -161,6 +163,7 @@ class BadMessageTest {
             "Http2/Abuse/EmptyFrames" to "ENHANCE_YOUR_CALM RFC 9113 section 10.5",
             "Http2/Abuse/PriorityFlood" to "ENHANCE_YOUR_CALM RFC 9113 section 10.5",
             "Http2/Abuse/WindowStall" to "ENHANCE_YOUR_CALM RFC 9113 section 10.5",
+            "Http2/Abuse/SendStall" to "ENHANCE_YOUR_CALM RFC 9113 section 10.5",
             "Http2/Abuse/ResetsOwed" to "ENHANCE_YOUR_CALM RFC 9113 section 10.5",
             "Http2/Message/MalformedFields" to "PROTOCOL_ERROR RFC 9113 section 8.2",
             "Http2/Message/MalformedStatus" to "PROTOCOL_ERROR RFC 9113 section 8.3.2",

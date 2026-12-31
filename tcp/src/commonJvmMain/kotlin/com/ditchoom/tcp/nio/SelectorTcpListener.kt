@@ -19,8 +19,11 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.AcceptLoop
 import com.ditchoom.tcp.AcceptPause
+import com.ditchoom.tcp.AcceptedClient
+import com.ditchoom.tcp.ClientKey
 import com.ditchoom.tcp.Found
 import com.ditchoom.tcp.JvmServerTls
+import com.ditchoom.tcp.MAX_PENDING_HANDSHAKES
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
@@ -44,6 +47,7 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.HandshakesTurnedAway
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
@@ -60,6 +64,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.nio.channels.ServerSocketChannel
@@ -164,17 +169,19 @@ internal class SelectorTcpListener(
     /**
      * Accepted connections as they finish their handshakes: each runs its own on its own coroutine, so one slow or hostile
      * client holds up nobody, and a failed one is closed and reported ([HandshakeRefused]) while the listener goes on. At
-     * most [MAX_PENDING_HANDSHAKES] are in flight; a connection past that is closed unanswered.
+     * most [MAX_PENDING_HANDSHAKES] are in flight; past that [HandshakePlaces][com.ditchoom.tcp.HandshakePlaces] says who makes room.
      */
     private fun handshaken(
         bound: Listener.Bound,
         tls: JvmServerTls,
-    ): Flow<TcpConnection> =
-        handshakenFlow<AcceptedChannel>(
+    ): Flow<TcpConnection> {
+        // Read while it is open: what was turned away is told also as it ends.
+        val at = Where.Server(port().number)
+        return handshakenFlow<AcceptedChannel>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
             clock = config.clocks.monotonic,
-            acceptEach = { deliver -> acceptEach(bound) { channel -> deliver(AcceptedChannel(channel, remotePortOf(channel))) } },
+            acceptEach = { deliver -> acceptEach(bound) { channel -> deliver(accepted(channel)) } },
             closeRaw = { it.channel.closeQuietly() },
             handshake = { accepted ->
                 // Owns the channel from here: any failure, a cancellation included, closes the socket made of it, or the channel.
@@ -188,10 +195,11 @@ internal class SelectorTcpListener(
                         throw t
                     }
                 try {
-                    socket.acceptTls(tls)
+                    socket.acceptTls(tls, accepted)
                     socket
                 } catch (t: Throwable) {
-                    withContext(NonCancellable) { socket.close() }
+                    // One that made room for another is gone at once: a close would wait for a client that says nothing.
+                    if (accepted.wasTurnedAway()) socket.abort() else withContext(NonCancellable) { socket.close() }
                     throw t
                 }
             },
@@ -201,13 +209,22 @@ internal class SelectorTcpListener(
                 ->
                 config.watch.tell { HandshakeRefused(accepted.remotePort, failure, Where.Server(port().number)) }
             },
+            turnedAway = { count -> config.watch.tell { HandshakesTurnedAway(count, at) } },
         )
+    }
 
-    /** An accepted channel and the peer's port, read before anything can close it. */
+    /** An accepted channel and the peer's address and port, read before anything can close it. */
     private class AcceptedChannel(
         val channel: SocketChannel,
         val remotePort: Int,
-    )
+        from: ClientKey,
+    ) : AcceptedClient(from)
+
+    private fun accepted(channel: SocketChannel): AcceptedChannel =
+        when (val from = channel.socket().remoteSocketAddress) {
+            is InetSocketAddress -> AcceptedChannel(channel, from.port, clientKeyOf(from.address))
+            else -> AcceptedChannel(channel, -1, ClientKey.Untold)
+        }
 
     private fun remotePortOf(channel: SocketChannel): Int = (channel.socket().remoteSocketAddress as? InetSocketAddress)?.port ?: -1
 
@@ -283,11 +300,6 @@ internal class SelectorTcpListener(
         }
     }
 
-    private companion object {
-        /** Handshakes a server runs at once; a connection past it is closed before it is read. */
-        const val MAX_PENDING_HANDSHAKES = 1024
-    }
-
     /** Every address, on a port the system picks: the one bind that proves IPv4 loopback reaches what it drew. */
     private fun BindTo.isEphemeralWildcard(): Boolean {
         val where = address
@@ -347,3 +359,11 @@ internal class SelectorTcpListener(
 
 /** The peer's port of a connection that was dropped before accept could read its address. */
 private const val NO_REMOTE_PORT = 0
+
+private fun clientKeyOf(address: InetAddress): ClientKey {
+    @Suppress("NoByteArrayInProd") // InetAddress gives its address out as bytes only
+    val bytes = address.address
+
+    fun word(at: Int): Long = (at until at + 4).fold(0L) { word, i -> (word shl 8) or (bytes[i].toLong() and 0xff) }
+    return if (bytes.size == 4) ClientKey.v4(word(0).toInt()) else ClientKey.v6((word(0) shl 32) or word(4), (word(8) shl 32) or word(12))
+}

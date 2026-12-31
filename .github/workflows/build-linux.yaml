@@ -3822,18 +3822,13 @@ jobs:
           skip-inventory: "false"
 
   # ── Stage 2b': real Chrome judges our WebTransport server ─────────────────────────────────────
-  # The only test in which a browser, not our own client, decides whether the quiche server, its
-  # runtime-minted serverCertificateHashes certificate and its WebTransport session handling are
-  # acceptable. Chrome refuses anything outside the W3C certificate rules with nothing more specific
-  # than "Opening handshake failed", so our own client passing proves nothing here. The script fails
-  # unless each browser phase opened a server session on every path its tests dial.
+  # The only test in which a browser, not our own client, decides whether our HTTP/3 server, its certificate minted at the start and its
+  # WebTransport sessions are acceptable, and in which our browser client meets a real page, as JS and as Wasm. No flag makes Chrome ignore
+  # certificates. The script fails without a Chrome, and unless each run opened a session of every kind on the server.
   browser-interop:
     name: "WebTransport interop (headless Chrome)"
     needs: natives
-    # Off until the server it needs exists again. WebTransport is back on the 5.0 core (the :webtransport module, its sessions tested in :http3),
-    # but the external server this job starts (BrowserInteropServer, run by webtransport/scripts/browser-interop.sh) left with the 4.x
-    # WebTransport: no class of that name is in the repository, so the job would fail at its first step, not test a browser.
-    if: ${{ false && !inputs.natives-only }}
+    if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
     # 10 for the setup, the test step's lid is 20, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 40
@@ -3859,7 +3854,7 @@ jobs:
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: bash webtransport/scripts/browser-interop.sh
-      - name: Upload interop logs (on failure)
+      - name: Upload Chrome's net logs, the server's log and connection traces, and the reports (on failure)
         if: ${{ failure() || cancelled() }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -3869,6 +3864,8 @@ jobs:
             webtransport/build/wt-interop/
             webtransport/build/reports/tests/
             webtransport/build/test-results/
+            **/build/core-flight/
+            **/hs_err_pid*.log
           retention-days: 30
           if-no-files-found: ignore
 

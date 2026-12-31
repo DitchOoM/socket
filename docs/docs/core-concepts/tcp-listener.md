@@ -89,6 +89,14 @@ import com.ditchoom.sansio.AllLayers
 val config = TransportConfig.Default.observe(AllLayers.Warning) { fact -> println(fact) }
 ```
 
+## Clients that have not finished the TLS handshake
+
+A TLS listener shakes hands with at most 1,024 clients at a time, each for at most the connect limit of the config. When every place is taken, the next
+client still gets one: the client that connected first and has sent nothing makes room for it. An address with more than an eighth of the places gives up its
+own before those of another address are touched. An IPv6 address counts by its first 64 bits. The observer hears `HandshakesTurnedAway` with how many were
+turned away: at the 1st, 2nd, 4th, 8th and so on, and the rest once there is room again. On Apple the system does not say who is silent, so there
+only the share of each address holds.
+
 ## Echo Server
 
 An echo server that sends back every read as it arrives:

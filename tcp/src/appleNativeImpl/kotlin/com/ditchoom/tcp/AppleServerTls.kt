@@ -11,6 +11,7 @@ import com.ditchoom.tcp.nwhelpers.ServerClientAuthRequired
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_tls_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
+import com.ditchoom.tcp.nwhelpers.nw_helper_remote_address
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
@@ -19,6 +20,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_peer_certificates
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.HandshakesTurnedAway
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
@@ -39,6 +41,11 @@ import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ULongVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -146,8 +153,9 @@ internal class AppleServerTls private constructor(
 /**
  * The handshakes a TLS listener has in flight. Network.framework completes each connection's handshake before it reports it
  * ready, so a connection is handed to the server's collector when it is ready, refused when it fails or does not become ready
- * in [TcpConfig.connectTimeout], and closed unread when [MAX_PENDING_HANDSHAKES] are already in flight. A refusal is told
- * to the observer as [HandshakeRefused]; the listener goes on.
+ * in [TcpConfig.connectTimeout]. With [MAX_PENDING_HANDSHAKES] in flight [HandshakePlaces] says who makes room; Network.framework does not
+ * say whether a client sent anything, so here none counts as silent, and an address keeps its share from the others only. A refusal is told
+ * to the observer as [HandshakeRefused]; the listener goes on. [accept] is called for one connection at a time, by the listener's queue.
  */
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class AppleServerHandshakes(
@@ -155,7 +163,35 @@ internal class AppleServerHandshakes(
     private val serverPort: () -> Int,
 ) {
     private val timers = CoroutineScope(Dispatchers.Default)
-    private val pending = AtomicInt(0)
+    private val places by lazy(LazyThreadSafetyMode.NONE) {
+        HandshakePlaces<Shaking>(told = { count -> config.watch.tell { HandshakesTurnedAway(count, Where.Server(serverPort())) } })
+    }
+
+    /** A connection in its handshake. Exactly one of ready, failed, timed out and turned away settles it. */
+    private inner class Shaking(
+        conn: nw_connection_t,
+    ) : HandshakingClient(clientKeyOf(conn)) {
+        val release = NwConnectionRelease(conn)
+        private val settled = AtomicInt(0)
+        val timer = AtomicReference<Job?>(null)
+
+        /** Whether the caller settles it: false also for one turned away, which [makeRoom] ends. */
+        fun settle(): Boolean {
+            if (!settled.compareAndSet(0, 1)) return false
+            val stays = finished()
+            places.leave(this)
+            timer.value?.cancel()
+            return stays
+        }
+
+        fun makeRoom() {
+            settle().let { }
+            release.abort()
+        }
+    }
+
+    /** The listener ended. */
+    fun ended() = places.ended()
 
     fun accept(
         conn: nw_connection_t,
@@ -163,26 +199,17 @@ internal class AppleServerHandshakes(
         channel: Channel<NWSocketWrapper>,
     ) {
         val remote = nw_helper_remote_port(conn)
-        if (pending.addAndGet(1) > MAX_PENDING_HANDSHAKES) {
-            pending.addAndGet(-1).let { }
-            nw_helper_force_cancel(conn)
-            return
+        val shaking = Shaking(conn)
+        when (val admitted = places.admit(shaking)) {
+            Admission.Placed -> Unit
+            is Admission.InPlaceOf -> admitted.turnedAway.makeRoom()
+            Admission.NoRoom -> return nw_helper_force_cancel(conn)
         }
-        val settled = AtomicInt(0)
-        val timer = AtomicReference<Job?>(null)
-        val release = NwConnectionRelease(conn)
-
-        // Exactly one of ready, failed and timed out settles the connection.
-        fun settle(): Boolean {
-            if (!settled.compareAndSet(0, 1)) return false
-            pending.addAndGet(-1).let { }
-            timer.value?.cancel()
-            return true
-        }
+        val release = shaking.release
         nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, _ ->
             when (state) {
                 3 ->
-                    if (settle()) {
+                    if (shaking.settle()) {
                         val socket =
                             try {
                                 NWAcceptedTlsSocket(config.forAccepted(), tls.negotiated(conn)).also {
@@ -198,7 +225,7 @@ internal class AppleServerHandshakes(
                         socket?.let { channel.handOut(it) }
                     }
                 1, 4, 5 ->
-                    if (settle()) {
+                    if (shaking.settle()) {
                         release.cancelGracefully()
                         refused(remote, refusalOf(tls, errorDomain, errorCode, errorDesc))
                     } else if (state == 4) {
@@ -208,11 +235,11 @@ internal class AppleServerHandshakes(
                     }
             }
         }
-        timer.value =
+        shaking.timer.value =
             timers.launch {
                 val clock = config.clocks.monotonic
                 clock.sleepUntil(clock.now().after(config.connectTimeout))
-                if (settle()) {
+                if (shaking.settle()) {
                     release.abort()
                     refused(remote, TransportException(TlsFault.HandshakeTimedOut(config.connectTimeout)))
                 }
@@ -260,12 +287,20 @@ internal class AppleServerHandshakes(
             else -> TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(message)))
         }
     }
-
-    private companion object {
-        /** Handshakes a server runs at once; a connection past it is closed before it is read. */
-        const val MAX_PENDING_HANDSHAKES = 1024
-    }
 }
+
+/** Whose connection [conn] is. */
+@OptIn(ExperimentalForeignApi::class)
+private fun clientKeyOf(conn: nw_connection_t): ClientKey =
+    memScoped {
+        val hi = alloc<ULongVar>()
+        val lo = alloc<ULongVar>()
+        when (nw_helper_remote_address(conn, hi.ptr, lo.ptr)) {
+            4 -> ClientKey.v4(hi.value.toInt())
+            6 -> ClientKey.v6(hi.value.toLong(), lo.value.toLong())
+            else -> ClientKey.Untold
+        }
+    }
 
 /** An accepted connection whose TLS handshake this server completed. */
 @OptIn(ExperimentalForeignApi::class)

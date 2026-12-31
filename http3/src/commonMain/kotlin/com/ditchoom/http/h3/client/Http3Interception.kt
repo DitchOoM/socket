@@ -140,7 +140,7 @@ internal class SessionOpen(
 
     override fun join(value: Http3WebTransportSession): Outcome<Http3WebTransportSession> = Outcome.ok(value)
 
-    override suspend fun release(value: Http3WebTransportSession) = value.close().let { }
+    override suspend fun release(value: Http3WebTransportSession) = value.core.closeNow().let { }
 
     override fun foreign(failure: Failure): Outcome<Http3WebTransportSession> = Outcome.failed(failure)
 

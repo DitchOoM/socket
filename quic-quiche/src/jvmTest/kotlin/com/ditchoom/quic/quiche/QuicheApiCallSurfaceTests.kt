@@ -6,7 +6,9 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.testkit.flight.recordedTest
@@ -186,7 +188,60 @@ class QuicheApiCallSurfaceTests {
             }
         }
 
+    /** A code no frame can carry is refused by the native call that is given it. */
+    @Test
+    fun aCodeThatIsNoVarintIsRefusedByTheNativeCalls() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env, options)
+            val scratch = factory.allocate(256.bytes)
+            try {
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                val stream = QuicStreamId(0)
+                assertEquals(1, pair.streamSend(pair.client, stream, "a", fin = false))
+                val address = scratch.nativeMemoryAccess!!.nativeAddress.toLong()
+                for (code in listOf(-1L, 1L shl 62)) {
+                    for (side in 0..1) {
+                        assertEquals(
+                            INVALID_STATE,
+                            api.connStreamShutdown(pair.client, stream, side, code),
+                            "side $side, $code",
+                        )
+                    }
+                    val refused = api.refuse(address, 8, address, 8, 1, code, address + 16, 240)
+                    assertEquals(INVALID_STATE, refused, "refuse $code")
+                }
+                // The largest there is goes, and the peer reads it.
+                val largest = QuicAppErrorCode.MAX_VARINT
+                assertEquals(0, api.connStreamShutdown(pair.client, stream, 1, largest))
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals(0, pair.closeWith(pair.client, QuicError.ApplicationError(largest)))
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals(QuicError.ApplicationError(largest), api.connPeerError(pair.server))
+            } finally {
+                scratch.freeNativeMemory()
+                pair.close()
+            }
+        }
+
+    /** A failure of the platform has no code of its own on the wire: the peer hears INTERNAL_ERROR. */
+    @Test
+    fun aCloseBecauseOfThePlatformTellsThePeerOfAnInternalError() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env, options)
+            try {
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals(0, pair.closeWith(pair.client, QuicError.PlatformError(IllegalStateException("the socket broke"))))
+                pair.exchange(DEFAULT_PATH_LATENCY) { true }
+                assertEquals(QuicError.InternalError, api.connPeerError(pair.server))
+            } finally {
+                pair.close()
+            }
+        }
+
     private companion object {
         const val CAPACITY = 8192
+
+        /** `quiche_error`'s INVALID_STATE. */
+        const val INVALID_STATE = -6
     }
 }

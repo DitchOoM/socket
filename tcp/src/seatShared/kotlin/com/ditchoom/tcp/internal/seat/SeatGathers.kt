@@ -69,6 +69,9 @@ internal class SeatGathers(
     /** The queue's owner's: handed from one owner to the next by the queue's compare-and-set, like the batch. */
     private var contention = Contention.Quiet
 
+    /** The queue's owner's: the bytes the kernel took in all. */
+    private var written = 0L
+
     /**
      * A caller on a quiet link writes at once (one system call, no hop). On a contended one it waits out one turn of
      * its dispatcher first: an inline write is in flight for a single system call, too short for the writers it just
@@ -105,6 +108,17 @@ internal class SeatGathers(
         if (writer.abandonedPending && !writer.sweepOwned()) return
         writer.joinQueued()
         drive(LOOP_GATHERS)
+    }
+
+    /**
+     * Loop thread: how many bytes went out to the peer, in all. A kernel that does not say what it holds is asked with the write that waits:
+     * it takes bytes long before it calls the socket writable.
+     */
+    fun sentOut(): Long {
+        val unsent = limit.unsentNow()
+        if (unsent >= 0L) return written - unsent
+        if (!limited && parked == Parked.Writable) resume()
+        return written
     }
 
     /**
@@ -163,6 +177,7 @@ internal class SeatGathers(
                 }
             ends.writeReturned()
             limit.wrote(written)
+            this.written += written
             if (timed) cost.record(cost.clock.nanos() - began)
             clear(count)
             contention = if (count > 1 && writer.callersIn(first, count) > 1) Contention.Contended else Contention.Quiet

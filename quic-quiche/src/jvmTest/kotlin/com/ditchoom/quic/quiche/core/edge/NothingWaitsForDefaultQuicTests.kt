@@ -25,6 +25,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -38,8 +39,11 @@ import kotlin.time.Duration.Companion.seconds
 class NothingWaitsForDefaultQuicTests {
     private val options = coreTestOptions
 
-    /** A listener whose handler says that it ran and waits for its connection's end; [dial] has its port. */
-    private fun served(dial: suspend (port: Int) -> Unit) =
+    /**
+     * A listener whose handler says that it ran and waits for its connection's end. [dial] has its port, and waits for the handler before it
+     * closes: a connection that ended before a serve took it, with nothing in it to read, is never handed to one.
+     */
+    private fun served(dial: suspend (port: Int, handled: Deferred<Unit>) -> Unit) =
         HeldDefault.during {
             recordedBlocking {
                 withTimeout(20.seconds) {
@@ -61,8 +65,7 @@ class NothingWaitsForDefaultQuicTests {
                                 }
                             }
                         try {
-                            dial(listener.port.number)
-                            handled.await()
+                            dial(listener.port.number, handled)
                         } finally {
                             listener.closeAll()
                             serving.join()
@@ -74,28 +77,31 @@ class NothingWaitsForDefaultQuicTests {
 
     @Test
     fun aListenersConnectionIsHandled() =
-        served { port ->
+        served { port, handled ->
             connectionScope {
-                connectQuic(Quiche, Dial("127.0.0.1", Port(port)), ALPN, options).orReturn { fail("no connection: $it") }.close().let { }
+                val connection = connectQuic(Quiche, Dial("127.0.0.1", Port(port)), ALPN, options).orReturn { fail("no connection: $it") }
+                handled.await()
+                connection.close().let { }
             }
         }
 
     @Test
     fun aConnectionOverALentSocketIsMadeAndClosed() =
-        served { port ->
+        served { port, handled ->
             val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
-                Quiche
-                    .connectOver(
-                        socket,
-                        SocketAddress(IpAddress("127.0.0.1"), Port(port)),
-                        Host("localhost"),
-                        options,
-                        TransportConfig.Default,
-                        10.seconds,
-                    ).getOrElse { fail("no connection: $it") }
-                    .close()
-                    .let { }
+                val connection =
+                    Quiche
+                        .connectOver(
+                            socket,
+                            SocketAddress(IpAddress("127.0.0.1"), Port(port)),
+                            Host("localhost"),
+                            options,
+                            TransportConfig.Default,
+                            10.seconds,
+                        ).getOrElse { fail("no connection: $it") }
+                handled.await()
+                connection.close().let { }
             } finally {
                 socket.close()
             }

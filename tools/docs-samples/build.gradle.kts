@@ -347,8 +347,6 @@ val generateDocSamples =
                 include("README.md", "*/README.md", "docs/docs/**/*.md")
                 for (sources in kdocModules) include("$sources/src/commonMain/**/*.kt")
                 include("src/commonMain/**/*.kt")
-                // Its one fence says no language yet: an outside pull request is changing this file. Drop this line after it.
-                exclude("quic/src/commonMain/kotlin/com/ditchoom/quic/QuicTlsConfig.kt")
             },
         )
         imports.set(defaultImports)

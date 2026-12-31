@@ -88,9 +88,20 @@ interface WebTransportSession :
     val datagrams: Datagrams.OnePeer
 
     /**
-     * Closes the session with [code] and [reason] (`WT_CLOSE_SESSION`, draft section 6), ends its streams with it, and answers how the session
-     * ended: [End.WeClosed] when this call or an earlier one closed it, and the end it had when it was over already. The reason is
-     * diagnostic: what is past the 1024 bytes of UTF-8 a close may carry is cut off, never in the middle of a character.
+     * Closes the session in order and answers how it ended. No stream joins it from now on. What this side finished ([WebTransportSendStream.closeWrite],
+     * or the return of the block that had the stream) arrives first; then the peer is told [code] and [reason] (`WT_CLOSE_SESSION`, draft section
+     * 6), and the streams nobody finished end with the session. The peer resets every stream of a session it is told is closed, so a close sent
+     * sooner would lose what is still on its way; W3C's own `close()` does that, and in a browser this waits for the finishes the page has
+     * not answered before it calls that one.
+     *
+     * Arrived means that the peer's machine acknowledged it, not that its app read it. A browser drops what its page has not read when it is told of
+     * the close, so with a page at the other end, let the page close once it has everything, or have it answer that it does.
+     *
+     * All of it takes at most `Shutdown.DEFAULT_WITHIN`. What the peer has not acknowledged by then is cut, and the report of the session's
+     * connection, which its observer is told, lists it. A caller that is cancelled goes at once, and the close goes on without it, by the same limit.
+     *
+     * The answer is [End.WeClosed] when this call or an earlier one closed the session, and the end it had when it was over already. The first of
+     * several calls gives the code and the reason. The reason is diagnostic: what is past the 1024 bytes of UTF-8 a close may carry is cut off, never in the middle of a character.
      */
     suspend fun close(
         code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,

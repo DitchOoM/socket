@@ -103,7 +103,7 @@ internal class StreamIo(
     fun shutdown(
         stream: QuicStreamId,
         side: ShutdownSide,
-        code: Long,
+        code: QuicAppErrorCode,
         why: AbortWhy,
     ): Int {
         output++
@@ -114,7 +114,7 @@ internal class StreamIo(
                 ShutdownSide.Write -> AbortKind.Reset
             },
             Doer.Us,
-            QuicAppErrorCode(code),
+            code,
             why,
         )
         return q.api.connStreamShutdown(
@@ -124,7 +124,7 @@ internal class StreamIo(
                 ShutdownSide.Read -> 0
                 ShutdownSide.Write -> 1
             },
-            code,
+            code.value,
         )
     }
 }

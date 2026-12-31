@@ -1023,7 +1023,7 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         quiche_conn_close(
             conn.handle.toCPointer()!!,
             error is QuicError.ApplicationError,
-            error.code.convert(),
+            error.closeCode().convert(),
             null,
             0.convert(),
         ).toInt()

@@ -334,6 +334,9 @@ public enum class H2Flood {
     /** A response waiting for a window it will never get (CVE-2019-9511). */
     WindowStall,
 
+    /** Milliseconds in which the peer took no byte of what was written to it, against the wait it had. */
+    SendStall,
+
     /** A header section over the list size the connection advertised: answered 431, decoded and dropped. */
     HeaderList,
 }

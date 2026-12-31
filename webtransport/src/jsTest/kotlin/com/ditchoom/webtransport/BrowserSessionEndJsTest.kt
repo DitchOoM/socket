@@ -3,11 +3,16 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.Url
+import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.testkit.flight.recordedTest
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -63,6 +68,23 @@ class BrowserSessionEndJsTest {
             assertEquals(WebTransportProtocol.None, session.protocol)
         }
 
+    /** The page's close cuts its streams, so a close in order first waits for the finishes the page has not answered. */
+    @Test
+    fun aCloseWaitsForAFinishThePageHasNotAnswered() =
+        onEventLoop {
+            coroutineScope {
+                val page = finishingWhenTold()
+                val session = BrowserWebTransportSession(page, "https://example.test/wt")
+                val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(session.openUni()).stream
+                val finishing = async(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite() }
+                val closing = async(start = CoroutineStart.UNDISPATCHED) { session.close(WebTransportAppErrorCode(3u), "done") }
+                acknowledge(page)
+                assertIs<End.WeClosed>(closing.await())
+                assertEquals(Outcome.Ok, finishing.await())
+                assertEquals("finish,acknowledged,close 3", logOf(page))
+            }
+        }
+
     /** node has no `WebTransport`: the constructor throws, and that is an answer, not an exception. */
     @Test
     fun aRuntimeWithNoWebTransportIsAFailureNotAThrow() =
@@ -90,3 +112,36 @@ private fun drainingWithProtocol(name: String): WebTransport =
     js(
         "({ closed: new Promise(function () {}), draining: Promise.resolve(), protocol: name, close: function () {} })",
     ).unsafeCast<WebTransport>()
+
+/** A page whose streams' finish is answered when the test says so ([acknowledge]), and that writes down what it was asked, in order. */
+private fun finishingWhenTold(): WebTransport =
+    js(
+        """({
+            log: [],
+            closed: new Promise(function () {}),
+            close: function (info) { this.log.push('close ' + info.closeCode) },
+            createUnidirectionalStream: function () {
+                var page = this
+                return Promise.resolve({ getWriter: function () { return {
+                    ready: Promise.resolve(),
+                    write: function () { return Promise.resolve() },
+                    close: function () { page.log.push('finish'); return new Promise(function (done) { page.done = done }) },
+                    abort: function () { return Promise.resolve() },
+                    releaseLock: function () {}
+                } } })
+            }
+        })""",
+    ).unsafeCast<WebTransport>()
+
+private fun acknowledge(page: WebTransport) {
+    val it = page.asDynamic()
+    it.log.push("acknowledged")
+    it.done()
+}
+
+private fun logOf(page: WebTransport): String =
+    page
+        .asDynamic()
+        .log
+        .join(",")
+        .unsafeCast<String>()

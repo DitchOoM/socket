@@ -74,6 +74,38 @@ class RealHandshakeLaneModel : HandshakeLaneModel() {
     }
 }
 
+/** The handshake gives its seat back to wait for its peer and takes the next one, while its caller leaves ([HandshakeLane.Turns]). */
+class RealHandshakeTurnsModel : HandshakeLaneModel() {
+    private val lane = HandshakeLane(callers = SEATS)
+    private val got = AtomicInteger()
+    private lateinit var turns: HandshakeLane.Turns
+
+    init {
+        run { turns = lane.Turns(lane.admit()) }
+    }
+
+    private fun run(block: suspend () -> Unit) = block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+
+    override fun leave() = turns.callerLeft()
+
+    override fun threadReturns() {
+        run { turns.away { } }
+        turns.threadReturned()
+    }
+
+    override fun leftBehind(): Int = lane.leftBehind
+
+    override fun seatsFree(): Int {
+        repeat(SEATS + 1) {
+            run {
+                lane.admit().let { }
+                got.incrementAndGet().let { }
+            }
+        }
+        return got.get()
+    }
+}
+
 class LooksAtTheThreadModel : HandshakeLaneModel() {
     private val returned = AtomicInteger()
     private val left = AtomicInteger()
@@ -109,6 +141,9 @@ private fun options() =
 class HandshakeLaneLincheckTest {
     @Test
     fun aSeatIsFreeAgainAndNoThreadIsCountedForGood() = options().check(RealHandshakeLaneModel::class.java)
+
+    @Test
+    fun soAreTheSeatsOfAHandshakeThatWaitedInBetween() = options().check(RealHandshakeTurnsModel::class.java)
 }
 
 class LooksAtTheThreadLincheckTest {

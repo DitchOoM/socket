@@ -152,6 +152,7 @@ H2Violation.Abuse.MadeYouReset	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same
 H2Violation.Abuse.PriorityFlood	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 H2Violation.Abuse.RapidReset	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 H2Violation.Abuse.ResetsOwed	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
+H2Violation.Abuse.SendStall	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 H2Violation.Abuse.WindowStall	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 H2Violation.Flow.WindowExceeded	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 H2Violation.Flow.WindowOverflow	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem

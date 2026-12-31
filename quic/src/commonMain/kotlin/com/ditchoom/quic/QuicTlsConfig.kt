@@ -11,8 +11,11 @@ import com.ditchoom.transport.tls.TlsIdentity
  * the one a TCP server takes, held in memory; `FileSystem.readWhole` of `com.ditchoom:file` reads one from files. A setting added later is a
  * new `with` function; no compiled caller changes.
  *
- * ```
- * bindQuic(Quiche, at, alpn, QuicTlsConfig.of(TlsIdentity.pem(chain, key)))
+ * ```kotlin given="chain: ReadBuffer, key: ReadBuffer"
+ * val tls = QuicTlsConfig.of(TlsIdentity.pem(chain, key))
+ * bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
+ *     serve { }
+ * }
  * ```
  *
  * The bind reads the identity once and keeps none of it: the caller may clear its buffers once the bind answered. The key is never

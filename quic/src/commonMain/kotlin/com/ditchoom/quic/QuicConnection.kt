@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import kotlin.time.Duration
 
 /**
  * A QUIC connection whose handshake completed, from [QuicConnection.Companion.connect]. Every call suspends, never blocks a thread, and is safe from a main
@@ -172,7 +173,10 @@ interface QuicConnection :
      */
     suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport
 
-    /** Ends the connection at once with [error] as its CONNECTION_CLOSE, dropping what is queued: [close]'s immediate end with a code of its own. */
+    /**
+     * Ends the connection at once with [error] as its CONNECTION_CLOSE, dropping what is queued: [close]'s immediate end with a code of its
+     * own. A [QuicError.PlatformError] has no code, so the peer is told [QuicError.InternalError]; this side's end keeps [error].
+     */
     suspend fun abort(error: QuicError)
 
     /**
@@ -207,6 +211,19 @@ interface QuicConnection :
     /** A connection's block ended: the streams opened in the plain form that are still open are reset with [QuicAbortCodes.writeCut] and stopped. */
     @InternalQuicApi
     fun blockEnded() = Unit
+
+    /**
+     * Tells [heard], once, which of [streams] the peer has not acknowledged whole, the end included: none as soon as all of them are, else those
+     * still owed after [within]. Each of [streams] was finished, or its finish or reset is on its way; one that was reset, or that the peer stopped, owes
+     * nothing. [heard] runs inside the connection, on its loop: it must return at once. It does not run when the connection ended first, whose
+     * end tells what was left. A connection that cannot tell what was acknowledged answers none at once.
+     */
+    @InternalQuicApi
+    fun whenAcknowledged(
+        streams: List<QuicStreamId>,
+        within: Duration,
+        heard: (List<QuicStreamId>) -> Unit,
+    ) = heard(emptyList())
 
     /** The connection's counters and its paths. Nothing is counted for it while nobody asks. */
     suspend fun stats(): QuicStatsRead

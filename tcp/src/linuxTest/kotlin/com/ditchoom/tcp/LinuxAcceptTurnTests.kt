@@ -40,6 +40,7 @@ class LinuxAcceptTurnTests {
             fd: Int,
             config: TcpConfig,
             tls: LinuxServerTls,
+            arrival: Arrival,
         ): TcpConnection = error("no accept of this script gives a connection")
 
         override fun close() {

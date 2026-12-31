@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -36,8 +37,19 @@ class HandshakenFlowTests {
     /** An accepted connection that records being closed by whoever owns it last. */
     private class Raw(
         val id: Int,
-    ) {
+        from: ClientKey = ClientKey.v4(1),
+    ) : AcceptedClient(from) {
         var closed = false
+    }
+
+    /** The handshake of a client that says nothing: it closes what it was given when it is cancelled. */
+    private suspend fun silent(raw: Raw): Nothing {
+        raw.waits()
+        try {
+            awaitCancellation()
+        } finally {
+            raw.closed = true
+        }
     }
 
     @Test
@@ -68,6 +80,7 @@ class HandshakenFlowTests {
                         }
                     },
                     refused = { _, _ -> },
+                    turnedAway = { },
                 )
             collecting = launch { flow.collect { } }
             advanceUntilIdle()
@@ -83,18 +96,19 @@ class HandshakenFlowTests {
             val delivered = CompletableDeferred<Unit>()
             lateinit var collecting: kotlinx.coroutines.Job
             val flow =
-                handshakenFlow<Int>(
+                handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 5.seconds,
                     clock = MonotonicClock,
                     acceptEach = { deliver ->
                         // Three connections finish their handshakes in one step, then the collector is cancelled on the first.
-                        repeat(3) { deliver(it) }
+                        repeat(3) { deliver(Raw(it)) }
                         awaitCancellation()
                     },
                     closeRaw = { },
                     handshake = { FakeTcpConnection().also { finished += it } },
                     refused = { _, _ -> },
+                    turnedAway = { },
                 )
             collecting =
                 launch {
@@ -118,17 +132,18 @@ class HandshakenFlowTests {
             val finished = FakeTcpConnection()
             lateinit var collecting: kotlinx.coroutines.Job
             val flow =
-                handshakenFlow<Int>(
+                handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 5.seconds,
                     clock = MonotonicClock,
                     acceptEach = { deliver ->
-                        deliver(1)
+                        deliver(Raw(1))
                         awaitCancellation()
                     },
                     closeRaw = { },
                     handshake = { finished.also { collecting.cancel() } },
                     refused = { _, _ -> },
+                    turnedAway = { },
                 )
             collecting = launch { flow.collect { } }
             advanceUntilIdle()
@@ -142,18 +157,19 @@ class HandshakenFlowTests {
             val refusals = ArrayList<Pair<Int, TransportException>>()
             val good = FakeTcpConnection()
             val flow =
-                handshakenFlow<Int>(
+                handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 5.seconds,
                     clock = MonotonicClock,
                     acceptEach = { deliver ->
-                        deliver(1)
-                        deliver(2)
+                        deliver(Raw(1))
+                        deliver(Raw(2))
                         awaitCancellation()
                     },
                     closeRaw = { },
-                    handshake = { n -> if (n == 1) throw IllegalStateException("bad hello") else good },
-                    refused = { n, why -> refusals += n to why },
+                    handshake = { raw -> if (raw.id == 1) throw IllegalStateException("bad hello") else good },
+                    refused = { raw, why -> refusals += raw.id to why },
+                    turnedAway = { },
                 )
             assertSame(good, flow.first())
             assertEquals(1, refusals.size)
@@ -167,12 +183,12 @@ class HandshakenFlowTests {
             val refusals = ArrayList<Int>()
             var cleaned = false
             val flow =
-                handshakenFlow<Int>(
+                handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 2.seconds,
                     clock = MonotonicClock,
                     acceptEach = { deliver ->
-                        deliver(7)
+                        deliver(Raw(7))
                         delay(3.seconds)
                         awaitCancellation()
                     },
@@ -184,7 +200,8 @@ class HandshakenFlowTests {
                             cleaned = true
                         }
                     },
-                    refused = { n, _ -> refusals += n },
+                    refused = { raw, _ -> refusals += raw.id },
+                    turnedAway = { },
                 )
             val collecting = launch { flow.collect { } }
             advanceUntilIdle()
@@ -199,17 +216,18 @@ class HandshakenFlowTests {
             val refusals = ArrayList<Int>()
             val clock = HandClock()
             val flow =
-                handshakenFlow<Int>(
+                handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 2.seconds,
                     clock = clock,
                     acceptEach = { deliver ->
-                        deliver(7)
+                        deliver(Raw(7))
                         awaitCancellation()
                     },
                     closeRaw = { },
                     handshake = { awaitCancellation() },
-                    refused = { n, _ -> refusals += n },
+                    refused = { raw, _ -> refusals += raw.id },
+                    turnedAway = { },
                 )
             val collecting = launch { flow.collect { } }
             clock.sleeps.receive()
@@ -244,6 +262,7 @@ class HandshakenFlowTests {
                         FakeTcpConnection()
                     },
                     refused = { _, _ -> },
+                    turnedAway = { },
                 )
             val collecting = launch { flow.collect { } }
             advanceUntilIdle()
@@ -254,8 +273,8 @@ class HandshakenFlowTests {
         }
 
     /**
-     * Slow handshakes keep their slots only for the budget: with every slot held by one that never finishes, the next connection is
-     * closed unread; once the clock passes the budget those are refused and their slots are free, and the next one is served.
+     * Clients that have spoken keep their places for the budget: with every place held by one that never finishes, the next connection is
+     * closed unread; once the clock passes the budget those are refused and their places are free, and the next one is served.
      */
     @Test
     fun aFullSetOfSlowHandshakesRefusesNewClientsOnlyUntilTheyRunOutOfTime() =
@@ -264,6 +283,7 @@ class HandshakenFlowTests {
             val turned = Raw(3)
             val served = FakeTcpConnection()
             val refusals = ArrayList<Int>()
+            val turnedAway = ArrayList<Int>()
             val late = CompletableDeferred<Unit>()
             val delivered = ArrayList<TcpConnection>()
             val flow =
@@ -274,25 +294,108 @@ class HandshakenFlowTests {
                     acceptEach = { deliver ->
                         deliver(Raw(1))
                         deliver(Raw(2))
+                        yield()
                         deliver(turned)
                         late.await()
                         deliver(Raw(4))
                         awaitCancellation()
                     },
                     closeRaw = { it.closed = true },
-                    handshake = { raw -> if (raw.id == 4) served else awaitCancellation() },
+                    handshake = { raw ->
+                        raw.waits()
+                        raw.heard()
+                        if (raw.id == 4) served else awaitCancellation()
+                    },
                     refused = { raw, _ -> refusals += raw.id },
+                    turnedAway = { turnedAway += it },
                 )
             val collecting = launch { flow.collect { delivered += it } }
             runCurrent()
-            assertTrue(turned.closed, "every slot is held by a handshake that has not finished: the next client is closed unread")
+            assertTrue(turned.closed, "every place is held by a client that has spoken: the next one is closed unread")
             assertEquals(emptyList(), refusals)
+            assertEquals(listOf(1), turnedAway)
             clock.advance(5.seconds)
             runCurrent()
             assertEquals(listOf(1, 2), refusals.sorted(), "both slow handshakes ran out of time")
             late.complete(Unit)
             runCurrent()
-            assertEquals(listOf<TcpConnection>(served), delivered, "their slots are free again: the next client is served")
+            assertEquals(listOf<TcpConnection>(served), delivered, "their places are free again: the next client is served")
+            collecting.cancel()
+        }
+
+    /** The clock never moves, so no place is free by itself: the oldest that says nothing is cancelled, closed and counted, and is no refusal. */
+    @Test
+    fun theOldestSilentClientMakesRoomForTheNextOne() =
+        runTest {
+            val held = List(3) { Raw(it) }
+            val served = FakeTcpConnection()
+            val refusals = ArrayList<Int>()
+            val turnedAway = ArrayList<Int>()
+            val delivered = ArrayList<TcpConnection>()
+            val flow =
+                handshakenFlow<Raw>(
+                    maxPending = 3,
+                    timeout = 5.seconds,
+                    clock = HandClock(),
+                    acceptEach = { deliver ->
+                        held.forEach { deliver(it) }
+                        yield()
+                        deliver(Raw(3))
+                        awaitCancellation()
+                    },
+                    closeRaw = { it.closed = true },
+                    handshake = { raw -> if (raw.id == 3) served else silent(raw) },
+                    refused = { raw, _ -> refusals += raw.id },
+                    turnedAway = { turnedAway += it },
+                )
+            val collecting = launch { flow.collect { delivered += it } }
+            runCurrent()
+            assertEquals(listOf<TcpConnection>(served), delivered)
+            assertEquals(listOf(true, false, false), held.map { it.closed })
+            assertEquals(listOf(1), turnedAway)
+            assertEquals(emptyList(), refusals)
+            collecting.cancel()
+            runCurrent()
+            assertTrue(held.all { it.closed })
+        }
+
+    /** The connection is turned away in the step its handshake ends: nobody is handed it, and it is closed. */
+    @Test
+    fun aHandshakeThatEndsAsItsPlaceIsTakenIsClosedAndNotHandedOn() =
+        runTest {
+            val late = FakeTcpConnection()
+            val gate = CompletableDeferred<Unit>()
+            val delivered = ArrayList<TcpConnection>()
+            val served = FakeTcpConnection()
+            val flow =
+                handshakenFlow<Raw>(
+                    maxPending = 1,
+                    timeout = 5.seconds,
+                    clock = HandClock(),
+                    acceptEach = { deliver ->
+                        deliver(Raw(1))
+                        yield()
+                        gate.complete(Unit)
+                        deliver(Raw(2))
+                        awaitCancellation()
+                    },
+                    closeRaw = { it.closed = true },
+                    handshake = { raw ->
+                        if (raw.id == 1) {
+                            raw.waits()
+                            withContext(NonCancellable) { gate.await() }
+                            late
+                        } else {
+                            served
+                        }
+                    },
+                    refused = { _, _ -> },
+                    turnedAway = { },
+                )
+            val collecting = launch { flow.collect { delivered += it } }
+            runCurrent()
+            assertEquals(listOf<TcpConnection>(served), delivered)
+            assertTrue(!late.isOpen)
             collecting.cancel()
         }
 
@@ -301,17 +404,18 @@ class HandshakenFlowTests {
         runTest {
             val socket = FakeTcpConnection()
             val flow =
-                handshakenFlow<Int>(
+                handshakenFlow<Raw>(
                     maxPending = 8,
                     timeout = 5.seconds,
                     clock = MonotonicClock,
                     acceptEach = { deliver ->
-                        deliver(1)
+                        deliver(Raw(1))
                         awaitCancellation()
                     },
                     closeRaw = { },
                     handshake = { socket },
                     refused = { _, _ -> },
+                    turnedAway = { },
                 )
             assertSame(socket, flow.first())
             // `first` ends the collection after taking the socket: it is the collector's, closed by nobody here.

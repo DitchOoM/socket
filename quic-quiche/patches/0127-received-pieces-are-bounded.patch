@@ -1,5 +1,5 @@
 Patch:  received-pieces-are-bounded
-For:    Stream and CRYPTO data that waits to be read: small neighbours are joined into blocks of at most 1 KiB, and a stream has
+For:    Stream and CRYPTO data that waits to be read, and came in many small frames: neighbours are joined into blocks of at most 1 KiB, and a stream has
         at most 512 pieces beside one for each 256 octets of the window it uses (looked at when a quarter more are there than the last
         time). Past that the connection closes with INTERNAL_ERROR, "too many gaps in the data of a stream", or CRYPTO_BUFFER_EXCEEDED.
 Proof:  cargo test -p quiche --lib: small_neighbours_are_joined, full_size_frames_are_not_copied, pieces_with_gaps_have_a_limit,
@@ -7,12 +7,12 @@ Proof:  cargo test -p quiche --lib: small_neighbours_are_joined, full_size_frame
         a_repeated_frame_is_not_kept_for_its_last_octet, joined_pieces_read_as_sent,
         too_many_gaps_in_a_stream_close_the_connection, many_small_frames_without_gaps_are_read,
         too_many_gaps_in_crypto_data_close_the_connection; QuicViolationEndToEndTests
-Kind:   a rule of ours: the pieces of a stream that wait to be read are bounded
+Kind:   fix of quiche
 Order:  Applied after 0125-receive-room-ffi.patch, which edits recv_buf.rs too, at other places.
 
 Details:
 
-  quiche keeps the data of a stream in pieces, one for each frame, until it is read. This joins small ones and gives their number a limit.
+  quiche keeps what a frame brought as a piece of its own, an entry of a tree and an allocation, until it is read.
 
   - Joining. Nothing happens while there are at most 64 pieces beside one for each KiB: full-size packets never pass that line, so their data is neither
     copied nor visited, only counted. Past it, and when a quarter more pieces (at least 64) are there than the last time left, neighbours without a
@@ -244,7 +244,7 @@ diff --git a/quiche/src/stream/recv_buf.rs b/quiche/src/stream/recv_buf.rs
 +        RangeBuf::from(&data, off, false)
 +    }
 +
-+    /// An estimate of the memory of the pieces.
++    /// What the pieces hold: their whole allocations, and an entry for each.
 +    fn held(recv: &RecvBuf) -> usize {
 +        recv.data.values().map(|b| 160 + b.data.as_ref().len()).sum()
 +    }
@@ -448,9 +448,9 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
      }
  }
 +
-+/// Small pieces, from `next` on, `step` apart, as many as one packet
++/// Pieces of one octet each, from `next` on, `step` apart, as many as one packet
 +/// carries: written by the client or the server, taken by the other.
-+fn small_pieces(
++fn one_octet_pieces(
 +    pipe: &mut test_utils::Pipe, to_server: bool, next: &mut u64, step: u64,
 +    frame: impl Fn(RangeBuf) -> frame::Frame,
 +) -> Result<usize> {
@@ -480,8 +480,8 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 +}
 +
 +#[rstest]
-+/// A stream with more gaps than the limit closes the connection, and the peer is
-+/// told which limit it met: a server's and a client's.
++/// A peer that leaves out every second octet of a stream is told, with a close,
++/// which limit it met: a server's and a client's.
 +fn too_many_gaps_in_a_stream_close_the_connection(
 +    #[values(true, false)] to_server: bool,
 +) {
@@ -489,7 +489,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 +    let stream_id = if to_server { 0 } else { 3 };
 +    let mut next = 1;
 +    let mut taken = 0;
-+    while small_pieces(&mut pipe, to_server, &mut next, 2, |data| {
++    while one_octet_pieces(&mut pipe, to_server, &mut next, 2, |data| {
 +        frame::Frame::Stream { stream_id, data }
 +    })
 +    .map_err(|e| assert_eq!(e, Error::InvalidState))
@@ -500,12 +500,12 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 +    }
 +    assert!(taken >= 500, "{taken} were taken");
 +
-+    let (receiver, peer) = if to_server {
++    let (victim, peer) = if to_server {
 +        (&mut pipe.server, &mut pipe.client)
 +    } else {
 +        (&mut pipe.client, &mut pipe.server)
 +    };
-+    let flight = test_utils::emit_flight(receiver).unwrap();
++    let flight = test_utils::emit_flight(victim).unwrap();
 +    test_utils::process_flight(peer, flight).unwrap();
 +    let told = peer.peer_error().unwrap();
 +    assert!(!told.is_app);
@@ -522,7 +522,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 +    let stream_id = if to_server { 0 } else { 3 };
 +    let mut next = 0;
 +    for _ in 0..200 {
-+        assert!(small_pieces(&mut pipe, to_server, &mut next, 1, |data| {
++        assert!(one_octet_pieces(&mut pipe, to_server, &mut next, 1, |data| {
 +            frame::Frame::Stream { stream_id, data }
 +        })
 +        .is_ok());
@@ -543,7 +543,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 +    let mut next = 10_000;
 +    let mut end = Ok(0);
 +    while end.is_ok() && next < 14_000 {
-+        end = small_pieces(&mut pipe, to_server, &mut next, 2, |data| {
++        end = one_octet_pieces(&mut pipe, to_server, &mut next, 2, |data| {
 +            frame::Frame::Crypto { data }
 +        });
 +    }

@@ -32,6 +32,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import kotlin.time.Duration
 
 /**
  * The server role of one HTTP/2 connection (RFC 9113), a sans-io [Machine] over one ordered byte stream: TLS with ALPN `h2`, or
@@ -299,6 +300,13 @@ public class H2Server(
         out: Outlet,
         now: Nanos,
     ): Next = link.onFlush(out, now)
+
+    /** In place of a flush: whoever watches the link saw the peer take nothing for [lasted], of the [limit] it had, and the connection ends. */
+    @InternalHttpApi
+    public fun sendStalled(
+        lasted: Duration,
+        limit: Duration,
+    ): Next = link.sendStalled(lasted, limit)
 
     override fun onEnd(
         end: Failure,

@@ -146,8 +146,10 @@ class QuicViolationEndToEndTests {
     }
 
     /**
-     * A stream with more gaps than our limit (`0127-received-pieces-are-bounded.patch`): the observer is told it was the peer, with
+     * A peer that leaves out every second octet of a stream meets our limit of pieces that wait: the observer is told it was the peer, with
      * INTERNAL_ERROR (no rule of the protocol is broken), and what another stream had received before is still read.
+     *
+     * Red against a quiche built without `0127-received-pieces-are-bounded.patch`: the connection stays open.
      */
     @Test
     fun aStreamWithTooManyGapsClosesTheConnectionOverThePeerAndAnotherStreamsDataIsStillRead() {
@@ -167,7 +169,7 @@ class QuicViolationEndToEndTests {
             pair.runFor(1.seconds)
             val received = served.acceptStream()
 
-            // Each packet that carries more of the second stream brings 150 pieces of it with gaps instead.
+            // Each packet that carries more of the second stream brings 150 octets of it instead, every second one left out.
             val gappy = pair.client.connection.openStream()
             var next = 1L
             pair.forge = { end, bytes ->

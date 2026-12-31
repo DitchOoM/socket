@@ -222,9 +222,9 @@ class Accepted
 
 /**
  * A server closed the connection from the peer's [remotePort] before any handler saw it, because preparing it failed as
- * [failure] says: its socket options, its registration with the loop, or a peer that was already gone. Only that one
- * connection ends, its descriptor closed; the listener and every other connection go on, and the handler is never called
- * for it. A failure of the listener itself is not this: it ends the server as it always has.
+ * [failure] says: its socket options, its registration with the loop, a shortage of descriptors or memory, or a peer that was
+ * already gone. Only that one connection ends, its descriptor closed; the listener and every other connection go on, and the
+ * handler is never called for it.
  */
 @Value
 class AcceptFailed
@@ -263,6 +263,24 @@ class HandshakeRefused
             out.put("remotePort", remotePort)
             out.put("failure", failure)
         }
+    }
+
+/**
+ * A TLS server closed [count] connections whose handshakes were not over, because it had as many handshakes in flight as it runs at once: the
+ * ones that had said nothing for longest, or a new one where none could make room. In a flood many are told together, and what is
+ * told adds up to every one of them; none is told as [HandshakeRefused]. The listener goes on accepting.
+ */
+@Value
+class HandshakesTurnedAway
+    @InternalSocketApi
+    constructor(
+        val count: Int,
+        override val at: Where,
+    ) : Fact(),
+        SocketObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) = out.put("count", count)
     }
 
 /**

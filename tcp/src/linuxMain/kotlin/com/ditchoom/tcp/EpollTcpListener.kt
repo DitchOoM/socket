@@ -127,7 +127,8 @@ internal class EpollListenerEngine(
         fd: Int,
         config: TcpConfig,
         tls: LinuxServerTls,
-    ): TcpConnection = accepted(fd, config).also { it.acceptTls(tls) }
+        arrival: Arrival,
+    ): TcpConnection = accepted(fd, config).also { it.acceptTls(tls, arrival) }
 
     override fun close() {
         when (val was = socket.getAndSet(Socket.Closed)) {

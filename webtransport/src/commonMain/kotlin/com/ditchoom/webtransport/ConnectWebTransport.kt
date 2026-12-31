@@ -27,6 +27,7 @@ import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 
 /**
  * What opens WebTransport sessions here: the app names one, as it names a `QuicEngine`, and [connectWebTransport] is the same call on every
@@ -62,14 +63,16 @@ class WebTransportRejected(
 }
 
 /**
- * A session as its engine made it. [cut] ends it because its block threw what it is given: the peer is told of no close where the engine
- * can say so. [closeConnection] ends the connection it was dialled on (nothing, where the session is all there is).
+ * A session as its engine made it, with the two ends of its block. Both end the connection it was dialled on as well, where that is the
+ * session's own. [finish] closes it in order: what was finished on its streams arrives first, as far as the engine can tell, within the
+ * limit it is given, which session and connection share. [cut] ends it at once because its block threw what it is given: the peer is told of no
+ * close where the engine can say so.
  */
 @InternalSocketApi
 class DialedWebTransport(
     val session: WebTransportSession,
+    val finish: suspend (Duration) -> Unit,
     val cut: suspend (Throwable) -> Unit,
-    val closeConnection: suspend (Shutdown) -> Unit,
 )
 
 /**
@@ -91,7 +94,9 @@ suspend fun ConnectionScope.connectWebTransport(
 /**
  * [connectWebTransport] on this owner, then [block] with the session as its receiver. When [block] ends the session is closed
  * and so is the connection it was dialled on: gracefully after a return or a cancellation, as [onThrow] says after a throw (which
- * goes on to the caller). The failure is only the connect's; [block] did not run then.
+ * goes on to the caller). A graceful end lets every stream [block] finished arrive before it tells the peer of the close, within
+ * [Shutdown.DEFAULT_WITHIN] in all: what the peer has not acknowledged by then is cut, and the connection's report, which its observer is told,
+ * lists it. A stream [block] left open ends with the session. The failure is only the connect's; [block] did not run then.
  */
 @ExperimentalIoApi
 suspend fun <R> ConnectionScope.connectWebTransport(
@@ -115,7 +120,7 @@ suspend fun <R> connectWebTransport(
 ): Outcome<R> = connectionScope(config, onThrow) { connectWebTransport(engine, url, options, config, onThrow, block) }
 
 /**
- * Runs [block] as the dialed session's block: when it ends the session closes, then its connection. A block that threw closed nothing: the
+ * Runs [block] as the dialed session's block: when it ends the session finishes. A block that threw closed nothing: the
  * session is cut, as [onThrow] says, so the peer does not take what is missing for a clean end.
  */
 private suspend fun <R> Outcome<DialedWebTransport>.ran(
@@ -131,23 +136,18 @@ private suspend fun DialedWebTransport.over(
     how: WorkEnd,
     onThrow: OnThrow,
 ) {
-    if (how is WorkEnd.Threw && onThrow == OnThrow.Cut) {
-        cut(how.thrown)
-        closeConnection(Shutdown.Immediate)
-    } else {
-        val _ = session.close()
-        closeConnection(Shutdown.Graceful())
-    }
+    if (how is WorkEnd.Threw && onThrow == OnThrow.Cut) cut(how.thrown) else finish(Shutdown.DEFAULT_WITHIN)
 }
 
 /**
  * [session] on this owner as [owned], for an engine whose session is not one connection's of its own: it leaves the owner when it ends by
- * itself, and an owner that is ending takes none and ends it. [cut] is [DialedWebTransport.cut].
+ * itself, and an owner that is ending takes none and ends it. [finish] and [cut] are [DialedWebTransport]'s.
  */
 @InternalSocketApi
 suspend fun ConnectionScope.holds(
     session: WebTransportSession,
     owned: Owned,
+    finish: suspend (Duration) -> Unit,
     cut: suspend (Throwable) -> Unit,
 ): Outcome<DialedWebTransport> {
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
@@ -155,5 +155,5 @@ suspend fun ConnectionScope.holds(
         val _ = session.awaitEnd()
         leave(place)
     }
-    return Outcome.ok(DialedWebTransport(session, cut) { })
+    return Outcome.ok(DialedWebTransport(session, finish, cut))
 }

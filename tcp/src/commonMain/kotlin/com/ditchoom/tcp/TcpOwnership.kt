@@ -49,6 +49,16 @@ interface KernelAcks {
     fun unackedBytes(): Long
 }
 
+/**
+ * A connection that can say whether its peer goes on taking what was written, also while one write is under way: Linux, Android and the JVM's
+ * own loops ask the kernel. One that cannot (Apple, Node, the JVM's NIO2) does not implement it, and a write that is over is the only progress seen there.
+ */
+@InternalSocketApi
+interface SendProgress {
+    /** A number that is another one once more of what was written went out to the peer. Any thread; a closed connection's stays the same. */
+    suspend fun sendProgress(): Long
+}
+
 /** What a graceful close that finished in the background left undelivered. */
 internal sealed interface AtClose {
     /** Nothing is known to be missing. */

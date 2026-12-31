@@ -5,7 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.IpParse
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
@@ -17,6 +19,7 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.HandshakesTurnedAway
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
@@ -208,15 +211,65 @@ internal class NodeTcpListener(
     private fun destroyAllConnections() {
         untaken.forEach { it.destroy() }
         untaken.clear()
-        handshaking.forEach { it.destroy() }
-        handshaking.clear()
+        handshaking.keys.toList().forEach {
+            it.destroy()
+            handshakeOver(it)
+        }
+        places.ended()
     }
 
     /** Connections whose TLS handshake has not finished, so [close] can end them and the cap on them can hold. */
-    private val handshaking = mutableSetOf<Socket>()
+    private val handshaking = mutableMapOf<Socket, NodeHandshake>()
+
+    /** Who gets one of the [MAX_PENDING_HANDSHAKES]. */
+    private val places by lazy(LazyThreadSafetyMode.NONE) {
+        HandshakePlaces<NodeHandshake>(told = { count -> config.watch.tell { HandshakesTurnedAway(count, Where.Server(port().number)) } })
+    }
+
+    /** The connection [raw] in its handshake. */
+    private class NodeHandshake(
+        val raw: Socket,
+    ) : HandshakingClient(clientKeyOf(raw)) {
+        /** Node reads for the handshake by itself and says how much it read, which is asked when somebody has to make room. */
+        fun look() {
+            val read = raw.asDynamic().bytesRead
+            if (read == 0) waits() else heard()
+        }
+    }
+
+    private fun handshakeOver(raw: Socket) {
+        handshaking.remove(raw)?.let {
+            it.finished().let { }
+            places.leave(it)
+        }
+    }
+
+    /** [handshakeOver] for the TCP socket under [tls], if Node still knows it. */
+    private fun handshakeOverUnder(tls: dynamic) {
+        val under = tls._parent
+        if (under != null) handshakeOver(under.unsafeCast<Socket>())
+    }
+
+    /** Whether [raw] has a place now; the one that made room for it is gone. */
+    private fun placed(raw: Socket): Boolean {
+        val newcomer = NodeHandshake(raw)
+        if (handshaking.size >= MAX_PENDING_HANDSHAKES) handshaking.values.forEach { it.look() }
+        when (val admitted = places.admit(newcomer)) {
+            Admission.Placed -> Unit
+            Admission.NoRoom -> return false
+            is Admission.InPlaceOf -> {
+                val gone = admitted.turnedAway.raw
+                handshakeOver(gone)
+                gone.asDynamic()[TURNED_AWAY] = true
+                gone.destroy()
+            }
+        }
+        handshaking[raw] = newcomer
+        return true
+    }
 
     /**
-     * Counts handshakes in flight, closing a connection past [MAX_PENDING_HANDSHAKES] unread, and reports each one that fails
+     * Counts handshakes in flight, of which [HandshakePlaces] lets [MAX_PENDING_HANDSHAKES] run at once, and reports each one that fails
      * as [HandshakeRefused] while the listener goes on.
      */
     private fun trackHandshakes(
@@ -228,28 +281,31 @@ internal class NodeTcpListener(
         // cannot be reset, the socket beneath can ([resetOrDestroy]).
         val transports = mutableMapOf<String, Socket>()
         server.on<Socket>("connection") { raw ->
-            if (handshaking.size >= MAX_PENDING_HANDSHAKES) {
+            if (!placed(raw)) {
                 raw.on("error") { _ -> }
                 raw.destroy()
             } else {
-                handshaking.add(raw)
                 // Gone with the socket once it is destroyed, and the observer wants it.
                 raw.asDynamic().ditchoomRemotePort = raw.remotePort
                 val peer = "${raw.remoteAddress}:${raw.remotePort}"
                 transports[peer] = raw
                 raw.on("close") { _ ->
-                    handshaking.remove(raw)
+                    handshakeOver(raw)
                     if (transports[peer] === raw) transports.remove(peer)
                 }
             }
         }
         server.on<Socket>("secureConnection") { socket ->
-            handshaking.remove(socket.asDynamic()._parent.unsafeCast<Socket?>())
+            handshakeOverUnder(socket)
             transports.remove("${socket.remoteAddress}:${socket.remotePort}")?.let { socket.asDynamic()[TRANSPORT] = it }
         }
         server.asDynamic().on("tlsClientError") { error: dynamic, socket: dynamic ->
-            handshaking.remove(socket._parent.unsafeCast<Socket?>())
-            refuse(socket.unsafeCast<Socket>(), NodeServerTls.failure(error, socket, tls, config.connectTimeout))
+            handshakeOverUnder(socket)
+            // One that made room for another was counted there: its end is no refusal.
+            val under: dynamic = socket._parent
+            if (under == null || under[TURNED_AWAY] != true) {
+                refuse(socket.unsafeCast<Socket>(), NodeServerTls.failure(error, socket, tls, config.connectTimeout))
+            }
         }
     }
 
@@ -391,8 +447,15 @@ private fun halfOpenServer(): Server = nodeModule("net").createServer(js("({ all
 /** A `tls` server whose connections stay half-open, as [halfOpenServer]'s do; it hands each over once its handshake is done. */
 private fun tlsServer(options: dynamic): Server = nodeModule("tls").createServer(options).unsafeCast<Server>()
 
-/** Handshakes a server runs at once; a connection past it is closed before it is read. */
-private const val MAX_PENDING_HANDSHAKES = 1024
+/** Marks a TCP socket whose handshake made room for another. */
+private const val TURNED_AWAY = "ditchoomTurnedAway"
+
+/** Whose connection [raw] is: Node knows no address of one that ended meanwhile. */
+private fun clientKeyOf(raw: Socket): ClientKey =
+    when (val parsed = IpAddress.parse(raw.remoteAddress ?: return ClientKey.Untold)) {
+        is IpParse.Parsed -> ClientKey.of(parsed.address)
+        is IpParse.Invalid -> ClientKey.Untold
+    }
 
 /** Node's own default backlog, used where the caller asked for none. */
 private const val DEFAULT_BACKLOG = 511

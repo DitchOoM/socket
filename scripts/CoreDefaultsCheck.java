@@ -5206,7 +5206,7 @@ public class CoreDefaultsCheck {
         // Tests: a build file adds the folder to a test source set, or it holds only test code.
         for (String set : List.of(
             "acceptedSocketScope", "commonTestSupport", "scopedIoModel", "wholeResponse", // commonTest srcDirs
-            "browserInterop", "browserSmoke", // :webtransport jsTest and wasmJsTest
+            "browserInterop", "browserInteropShared", "browserSmoke", // :webtransport jsTest and wasmJsTest, the shared one :http3 jvmTest too
             "handwrittenCodec", "loopbackShared", "seamFakes", "stackShared", "http3SendRig", // :http3 test srcDirs
             "checkerPin")) { // :outcome, compiled by a test task against the compiler
             SET_REGISTRY.put(set, Kind.TEST);

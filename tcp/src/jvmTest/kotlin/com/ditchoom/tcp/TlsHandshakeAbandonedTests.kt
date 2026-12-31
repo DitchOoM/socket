@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -289,6 +290,43 @@ class TlsHandshakeAbandonedTests {
                 withTimeout(HANG_GUARD) { while (lanes.dials.leftBehind != 0) yield() }
             }
         }
+    }
+
+    /** Every seat of both lanes had a handshake whose peer says nothing: they wait in none, and the next dial and accept shake hands. */
+    @Test
+    fun handshakesThatWaitForTheirPeerKeepNoSeat() {
+        val lanes = HandshakeLanes(dials = HandshakeLane(callers = 2), accepts = HandshakeLane(callers = 2))
+        val waiting = Channel<Unit>(Channel.UNLIMITED)
+        val factory = BufferFactory.managed()
+
+        fun quiet(side: TlsSide) =
+            JvmTlsHandler(
+                config = TlsConfig.Insecure,
+                side = side,
+                rawRead = { _, _ ->
+                    waiting.trySend(Unit)
+                    awaitCancellation()
+                },
+                rawWrite = { from, _ -> from.byteBuffer.remaining().also { from.byteBuffer.position(from.byteBuffer.limit()) } },
+                bufferFactory = factory,
+                plaintexts = plaintextsOf(factory),
+                clock = HandClock(),
+                lanes = lanes,
+                answerWithin = Duration.INFINITE,
+            )
+        val server = TlsSide.Server(TlsServerContexts.of(TlsServerConfig.of(testServerIdentity())))
+        val client = TlsSide.Client(Host("names.test"), Port(443))
+        runBlocking {
+            val callers =
+                listOf(server, server, client, client).map { side ->
+                    async(Dispatchers.Default) { quiet(side).handshake(Duration.INFINITE) }
+                }
+            repeat(callers.size) { withTimeout(HANG_GUARD) { waiting.receive() } }
+            withTimeout(HANG_GUARD) { client(null, lanes = lanes) {}.handshake(Duration.INFINITE) }
+            withTimeout(HANG_GUARD) { acceptor(lanes).handshake(Duration.INFINITE) }
+            callers.forEach { it.cancelAndJoin() }
+        }
+        assertEquals(0, lanes.dials.leftBehind + lanes.accepts.leftBehind)
     }
 
     /** A caller that leaves interrupts its check: one that can be interrupted ends, and its thread is not left behind. */

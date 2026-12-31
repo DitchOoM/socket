@@ -130,9 +130,9 @@ done
 # the edge slices are halves of one package by hash, so the two are the one package's whole.
 unassigned=""
 edge_parts=$(for s in $ANDROID_QUIC_SHARDS; do case "$s" in quic-edge-*) shard_runner_args "$s" ;; esac; done)
-check "the edge package is run by six parts" "6" "$(grep -c 'numShards=6' <<<"$edge_parts")"
-check "each part has an index of its own, 0 to 5" "0 1 2 3 4 5" "$(grep -o 'shardIndex=[0-9]*' <<<"$edge_parts" | cut -d= -f2 | sort | tr '\n' ' ' | sed 's/ $//')"
-check "a seventh part is refused" "2" "$(shard_runner_args quic-edge-6 2>/dev/null; echo $?)"
+check "the edge package is run by eight parts" "8" "$(grep -c 'numShards=8' <<<"$edge_parts")"
+check "each part has an index of its own, 0 to 7" "0 1 2 3 4 5 6 7" "$(grep -o 'shardIndex=[0-9]*' <<<"$edge_parts" | cut -d= -f2 | sort | tr '\n' ' ' | sed 's/ $//')"
+check "a ninth part is refused" "2" "$(shard_runner_args quic-edge-8 2>/dev/null; echo $?)"
 while IFS= read -r f; do
   pkg=$(sed -nE 's/^package +([A-Za-z0-9_.]+).*/\1/p' "$root/$f" | head -1)
   [ -n "$pkg" ] || continue

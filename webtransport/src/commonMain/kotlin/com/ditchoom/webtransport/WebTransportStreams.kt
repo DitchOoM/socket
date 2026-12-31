@@ -22,6 +22,8 @@ import com.ditchoom.transport.InternalSocketApi
  * A write that failed says why as a value: [com.ditchoom.outcome.End.PeerReset] with the peer's code when it sent
  * `STOP_SENDING`, the session's end when the session ended under it, [com.ditchoom.outcome.End.WeFinished] or
  * [com.ditchoom.outcome.End.WeReset] after our own [closeWrite][com.ditchoom.io.SendStream.closeWrite] or reset.
+ *
+ * Chrome 158 sends 255 for any reset code above it.
  */
 @ExperimentalIoApi
 @SubclassOptInRequired(InternalSocketApi::class)
@@ -35,7 +37,7 @@ interface WebTransportSendStream : ResettableSendStream<WebTransportAppErrorCode
  * A read ends with [com.ditchoom.outcome.End.PeerFinished] when the peer finished the stream,
  * [com.ditchoom.outcome.End.PeerReset] with the peer's code when it reset it, or the session's end when the session ended under it.
  * What the peer sent is reset on a browser as the browser reports it: a reset the page cannot read the code of is
- * `End.PeerReset(EndCode.None)`.
+ * `End.PeerReset(EndCode.None)`. Chrome 158 sends 255 for any stop code above it.
  */
 @ExperimentalIoApi
 @SubclassOptInRequired(InternalSocketApi::class)

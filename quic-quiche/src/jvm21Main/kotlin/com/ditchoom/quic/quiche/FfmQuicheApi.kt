@@ -939,7 +939,7 @@ internal class FfmQuicheApi private constructor(
         ConnCalls.hConnClose.invokeExact(
             conn.handle,
             error is QuicError.ApplicationError,
-            error.code,
+            error.closeCode(),
             0L,
             0L,
         ) as Int

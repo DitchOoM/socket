@@ -687,6 +687,26 @@ int32_t nw_helper_remote_port(nw_connection_t _Nonnull conn)
     return (int32_t)nw_endpoint_get_port(endpoint);
 }
 
+// The peer's IP address: 4 (its 32 bits in *hi, host order) or 6 (*hi and *lo, host order), or 0 when the system does not tell it.
+int32_t nw_helper_remote_address(nw_connection_t _Nonnull conn, uint64_t *_Nonnull hi, uint64_t *_Nonnull lo)
+{
+    nw_endpoint_t endpoint = nw_connection_copy_endpoint(conn);
+    if (endpoint == NULL || nw_endpoint_get_type(endpoint) != nw_endpoint_type_address) return 0;
+    const struct sockaddr *address = nw_endpoint_get_address(endpoint);
+    *hi = 0;
+    *lo = 0;
+    if (address->sa_family == AF_INET) {
+        *hi = ntohl(((const struct sockaddr_in *)address)->sin_addr.s_addr);
+        return 4;
+    }
+    if (address->sa_family != AF_INET6) return 0;
+    uint64_t words[2];
+    memcpy(words, &((const struct sockaddr_in6 *)address)->sin6_addr, sizeof(words));
+    *hi = ntohll(words[0]);
+    *lo = ntohll(words[1]);
+    return 6;
+}
+
 // Note: nw_connection_get_state() is not in the public C API.
 // Connection readiness is tracked in Kotlin via the state handler callback.
 
@@ -959,8 +979,10 @@ void nw_helper_listener_set_state_handler(
 
 void nw_helper_listener_start(nw_listener_t _Nonnull listener)
 {
+    // One new connection or state at a time: who gets a place among the handshakes is decided by one caller at once.
     nw_listener_set_queue(listener,
-        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+        dispatch_queue_create_with_target("com.ditchoom.tcp.listener", DISPATCH_QUEUE_SERIAL,
+            dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0)));
     nw_listener_start(listener);
 }
 

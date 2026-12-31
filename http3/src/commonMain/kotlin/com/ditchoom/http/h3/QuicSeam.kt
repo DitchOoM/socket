@@ -56,6 +56,7 @@ import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -117,6 +118,10 @@ internal class QuicLink(
     /** The clock the connection's config measures its waits on: a simulation's virtual time moves it. */
     @com.ditchoom.sansio.ExperimentalSansIoApi
     val clock: com.ditchoom.sansio.Clock get() = config.clock
+
+    /** Where this connection's ending work runs when its caller has gone: the config's. */
+    @OptIn(InternalIoApi::class)
+    val endWork: CoroutineDispatcher get() = config.endWork
 
     /** [PeerRoom.heldBack] of the connection; never for one that does not say. */
     fun heldBack(): Duration =

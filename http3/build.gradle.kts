@@ -628,6 +628,30 @@ afterEvaluate {
     }
 }
 
+// --- The server a real browser dials (webtransport/scripts/browser-interop.sh) ---------------------
+// The script runs BrowserInteropServerMain (src/jvmTest) as a process of its own, with these arguments for `java`, so it knows the server's pid
+// and Gradle is free for the browser tests meanwhile.
+kotlin.sourceSets.named("jvmTest") { kotlin.srcDir("../webtransport/src/browserInteropShared/kotlin") }
+afterEvaluate {
+    val quicProject = project(":quic-quiche")
+    val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
+    tasks.register("browserInteropServerArgs") {
+        group = "verification"
+        description = "Writes the `java` argument file that starts the browser interop server (build/browser-interop/server.args)"
+        dependsOn("jvmTestClasses", quicProject.tasks.named("stageQuicheNativeResources"))
+        val jvmTestCompilation = kotlin.jvm().compilations["test"]
+        val serverClasspath = files(jvmTestCompilation.output.allOutputs, jvmTestCompilation.runtimeDependencyFiles, stagedNatives)
+        val argsFile = layout.buildDirectory.file("browser-interop/server.args")
+        inputs.files(serverClasspath)
+        outputs.file(argsFile)
+        doLast {
+            argsFile.get().asFile.writeText(
+                "--enable-native-access=ALL-UNNAMED\n-cp\n\"${serverClasspath.asPath}\"\ncom.ditchoom.http.h3.browser.BrowserInteropServerMain\n",
+            )
+        }
+    }
+}
+
 // Lincheck model checking runs in its own task, on a JVM with no other agent (see the root build's `lincheckTest`):
 // jvmTest leaves the *Lincheck* classes out, and `lincheckTest` runs them alone.
 val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
