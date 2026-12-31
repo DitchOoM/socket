@@ -7,6 +7,7 @@ linkerOpts = -framework Network -framework Foundation -framework Security
 #include <Network/Network.h>
 #include <Foundation/Foundation.h>
 #include <Security/Security.h>
+#include <CommonCrypto/CommonDigest.h>
 #include <TargetConditionals.h>
 #include <sys/socket.h>
 #include <net/if.h>
@@ -364,23 +365,111 @@ static CFArrayRef _Nullable copy_anchor_certificates(NSArray<NSData *> * _Nullab
     return certificates;
 }
 
-// Has [sec_options] verify the server's chain, and its name when [security] is ConnectionSecurityTlsChainAndName. [judged] is told
-// the verdict before Network.framework is: 0 for a chain accepted, else Security.framework's status.
-static void check_chain(sec_protocol_options_t _Nonnull sec_options, int32_t security, NSArray<NSData *> * _Nullable anchors,
-    nw_helper_chain_judged_t _Nonnull judged)
+// The DER of each certificate the peer sent, its own first.
+static NSArray<NSData *> *presented_chain(sec_protocol_metadata_t _Nonnull metadata)
+{
+    NSMutableArray<NSData *> *chain = [NSMutableArray array];
+    sec_protocol_metadata_access_peer_certificate_chain(metadata, ^(sec_certificate_t _Nonnull certificate) {
+        SecCertificateRef ref = sec_certificate_copy_ref(certificate);
+        if (ref == NULL) return;
+        CFDataRef der = SecCertificateCopyData(ref);
+        CFRelease(ref);
+        if (der != NULL) [chain addObject:(__bridge_transfer NSData *)der];
+    });
+    return chain;
+}
+
+// The DER of each certificate of the path that [trust], evaluated and accepted, was accepted by: the peer's own first, the root last.
+static NSArray<NSData *> *evaluated_path(SecTrustRef _Nonnull trust)
+{
+    NSMutableArray<NSData *> *path = [NSMutableArray array];
+    if (@available(macOS 12.0, iOS 15.0, watchOS 8.0, tvOS 15.0, *)) {
+        CFArrayRef certificates = SecTrustCopyCertificateChain(trust);
+        for (CFIndex i = 0; certificates != NULL && i < CFArrayGetCount(certificates); i++) {
+            CFDataRef der = SecCertificateCopyData((SecCertificateRef)CFArrayGetValueAtIndex(certificates, i));
+            if (der != NULL) [path addObject:(__bridge_transfer NSData *)der];
+        }
+        if (certificates != NULL) CFRelease(certificates);
+        return path;
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    for (CFIndex i = 0; i < SecTrustGetCertificateCount(trust); i++) {
+        CFDataRef der = SecCertificateCopyData(SecTrustGetCertificateAtIndex(trust, i));
+        if (der != NULL) [path addObject:(__bridge_transfer NSData *)der];
+    }
+#pragma clang diagnostic pop
+    return path;
+}
+
+NSData * _Nonnull nw_helper_sha256(NSData * _Nonnull data)
+{
+    NSMutableData *digest = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest.mutableBytes);
+    return digest;
+}
+
+// The SubjectPublicKeyInfo (its whole TLV) of the certificate [der], or nil (RFC 5280 section 4.1).
+static NSData *public_key_info(NSData *der)
+{
+    const uint8_t *at = der.bytes, *body;
+    size_t length;
+    if (!der_value(&at, at + der.length, 0x30, &body, &length)) return nil; // Certificate
+    at = body;
+    if (!der_value(&at, body + length, 0x30, &body, &length)) return nil; // TBSCertificate
+    const uint8_t *end = body + length;
+    at = body;
+    (void)der_value(&at, end, 0xa0, &body, &length); // version, which a version 1 certificate leaves out
+    if (!der_value(&at, end, 0x02, &body, &length)) return nil; // serialNumber
+    for (int i = 0; i < 4; i++) { // signature, issuer, validity, subject
+        if (!der_value(&at, end, 0x30, &body, &length)) return nil;
+    }
+    const uint8_t *info = at;
+    if (!der_value(&at, end, 0x30, &body, &length)) return nil;
+    return [NSData dataWithBytes:info length:(NSUInteger)(at - info)];
+}
+
+// A certificate made to be read in two ways could show us a pinned key and the TLS library another. So the key's bytes are held to the key
+// that Security.framework reads from the same certificate: subjectPublicKey is the last of the info (BIT STRING, no unused bits).
+NSData * _Nullable nw_helper_key_sha256(NSData * _Nonnull der)
+{
+    NSData *info = public_key_info(der);
+    SecCertificateRef certificate = SecCertificateCreateWithData(NULL, (__bridge CFDataRef)der);
+    SecKeyRef key = certificate == NULL ? NULL : SecCertificateCopyKey(certificate);
+    if (certificate != NULL) CFRelease(certificate);
+    NSData *bits = key == NULL ? nil : (__bridge_transfer NSData *)SecKeyCopyExternalRepresentation(key, NULL);
+    if (key != NULL) CFRelease(key);
+    if (info == nil || bits == nil) return nil;
+    const uint8_t *at = info.bytes, *body;
+    size_t length;
+    if (!der_value(&at, at + info.length, 0x30, &body, &length)) return nil;
+    const uint8_t *end = body + length;
+    at = body;
+    if (!der_value(&at, end, 0x30, &body, &length)) return nil; // algorithm
+    if (!der_value(&at, end, 0x03, &body, &length) || at != end) return nil; // subjectPublicKey
+    if (length != bits.length + 1 || body[0] != 0 || memcmp(body + 1, bits.bytes, bits.length) != 0) return nil;
+    return nw_helper_sha256(info);
+}
+
+// Has [sec_options] ask [judge] about the server, after Security.framework has verified the chain, and the name when [security] is
+// ConnectionSecurityTlsChainAndName; under ConnectionSecurityTlsJudged it is not asked. [plain_check]: the check is [security] and nothing more.
+static void check_server(sec_protocol_options_t _Nonnull sec_options, int32_t security, NSArray<NSData *> * _Nullable anchors,
+    bool system_too, bool plain_check, nw_helper_judge_t _Nonnull judge)
 {
     // The trust Network.framework hands the block holds the SSL policy for the server name. Chain-only swaps in the SSL
     // policy with no name: unlike the basic X.509 policy it keeps the TLS server rules (extended key usage, Apple's TLS
     // server certificate requirements), which is what the other platforms check of a chain without its name.
     bool check_name = security == ConnectionSecurityTlsChainAndName;
-    // iOS Simulator workaround: on macOS and real iOS devices the evaluation works. On the iOS Simulator,
-    // SecTrustEvaluateWithError returns errSecInternal (-26276) for all trust evaluations from non-app processes spawned
-    // via `xcrun simctl spawn`; there a non-empty peer certificate chain is accepted. Built for the simulator only:
-    // elsewhere the error refuses the connection.
     sec_protocol_options_set_verify_block(sec_options,
         ^(sec_protocol_metadata_t _Nonnull metadata,
           sec_trust_t _Nonnull trust,
           sec_protocol_verify_complete_t _Nonnull completion) {
+            nw_helper_verdict_t verdict = ^(bool accepted) { completion(accepted); };
+            NSArray<NSData *> *sent = presented_chain(metadata);
+            if (security == ConnectionSecurityTlsJudged) {
+                judge(0, sent, @[], verdict);
+                return;
+            }
             SecTrustRef secTrust = sec_trust_copy_ref(trust);
             if (!check_name) {
                 SecPolicyRef nameless = SecPolicyCreateSSL(true, NULL);
@@ -390,35 +479,28 @@ static void check_chain(sec_protocol_options_t _Nonnull sec_options, int32_t sec
             CFArrayRef anchor_certificates = copy_anchor_certificates(anchors);
             if (anchor_certificates != NULL) {
                 SecTrustSetAnchorCertificates(secTrust, anchor_certificates);
-                SecTrustSetAnchorCertificatesOnly(secTrust, true);
+                SecTrustSetAnchorCertificatesOnly(secTrust, !system_too);
                 CFRelease(anchor_certificates);
             }
             CFErrorRef cfError = NULL;
             bool result = SecTrustEvaluateWithError(secTrust, &cfError);
+            NSArray<NSData *> *path = result ? evaluated_path(secTrust) : @[];
             CFRelease(secTrust);
             if (result) {
-                judged(0);
-                completion(true);
+                judge(0, sent, path, verdict);
                 return;
             }
-#if TARGET_OS_SIMULATOR
-            if (cfError != NULL && CFErrorGetCode(cfError) == -26276) {
-                __block bool has_peer_certs = false;
-                sec_protocol_metadata_access_peer_certificate_chain(metadata,
-                    ^(sec_certificate_t _Nonnull cert) {
-                        has_peer_certs = true;
-                    });
-                if (cfError) CFRelease(cfError);
-                judged(has_peer_certs ? 0 : -26276);
-                completion(has_peer_certs);
-                return;
-            }
-#endif
             // errSecInternalComponent (-2070) for a refusal that names no reason: never 0, which is a chain accepted.
             int32_t status = cfError == NULL ? 0 : (int32_t)CFErrorGetCode(cfError);
             if (cfError) CFRelease(cfError);
-            judged(status == 0 ? -2070 : status);
-            completion(false);
+            if (status == 0) status = -2070;
+#if TARGET_OS_SIMULATOR
+            // A simulator process that is no app and was spawned standalone (`xcrun simctl spawn`) has no trust service to ask: every
+            // evaluation answers errSecInternal (-26276). There a plain check of the system's roots takes any chain; one that names roots, keys
+            // or verifiers is refused. Built for the simulator only.
+            if (status == -26276 && plain_check && anchors == nil && sent.count > 0) status = 0;
+#endif
+            judge(status, sent, @[], verdict);
         },
         dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
 }
@@ -436,16 +518,19 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
     NSString * _Nullable sni_override,
     int32_t security,
     NSArray<NSData *> * _Nullable anchors,
+    bool system_too,
+    bool keeps_sessions,
     int32_t timeout_seconds,
     bool keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     NSArray * _Nullable identity,
     int32_t min_minor,
-    nw_helper_chain_judged_t _Nonnull judged)
+    nw_helper_judge_t _Nonnull judge)
 {
     nw_parameters_t params;
-    // Sessions are kept by privacy context, endpoint host and port. The server name is no part of that key, nor are anchors or an identity.
-    bool checks_of_its_own = anchors != nil || sni_override != nil || identity != nil;
+    // Sessions are kept by privacy context, endpoint host and port. The server name is no part of that key, nor are anchors, an identity or
+    // what else the judge asks.
+    bool checks_of_its_own = !keeps_sessions || security == ConnectionSecurityTlsJudged || anchors != nil || sni_override != nil || identity != nil;
     if (security == ConnectionSecurityPlain) {
         params = nw_parameters_create_secure_tcp(
             NW_PARAMETERS_DISABLE_PROTOCOL,
@@ -473,7 +558,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
             if (security == ConnectionSecurityTlsUnchecked) {
                 sec_protocol_options_set_peer_authentication_required(sec_options, false);
             } else {
-                check_chain(sec_options, security, anchors, judged);
+                check_server(sec_options, security, anchors, system_too, keeps_sessions, judge);
             }
         },
         ^(nw_protocol_options_t _Nonnull tcp_options) {
@@ -504,19 +589,22 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull server_name,
     int32_t security,
     NSArray<NSData *> * _Nullable anchor_certificates,
+    bool system_too,
+    bool keeps_sessions,
     int32_t timeout_seconds,
     NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     NSArray * _Nullable identity,
     int32_t min_minor,
     int32_t required_interface_type,
-    nw_helper_chain_judged_t _Nonnull judged)
+    nw_helper_judge_t _Nonnull judge)
 {
     nw_endpoint_t endpoint = nw_endpoint_create_host(host,
         [[NSString stringWithFormat:@"%u", port] UTF8String]);
     NSString *sni_override = strcmp(host, server_name) == 0 ? nil : [NSString stringWithUTF8String:server_name];
     nw_parameters_t params = create_tcp_parameters(
-        sni_override, security, anchor_certificates, timeout_seconds, keep_alive.boolValue, alpn, identity, min_minor, judged);
+        sni_override, security, anchor_certificates, system_too, keeps_sessions, timeout_seconds, keep_alive.boolValue, alpn, identity,
+        min_minor, judge);
     if (required_interface_type != 0) nw_parameters_set_required_interface_type(params, (nw_interface_type_t)required_interface_type);
     return nw_connection_create(endpoint, params);
 }
@@ -541,14 +629,7 @@ NSArray<NSData *> * _Nullable nw_helper_tls_peer_certificates(nw_connection_t _N
 {
     sec_protocol_metadata_t sec = copy_tls_metadata(conn);
     if (sec == NULL) return nil;
-    NSMutableArray<NSData *> *chain = [NSMutableArray array];
-    sec_protocol_metadata_access_peer_certificate_chain(sec, ^(sec_certificate_t _Nonnull certificate) {
-        SecCertificateRef ref = sec_certificate_copy_ref(certificate);
-        if (ref == NULL) return;
-        CFDataRef der = SecCertificateCopyData(ref);
-        CFRelease(ref);
-        if (der != NULL) [chain addObject:(__bridge_transfer NSData *)der];
-    });
+    NSArray<NSData *> *chain = presented_chain(sec);
     return chain.count == 0 ? nil : chain;
 }
 

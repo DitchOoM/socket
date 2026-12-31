@@ -470,6 +470,7 @@ tcp/TcpOwned.kt:OwnedTcp owed
 tcp/TcpReads.kt:TcpReads owed
 tcp/TcpSeat.kt:TcpSeat owed
 tcp/TcpTap.kt:On reason one bit, set by a compare-and-set whose winner alone tells the end; what arrived and was sent goes to the lane, which is modelled
+tcp/ServerJudge.kt:ServerJudge reason one word that is only written whole and read once the handshake has ended; that each question gets one verdict is one kotlinx Job's single completion
 tcp/TlsClientContexts.kt:TlsClientContexts reason one map that is replaced whole by a compare-and-set loop; a context that lost was seen by nobody
 tcp/TlsRecords.kt:TlsRecords modelled TlsRecordsLincheckTest.kt
 tcp/TlsSessions.kt:TlsSessions modelled TlsSessionsLincheckTest.kt

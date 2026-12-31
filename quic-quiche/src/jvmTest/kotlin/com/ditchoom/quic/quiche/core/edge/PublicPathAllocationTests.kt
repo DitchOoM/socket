@@ -586,7 +586,7 @@ class PublicPathAllocationTests {
         observed: Observed = Observed.No,
     ): QuicConnection {
         val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io)
-        gated = GatedLoop(client.loop)
+        gated = GatedLoop.of(loops, client.loop)
         return client.connection.public().also { observed.on(it) }
     }
 

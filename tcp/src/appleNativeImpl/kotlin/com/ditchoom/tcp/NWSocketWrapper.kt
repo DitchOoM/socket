@@ -628,32 +628,23 @@ internal open class NWSocketWrapper(
             peer: PeerProof = PeerProof.None,
         ): TransportException {
             val message = errorString ?: "Socket error"
+            // Our own word on the server ended the handshake, however Network.framework then says that it ended.
+            if (context is WhileDialing.To && check is ChainCheck.Refusal) {
+                return TransportException(check.failure(context.dialed.dial.identity.certificateHost, message))
+            }
             // The code decides, never the words of the text: the shim writes "POSIX error %d: strerror", "DNS error %d" and
             // "TLS error %d" (NWHelpers.def), and Darwin's strerror texts name none of the words a text match would look for.
             return when (errorDomain) {
                 SocketErrorTypeDns -> unknownHostOf(context, message, errorDomain, errorCode)
                 SocketErrorTypeTls -> {
-                    if (context is WhileDialing.To && check is ChainCheck.Refused) {
-                        TransportException(
-                            TransportFailure.Tls.ServerCertificateRejected(
-                                PeerCertificateRejection.ChainNotVerified(
-                                    serverName = context.dialed.dial.identity.certificateHost,
-                                    verdict = ChainVerdict(chainFaultOf(check.status), PlatformVerifyError.SecTrust(check.status, message)),
-                                    trustStore = TrustStoreUsed.SystemAnchors,
-                                    chain = PresentedChain.NotReported,
-                                ),
-                            ),
-                        )
-                    } else {
-                        val phase = context.tlsPhase
-                        val said = PlatformDetail.Text(message)
-                        TransportException(
-                            appleHeardAlert(errorCode, phase).fault(phase, peer) {
-                                // Network.framework's word for its chain check, though none of ours refused: no verdict.
-                                if (errorCode in SEC_TRUST_REFUSALS) TlsFault.HandshakeFailed(said) else TlsFault.Platform(said)
-                            },
-                        )
-                    }
+                    val phase = context.tlsPhase
+                    val said = PlatformDetail.Text(message)
+                    TransportException(
+                        appleHeardAlert(errorCode, phase).fault(phase, peer) {
+                            // Network.framework's word for its chain check, though none of ours refused: no verdict.
+                            if (errorCode in SEC_TRUST_REFUSALS) TlsFault.HandshakeFailed(said) else TlsFault.Platform(said)
+                        },
+                    )
                 }
                 SocketErrorTypePosix -> mapPosixError(errorCode, message, context)
                 else -> TransportException(context.unmapped(PlatformCode.Nw(errorDomain, errorCode), PlatformDetail.Text(message)))
@@ -791,21 +782,49 @@ internal open class NWSocketWrapper(
     }
 }
 
-/** What a connection's own check of the server's chain said: evidence of this connection, unlike the status its handshake ends with. */
+/** What a connection's own check of its server said: evidence of this connection, unlike the status its handshake ends with. */
 internal sealed interface ChainCheck {
     /** No check ran: none was asked for, a session was resumed, or the handshake ended before the certificate came. */
     data object NotRun : ChainCheck
 
     data object Trusted : ChainCheck
 
-    /** Security.framework refused the chain with [status]. */
+    /** The server was refused, and the handshake ended by that. */
+    sealed interface Refusal : ChainCheck {
+        /** The refusal of the server dialled as [serverName], for which Network.framework said [message]. */
+        fun failure(
+            serverName: String,
+            message: String,
+        ): TransportFailure.Tls
+    }
+
+    /** Security.framework refused the chain with [status], against the roots of [trustStore]. */
     class Refused(
         val status: Int,
-    ) : ChainCheck
+        val trustStore: TrustStoreUsed,
+    ) : Refusal {
+        override fun failure(
+            serverName: String,
+            message: String,
+        ): TransportFailure.Tls =
+            TransportFailure.Tls.ServerCertificateRejected(
+                PeerCertificateRejection.ChainNotVerified(
+                    serverName = serverName,
+                    verdict = ChainVerdict(chainFaultOf(status), PlatformVerifyError.SecTrust(status, message)),
+                    trustStore = trustStore,
+                    chain = PresentedChain.NotReported,
+                ),
+            )
+    }
 
-    companion object {
-        /** The shim's word: 0 for a chain accepted, else the status. */
-        fun of(judged: Int): ChainCheck = if (judged == 0) Trusted else Refused(judged)
+    /** A pin, a hash or a verifier of the app refused the server: [why]. */
+    class RefusedFor(
+        val why: TransportFailure.Tls,
+    ) : Refusal {
+        override fun failure(
+            serverName: String,
+            message: String,
+        ): TransportFailure.Tls = why
     }
 }
 

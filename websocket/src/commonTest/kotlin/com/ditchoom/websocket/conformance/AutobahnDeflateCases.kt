@@ -182,10 +182,18 @@ internal class Deflated(
     fun wires(): List<ByteArray> {
         val deflater = context(BufferFactory.managed()) { newDeflater(PerMessageDeflate.Default.level, 15) }
         val wires = ArrayList<ByteArray>(count)
+        val data = file.bytes
         var from = 0
         repeat(count) {
-            val bytes = ByteArray(length) { file.bytes[(from + it) % file.bytes.size] }
-            from = (from + length) % file.bytes.size
+            // In blocks: a debug binary takes byte by byte longer than the compression itself.
+            val bytes = ByteArray(length)
+            var filled = 0
+            while (filled < length) {
+                val run = minOf(length - filled, data.size - from)
+                data.copyInto(bytes, filled, from, from + run)
+                filled += run
+                from = (from + run) % data.size
+            }
             val out = Growable(BufferFactory.managed(), 1024, Long.MAX_VALUE)
             check(deflater.deflate(bytes.buffer(), out, flush = true))
             val all = ByteArray(out.writeAt) { out.buffer[it] }

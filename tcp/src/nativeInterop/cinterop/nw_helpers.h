@@ -78,9 +78,27 @@ void nw_helper_send(
 // Connection creation
 // ============================================================
 
-// Told by a connection's own check of the server's chain: 0 when it was accepted, else Security.framework's status. Never called on a
-// connection that checks nothing, resumes a session, or ends before the server's certificate came.
-typedef void (^nw_helper_chain_judged_t)(int32_t status);
+// Whether the handshake goes on. Network.framework waits for it, holding no thread; it must be called exactly once, from any thread, also
+// when the connection has ended meanwhile.
+typedef void (^nw_helper_verdict_t)(bool accepted);
+
+// Asked for a verdict on the server, on a queue of Security.framework, before the client's next flight and so before its certificate.
+// Never called on a connection that checks nothing, resumes a session, or ends before the server's certificate came.
+// status: 0 when Security.framework accepted the chain, or was not asked about it (ConnectionSecurityTlsJudged), else its status.
+// sent: the certificates (DER) the server sent, its own first.
+// path: those the chain was checked by (DER), the server's own first and the root last; empty when status is not 0 or nothing was checked.
+typedef void (^nw_helper_judge_t)(
+    int32_t status,
+    NSArray<NSData *> * _Nonnull sent,
+    NSArray<NSData *> * _Nonnull path,
+    nw_helper_verdict_t _Nonnull verdict);
+
+// The SHA-256 of the public key (SubjectPublicKeyInfo) of the certificate [der], or nil when it cannot be told for sure: it is no
+// certificate, or the key read from its bytes is not the one Security.framework reads.
+NSData * _Nullable nw_helper_key_sha256(NSData * _Nonnull der);
+
+// The SHA-256 of [data].
+NSData * _Nonnull nw_helper_sha256(NSData * _Nonnull data);
 
 // Create a TCP connection (replaces Swift ClientSocketWrapper.init).
 // No-delay (nw_tcp_options_set_no_delay) is always on: without it, sequential request/response messaging stalls on
@@ -88,27 +106,32 @@ typedef void (^nw_helper_chain_judged_t)(int32_t status);
 // host: the name or literal connected to. server_name: the name TLS sends (SNI) and checks the certificate against;
 // it differs from host when the caller resolved the name itself, and such a connection resumes no session and offers none.
 // security: one of the ConnectionSecurity constants below.
-// anchor_certificates: DER certificates (NSData) the chain must lead to in place of the system's roots; nil for the
-// system's. A connection given anchors resumes no session and offers none.
+// anchor_certificates: DER certificates (NSData) the chain may lead to; nil for the system's roots alone. A connection given anchors
+// resumes no session and offers none.
+// system_too: whether the system's roots count beside anchor_certificates.
+// keeps_sessions: whether the connection may resume a session, and leave one, among those of the connections with the same security. Only for
+// a check that is [security] and nothing more: a resumed session is not judged.
 // alpn: the TLS ALPN offer (NSString names, most preferred first); nil or empty offers none.
 // identity: the client certificate and key to present when the server asks for one (mutual TLS); nil presents none. A connection
 // given one resumes no session and offers none to others.
 // min_minor: the lowest TLS version offered, as the minor of 1.x: 2 for TLS 1.2, 3 for TLS 1.3; plain connections ignore it.
 // required_interface_type: the nw_interface_type_t the connection must use (1 Wi-Fi, 2 cellular, 3 wired), whatever the default route is; 0 for any.
-// judged: told the verdict of this connection's chain check, on a queue of Security.framework, before the handshake goes on or ends.
+// judge: asked for the verdict on the server.
 nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull host,
     uint16_t port,
     const char * _Nonnull server_name,
     int32_t security,
     NSArray<NSData *> * _Nullable anchor_certificates,
+    bool system_too,
+    bool keeps_sessions,
     int32_t timeout_seconds,
     NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     id _Nullable identity,
     int32_t min_minor,
     int32_t required_interface_type,
-    nw_helper_chain_judged_t _Nonnull judged);
+    nw_helper_judge_t _Nonnull judge);
 
 // The application protocol a ready TLS connection's handshake settled on (ALPN), or nil for none.
 NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull conn);
@@ -132,6 +155,8 @@ static const int32_t ConnectionSecurityTlsUnchecked = 1;
 static const int32_t ConnectionSecurityTlsChainOnly = 2;
 // TLS checking the chain and that the certificate names the server.
 static const int32_t ConnectionSecurityTlsChainAndName = 3;
+// TLS whose judge alone decides: Security.framework is not asked about the chain.
+static const int32_t ConnectionSecurityTlsJudged = 4;
 
 // ============================================================
 // Socket error type constants (error_domain values)

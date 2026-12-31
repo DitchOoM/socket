@@ -56,13 +56,15 @@ class AppleFailedAfterAnswersTests {
                     server_name = "127.0.0.1",
                     security = ConnectionSecurityPlain,
                     anchor_certificates = null,
+                    system_too = false,
+                    keeps_sessions = false,
                     timeout_seconds = 0,
                     keep_alive = NSNumber(bool = false),
                     alpn = null,
                     identity = null,
                     min_minor = 2,
                     required_interface_type = 0,
-                    judged = { },
+                    judge = { _, _, _, _ -> },
                 )
             try {
                 nw_helper_set_state_handler(conn) { state, _, _, _, _ ->

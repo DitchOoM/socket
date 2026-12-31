@@ -227,7 +227,7 @@ class ReceiverAllocationTests {
 
     private suspend fun connect(port: Int): QuicConnection {
         val client = connectCore(realClock, port, loops = loops, factory = BufferPool.io)
-        gated = GatedLoop(client.loop)
+        gated = GatedLoop.of(loops, client.loop)
         return client.connection.public()
     }
 

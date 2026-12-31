@@ -34,7 +34,7 @@ class AppleTlsChainRejectionTests {
                             "TLS error $status",
                             WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
                             -9808,
-                            ChainCheck.of(status),
+                            ChainCheck.Refused(status, TrustStoreUsed.SystemAnchors),
                         ),
                     ).failure,
                 ).rejection,

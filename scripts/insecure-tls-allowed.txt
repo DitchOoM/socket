@@ -7,7 +7,7 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicConfigApplicator.
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PeerVerification.kt|1|reads the app's check: who checks the server, or that nobody does
 quic/src/commonMain/kotlin/com/ditchoom/quic/session/SessionTrust.kt|1|reads the app's check: a fingerprint of it for a session ticket
 src/commonMain/kotlin/com/ditchoom/transport/PeerProof.kt|1|reads the app's check: a name that nothing checked is no proof
-tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpConnection.kt|1|reads the app's check: what Network.framework is told to check
+tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/ServerJudge.kt|4|reads the app's check: what Network.framework is told to check, and makes the rest of it in the handshake
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|1|reads the app's check: compares the name unless it says not to
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|1|a server that checks its clients' chains: a client's certificate names no host
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerCheck.kt|1|reads the app's check: compares the name unless it says not to

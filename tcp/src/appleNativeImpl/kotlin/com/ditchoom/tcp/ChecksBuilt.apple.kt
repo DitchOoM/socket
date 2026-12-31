@@ -1,3 +1,3 @@
 package com.ditchoom.tcp
 
-internal actual val checksBuilt: ChecksBuilt = ChecksBuilt.SystemRootsAlone
+internal actual val checksBuilt: ChecksBuilt = ChecksBuilt.All

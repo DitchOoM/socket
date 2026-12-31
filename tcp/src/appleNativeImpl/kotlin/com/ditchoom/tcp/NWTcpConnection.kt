@@ -9,9 +9,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.within
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
-import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainAndName
-import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainOnly
-import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsUnchecked
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_tcp_connection
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
@@ -23,7 +20,6 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialing
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NetworkBinding
@@ -31,7 +27,6 @@ import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
@@ -41,16 +36,15 @@ import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.lookedUpAsThisDeviceSays
 import com.ditchoom.transport.notPut
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.currentCoroutineContext
+import platform.Foundation.NSData
 import platform.Foundation.NSNumber
 import platform.Network.nw_connection_t
-import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -63,7 +57,8 @@ import kotlin.time.Duration
 internal class NWTcpConnection internal constructor(
     config: TcpConfig,
     private val binding: NetworkBinding,
-    private val anchors: TrustAnchors,
+    /** What stands for the system's roots: they themselves, or a test's own. */
+    private val systemRoots: TrustAnchors,
     private val security: AsksSecurity = AsksSecurity.Itself,
 ) : NWSocketWrapper(config),
     TcpClientConnection {
@@ -177,9 +172,14 @@ internal class NWTcpConnection internal constructor(
     private fun alpnRefusal(
         errorDomain: Int,
         errorCode: Int,
+        said: ChainCheck,
     ): TransportException? {
         val offered = config.tls?.applicationProtocols.orEmpty()
-        return if (errorDomain == SocketErrorTypeTls && errorCode == ERR_SSL_FATAL_ALERT && offered.isNotEmpty()) {
+        return if (said !is ChainCheck.Refusal &&
+            errorDomain == SocketErrorTypeTls &&
+            errorCode == ERR_SSL_FATAL_ALERT &&
+            offered.isNotEmpty()
+        ) {
             TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
         } else {
             null
@@ -223,8 +223,11 @@ internal class NWTcpConnection internal constructor(
             }
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
         trace.mark("create begun")
-        // Written by Security.framework's queue before the handshake goes on, read when it has ended.
-        val check = AtomicReference<ChainCheck>(ChainCheck.NotRun)
+        // Without TLS nobody asks the judge; the strictest check stands there, never the absence of one.
+        val check = tlsConfig?.certificateCheck ?: CertificateCheck.Required.Default
+        val sessions = SessionsOf.of(check)
+        val anchors = if (check is CertificateCheck.Required) TrustAnchors.of(check.roots, systemRoots) else systemRoots
+        val judge = ServerJudge(check, anchors, identityHost.certificateHost, config.clocks.wall)
         val conn =
             nw_helper_create_tcp_connection(
                 host = endpoint,
@@ -232,12 +235,15 @@ internal class NWTcpConnection internal constructor(
                 // The host as a certificate names it: an address without its brackets and zone (the SSL policy's host must parse as
                 // one, or it is matched as a DNS name and an IP SAN never covers it), a name in A-labels without its root dot.
                 server_name = identityHost.certificateHost,
-                security = connectionSecurity(tlsConfig),
+                security = if (useTls) connectionSecurity(check) else ConnectionSecurityPlain,
                 anchor_certificates =
                     when (anchors) {
                         TrustAnchors.System -> null
                         is TrustAnchors.Only -> anchors.certificates
+                        is TrustAnchors.BesideTheSystems -> anchors.certificates
                     },
+                system_too = anchors is TrustAnchors.BesideTheSystems,
+                keeps_sessions = sessions == SessionsOf.EqualChecks,
                 // 0: Network.framework gets no limit of its own. Ours bounds the whole establishment below; a second limit handed to
                 // NW races it, and when NW's wins the dial ends as an OS ETIMEDOUT, not as the Timeout.Connect the caller set (and a
                 // limit under a second would round to 0 anyway).
@@ -248,7 +254,14 @@ internal class NWTcpConnection internal constructor(
                 identity = identity,
                 min_minor = clientMinimumTlsVersion.minor,
                 required_interface_type = requiredType,
-                judged = { status -> check.value = ChainCheck.of(status) },
+                judge = {
+                    status,
+                    sent,
+                    path,
+                    verdict,
+                    ->
+                    judge.judge(status, certificatesOf(sent), certificatesOf(path)) { verdict!!(it) }
+                },
             ) ?: throw TransportException(IoFault.ConnectionNotCreated)
         trace.mark("created")
         // One state handler for the connection's whole life, installed before it starts: a `failed` that arrives right after
@@ -276,13 +289,17 @@ internal class NWTcpConnection internal constructor(
                     refusal = { errorDomain, errorCode, errorDesc ->
                         when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
                             WithheldAccess.None ->
-                                alpnRefusal(errorDomain, errorCode)
-                                    ?: mapSocketException(errorDomain, errorDesc, WhileDialing.To(dialed), errorCode, check.value)
+                                alpnRefusal(errorDomain, errorCode, judge.said)
+                                    ?: mapSocketException(errorDomain, errorDesc, WhileDialing.To(dialed), errorCode, judge.said)
                             is WithheldAccess.Known -> withheld.connectFailure(dialed)
                         }
                     },
                     start = { nw_helper_start(conn) },
                 )
+            }
+            // A check whose sessions nobody keeps is asked on every connection: a handshake that ended without the question proved nothing.
+            if (useTls && sessions == SessionsOf.Nobody && judge.said === ChainCheck.NotRun) {
+                throw TransportException(ServerJudge.NO_CERTIFICATE.why)
             }
         } catch (e: Throwable) {
             attempted(attempt)
@@ -290,6 +307,8 @@ internal class NWTcpConnection internal constructor(
             // A failed connect carries its NW timeline; a cancellation is the caller's, not ours to annotate.
             if (e !is kotlinx.coroutines.CancellationException) e.addSuppressed(NwStateTimeline(trace.render()))
             throw e
+        } finally {
+            judge.recess()
         }
         attempted(attempt)
         return ReadyConnection(conn, release)
@@ -331,23 +350,8 @@ private fun requiredOf(binding: NetworkBinding): OnInterfaces =
 /** Security's errSSLFatalAlert (SecBase.h): the peer sent a fatal alert Security has no code of its own for. */
 private const val ERR_SSL_FATAL_ALERT = -9802
 
-/** The shim's ConnectionSecurity constant for a connection with [tls], or none. */
-@OptIn(ExperimentalForeignApi::class, InsecureTlsApi::class)
-private fun connectionSecurity(tls: TlsConfig?): Int =
-    if (tls == null) {
-        ConnectionSecurityPlain
-    } else {
-        when (val check = tls.certificateCheck) {
-            CertificateCheck.Skipped -> ConnectionSecurityTlsUnchecked
-            is CertificateCheck.Required ->
-                when (check.hostname) {
-                    HostnameCheck.Required -> ConnectionSecurityTlsChainAndName
-                    HostnameCheck.Skipped -> ConnectionSecurityTlsChainOnly
-                }
-            is CertificateCheck.PinnedKey, is CertificateCheck.ShortLivedCertificate, is CertificateCheck.VerifiersOnly ->
-                throw TransportException(TlsFault.NotBuiltYet)
-        }
-    }
+@OptIn(kotlinx.cinterop.UnsafeNumber::class)
+private fun certificatesOf(ders: List<*>?): List<NSData> = ders.orEmpty().map { it as NSData }
 
 /** The text NW dials for this host: a name as a resolver is asked for it, or a literal's address with its zone. */
 private fun Host.nwText(): String =

@@ -7,7 +7,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toHexString
+import com.ditchoom.io.Begins
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.startOwed
 import com.ditchoom.tcp.internal.seat.ioThreads
 import com.ditchoom.tcp.linux.DITCHOOM_SHA256
 import com.ditchoom.tcp.linux.SSL
@@ -51,7 +54,6 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 /** What a [LinuxServerCheck] makes of a server. */
@@ -78,7 +80,11 @@ internal sealed interface ServerVerdict {
          */
         suspend fun ask(): Last {
             val answer = CompletableDeferred<Last>()
-            val asking = CoroutineScope(ioThreads).launch { answer.complete(answered()).let { } }
+            val asking =
+                CoroutineScope(ioThreads).startOwed(
+                    begins = Begins.WhileActive,
+                    work = { answer.complete(answered()).let { } },
+                ) { how -> if (how != WorkEnd.Returned) answer.cancel() }
             try {
                 return answer.await()
             } finally {
