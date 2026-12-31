@@ -542,8 +542,8 @@ abstract interface <#A: kotlin/Any?> com.ditchoom.io.message/MessagePieces { // 
 }
 
 abstract interface <#A: out com.ditchoom.io/SendStream, #B: out com.ditchoom.io/ReceiveStream> com.ditchoom.io/UniStreams { // com.ditchoom.io/UniStreams|null[0]
-    abstract suspend fun acceptUniEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#B>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/UniStreams.acceptUniEach|acceptUniEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<1:1>,kotlin.Unit>){}[0]
-    abstract suspend fun openUni(com.ditchoom.io/Deadline = ...): com.ditchoom.io/StreamOpen<#A> // com.ditchoom.io/UniStreams.openUni|openUni(com.ditchoom.io.Deadline){}[0]
+    abstract suspend fun acceptUniEach(kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/UniStreams.acceptUniEach|acceptUniEach(kotlin.coroutines.SuspendFunction1<1:1,kotlin.Unit>){}[0]
+    abstract suspend fun openUni(com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<#A, com.ditchoom.io/StreamNotOpened> // com.ditchoom.io/UniStreams.openUni|openUni(com.ditchoom.io.Deadline){}[0]
 }
 
 abstract interface <#A: out kotlin/Any?> com.ditchoom.io.message/MessageIn { // com.ditchoom.io.message/MessageIn|null[0]
@@ -556,8 +556,8 @@ abstract interface <#A: out kotlin/Any?> com.ditchoom.io.message/MessageIn { // 
 }
 
 abstract interface <#A: out kotlin/Any?> com.ditchoom.io/BidiStreams { // com.ditchoom.io/BidiStreams|null[0]
-    abstract suspend fun acceptEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#A>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/BidiStreams.acceptEach|acceptEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<1:0>,kotlin.Unit>){}[0]
-    abstract suspend fun open(com.ditchoom.io/Deadline = ...): com.ditchoom.io/StreamOpen<#A> // com.ditchoom.io/BidiStreams.open|open(com.ditchoom.io.Deadline){}[0]
+    abstract suspend fun acceptEach(kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/BidiStreams.acceptEach|acceptEach(kotlin.coroutines.SuspendFunction1<1:0,kotlin.Unit>){}[0]
+    abstract suspend fun open(com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<#A, com.ditchoom.io/StreamNotOpened> // com.ditchoom.io/BidiStreams.open|open(com.ditchoom.io.Deadline){}[0]
 }
 
 abstract interface com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/ChunkReads|null[0]
@@ -918,21 +918,6 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io/Arrival { // com.ditchoom
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/Arrival.Confirmed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/Arrival.Confirmed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/Arrival.Confirmed.toString|toString(){}[0]
-    }
-}
-
-sealed interface <#A: out kotlin/Any?> com.ditchoom.io/StreamOpen { // com.ditchoom.io/StreamOpen|null[0]
-    open fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.io/StreamNotOpened, #A1>): #A1 // com.ditchoom.io/StreamOpen.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.io.StreamNotOpened,0:0>){0§<kotlin.Any?>}[0]
-
-    final value class <#A1: out kotlin/Any?> Opened : com.ditchoom.io/StreamOpen<#A1> { // com.ditchoom.io/StreamOpen.Opened|null[0]
-        constructor <init>(#A1) // com.ditchoom.io/StreamOpen.Opened.<init>|<init>(1:0){}[0]
-
-        final val stream // com.ditchoom.io/StreamOpen.Opened.stream|{}stream[0]
-            final fun <get-stream>(): #A1 // com.ditchoom.io/StreamOpen.Opened.stream.<get-stream>|<get-stream>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamOpen.Opened.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamOpen.Opened.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io/StreamOpen.Opened.toString|toString(){}[0]
     }
 }
 
@@ -2288,7 +2273,7 @@ sealed interface com.ditchoom.io/ReplaySafe { // com.ditchoom.io/ReplaySafe|null
     }
 }
 
-sealed interface com.ditchoom.io/StreamNotOpened : com.ditchoom.io/StreamOpen<kotlin/Nothing>, com.ditchoom.outcome/Failure { // com.ditchoom.io/StreamNotOpened|null[0]
+sealed interface com.ditchoom.io/StreamNotOpened : com.ditchoom.outcome/Failure { // com.ditchoom.io/StreamNotOpened|null[0]
     final value class ConnectionEnded : com.ditchoom.io/StreamNotOpened { // com.ditchoom.io/StreamNotOpened.ConnectionEnded|null[0]
         constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.io/StreamNotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
@@ -2533,6 +2518,7 @@ final class <#A: kotlin/Any> com.ditchoom.io/Unclaimed { // com.ditchoom.io/Uncl
     final fun offer(#A): com.ditchoom.io/Offered // com.ditchoom.io/Unclaimed.offer|offer(1:0){}[0]
     final inline fun <#A1: kotlin/Any?> poll(kotlin/Function1<#A, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io/Unclaimed.poll|poll(kotlin.Function1<1:0,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     final suspend inline fun <#A1: kotlin/Any?> next(kotlin/Function1<#A, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io/Unclaimed.next|next(kotlin.Function1<1:0,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+    final suspend inline fun <#A1: kotlin/Any?> nextNow(kotlin/Function1<#A, #A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io/Unclaimed.nextNow|nextNow(kotlin.Function1<1:0,0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     final suspend inline fun awaitReady() // com.ditchoom.io/Unclaimed.awaitReady|awaitReady(){}[0]
     final suspend inline fun take(): #A // com.ditchoom.io/Unclaimed.take|take(){}[0]
 }
@@ -4220,6 +4206,7 @@ final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/droppableShot(com.ditchoom
 final fun (com.ditchoom.sansio/Session).com.ditchoom.io/letGo(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/letGo|letGo@com.ditchoom.sansio.Session(com.ditchoom.buffer.ReadBuffer){}[0]
 final fun (kotlin.time/Clock).com.ditchoom.io/epochMillis(): kotlin/Long // com.ditchoom.io/epochMillis|epochMillis@kotlin.time.Clock(){}[0]
 final fun (kotlin/Exception).com.ditchoom.io/asTheAppThrewIt(): kotlin/Throwable // com.ditchoom.io/asTheAppThrewIt|asTheAppThrewIt@kotlin.Exception(){}[0]
+final fun (kotlin/String).com.ditchoom.io/utf8Front(kotlin/Int): kotlin/String // com.ditchoom.io/utf8Front|utf8Front@kotlin.String(kotlin.Int){}[0]
 final fun (kotlin/Throwable?).com.ditchoom.io/isElapsedBudget(): kotlin/Boolean // com.ditchoom.io/isElapsedBudget|isElapsedBudget@kotlin.Throwable?(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
 final fun (kotlinx.coroutines/CoroutineScope).com.ditchoom.io/startOwed(com.ditchoom.io/OwedWork): kotlinx.coroutines/Job // com.ditchoom.io/startOwed|startOwed@kotlinx.coroutines.CoroutineScope(com.ditchoom.io.OwedWork){}[0]

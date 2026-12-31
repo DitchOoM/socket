@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -32,14 +31,12 @@ class CoreTraceFactoryOffLaneTests {
                     val entered = CountDownLatch(1)
                     val release = CountDownLatch(1)
                     val blocking =
-                        coreTestOptions.withTrace(
-                            Tracing.Captured(
-                                QuicTraceCapture.perConnection({
-                                    entered.countDown()
-                                    release.await()
-                                    TraceSink { }
-                                }),
-                            ),
+                        coreTestOptions.withReplay(
+                            QuicTraceCapture.perConnection({
+                                entered.countDown()
+                                release.await()
+                                TraceSink { }
+                            }),
                         )
                     val stuck =
                         async(Dispatchers.IO) {

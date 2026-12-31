@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
@@ -10,7 +12,6 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -57,7 +58,7 @@ class DispatcherLeakTests {
     private suspend fun used(port: Int): WeakReference<QuicConnection> {
         val connection = connectCore(realClock, port, loops = loops).connection.public()
         withContext(connection.dispatcher) { connection.open().getOrElse { fail("$it") } }
-        connection.close(Shutdown.Immediate)
+        connection.abort(QuicAppErrorCode(0))
         return WeakReference(connection)
     }
 

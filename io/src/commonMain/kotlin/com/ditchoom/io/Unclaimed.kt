@@ -122,6 +122,26 @@ class Unclaimed<E : Any> {
         }
     }
 
+    /** [next] that does not wait: [none] when nothing is here and more may come. */
+    suspend inline fun <R> nextNow(
+        got: (E) -> R,
+        over: () -> R,
+        none: () -> R,
+    ): R {
+        currentCoroutineContext().ensureActive()
+        if (inARow.turnDue()) inARow.giveTurn()
+        val found = waiting.tryReceive()
+        if (found.isSuccess) {
+            if (isReady) news.tell() // for a taker that waits beside this one
+            return got(found.getOrThrow())
+        }
+        if (isOver) {
+            news.tell()
+            return over()
+        }
+        return none()
+    }
+
     /** The oldest one, once there is one. Closed and with everything taken, it throws what a closed channel does: the cause, if there is one. */
     suspend inline fun take(): E = next(got = { it }, over = { waiting.receive() })
 

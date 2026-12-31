@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -21,7 +22,6 @@ import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.PhaseEnded
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -73,7 +73,7 @@ class CancelledAsTheConnectReturnsTests {
                             )
                         }
                     // A caller that was given the connection closes it, as every caller must.
-                    if (answer is QuicConnect.Connected) answer.value.close(Shutdown.Immediate)
+                    if (answer is QuicConnect.Connected) answer.value.abort(QuicAppErrorCode(0))
                 }.join()
                 assertEquals(1, wins, "the attempt won, and the caller was cancelled then")
                 // Closing is the loop's work: it is over when the count is back to none. One that nobody closes never is.

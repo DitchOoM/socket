@@ -13,6 +13,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SizedEncoder

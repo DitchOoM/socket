@@ -6,11 +6,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.demux.ResetKey
 import com.ditchoom.quic.quiche.core.demux.ResetTokens
@@ -95,18 +94,16 @@ class CoreResumedResetTokenTests {
                 val first =
                     coreTestOptions
                         .withSessionStore(store)
-                        .withTrace(
-                            Tracing.Captured(
-                                QuicTraceCapture
-                                    .minting(
-                                        { QuicConnectionCapture(sink) },
-                                        QlogDeclaration.NotBudgeted,
-                                    ).withWrites(RecordingWrites.Through),
-                            ),
+                        .withReplay(
+                            QuicTraceCapture
+                                .minting(
+                                    { QuicConnectionCapture(sink) },
+                                    QlogDeclaration.NotBudgeted,
+                                ).withWrites(RecordingWrites.Through),
                         )
                 var port = 0
                 var ticket: QuicSessionTicket? = null
-                val served = coreTestOptions.forServer().withEarlyData(if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
+                val served = coreTestOptions.forServer().withEarlyDataRule(if (zeroRtt) EarlyDataRule.Accepted else EarlyDataRule.Refused)
                 withCoreEchoServer(
                     realClock,
                     config = ServerConfig(statelessReset = key, clocks = realClock.clocks),

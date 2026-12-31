@@ -587,11 +587,14 @@ internal interface QuicheApi {
 
     /**
      * Close the connection with the given [error].
-     * Implementations decompose [QuicError] into the C API's `app` flag and [closeCode].
+     * Implementations decompose [QuicError] into the C API's `app` flag and [closeCode]. The reason phrase is the [reasonLen] bytes of UTF-8 at
+     * [reasonAddr], which quiche copies; no reason is 0 bytes at address 0.
      */
     fun connClose(
         conn: QuicheConn,
         error: QuicError,
+        reasonAddr: Long,
+        reasonLen: Int,
     ): Int
 
     /**

@@ -22,6 +22,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.StreamWrite
@@ -151,7 +152,7 @@ class ListenerGivesBuffersBackTests {
 
     private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Skipped)
 
-    private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
+    private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener<QuicConnection>) -> R): R =
         coroutineScope {
             connectionScope {
                 val listener =

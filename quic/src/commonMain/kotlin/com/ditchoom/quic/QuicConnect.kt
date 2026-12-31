@@ -8,9 +8,9 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Port
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.heldUntilReturned
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -39,6 +39,7 @@ import com.ditchoom.transport.OptionRefused
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportConfig
@@ -56,7 +57,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 // QUIC opens on an owner (`ConnectionScope`): `connectQuic` and `bindQuic`, each in three forms. The plain form answers the
-// connection or the listener, which ends with the owner (or at once through its own `close(how)`); the block form on the owner
+// connection or the listener, which ends with the owner (or at once through its own `close()`); the block form on the owner
 // runs a block on it and ends it with the block; the block form with no owner makes one for the block.
 
 /**
@@ -147,16 +148,20 @@ private suspend fun <R> QuicConnection.ran(
         withContext(NonCancellable) {
             blockEnded()
             when (ending) {
-                BlockEnding.Returned, BlockEnding.Cancelled -> close(Shutdown.Graceful())
+                BlockEnding.Returned, BlockEnding.Cancelled -> closeForBlock(Shutdown.Graceful())
                 BlockEnding.Threw ->
                     when (onThrow) {
                         OnThrow.Cut -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
-                        OnThrow.Finish -> close(Shutdown.Graceful())
+                        OnThrow.Finish -> closeForBlock(Shutdown.Graceful())
                     }
             }
         }
     }
 }
+
+/** The graceful end of a connection whose block is over, or that nobody was given: the application chose no code, so the peer is told NO_ERROR. */
+private suspend fun QuicConnection.closeForBlock(how: Shutdown.Graceful = Shutdown.Graceful()): ShutdownReport =
+    closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
 /** One dial of [to], through [config]'s interceptors: the connection with their view of its streams, or why none. */
 private suspend fun dial(
@@ -172,7 +177,7 @@ private suspend fun dial(
     return object : DialOpen<QuicConnection>(config.releases) {
         override suspend fun open() = connectOnce(engine, to, alpn, options, config).interceptedBy(config, options.abortCodes)
 
-        override suspend fun release(value: QuicConnection) = value.close().let { }
+        override suspend fun release(value: QuicConnection) = value.closeForBlock().let { }
     }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
 }
 
@@ -196,7 +201,7 @@ private suspend fun connectOnce(
             val dial = QuicDial(watch, to, config)
             dial.answered(
                 dial.dialing {
-                    heldUntilReturned<QuicConnection, QuicConnect<QuicConnection>>({ val _ = it.close() }) { hold ->
+                    heldUntilReturned<QuicConnection, QuicConnect<QuicConnection>>({ val _ = it.closeForBlock() }) { hold ->
                         withContext(dial.recorder) {
                             engine
                                 .connect(to, options.offering(alpn), dial.seated, config.connectTimeout)
@@ -291,7 +296,8 @@ private class QuicDial(
  * [com.ditchoom.transport.ScopeEnded] when this owner began to end. [BindTo.Ephemeral] binds both families:
  * IPv4 clients reach it at their mapped addresses. The listener and every connection it accepts belong to this owner: its shutdown stops
  * accepting, lets the connections end, and then closes the socket. An ephemeral port is the system's pick; [QuicListener.port] says
- * which. The peer may open streams as [QuicOptions.incomingStreams] says: both kinds by default on a server.
+ * which. [onThrow] is what a throw out of a connection's handler or stream block cuts, unless its owner or the block says otherwise. The server
+ * refuses 0-RTT; the form that takes [EarlyData.Accepted] accepts it. The peer may open streams as [QuicOptions.incomingStreams] says: both kinds by default on a server.
  */
 suspend fun ConnectionScope.bindQuic(
     engine: QuicEngine,
@@ -300,19 +306,49 @@ suspend fun ConnectionScope.bindQuic(
     tls: QuicTlsConfig,
     options: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = this.config,
-): Outcome<QuicListener, NotBound> {
+    onThrow: OnThrow = this.onThrow,
+): Outcome<QuicListener<QuicConnection>, NotBound> =
+    bound(at, config, onThrow) { engine.serve(at, tls, options.serving(alpn, EarlyDataRule.Refused), config) }
+
+/**
+ * [bindQuic], accepting 0-RTT: [early] says so, and every connection of the listener is an [EarlyQuicConnection]. Read [EarlyData.Accepted] first:
+ * what a client sends in 0-RTT data can be a replay.
+ */
+suspend fun ConnectionScope.bindQuic(
+    engine: QuicEngine,
+    at: BindTo,
+    alpn: Alpn,
+    tls: QuicTlsConfig,
+    early: EarlyData.Accepted,
+    options: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+): Outcome<QuicListener<EarlyQuicConnection>, NotBound> =
+    bound(at, config, onThrow) { engine.serveEarly(at, tls, options.serving(alpn, early.rule), config) }
+
+/** What a server's options are once its bind was called: what it offers, and whether it accepts 0-RTT, both the bind's to say. */
+private fun QuicServerOptions.serving(
+    alpn: Alpn,
+    early: EarlyDataRule,
+): QuicServerOptions = offering(alpn).withEarlyDataRule(early)
+
+/** The rule an [EarlyData.Accepted] is. */
+@InternalQuicApi
+val EarlyData.Accepted.rule: EarlyDataRule get() = EarlyDataRule.Accepted
+
+/** The listener [serve] answers, observed and on this owner, or why there is none. */
+private suspend fun <C : QuicConnection> ConnectionScope.bound(
+    at: BindTo,
+    config: TransportConfig,
+    onThrow: OnThrow,
+    serve: suspend () -> QuicServe<QuicListener<C>>,
+): Outcome<QuicListener<C>, NotBound> {
     refusal()?.let { return Outcome.failed(it) }
     config.mayBind(at).fold({ }, { return Outcome.failed(it) })
-    return heldUntilReturned<QuicListener, Outcome<QuicListener, NotBound>>({ it.closeAll() }) { hold ->
-        val bound =
-            withContext(config.serveContext()) {
-                engine.serve(at, tls, options.offering(alpn), config).also { if (it is QuicServe.Serving) hold(it.value) }
-            }.answer(at)
+    return heldUntilReturned<QuicListener<C>, Outcome<QuicListener<C>, NotBound>>({ it.closeAll() }) { hold ->
+        val bound = withContext(config.serveContext()) { serve().also { if (it is QuicServe.Serving) hold(it.value) } }.answer(at)
         bound.fold({ listener ->
-            listener
-                .observedOrClosed(at) {
-                    it.observedBy(config)
-                }.fold({ listenedOn(it, onThrow) }, { Outcome.failed(it) })
+            listener.observedOrClosed(at) { it.observedBy(config) }.fold({ listenedOn(it, onThrow) }, { Outcome.failed(it) })
         }, { Outcome.failed(it) })
     }
 }
@@ -328,18 +364,12 @@ suspend fun <R> ConnectionScope.bindQuic(
     tls: QuicTlsConfig,
     options: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = this.config,
-    block: @IoDsl suspend QuicListener.() -> R,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend QuicListener<QuicConnection>.() -> R,
 ): Outcome<R, NotBound> =
-    bindQuic(engine, at, alpn, tls, options, config).fold(
-        { listener ->
-            try {
-                Outcome.ok(listener.block())
-            } finally {
-                withContext(NonCancellable) { listener.stopAccepting() }
-            }
-        },
-        { Outcome.failed(it) },
-    )
+    bindQuic(engine, at, alpn, tls, options, config, onThrow).fold({
+        Outcome.ok(it.ran(block))
+    }, { Outcome.failed(it) })
 
 /** [bindQuic] with an owner of its own for [block]: the listener, its connections and its socket end when [block] does. */
 suspend fun <R> bindQuic(
@@ -349,8 +379,49 @@ suspend fun <R> bindQuic(
     tls: QuicTlsConfig,
     options: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = TransportConfig.Default,
-    block: @IoDsl suspend QuicListener.() -> R,
-): Outcome<R, NotBound> = connectionScope(config) { bindQuic(engine, at, alpn, tls, options, config, block) }
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend QuicListener<QuicConnection>.() -> R,
+): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindQuic(engine, at, alpn, tls, options, config, onThrow, block) }
+
+/**
+ * [bindQuic] accepting 0-RTT on this owner, then [block] with the listener as its receiver; the listener stops accepting when [block] ends,
+ * and closes with the owner.
+ */
+suspend fun <R> ConnectionScope.bindQuic(
+    engine: QuicEngine,
+    at: BindTo,
+    alpn: Alpn,
+    tls: QuicTlsConfig,
+    early: EarlyData.Accepted,
+    options: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend QuicListener<EarlyQuicConnection>.() -> R,
+): Outcome<R, NotBound> =
+    bindQuic(engine, at, alpn, tls, early, options, config, onThrow).fold({
+        Outcome.ok(it.ran(block))
+    }, { Outcome.failed(it) })
+
+/** [bindQuic] accepting 0-RTT with an owner of its own for [block]: the listener, its connections and its socket end when [block] does. */
+suspend fun <R> bindQuic(
+    engine: QuicEngine,
+    at: BindTo,
+    alpn: Alpn,
+    tls: QuicTlsConfig,
+    early: EarlyData.Accepted,
+    options: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend QuicListener<EarlyQuicConnection>.() -> R,
+): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindQuic(engine, at, alpn, tls, early, options, config, onThrow, block) }
+
+/** Runs [block] on this listener, which stops accepting when it ends. */
+private suspend fun <C : QuicConnection, R> QuicListener<C>.ran(block: @IoDsl suspend QuicListener<C>.() -> R): R =
+    try {
+        block()
+    } finally {
+        withContext(NonCancellable) { stopAccepting() }
+    }
 
 /** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
 private fun TransportConfig.serveContext(): CoroutineContext =
@@ -364,10 +435,10 @@ private fun TransportConfig.serveContext(): CoroutineContext =
  * listener and answers [NotBound], as the TCP bind does. The old code already closed the listener on a throw (the held-listener guard of
  * [bindQuic]) and rethrew; this only makes the answer typed. Cancellation is raised as it is, and the held listener is closed by that guard.
  */
-internal suspend fun QuicListener.observedOrClosed(
+internal suspend fun <C : QuicConnection> QuicListener<C>.observedOrClosed(
     at: BindTo,
-    observe: suspend (QuicListener) -> QuicListener,
-): Outcome<QuicListener, NotBound> =
+    observe: suspend (QuicListener<C>) -> QuicListener<C>,
+): Outcome<QuicListener<C>, NotBound> =
     try {
         Outcome.ok(observe(this))
     } catch (e: CancellationException) {
@@ -386,12 +457,8 @@ internal suspend fun QuicListener.observedOrClosed(
         )
     }
 
-/** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
-private suspend fun Outcome<QuicListener, NotBound>.observedBy(config: TransportConfig): Outcome<QuicListener, Failure> =
-    fold({ Outcome.ok(it.observedBy(config)) }, { Outcome.failed(it) })
-
 /** A bound listener: the process's descriptor limit is raised and checked ([DescriptorBudget]), then [config]'s watch applies. */
-private suspend fun QuicListener.observedBy(config: TransportConfig): QuicListener {
+private suspend fun <C : QuicConnection> QuicListener<C>.observedBy(config: TransportConfig): QuicListener<C> {
     DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port.number), QuicLinkFacts)
     return when (val watch = config.watch) {
         Watch.Off -> this
@@ -400,19 +467,22 @@ private suspend fun QuicListener.observedBy(config: TransportConfig): QuicListen
 }
 
 /** A listener whose every accepted connection is told to [watch]'s observer: [com.ditchoom.transport.Accepted], then its end. */
-private class ObservedListener(
-    private val listener: QuicListener,
+private class ObservedListener<out C : QuicConnection>(
+    private val listener: QuicListener<C>,
     private val watch: Watch.On,
     private val slowStep: SlowStep,
-) : QuicListener {
+) : QuicListener<C> {
     override val port: Port get() = listener.port
 
-    override suspend fun accept(): QuicAccept = listener.accept().also { if (it is QuicAccept.Accepted) accepted(it.connection) }
+    override suspend fun accept(wait: Deadline): QuicAccept<C> =
+        listener.accept(wait).also {
+            if (it is QuicAccept.Accepted) accepted(it.connection)
+        }
 
     override suspend fun serve(
         group: (ConnectionArrival) -> ConnectionScope,
-        onDrain: suspend QuicConnection.() -> Unit,
-        handler: suspend QuicConnection.() -> Unit,
+        onDrain: suspend C.() -> Unit,
+        handler: suspend C.() -> Unit,
     ) = listener.serve(group, onDrain) {
         this@ObservedListener.accepted(this)
         try {

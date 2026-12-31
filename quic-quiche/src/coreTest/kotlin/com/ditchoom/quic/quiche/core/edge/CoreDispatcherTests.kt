@@ -9,6 +9,8 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.acceptEachStream
@@ -24,7 +26,6 @@ import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -246,7 +247,7 @@ class CoreDispatcherTests {
                 withContext(c.dispatcher) { repeat(20) { trip(echoed) } }
             } finally {
                 // The bytes the write past the room left queued go back with the connection.
-                c.close(Shutdown.Immediate)
+                c.abort(QuicAppErrorCode(0))
             }
         }
 
@@ -286,7 +287,7 @@ class CoreDispatcherTests {
                 val trips = async(b.dispatcher) { b.openOrFail().let { s -> repeat(300) { trip(s) } } }
                 launch(a.dispatcher) {
                     repeat(50) { tripOn(a) }
-                    a.close(Shutdown.Immediate)
+                    a.abort(QuicAppErrorCode(0))
                     assertEquals(loop, currentThreadId())
                 }
                 trips.await()
@@ -345,7 +346,7 @@ class CoreDispatcherTests {
                     ended.complete(Unit)
                 }
             withContext(c.dispatcher) { }
-            c.close(Shutdown.Immediate)
+            c.abort(QuicAppErrorCode(0))
             job.join()
             assertTrue(ended.isCompleted, "the read answered")
             assertTrue(withContext(c.dispatcher) { onAClientLoop() }, "a block after the end runs on the loop's thread")
@@ -397,7 +398,7 @@ class CoreDispatcherTests {
                                         ran.incrementAndFetch()
                                     }
                                 c.dispatcher.dispatch(EmptyCoroutineContext, step)
-                                if (i == STEPS / 3 && l == 0) c.close(Shutdown.Immediate)
+                                if (i == STEPS / 3 && l == 0) c.abort(QuicAppErrorCode(0))
                                 if (i == STEPS / 2 && l == 0) set.close()
                             }
                         }

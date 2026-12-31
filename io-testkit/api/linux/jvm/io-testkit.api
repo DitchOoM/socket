@@ -286,9 +286,11 @@ public final class com/ditchoom/io/testkit/MemoryStreamCode : com/ditchoom/io/St
 
 public final class com/ditchoom/io/testkit/MemoryStreamHost : com/ditchoom/io/BidiStreams, com/ditchoom/io/UniStreams {
 	public fun acceptEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun acceptEachEarly (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun acceptUniEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun open (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openUni (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun acceptUniEachEarly (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun open-ogkYw7w (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openUni-ogkYw7w (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/testkit/MemoryStreamsKt {
@@ -421,7 +423,7 @@ public abstract class com/ditchoom/io/testkit/contract/BidiStreamsContract {
 	public final fun aBlockThatThrewAfterItFinishedItsAnswerKeepsTheFinish ()V
 	public final fun aBlockThatThrewGivesThePeerNoEndThatLooksWhole ()V
 	public final fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole ()V
-	public final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads ()V
+	public final fun aStreamOpenedAfterTheHandshakeArrivesAndReads ()V
 	public final fun afterTheConnectionEndedAnOpenFailsWithItsEnd ()V
 	public final fun streamsArriveInTheOrderThePeerOpenedThem ()V
 	public final fun theAcceptLoopEndsWithTheConnectionsEnd ()V
@@ -509,12 +511,26 @@ public final class com/ditchoom/io/testkit/contract/DatagramsRig$DefaultImpls {
 	public static fun awaitRoom (Lcom/ditchoom/io/testkit/contract/DatagramsRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/testkit/contract/EarlyBidiConnection {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/BidiConnection;Lkotlin/jvm/functions/Function2;)V
+	public final fun getAcceptEachEarly ()Lkotlin/jvm/functions/Function2;
+	public final fun getConnection ()Lcom/ditchoom/io/testkit/contract/BidiConnection;
+}
+
 public abstract class com/ditchoom/io/testkit/contract/EarlyBidiStreamsContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed ()V
+	public final fun acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes ()V
+	public final fun acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes ()V
 	public final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes ()V
 	public final fun anEarlyStreamIsNotHandedOutUntilTheHandshakeCompletes ()V
 	public final fun confirmedAndAcceptReplayAnswerTheSameStream ()V
+}
+
+public final class com/ditchoom/io/testkit/contract/EarlyUniConnection {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/UniConnection;Lkotlin/jvm/functions/Function2;)V
+	public final fun getAcceptUniEachEarly ()Lkotlin/jvm/functions/Function2;
+	public final fun getConnection ()Lcom/ditchoom/io/testkit/contract/UniConnection;
 }
 
 public abstract class com/ditchoom/io/testkit/contract/EarlyUniStreamsContract {

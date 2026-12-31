@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions

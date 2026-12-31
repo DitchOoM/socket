@@ -24,13 +24,12 @@ import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.varint
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
@@ -40,8 +39,6 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportRejected
-import com.ditchoom.webtransport.WebTransportSendStream
-import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -217,11 +214,11 @@ internal fun TestScope.open(
                             launch {
                                 session.streams.acceptUniEach {
                                     handler.uni(
-                                        (it as Arrival.Confirmed).stream as SessionReceiveStream,
+                                        it as SessionReceiveStream,
                                     )
                                 }
                             }
-                            session.streams.acceptEach { handler.bidi((it as Arrival.Confirmed).stream as SessionStream) }
+                            session.streams.acceptEach { handler.bidi(it as SessionStream) }
                         }
                     is Runs -> handler.block(session)
                 }
@@ -232,11 +229,11 @@ internal fun TestScope.open(
 
 /** A bidirectional stream this side opened in the session. */
 internal suspend fun WebTransportSessionCore.openedBidi(): SessionStream =
-    assertIs<StreamOpen.Opened<WebTransportStream>>(streams.openBidi(Deadline.UntilClosed)).stream as SessionStream
+    streams.openBidi(Deadline.UntilClosed).getOrElse { fail("no stream: $it") } as SessionStream
 
 /** A unidirectional stream this side opened in the session. */
 internal suspend fun WebTransportSessionCore.openedUni(): SessionSendStream =
-    assertIs<StreamOpen.Opened<WebTransportSendStream>>(streams.openUni(Deadline.UntilClosed)).stream as SessionSendStream
+    streams.openUni(Deadline.UntilClosed).getOrElse { fail("no stream: $it") } as SessionSendStream
 
 /** The peer's close with nothing to say, which its FIN alone is too. */
 internal val PeerClosedClean: SessionOver = SessionOver.peerClosed(0u, "")

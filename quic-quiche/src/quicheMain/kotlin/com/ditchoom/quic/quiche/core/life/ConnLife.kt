@@ -1,15 +1,22 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.life
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
+import com.ditchoom.io.utf8Front
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.time.WakeSink
+import com.ditchoom.quic.quiche.core.udp.Addressed
+import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -37,6 +44,8 @@ internal sealed interface Life {
         val end: ConnEnd,
         val until: Nanos,
         val waits: DrainUntil,
+        /** What its CONNECTION_CLOSE will tell the peer. */
+        val says: CloseWords,
     ) : Closing
 
     /** The CONNECTION_CLOSE is quiche's to send, or quiche is closing on its own; [outcome] is how the close went. */
@@ -71,7 +80,7 @@ internal class ConnLife(
     private val q: QuicheConnRef,
     val linger: Linger,
     val noError: CloseChoice,
-    factory: BufferFactory,
+    private val factory: BufferFactory,
     /** Where each close asked of quiche is recorded. */
     private val actions: DriverActions,
     /** What is known of who the peer is. */
@@ -180,18 +189,18 @@ internal class ConnLife(
                 }
                 when (choice) {
                     is CloseChoice.Graceful -> {
-                        life.store(Life.Flushing(end, now + choice.limitNanos, choice.waits))
+                        life.store(Life.Flushing(end, now + choice.limitNanos, choice.waits, choice.says))
                         point(end, Written.Delivered)
                     }
                     is CloseChoice.Immediate -> {
-                        hand(Life.Handed(end, CloseOutcome.Immediate), choice.error)
+                        hand(Life.Handed(end, CloseOutcome.Immediate), choice.says)
                         point(end, Written.Dropped)
                     }
                 }
             }
             is Life.Flushing ->
                 when (choice) {
-                    is CloseChoice.Immediate -> hand(Life.Handed(at.end, CloseOutcome.Immediate), choice.error)
+                    is CloseChoice.Immediate -> hand(Life.Handed(at.end, CloseOutcome.Immediate), choice.says)
                     is CloseChoice.Graceful -> Unit
                 }
             is Life.Handed, is Life.Over -> Unit
@@ -234,8 +243,8 @@ internal class ConnLife(
             }
         when (flushed(flushing, now, holdsWritten)) {
             Flush.Waiting -> return Flushed.Waiting
-            Flush.Drained -> hand(Life.Handed(flushing.end, CloseOutcome.Drained), QuicError.NoError)
-            Flush.LimitReached -> hand(Life.Handed(flushing.end, CloseOutcome.LimitReached), QuicError.NoError)
+            Flush.Drained -> hand(Life.Handed(flushing.end, CloseOutcome.Drained), flushing.says)
+            Flush.LimitReached -> hand(Life.Handed(flushing.end, CloseOutcome.LimitReached), flushing.says)
         }
         return if (q.api.connIsClosed(q.handle)) Flushed.Closed else Flushed.Handed
     }
@@ -298,7 +307,7 @@ internal class ConnLife(
                 is Life.Over -> return Ending.Already
                 is Life.Running -> CloseOutcome.NotAsked
                 is Life.Handed -> at.outcome
-                is Life.Flushing -> CloseOutcome.EndedFirst(end).also { hand(Life.Handed(at.end, it), QuicError.NoError) }
+                is Life.Flushing -> CloseOutcome.EndedFirst(end).also { hand(Life.Handed(at.end, it), at.says) }
             }
         life.store(
             when (linger.afterEnd()) {
@@ -320,12 +329,35 @@ internal class ConnLife(
 
     private fun hand(
         handed: Life.Handed,
-        error: QuicError,
+        says: CloseWords,
     ) {
         life.store(handed)
-        actions.closeAsked(error)
-        if (q.api.connClose(q.handle, error) == QUICHE_OK) linger.handedToQuiche() else linger.draining()
+        actions.closeAsked(says.error)
+        if (told(says) == QUICHE_OK) linger.handedToQuiche() else linger.draining()
     }
+
+    /** quiche is given the close with its words; it copies the reason, whose memory is this call's. Memory without an address leaves the reason out. */
+    private fun told(says: CloseWords): Int {
+        val reason = says.reason.utf8Front(CloseWords.MAX_REASON_BYTES)
+        if (reason.isEmpty()) return q.api.connClose(q.handle, says.error, 0L, 0)
+        val buffer = factory.allocate(Utf8.Lenient.size(reason).bytes)
+        try {
+            buffer.writeText(reason, Utf8.Lenient)
+            return when (val made = NativeBytes.of(buffer)) {
+                is Addressed.Native -> q.api.connClose(q.handle, says.error, made.bytes.address, buffer.position())
+                is Addressed.NotAddressable -> q.api.connClose(q.handle, says.error, 0L, 0)
+            }
+        } finally {
+            buffer.freeNativeMemory()
+        }
+    }
+
+    /** The error a close this connection still has to hand quiche will carry: NO_ERROR when none is asked. */
+    fun closesWith(): QuicError =
+        when (val at = life.load()) {
+            is Life.Flushing -> at.says.error
+            is Life.Running, is Life.Handed, is Life.Over -> QuicError.NoError
+        }
 }
 
 private const val QUICHE_OK = 0

@@ -169,7 +169,9 @@ internal class SeededQuicheApi(
     override fun connClose(
         conn: QuicheConn,
         error: QuicError,
-    ): Int = seeded { delegate.connClose(conn, error) }
+        reasonAddr: Long,
+        reasonLen: Int,
+    ): Int = seeded { delegate.connClose(conn, error, reasonAddr, reasonLen) }
 
     override fun connProbePath(
         conn: QuicheConn,

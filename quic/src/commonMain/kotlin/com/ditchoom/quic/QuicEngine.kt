@@ -46,5 +46,14 @@ interface QuicEngine {
         tls: QuicTlsConfig,
         options: QuicServerOptions,
         transport: TransportConfig,
-    ): QuicServe<QuicListener>
+    ): QuicServe<QuicListener<QuicConnection>>
+
+    /** [serve], accepting 0-RTT ([EarlyData.Accepted]): every connection of the listener is an [EarlyQuicConnection]. */
+    @InternalQuicApi
+    suspend fun serveEarly(
+        at: BindTo,
+        tls: QuicTlsConfig,
+        options: QuicServerOptions,
+        transport: TransportConfig,
+    ): QuicServe<QuicListener<EarlyQuicConnection>>
 }

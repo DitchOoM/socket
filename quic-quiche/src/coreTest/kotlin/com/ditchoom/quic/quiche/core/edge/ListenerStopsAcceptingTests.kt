@@ -6,11 +6,14 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicAccept
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.acceptEachStream
@@ -25,7 +28,6 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,7 +56,7 @@ class ListenerStopsAcceptingTests {
                 val first = net.udp("first.test")
                 val second = net.udp("second.test")
                 val served =
-                    assertIs<QuicServe.Serving<QuicListener>>(
+                    assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                         serveQuicOnCore(
                             FakeDatagramChannel.over(net, serverPort),
                             platformTlsConfig(),
@@ -91,7 +93,7 @@ class ListenerStopsAcceptingTests {
                     )
                 assertIs<QuicConnect.Failed>(after, "a new client's Initial is dropped, so nothing connects: $after")
                 assertSharedPortEchoes(before, 1)
-                before.close(Shutdown.Immediate)
+                before.abort(QuicAppErrorCode(0))
                 handlers.cancel()
                 listener.closeAll()
             }
@@ -105,7 +107,7 @@ class ListenerStopsAcceptingTests {
             withContext(Dispatchers.Default) {
                 val serverPort = net.udp("chat.test", SERVER_PORT)
                 val served =
-                    assertIs<QuicServe.Serving<QuicListener>>(
+                    assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                         serveQuicOnCore(
                             FakeDatagramChannel.over(net, serverPort),
                             platformTlsConfig(),
@@ -115,7 +117,7 @@ class ListenerStopsAcceptingTests {
                     )
                 val listener = served.value
                 listener.stopAccepting()
-                assertSame(QuicAccept.Closed, listener.accept())
+                assertSame(QuicAccept.StoppedAccepting, listener.accept(Deadline.UntilClosed))
                 listener.closeAll()
             }
         }

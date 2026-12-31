@@ -23,6 +23,7 @@ import alpha21_names  # noqa: E402,F401  (registers A2 to A12)
 import alpha21_reports  # noqa: E402,F401  (registers the reports)
 import alpha21_streams  # noqa: E402,F401  (registers B9, B1 and B10)
 import alpha21_opens  # noqa: E402,F401  (registers B4 and B11)
+import alpha21_quic  # noqa: E402,F401  (registers A13, B5 to B8 and B12)
 
 SKIP_DIRS = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules", ".claude"}
 

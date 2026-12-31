@@ -2,32 +2,32 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 
 /**
  * Opens a bidirectional stream of [core] in its public shape, or answers why none was opened. Inline, as [openSending]
- * is: an open is one suspend frame, its caller's, and one boxed [StreamOpen].
+ * is: an open is one suspend frame, its caller's, and no box for its answer.
  */
 internal suspend inline fun PublicStreams.openBoth(
     core: CoreConnection,
     wait: Deadline,
-): StreamOpen<CoreBidiStream> =
+): Outcome<CoreBidiStream, StreamNotOpened> =
     core.opening(StreamKind.Bidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.Opened(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
-        { notOpened(it) },
+        { id -> Outcome.ok(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
+        { Outcome.failed(notOpened(it)) },
     )
 
 /** Opens a stream of [core] this side only sends on, in its public shape, or answers why none was opened. */
 internal suspend inline fun PublicStreams.openSending(
     core: CoreConnection,
     wait: Deadline,
-): StreamOpen<CoreSendStream> =
+): Outcome<CoreSendStream, StreamNotOpened> =
     core.opening(StreamKind.Unidirectional, wait.toDuration(), kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.Opened(sending(core.halves.openedSendOnly(id))) },
-        { notOpened(it) },
+        { id -> Outcome.ok(sending(core.halves.openedSendOnly(id))) },
+        { Outcome.failed(notOpened(it)) },
     )
 
 /** What a refused open is to its caller: the connection's end or a passed bound as a value, or a failure of the open's own, which raises. */

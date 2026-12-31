@@ -408,7 +408,7 @@ class CoreServerStartupHerdTests {
             if (probe != null) {
                 // The probe holds streams the server answered on: it closes and the server hears it, or the server's close waits out
                 // its drain for a peer that is silent.
-                api.connClose(probe.conn, QuicError.NoError)
+                api.connClose(probe.conn, QuicError.NoError, 0L, 0)
                 api.setThreadVirtualTimeNanos(network.now)
                 while (true) {
                     val length = api.connSend(probe.conn, addressOf(out), MAX_DATAGRAM, sendInfo)

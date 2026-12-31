@@ -31,13 +31,13 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.EarlyData
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
@@ -180,10 +180,18 @@ class JvmHttp3EarlyDataTest {
                 }
             val channel = HandshakeDropChannel(socket)
             val handled = Channel<Handled>(Channel.UNLIMITED)
-            val serverOptions = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
+            val serverOptions = clientOptions.forServer().forHttp3Server()
             try {
                 connectionScope {
-                    val listener = bindQuic(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+                    val listener =
+                        bindQuic(
+                            Quiche,
+                            channel,
+                            H3,
+                            tlsConfig(),
+                            EarlyData.Accepted,
+                            serverOptions,
+                        ).getOrElse { fail("not serving: $it") }
                     val serving =
                         launch {
                             listener.serve {
@@ -277,16 +285,16 @@ class JvmHttp3EarlyDataTest {
     private class KeptTicket : QuicSessionCache {
         val ticket = CompletableDeferred<QuicSessionTicket>()
 
-        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {
             this.ticket.complete(ticket)
         }
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit

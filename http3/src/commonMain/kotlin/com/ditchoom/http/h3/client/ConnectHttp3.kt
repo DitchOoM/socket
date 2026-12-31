@@ -232,10 +232,10 @@ internal suspend fun bootstrapped(
     try {
         return Outcome.ok(Http3Connection.bootstrap(scope, link, config, webTransport.routing(link, config)))
     } catch (e: CancellationException) {
-        withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
+        withContext(NonCancellable) { connection.closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Immediate) }
         throw e
     } catch (e: Http3TransportException) {
-        withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
+        withContext(NonCancellable) { connection.closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Immediate) }
         return Outcome.failed(NotOpened(TransportFailure.Connect.Unclassified(dialed, PlatformDetail.Text("HTTP/3 setup: $e")), dialed))
     }
 }

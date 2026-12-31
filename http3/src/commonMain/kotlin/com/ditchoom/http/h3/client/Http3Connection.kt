@@ -137,9 +137,11 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.acceptEachStream
+import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
@@ -1007,7 +1009,8 @@ public class Http3Connection private constructor(
      * close of a connection that ended, or is ending, is one close: a later call answers the same report. The connection's owner
      * ends it the same way.
      */
-    public suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = link.connection.close(how)
+    public suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport =
+        link.connection.closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
     internal suspend fun readResponse(

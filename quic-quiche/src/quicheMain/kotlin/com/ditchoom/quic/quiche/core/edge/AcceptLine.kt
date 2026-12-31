@@ -1,21 +1,28 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class, InternalIoApi::class, InternalQuicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Offered
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.Published
+import com.ditchoom.io.within
 import com.ditchoom.quic.AcceptQueueLength
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.quiche.core.conn.LeftUnread
 import com.ditchoom.quic.quiche.core.demux.AcceptRoom
 import com.ditchoom.quic.quiche.core.demux.LineRoom
 import com.ditchoom.quic.quiche.core.demux.WaitingBytes
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.time.Duration
 
 /**
  * What a server offered and no accept took yet: at most [length], oldest first. Each has one owner: this, or the accept that returned with it, so
@@ -103,6 +110,41 @@ internal class AcceptLine<E : Any>(
             when (val held = taken(place)) {
                 is Held.One -> return got(held.element)
                 is Held.Nobody -> Unit
+            }
+        }
+    }
+
+    /**
+     * [next], waiting at most until [until] on [clock]; [late] then. It takes outside the wait, so a time that is up as one comes loses nobody: that
+     * one is answered, or waits on for the next call. One that is there is taken whatever is left of the time.
+     */
+    suspend inline fun <R> next(
+        until: WaitEnd,
+        clock: Clock,
+        got: (E) -> R,
+        over: () -> R,
+        late: () -> R,
+    ): R {
+        while (true) {
+            // Read before the look: whatever came while there was time is found by it.
+            val left = until.left(clock)
+            val found =
+                places.nextNow(
+                    got = { place ->
+                        when (val held = taken(place)) {
+                            is Held.One -> return got(held.element)
+                            is Held.Nobody -> LineLook.Again
+                        }
+                    },
+                    over = { return over() },
+                    none = { LineLook.Nothing },
+                )
+            when (found) {
+                LineLook.Again -> Unit
+                LineLook.Nothing -> {
+                    if (left == Duration.ZERO) return late()
+                    clock.within(left, { }) { places.awaitReady() }
+                }
             }
         }
     }
@@ -200,6 +242,9 @@ internal class AcceptLine<E : Any>(
         return why
     }
 }
+
+/** What a look at the line found: a place whose connection had left, so that there may be another, or nothing. */
+internal enum class LineLook { Again, Nothing }
 
 /** What became of an offer. */
 internal enum class LineOffer {

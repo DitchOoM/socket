@@ -119,7 +119,7 @@ class FailedServeClosesItsSocketTests {
                 val sockets = OpenedSockets()
                 val served = served(stack, factory, sockets) {}
                 if (served is QuicServe.Serving) {
-                    (served.value as CoreListener).closeAll()
+                    (served.value as CoreListener<*>).closeAll()
                     break
                 }
                 assertIsPlanted(assertIs<QuicServe.Failed>(served, "buffer $nth").fault, "buffer $nth")
@@ -232,6 +232,7 @@ class FailedServeClosesItsSocketTests {
                         clock = realClock,
                         links = { NativeLinks(engine, real.probe, real.watch, real.clients) },
                     ),
+                    Serves.Confirmed,
                 ),
             )
         }

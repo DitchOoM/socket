@@ -6,8 +6,9 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.copyRemainingTo
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
@@ -290,16 +291,17 @@ sealed interface QuicResumption {
  * What a [QuicResumption.ResumeWithEarlyData] block can do: open streams and write to them. Opens wait and answer as
  * [QuicConnection]'s do; a stream opened here belongs to the block's attempt, and ends with its connection.
  */
+@MustUseReturnValues
 @SubclassOptInRequired(InternalSocketApi::class)
 interface QuicEarlyDataScope {
     /** The connection's [QuicConnection.bufferFactory]. */
     val bufferFactory: BufferFactory
 
     /** Opens a bidirectional stream, waiting as [wait] allows; what is written to it here may travel as 0-RTT. */
-    suspend fun open(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicStream>
+    suspend fun open(wait: Deadline = Deadline.UntilClosed): Outcome<QuicStream, StreamNotOpened>
 
     /** Opens a stream this side only sends on, waiting as [wait] allows; what is written to it here may travel as 0-RTT. */
-    suspend fun openUni(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicSendStream>
+    suspend fun openUni(wait: Deadline = Deadline.UntilClosed): Outcome<QuicSendStream, StreamNotOpened>
 }
 
 /** What happened to 0-RTT on a resumed connection. */

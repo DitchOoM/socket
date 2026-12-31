@@ -8,6 +8,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.acceptEachStream

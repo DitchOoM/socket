@@ -7,11 +7,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.ByteStreamOrigin
@@ -63,7 +64,7 @@ class CoreEarlyFlightTests {
     fun everyStreamTheEarlyBlockWritesArrivesAsEarlyData() =
         recordedBlocking {
             val hold = HandshakeHoldApi(platformQuicheApi())
-            val serverOptions = options.forServer().withEarlyData(ServerEarlyData.Accepted)
+            val serverOptions = options.forServer().withEarlyDataRule(EarlyDataRule.Accepted)
             val listener =
                 CoreListener(
                     coreServe(
@@ -78,6 +79,7 @@ class CoreEarlyFlightTests {
                         config = ServerConfig(clocks = realClock.clocks),
                         clock = realClock,
                     ),
+                    Serves.Early,
                 )
             val origins = Channel<ByteStreamOrigin>(Channel.UNLIMITED)
             val serving =
@@ -141,16 +143,16 @@ class CoreEarlyFlightTests {
     private class FirstTicket : QuicSessionCache {
         val issued = CompletableDeferred<QuicSessionTicket>()
 
-        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {
             issued.complete(ticket)
         }
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit

@@ -68,12 +68,12 @@ public final class com/ditchoom/io/BidiStream$DefaultImpls {
 
 public abstract interface class com/ditchoom/io/BidiStreams {
 	public abstract fun acceptEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun open (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun open$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun open-ogkYw7w (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open-ogkYw7w$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/BidiStreams$DefaultImpls {
-	public static synthetic fun open$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun open-ogkYw7w$default (Lcom/ditchoom/io/BidiStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/BudgetElapsed {
@@ -1184,7 +1184,7 @@ public abstract interface class com/ditchoom/io/StreamCode {
 	public abstract fun getEnd ()Lcom/ditchoom/outcome/EndCode;
 }
 
-public abstract interface class com/ditchoom/io/StreamNotOpened : com/ditchoom/io/StreamOpen, com/ditchoom/outcome/Failure {
+public abstract interface class com/ditchoom/io/StreamNotOpened : com/ditchoom/outcome/Failure {
 }
 
 public final class com/ditchoom/io/StreamNotOpened$ConnectionEnded : com/ditchoom/io/StreamNotOpened {
@@ -1193,8 +1193,6 @@ public final class com/ditchoom/io/StreamNotOpened$ConnectionEnded : com/ditchoo
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (Lcom/ditchoom/outcome/End;Ljava/lang/Object;)Z
 	public static final fun equals-impl0 (Lcom/ditchoom/outcome/End;Lcom/ditchoom/outcome/End;)Z
-	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static fun fold-impl (Lcom/ditchoom/outcome/End;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public static fun getKind-impl (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/outcome/FailureKind;
@@ -1208,14 +1206,9 @@ public final class com/ditchoom/io/StreamNotOpened$ConnectionEnded : com/ditchoo
 public final class com/ditchoom/io/StreamNotOpened$DeadlinePassed : com/ditchoom/io/StreamNotOpened {
 	public static final field INSTANCE Lcom/ditchoom/io/StreamNotOpened$DeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
-	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/StreamNotOpened$DefaultImpls {
-	public static fun fold (Lcom/ditchoom/io/StreamNotOpened;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/StreamNotOpened$Intercepted : com/ditchoom/io/StreamNotOpened {
@@ -1224,8 +1217,6 @@ public final class com/ditchoom/io/StreamNotOpened$Intercepted : com/ditchoom/io
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (Lcom/ditchoom/outcome/Failure;Ljava/lang/Object;)Z
 	public static final fun equals-impl0 (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/outcome/Failure;)Z
-	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static fun fold-impl (Lcom/ditchoom/outcome/Failure;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public static fun getKind-impl (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/FailureKind;
@@ -1234,30 +1225,6 @@ public final class com/ditchoom/io/StreamNotOpened$Intercepted : com/ditchoom/io
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Lcom/ditchoom/outcome/Failure;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Lcom/ditchoom/outcome/Failure;
-}
-
-public abstract interface class com/ditchoom/io/StreamOpen {
-	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/StreamOpen$DefaultImpls {
-	public static fun fold (Lcom/ditchoom/io/StreamOpen;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/StreamOpen$Opened : com/ditchoom/io/StreamOpen {
-	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/io/StreamOpen$Opened;
-	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
-	public fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public final fun getStream ()Ljava/lang/Object;
-	public fun hashCode ()I
-	public static fun hashCode-impl (Ljava/lang/Object;)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/StreamsTransport : com/ditchoom/sansio/Transport {
@@ -1321,6 +1288,7 @@ public final class com/ditchoom/io/Unclaimed {
 	public final fun isOver ()Z
 	public final fun isReady ()Z
 	public final fun next (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun nextNow (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun offer (Ljava/lang/Object;)Lcom/ditchoom/io/Offered;
 	public final fun poll (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun take (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1328,12 +1296,12 @@ public final class com/ditchoom/io/Unclaimed {
 
 public abstract interface class com/ditchoom/io/UniStreams {
 	public abstract fun acceptUniEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun openUni (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun openUni-ogkYw7w (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openUni-ogkYw7w$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/UniStreams$DefaultImpls {
-	public static synthetic fun openUni$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun openUni-ogkYw7w$default (Lcom/ditchoom/io/UniStreams;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/UnnamedFailure : java/lang/IllegalStateException {
@@ -1354,6 +1322,10 @@ public final class com/ditchoom/io/UnqueuedSends : com/ditchoom/io/ChunkedSends 
 	public fun <init> (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;)V
 	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/Utf8FrontKt {
+	public static final fun utf8Front (Ljava/lang/String;I)Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/WindowsErrnoTable {

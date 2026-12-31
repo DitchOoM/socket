@@ -9,6 +9,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
@@ -29,8 +30,6 @@ import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +45,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private val realClock = RealClock(RealTime.LoopbackSocket)
@@ -71,7 +69,7 @@ class CoreLentReleaseTests {
                     val connection = dial(shared.quic, listener.port.number)
                     assertSharedPortEchoes(connection, round)
                     assertIs<QuicSocketDrops.LentChannel>(assertIs<QuicStatsRead.Read>(connection.stats()).stats.socketDrops)
-                    connection.close(Shutdown.Immediate)
+                    connection.abort(QuicAppErrorCode(0))
                 }
             } finally {
                 handlers.cancel()
@@ -95,7 +93,7 @@ class CoreLentReleaseTests {
             try {
                 repeat(ROUNDS) { round ->
                     val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions.forServer(), memory = leakedMemory())
-                    val listener = assertIs<QuicServe.Serving<QuicListener>>(served, "round $round").value
+                    val listener = assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(served, "round $round").value
                     val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
                     val client = connectCore(realClock, shared.localAddress.port.number, loops = realClock.loops)
                     assertSharedPortEchoes(client.connection.public(), round)
@@ -120,7 +118,7 @@ class CoreLentReleaseTests {
             withContext(connection.dispatcher) {
                 val loop = currentThreadId()
                 assertTrue(onAClientLoop(), "on ${currentThreadName()}")
-                assertSame(ShutdownReport.Clean, withContext(NonCancellable) { connection.close(Shutdown.Immediate) })
+                withContext(NonCancellable) { connection.abort(QuicAppErrorCode(0)) }
                 assertTrue(claimable(channel), "the channel is free")
                 assertEquals(loop, currentThreadId(), "the caller goes on where it closed")
             }
@@ -138,7 +136,7 @@ class CoreLentReleaseTests {
                     connection.awaitEnd()
                     currentThreadName() to claimable(channel)
                 }
-            connection.close(Shutdown.Immediate)
+            connection.abort(QuicAppErrorCode(0))
             val (thread, free) = told.await()
             assertFalse(isAClientLoop(thread), "the caller's code ran on $thread")
             assertTrue(free, "the channel is free")

@@ -11,13 +11,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
-	"net"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -105,10 +106,16 @@ func serve(addr string, cert tls.Certificate) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			server.Shutdown(ctx)
+			server.Close() // a client that kept its connection open outlasts Shutdown, and the port with it
 			restart <- struct{}{}
 		})
 		fmt.Println("quic-go h3 server on udp/" + addr)
-		server.ListenAndServe()
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			// No /goaway will come to a server that never listened: say so, and try again.
+			fmt.Println("quic-go h3 server on udp/"+addr+" ended:", err)
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
 		<-restart
 	}
 }

@@ -174,5 +174,5 @@ internal fun QuicClientOptions.withTraceRing(
                         existing.capture.qlog,
                     ).withNetworkObservations(existing.capture.networkObservations)
         }
-    return withTrace(Tracing.Captured(capture))
+    return withReplay(capture)
 }

@@ -1,0 +1,2 @@
+src/ByHand.kt:15: by hand: WebTransportSession.close answers a ShutdownReport: how the session ended is awaitEnd()
+src/Streams.kt:39: by hand: a `when` over StreamOpen: open() answers an Outcome now, so fold or orReturn it

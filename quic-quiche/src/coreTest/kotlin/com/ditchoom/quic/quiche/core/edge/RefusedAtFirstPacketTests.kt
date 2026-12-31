@@ -5,14 +5,15 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.AcceptQueueLength
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.LeftUnread
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -49,14 +50,14 @@ class RefusedAtFirstPacketTests {
 
     private fun withPair(
         line: AcceptQueueLength = one,
-        earlyData: ServerEarlyData = ServerEarlyData.Refused,
+        earlyData: EarlyDataRule = EarlyDataRule.Refused,
         serverConfig: (Clocks) -> ServerConfig = { ServerConfig(clocks = it) },
         body: suspend CoroutineScope.(VirtualPair) -> Unit,
     ) = VirtualPair.with(
         options,
         tls = platformTlsConfig(),
         serverConfig = serverConfig,
-        serverOptions = { it.withAcceptQueue(line).withEarlyData(earlyData) },
+        serverOptions = { it.withAcceptQueue(line).withEarlyDataRule(earlyData) },
         body = body,
     )
 
@@ -208,12 +209,12 @@ class RefusedAtFirstPacketTests {
             pair.runUntil { pair.server.parts.connections == 0 }
             assertEquals(0, pair.server.waiting)
 
-            val accept = async { CoreListener(pair.server).accept() }
+            val accept = async { CoreListener(pair.server, Serves.Confirmed).accept(Deadline.UntilClosed) }
             pair.runFor(1.seconds)
             assertFalse(accept.isCompleted, "a connection that ended was accepted")
             val next = pair.reconnect(options)
             pair.runUntil { accept.isCompleted }
-            assertIs<QuicAccept.Accepted>(accept.await())
+            assertIs<QuicAccept.Accepted<*>>(accept.await())
             assertIs<EdgeEnd.Open>(next.connection.end())
         }
 
@@ -257,7 +258,7 @@ class RefusedAtFirstPacketTests {
     /** Offered at its 0-RTT, and its client is never heard again: its handshake fails while it waits. */
     @Test
     fun aConnectionWhoseHandshakeFailsAfterItsEarlyDataWasAcceptedIsNeverAccepted() {
-        withPair(earlyData = ServerEarlyData.Accepted) { pair ->
+        withPair(earlyData = EarlyDataRule.Accepted) { pair ->
             pair.accept()
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             val ticket = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
@@ -273,12 +274,12 @@ class RefusedAtFirstPacketTests {
             pair.runUntil(within = 60.seconds) { pair.server.parts.handshakesInProgress() == 0L }
             block.cancel()
 
-            val next = async { CoreListener(pair.server).accept() }
+            val next = async { CoreListener(pair.server, Serves.Confirmed).accept(Deadline.UntilClosed) }
             pair.runFor(1.seconds)
             assertFalse(next.isCompleted, "a connection that was never established was accepted")
             pair.reconnect(options)
             pair.runUntil { next.isCompleted }
-            assertIs<QuicAccept.Accepted>(next.await())
+            assertIs<QuicAccept.Accepted<*>>(next.await())
         }
     }
 

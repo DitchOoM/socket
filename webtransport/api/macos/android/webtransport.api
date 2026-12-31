@@ -371,10 +371,12 @@ public abstract interface class com/ditchoom/webtransport/WebTransportServerSess
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportSession : com/ditchoom/io/BidiStreams, com/ditchoom/io/UniStreams {
+	public abstract fun abort-9-OOvjc (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun abort-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun awaitDrain-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun close-9-OOvjc (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun close-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close-3byV_-8 (ILjava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close-3byV_-8$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
@@ -382,7 +384,8 @@ public abstract interface class com/ditchoom/webtransport/WebTransportSession : 
 }
 
 public final class com/ditchoom/webtransport/WebTransportSession$DefaultImpls {
-	public static synthetic fun close-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun abort-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun close-3byV_-8$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/WebTransportSessionCut : com/ditchoom/sansio/Unfinished {

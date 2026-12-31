@@ -7,7 +7,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.conn.DatagramRule
 import com.ditchoom.quic.quiche.core.conn.KeepAliveRule
 import com.ditchoom.quic.quiche.core.edge.LONGEST_PROBE_WAIT
@@ -94,7 +93,7 @@ class QuicOptionsAtTheQuicheEdgeTests {
 
     @Test
     fun aCapturedTraceInstallsTheKeyLogAndNoTraceLeavesItToTheEnvironment() {
-        val captured = base.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { })))
+        val captured = base.withReplay(QuicTraceCapture.sharing(TraceSink { }))
         assertEquals(listOf("keylog"), handed(captured).filter { it == "keylog" })
         val offInstalls =
             when (keyLogDirectory()) {

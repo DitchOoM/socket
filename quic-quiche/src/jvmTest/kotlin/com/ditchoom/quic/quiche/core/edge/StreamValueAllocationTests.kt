@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamSend

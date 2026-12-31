@@ -50,14 +50,12 @@ import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.http.quic.withHttp3Check
 import com.ditchoom.http.quic.withHttp3Only
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
@@ -504,7 +502,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                         repeat(FILLER_BYTES) { filler.writeByte(0) }
                         filler.resetForRead()
                         connectQuic(Quiche, Dial("localhost", port), H3, clientQuicOptions, connectionOptions) {
-                            val stream = assertIs<StreamOpen.Opened<QuicStream>>(open(Deadline.UntilClosed)).stream
+                            val stream = open(Deadline.UntilClosed).getOrElse { fail("no stream: $it") }
                             coroutineScope {
                                 CancelledWaitContract.aStreamsWaits(this, stream, filler)
                                 CancelledWaitContract.aConnectionsWaits(this, this@connectQuic)

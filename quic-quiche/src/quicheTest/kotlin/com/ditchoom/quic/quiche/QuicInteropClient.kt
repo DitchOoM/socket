@@ -12,6 +12,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
@@ -20,11 +21,11 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
@@ -130,7 +131,7 @@ internal interface InteropConnectionCapture {
 
     /** No trace: the platform has nowhere to keep one. */
     object None : InteropConnectionCapture {
-        override fun options(base: QuicClientOptions): QuicClientOptions = base.withTrace(qlogWrittenThrough(base.trace))
+        override fun options(base: QuicClientOptions): QuicClientOptions = base.qlogWrittenThrough()
 
         override fun keep() = Unit
 
@@ -142,11 +143,20 @@ internal interface InteropConnectionCapture {
  * These options for an endpoint whose process is killed when its test is over: a qlog the environment asks for is in its file before the
  * connection goes on. The capture that says so hears of every event and keeps none.
  */
-internal fun qlogWrittenThrough(asked: Tracing): Tracing =
+internal fun QuicClientOptions.qlogWrittenThrough(): QuicClientOptions =
     when (environmentSetting("quic.qlog.dir", "QUIC_QLOG_DIR")) {
-        EnvironmentSetting.Unset -> asked
-        is EnvironmentSetting.Value -> Tracing.Captured(QuicTraceCapture.sharing { }.withWrites(RecordingWrites.Through))
+        EnvironmentSetting.Unset -> this
+        is EnvironmentSetting.Value -> withReplay(hearsAndKeepsNothing())
     }
+
+/** The same, for a server. */
+internal fun QuicServerOptions.qlogWrittenThrough(): QuicServerOptions =
+    when (environmentSetting("quic.qlog.dir", "QUIC_QLOG_DIR")) {
+        EnvironmentSetting.Unset -> this
+        is EnvironmentSetting.Value -> withReplay(hearsAndKeepsNothing())
+    }
+
+private fun hearsAndKeepsNothing(): QuicTraceCapture = QuicTraceCapture.sharing { }.withWrites(RecordingWrites.Through)
 
 /** A response body being written to disk. */
 internal interface InteropDownload {
@@ -368,16 +378,16 @@ private suspend fun <T> InteropHost.connection(
 private class FirstTicket : QuicSessionCache {
     val issued = CompletableDeferred<QuicSessionTicket>()
 
-    override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+    override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
 
-    override fun keep(
+    override suspend fun keep(
         server: QuicSessionKey,
         ticket: QuicSessionTicket,
     ) {
         issued.complete(ticket)
     }
 
-    override fun restore(
+    override suspend fun restore(
         server: QuicSessionKey,
         ticket: QuicSessionTicket,
     ) = Unit

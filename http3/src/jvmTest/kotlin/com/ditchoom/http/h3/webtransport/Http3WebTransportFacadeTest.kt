@@ -16,8 +16,6 @@ import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
@@ -36,6 +34,7 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportAppErrorCode
@@ -44,7 +43,6 @@ import com.ditchoom.webtransport.WebTransportOptions
 import com.ditchoom.webtransport.WebTransportOrigin
 import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportRejected
-import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.connectWebTransport
@@ -101,8 +99,7 @@ class Http3WebTransportFacadeTest {
                 if (accepting) {
                     offer.accept {
                         onSession(this)
-                        acceptEach { arrival ->
-                            val stream = (arrival as Arrival.Confirmed).stream
+                        acceptEach { stream ->
                             val read = stream.read { readString() }.fold({ it }, { "" })
                             val reply = text("echo:$read")
                             try {
@@ -132,7 +129,7 @@ class Http3WebTransportFacadeTest {
                     val reply = withTimeout(10.seconds) { stream.read { readString() } }
                     assertEquals("echo:hello", reply.value())
                 } finally {
-                    assertIs<End.WeClosed>(session.close())
+                    assertEquals(ShutdownReport.Clean, session.close())
                 }
             }
         }
@@ -315,7 +312,7 @@ class Http3WebTransportFacadeTest {
     fun aStreamTheServerOpensArrivesOnIncomingUniStreamsAndEndsAtItsFin() =
         recordedBlocking {
             val server: suspend (WebTransportServerSession) -> Unit = { session ->
-                val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(session.openUni()).stream
+                val stream = session.openUni().getOrElse { fail("no stream: $it") }
                 stream.write(text("from-server"))
                 stream.closeWrite()
             }
@@ -325,8 +322,7 @@ class Http3WebTransportFacadeTest {
                     val got = CompletableDeferred<Pair<String, End>>()
                     val accepting =
                         launch {
-                            session.acceptUniEach { arrival ->
-                                val incoming = (arrival as Arrival.Confirmed).stream
+                            session.acceptUniEach { incoming ->
                                 val text = incoming.read { readString() }.value()
                                 got.complete(text to incoming.read { }.fold({ error("more bytes") }, { it as End }))
                             }
@@ -351,7 +347,7 @@ class Http3WebTransportFacadeTest {
             val sent = 40 * 1024
             val rest = CompletableDeferred<Unit>()
             val server: suspend (WebTransportServerSession) -> Unit = { session ->
-                val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(session.openUni()).stream
+                val stream = session.openUni().getOrElse { fail("no stream: $it") }
                 stream.write(text("a".repeat(sent / 2)))
                 rest.await()
                 stream.write(text("b".repeat(sent / 2)))
@@ -363,8 +359,7 @@ class Http3WebTransportFacadeTest {
                     val got = CompletableDeferred<Pair<Int, Int>>()
                     val accepting =
                         launch {
-                            session.acceptUniEach { arrival ->
-                                val incoming = (arrival as Arrival.Confirmed).stream
+                            session.acceptUniEach { incoming ->
                                 // The block takes nothing, so the next read needs one byte more than these.
                                 val held = incoming.read(atLeast = sent / 2) { remaining }.value()
                                 rest.complete(Unit)
@@ -436,13 +431,13 @@ class Http3WebTransportFacadeTest {
             val server: suspend (WebTransportServerSession) -> Unit = { session ->
                 session.acceptUniEach { arrival ->
                     var got = 0
-                    val end = (arrival as Arrival.Confirmed).stream.readEach { got += remaining.also { skip() } }
+                    val end = arrival.readEach { got += remaining.also { skip() } }
                     atServer.send(got to assertIs<End>(end))
                 }
             }
 
             suspend fun WebTransportSession.sendWhole() {
-                val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(openUni()).stream
+                val stream = openUni().getOrElse { fail("no stream: $it") }
                 val bytes = text("a".repeat(size))
                 stream.write(bytes).value()
                 bytes.freeIfNeeded()

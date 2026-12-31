@@ -767,6 +767,8 @@ internal class StubQuicheApi(
     override fun connClose(
         conn: QuicheConn,
         error: QuicError,
+        reasonAddr: Long,
+        reasonLen: Int,
     ): Int {
         closeErrors += error
         if (connCloseResult != 0) return connCloseResult

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery

@@ -12,7 +12,9 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -22,7 +24,6 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
@@ -43,7 +44,6 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
@@ -85,14 +85,12 @@ class CoreApplicationCodeTests {
             .withApplicationProtocols(listOf(ApplicationProtocol("app-code")))
             .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
-            .withTrace(
-                Tracing.Captured(
-                    QuicTraceCapture.sharing(
-                        TraceSink {
-                            probe.traced.incrementAndGet()
-                            probe.note("trace sink")
-                        },
-                    ),
+            .withReplay(
+                QuicTraceCapture.sharing(
+                    TraceSink {
+                        probe.traced.incrementAndGet()
+                        probe.note("trace sink")
+                    },
                 ),
             )
 
@@ -147,7 +145,7 @@ class CoreApplicationCodeTests {
                             }.getOrElse { fail("no stream was opened: $it") }
                         probe.note("after the open")
                         assertTrue(withTimeout(WAIT) { echoed.await() } == PAYLOAD, "the echo came back whole")
-                        client.close(Shutdown.Immediate)
+                        client.abort(QuicAppErrorCode(0))
                         serving.cancel()
                     }
                 assertIs<QuicServe.Serving<Unit>>(served)

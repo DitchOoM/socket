@@ -10,6 +10,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi

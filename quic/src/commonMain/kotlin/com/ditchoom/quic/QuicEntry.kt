@@ -1,6 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.address.Port
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ConnectionArrival
@@ -145,28 +146,33 @@ sealed interface QuicServe<out T> {
  * A bound QUIC server, from `bindQuic`. Every call suspends, never blocks a thread, and is safe from a
  * main thread.
  *
+ * [C] is what its connections are, and says whether the server accepts 0-RTT: a server bound with [EarlyData.Accepted] has
+ * [EarlyQuicConnection]s, which can hand over a stream whose bytes may be a replay; every other server has [QuicConnection]s, which cannot.
+ *
  * Its connections come either through [accept], one at a time, or through [serve], which runs a block per connection;
  * use one of the two.
  */
 @IoDsl
 @SubclassOptInRequired(InternalSocketApi::class)
-interface QuicListener {
+interface QuicListener<out C : QuicConnection> {
     /** The UDP port the listener is bound to; never 0, whatever [com.ditchoom.address.LocalPort] it was asked for. */
     val port: Port
 
     /**
-     * Waits for the next connection whose handshake completed, or whose client's 0-RTT was accepted. A call that is cancelled while it waits
+     * Waits for the next connection whose handshake completed, or whose client's 0-RTT was accepted, for as long as [wait] allows:
+     * [Deadline.UntilClosed] waits until the listener stops accepting; past a [Deadline.Within] the answer is [QuicAccept.DeadlinePassed], no
+     * connection is lost by it, and the next call goes on where this one stopped. A connection that is there already is answered whatever
+     * [wait] says, so `Deadline.Within(Duration.ZERO)` takes one without waiting. A call that is cancelled while it waits
      * takes no connection: it is there for the next one. A connection that ends while nobody accepts it is still answered when it received
      * streams or datagrams nobody read: they can be read, and then its end is told. One with nothing to read is gone a short time after its end,
      * and one whose client closes at once may never be answered, also while a call waits here: do not count accepts against connects.
      * What such ended connections hold is bounded: one that ends past the bound is let go, and the observer is told ([EndedConnectionLetGo]).
      * [QuicServerOptions.acceptQueue] has the numbers.
      *
-     * `withTimeout { accept() }` can still lose one: when the time is up as the answer comes back, `withTimeout` drops the answer. That
-     * connection stays open, with nobody to use it, until its peer closes it or its owner ends. Do not put a time limit around this call in
-     * a loop: accept in a coroutine of its own and cancel that, or use [serve].
+     * Give the time limit to [wait], never to a `withTimeout` around this call: when that one's time is up as the answer comes back, it drops the
+     * answer, and that connection stays open, with nobody to use it, until its peer closes it or its owner ends.
      */
-    suspend fun accept(): QuicAccept
+    suspend fun accept(wait: Deadline): QuicAccept<C>
 
     /**
      * Runs [handler] once for every connection, with the connection as its receiver. Each connection belongs to the owner
@@ -189,13 +195,13 @@ interface QuicListener {
      */
     suspend fun serve(
         group: (ConnectionArrival) -> ConnectionScope = { it.owner },
-        onDrain: suspend QuicConnection.() -> Unit = {},
-        handler: @IoDsl suspend QuicConnection.() -> Unit,
+        onDrain: suspend C.() -> Unit = {},
+        handler: @IoDsl suspend C.() -> Unit,
     )
 
     /**
      * Stops accepting: a new client's Initial is dropped, and [accept] answers what was offered already, then
-     * [QuicAccept.Closed]. The connections it has go on, and the port stays bound for them until their owner ends. Ends
+     * [QuicAccept.StoppedAccepting]. The connections it has go on, and the port stays bound for them until their owner ends. Ends
      * [serve] once every handler returned.
      */
     suspend fun stopAccepting()
@@ -217,12 +223,18 @@ interface QuicListener {
 }
 
 /** What a [QuicListener.accept] came to. */
-sealed interface QuicAccept {
+sealed interface QuicAccept<out C : QuicConnection> {
+    /** The next connection. */
     @Value
-    class Accepted(
-        val connection: QuicConnection,
-    ) : QuicAccept
+    class Accepted<out C : QuicConnection>(
+        val connection: C,
+    ) : QuicAccept<C> {
+        override fun toString(): String = "Accepted($connection)"
+    }
 
-    /** The listener closed: no connection comes any more. */
-    data object Closed : QuicAccept
+    /** No connection came before the call's [Deadline] passed. The listener goes on, and one that comes now is the next call's. */
+    data object DeadlinePassed : QuicAccept<Nothing>
+
+    /** The listener stopped accepting ([QuicListener.stopAccepting], or it closed): no connection comes any more. */
+    data object StoppedAccepting : QuicAccept<Nothing>
 }

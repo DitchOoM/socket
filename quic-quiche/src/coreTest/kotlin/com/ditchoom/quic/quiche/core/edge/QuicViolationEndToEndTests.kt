@@ -11,6 +11,7 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicPeerViolated
@@ -210,7 +211,7 @@ class QuicViolationEndToEndTests {
                 launch {
                     pair.client.connection
                         .public()
-                        .abort(QuicError.NoError)
+                        .abort(QuicAppErrorCode(0))
                 }
             }
         assertTrue(seen.none { it is QuicPeerViolated }, "told of a violation nobody committed: $seen")

@@ -12,10 +12,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -180,7 +182,7 @@ class ManagedFactoryTests {
         assertEquals(0L, copied, "the runs the builder made are the connection's own: adopted, not copied")
     }
 
-    private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> Outcome<S, StreamNotOpened>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

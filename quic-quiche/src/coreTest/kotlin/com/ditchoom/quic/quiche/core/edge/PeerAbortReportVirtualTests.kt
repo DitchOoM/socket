@@ -2,13 +2,13 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicUnfinished
@@ -91,7 +91,7 @@ class PeerAbortReportVirtualTests {
         assertTrue(pair.heldFrom(End.Server) > 0, "the server acknowledged what it read")
         if (acksReachTheClientFirst) pair.deliverHeldNow(End.Server) else pair.link.takeHeld(End.Server)
         pair.hold(End.Server)
-        launch { server.abort(QuicError.ApplicationError(CLOSE_CODE)) }
+        launch { server.abort(QuicAppErrorCode(CLOSE_CODE)) }
         pair.runUntil { pair.heldFrom(End.Server) > 0 }
         pair.release(End.Server)
         var report: ShutdownReport? = null

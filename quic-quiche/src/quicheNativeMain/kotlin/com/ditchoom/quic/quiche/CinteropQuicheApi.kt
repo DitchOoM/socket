@@ -1019,13 +1019,15 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
     override fun connClose(
         conn: QuicheConn,
         error: QuicError,
+        reasonAddr: Long,
+        reasonLen: Int,
     ): Int =
         quiche_conn_close(
             conn.handle.toCPointer()!!,
             error is QuicError.ApplicationError,
             error.closeCode().convert(),
-            null,
-            0.convert(),
+            reasonAddr.toCPointer(),
+            reasonLen.convert(),
         ).toInt()
 
     override fun connSetQlogPath(

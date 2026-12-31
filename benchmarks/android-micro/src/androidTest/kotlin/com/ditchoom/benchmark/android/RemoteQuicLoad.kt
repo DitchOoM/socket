@@ -15,9 +15,7 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -234,16 +232,14 @@ class RemoteQuicLoad {
         private val keys = File(dir, "$name.keys")
 
         fun options(base: QuicClientOptions): QuicClientOptions =
-            base.withTrace(
-                Tracing.Captured(
-                    QuicTraceCapture.minting({
-                        QuicConnectionCapture(
-                            sink = TraceSink { lines.add(it.toString()) },
-                            qlog = QlogTarget.File(pathTo(qlog.absolutePath)),
-                            trafficSecrets = TrafficSecretsLog.File(pathTo(keys.absolutePath)),
-                        )
-                    }, QlogDeclaration.NotBudgeted),
-                ),
+            base.withReplay(
+                QuicTraceCapture.minting({
+                    QuicConnectionCapture(
+                        sink = TraceSink { lines.add(it.toString()) },
+                        qlog = QlogTarget.File(pathTo(qlog.absolutePath)),
+                        trafficSecrets = TrafficSecretsLog.File(pathTo(keys.absolutePath)),
+                    )
+                }, QlogDeclaration.NotBudgeted),
             )
 
         fun keep() {

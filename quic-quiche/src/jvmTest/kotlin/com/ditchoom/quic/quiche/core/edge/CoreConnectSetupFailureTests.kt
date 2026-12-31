@@ -9,7 +9,6 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.QuicheConn
@@ -157,7 +156,7 @@ class CoreConnectSetupFailureTests {
                                 identity = Host("localhost"),
                                 options =
                                     coreTestOptions
-                                        .withTrace(Tracing.Captured(capture)),
+                                        .withReplay(capture),
                                 factory = factory,
                                 api = api,
                                 deadline = ConnectDeadline.after(10.seconds, realClock.clocks),

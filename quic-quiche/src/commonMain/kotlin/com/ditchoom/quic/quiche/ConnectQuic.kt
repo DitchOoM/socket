@@ -66,7 +66,7 @@ internal suspend fun serveQuic(
     options: QuicServerOptions,
     at: BindTo = BindTo.Ephemeral,
     transport: TransportConfig = TransportConfig.Default,
-): QuicServe<QuicListener> = coreServe(at, tls, options, transport)
+): QuicServe<QuicListener<QuicConnection>> = coreServe(at, tls, options, transport)
 
 /** [serveQuic], then [block] with the listener, which closes when [block] ends. */
 internal suspend fun <R> serveQuic(
@@ -74,7 +74,7 @@ internal suspend fun <R> serveQuic(
     options: QuicServerOptions,
     at: BindTo = BindTo.Ephemeral,
     transport: TransportConfig = TransportConfig.Default,
-    block: suspend (QuicListener) -> R,
+    block: suspend (QuicListener<QuicConnection>) -> R,
 ): QuicServe<R> = coreServe(at, tls, options, transport, block)
 
 /**
@@ -108,4 +108,4 @@ internal suspend fun serveQuic(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
-): QuicServe<QuicListener> = coreServeOver(channel, tls, options, transport)
+): QuicServe<QuicListener<QuicConnection>> = coreServeOver(channel, tls, options, transport)

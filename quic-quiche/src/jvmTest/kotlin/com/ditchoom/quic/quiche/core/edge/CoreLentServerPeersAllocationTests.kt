@@ -9,6 +9,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -61,7 +62,7 @@ class CoreLentServerPeersAllocationTests {
                                 bufferFactory = BufferPool.io,
                             ).shareQuic(demux)
                     val listener =
-                        assertIs<QuicServe.Serving<QuicListener>>(
+                        assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                             serveQuicOnCore(shared.quic, platformTlsConfig(), on.forServer()),
                         ).value
                     val echoing =

@@ -13,7 +13,6 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.Qlog
 import com.ditchoom.quic.quiche.core.conn.QlogWay
@@ -161,7 +160,7 @@ class CaptureMemoryTests {
                 ): PlatformBuffer = throw planted
             }
         val writes = memoryOfItsOwn(refusing)
-        val options = QuicClientOptions.Default.withTrace(Tracing.Captured(QuicTraceCapture.sharing { }.withWrites(writes)))
+        val options = QuicClientOptions.Default.withReplay(QuicTraceCapture.sharing { }.withWrites(writes))
         val refused = assertIs<TraceMemory.Made.Refused>(traceRecorderFor(options, Clocks.System))
         assertEquals(QuicRefusal.CaptureMemory(writes.memory, QuicRefusal.CaptureMemory.Why.FactoryThrew(planted)), refused.refusal)
         assertEquals(0, live(writes))

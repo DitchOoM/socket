@@ -15,6 +15,7 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
@@ -47,7 +48,6 @@ import com.ditchoom.transport.DialRefusal
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -73,7 +73,7 @@ class CoreDialCheckTests {
     private val loopback = IpAddress("127.0.0.1")
     private val refused = IpAddress("192.0.2.1")
 
-    private suspend fun serving(block: suspend (QuicListener) -> Unit) {
+    private suspend fun serving(block: suspend (QuicListener<QuicConnection>) -> Unit) {
         val at = BindTo.at(loopback, LocalPort.Ephemeral)
         assertIs<QuicServe.Serving<Unit>>(
             serveQuicOnCore(at, platformTlsConfig(), options.forServer(), memory = leakedMemory()) { block(it) },
@@ -110,7 +110,7 @@ class CoreDialCheckTests {
                 val lost = assertIs<QuicCandidateLoss.HandshakeFailed>(race.lost.single())
                 assertIs<TransportFailure.Connect.NotAllowed>(assertIs<TransportException>(lost.error).failure)
                 assertEquals(listOf(refused, loopback), asked.value)
-                connected.value.close(Shutdown.Immediate)
+                connected.value.abort(QuicAppErrorCode(0))
             }
         }
 

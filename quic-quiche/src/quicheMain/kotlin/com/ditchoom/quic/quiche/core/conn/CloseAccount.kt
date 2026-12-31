@@ -8,7 +8,6 @@ import com.ditchoom.quic.PacketCounts
 import com.ditchoom.quic.PacketNumbers
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamUnfinished
-import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.info
 
@@ -25,13 +24,6 @@ internal inline fun <T> ConnParts.handing(
     val wasHanded = life.view() is Life.Handed
     return step().also { if (!wasHanded && life.view() is Life.Handed) issuedClose(error) }
 }
-
-/** The error the CONNECTION_CLOSE a [choice] hands quiche carries: a graceful close ends with NO_ERROR. */
-internal fun errorHanded(choice: CloseChoice): QuicError =
-    when (choice) {
-        is CloseChoice.Graceful -> QuicError.NoError
-        is CloseChoice.Immediate -> choice.error
-    }
 
 /** A close of [error] was handed to quiche, which has written none of it yet. */
 internal fun ConnParts.issuedClose(error: QuicError) {

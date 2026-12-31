@@ -8,11 +8,11 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork

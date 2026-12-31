@@ -28,7 +28,6 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -84,16 +83,14 @@ internal val acceptingClientOptions = coreTestOptions.withIncomingStreams(Incomi
 
 /**
  * The client's own word that its connection ended, for a test that must act once a peer's close was received rather
- * than after a delay: [tracing] records the connection onto a sink that completes [ended] at its Closed phase, which the
+ * than after a delay: [capture] records the connection onto a sink that completes [ended] at its Closed phase, which the
  * connection publishes only after its end is set. One per connection.
  */
 internal class EndSeen {
     val ended = CompletableDeferred<Unit>()
 
-    val tracing: Tracing =
-        Tracing.Captured(
-            QuicTraceCapture.sharing(TraceSink { event -> if (event is TraceEvent.State && event.name == CLOSED) ended.complete(Unit) }),
-        )
+    val capture: QuicTraceCapture =
+        QuicTraceCapture.sharing(TraceSink { event -> if (event is TraceEvent.State && event.name == CLOSED) ended.complete(Unit) })
 
     private companion object {
         val CLOSED = ConnectionPhase.Closed::class.qualifiedName

@@ -40,8 +40,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.withSession
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
@@ -73,6 +71,7 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.webtransport.WebTransportAnswer
@@ -179,12 +178,12 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
 
     /** Runs [block] on the first of [each]'s streams and answers its value; the session stays open. */
     private suspend fun <S, T> onFirst(
-        each: suspend (suspend (Arrival<S>) -> Unit) -> End,
+        each: suspend (suspend (S) -> Unit) -> End,
         block: suspend (S) -> T,
     ): T =
         coroutineScope {
             val first = CompletableDeferred<T>()
-            val accepting = launch { each { first.complete(block((it as Arrival.Confirmed).stream)) } }
+            val accepting = launch { each { first.complete(block(it)) } }
             try {
                 withTimeout(5.seconds.scaled) { first.await() }
             } finally {
@@ -198,11 +197,9 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             it.send.writeLast("echo:${it.receive.readText().text}")
         }
 
-    private suspend fun WebTransportSession.openedStream(): WebTransportStream =
-        (open() as? StreamOpen.Opened)?.stream ?: fail("no stream opened")
+    private suspend fun WebTransportSession.openedStream(): WebTransportStream = open().getOrElse { fail("no stream opened") }
 
-    private suspend fun WebTransportSession.openedSend(): WebTransportSendStream =
-        (openUni() as? StreamOpen.Opened)?.stream ?: fail("no stream opened")
+    private suspend fun WebTransportSession.openedSend(): WebTransportSendStream = openUni().getOrElse { fail("no stream opened") }
 
     private suspend fun ended(session: CompletableDeferred<End>): End = withTimeout(5.seconds.scaled) { session.await() }
 
@@ -523,7 +520,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     onWebTransport = { offer -> offer.accept { serverEnd.complete(awaitEnd()) } },
                 ) {
                     withSession(request) {
-                        assertEquals<EndCode>(RawCode(42), assertIs<End.WeClosed>(close(WebTransportAppErrorCode(42u), "all done")).code)
+                        assertEquals(ShutdownReport.Clean, close(WebTransportAppErrorCode(42u), "all done"))
+                        assertEquals<EndCode>(RawCode(42), assertIs<End.WeClosed>(awaitEnd()).code)
                         // Held until the capsule and FIN have reached the server, the condition asserted below.
                         assertPeerClosed(42, "all done", ended(serverEnd))
                     }.session()
@@ -566,7 +564,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         assertEquals(Outcome.Ok, withTimeout(5.seconds.scaled) { awaitDrain() })
                         // The peer's drain asks; it does not close.
                         assertSame(SessionState.Draining, core.state())
-                        assertIs<End.WeClosed>(close(reason = "drained, closing"))
+                        assertEquals(ShutdownReport.Clean, close(reason = "drained, closing"))
                         assertPeerClosed(0, "drained, closing", ended(serverEnd))
                     }.session()
                 }
@@ -865,8 +863,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     webTransport = on,
                     onWebTransport = { offer ->
                         offer.accept {
-                            acceptEach { arrival ->
-                                val stream = (arrival as Arrival.Confirmed).stream
+                            acceptEach { stream ->
                                 stream.receive.read(atLeast = 4) { readInt() }.fold({ asked ->
                                     stream.send.write(asked + 1, Number).fold({ }, { })
                                 }, { })

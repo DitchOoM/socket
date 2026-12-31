@@ -109,18 +109,15 @@ Allocate send buffers from the connection's `bufferFactory` (defaults to `Buffer
 
 #### Trace capture & retrace
 
-A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `trace` of the QUIC options to `Tracing.Captured` (marked `@ExperimentalSansIoApi`: opt in to use it). It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
+A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — with `withReplay(capture)` of the QUIC options (marked `@ExperimentalSansIoApi`: opt in to use it). It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
 
 ```kotlin
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.trace.TraceSink
 import java.io.File
 
 val out = File("captured.trace").bufferedWriter()
-val opts = QuicClientOptions.Default.withTrace(
-    Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> out.write(event.toString() + "\n") })),
-)
+val opts = QuicClientOptions.Default.withReplay(QuicTraceCapture.sharing(TraceSink { event -> out.write(event.toString() + "\n") }))
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
@@ -162,13 +159,7 @@ connectHttp3(Quiche, Origin.Https("example.com", 443)) {
 // WebTransport session with its own multiplexed streams + datagrams; the same call in a browser, with its engine
 connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { // this: WebTransportSession
     datagrams.send("ping".toReadBuffer())
-    acceptEach { arrival ->
-        when (arrival) {
-            is Arrival.Confirmed -> arrival.stream.readEach { readInto(out) }
-            // Sent before the handshake was done, so a recording of it could be played again: wait until it is.
-            is Arrival.Early -> arrival.confirmed().fold({ it.readEach { readInto(out) } }, { println("the session ended first: $it") })
-        }
-    }
+    acceptEach { stream -> stream.readEach { readInto(out) } }
 }
 ```
 

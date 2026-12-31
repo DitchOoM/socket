@@ -11,6 +11,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.NoTrustAnchorsException
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
@@ -30,6 +31,7 @@ import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
 import com.ditchoom.quic.quiche.core.edge.CoreQuicConnection
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
+import com.ditchoom.quic.quiche.core.edge.Serves
 import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.core.edge.connectOverLent
 import com.ditchoom.quic.quiche.core.edge.publicEnd
@@ -85,18 +87,37 @@ internal suspend fun serveQuicOnCore(
     options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
     memory: BufferFactory = transport.quicBufferFactory(),
-): QuicServe<QuicListener> =
+): QuicServe<QuicListener<QuicConnection>> = servedOnCore(Serves.Confirmed, at, tls, options, transport, memory)
+
+/** [serveQuicOnCore], accepting 0-RTT: every connection of the listener is an [EarlyQuicConnection]. */
+internal suspend fun serveEarlyQuicOnCore(
+    at: BindTo,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
+): QuicServe<QuicListener<EarlyQuicConnection>> = servedOnCore(Serves.Early, at, tls, options, transport, memory)
+
+private suspend fun <C : QuicConnection> servedOnCore(
+    serves: Serves<C>,
+    at: BindTo,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig,
+    memory: BufferFactory,
+): QuicServe<QuicListener<C>> =
     when (val wanted = at.address) {
         is BindAddress.AnyAddress ->
             when (wanted.stack) {
-                Stack.Dual -> servedOnBothHalves(at, tls, options, transport, memory)
-                Stack.V4Only, Stack.V6Only -> served(at, tls, options, transport, memory)
+                Stack.Dual -> servedOnBothHalves(serves, at, tls, options, transport, memory)
+                Stack.V4Only, Stack.V6Only -> served(serves, at, tls, options, transport, memory)
             }
-        is BindAddress.Loopback -> served(at, tls, options, transport, memory)
+        is BindAddress.Loopback -> served(serves, at, tls, options, transport, memory)
         // `::` and `0.0.0.0` named as an address are the wildcard all the same: a dual-stack socket binds either as `::`.
         is BindAddress.At ->
             if (wanted.address.isUnspecified()) {
                 servedOnBothHalves(
+                    serves,
                     at,
                     tls,
                     options,
@@ -104,7 +125,7 @@ internal suspend fun serveQuicOnCore(
                     memory,
                 )
             } else {
-                served(at, tls, options, transport, memory)
+                served(serves, at, tls, options, transport, memory)
             }
     }
 
@@ -118,13 +139,14 @@ private fun IpAddress.isUnspecified(): Boolean =
  * A serve on the dual-stack wildcard at [at] whose IPv4 half no other socket holds: the port is drawn from the IPv4 table first, and drawn
  * again, a bounded number of times, when the IPv6 half of a drawn port turns out to be taken.
  */
-private suspend fun servedOnBothHalves(
+private suspend fun <C : QuicConnection> servedOnBothHalves(
+    serves: Serves<C>,
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
     memory: BufferFactory,
-): QuicServe<QuicListener> {
+): QuicServe<QuicListener<C>> {
     val requested =
         when (val p = at.port) {
             LocalPort.Ephemeral -> 0
@@ -146,29 +168,30 @@ private suspend fun servedOnBothHalves(
             }
         // A port nobody drew (0, on a kernel that does not probe) is the system's own pick at the bind.
         val on = if (bindPort == 0) LocalPort.Ephemeral else LocalPort.At(Port(bindPort))
-        val served = served(BindTo(at.address, on), tls, options, transport, memory)
+        val served = served(serves, BindTo(at.address, on), tls, options, transport, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
 }
 
-private fun inUse(served: QuicServe<QuicListener>): Boolean {
+private fun inUse(served: QuicServe<*>): Boolean {
     val failed = served as? QuicServe.Failed ?: return false
     val fault = failed.fault as? QuicSocketFault.OpenRefused ?: return false
     val refused = fault.thrown as? NativeSocketRefusal ?: return false
     return refused.refusal == SocketRefusal.EAddrInUse
 }
 
-private suspend fun served(
+private suspend fun <C : QuicConnection> served(
+    serves: Serves<C>,
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
     memory: BufferFactory,
-): QuicServe<QuicListener> = servedOrWhyNot { serveOnTheCore(at, tls, options, memory, transport) }
+): QuicServe<QuicListener<C>> = servedOrWhyNot { serveOnTheCore(serves, at, tls, options, memory, transport) }
 
 /** A serve on the core, its every outcome a value: the listener, the refused option, or the socket that could not be opened. */
-internal suspend fun servedOrWhyNot(serve: suspend () -> QuicServe<QuicListener>): QuicServe<QuicListener> =
+internal suspend fun <C : QuicConnection> servedOrWhyNot(serve: suspend () -> QuicServe<QuicListener<C>>): QuicServe<QuicListener<C>> =
     try {
         serve()
     } catch (refused: QuicRefusedException) {
@@ -190,7 +213,7 @@ internal suspend fun <R> serveQuicOnCore(
     options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
     memory: BufferFactory = transport.quicBufferFactory(),
-    block: suspend (QuicListener) -> R,
+    block: suspend (QuicListener<QuicConnection>) -> R,
 ): QuicServe<R> =
     when (val serving = serveQuicOnCore(at, tls, options, transport, memory)) {
         is QuicServe.NotServing -> serving
@@ -272,7 +295,19 @@ internal suspend fun serveQuicOnCore(
     options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
     memory: BufferFactory = transport.quicBufferFactory(),
-): QuicServe<QuicListener> = servedOrWhyNot { serveOverLent(channel, tls, options, memory.stagedIfManaged(), transport) }
+): QuicServe<QuicListener<QuicConnection>> =
+    servedOrWhyNot { serveOverLent(Serves.Confirmed, channel, tls, options, memory.stagedIfManaged(), transport) }
+
+/** [serveQuicOnCore] over [channel], accepting 0-RTT. */
+@OptIn(ExperimentalDatagramApi::class)
+internal suspend fun serveEarlyQuicOnCore(
+    channel: AnyPeerDatagramChannel,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
+): QuicServe<QuicListener<EarlyQuicConnection>> =
+    servedOrWhyNot { serveOverLent(Serves.Early, channel, tls, options, memory.stagedIfManaged(), transport) }
 
 /** A connect on the core, its every outcome a value; see [connected]. */
 internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnection>): QuicConnect<CoreQuicConnection> =

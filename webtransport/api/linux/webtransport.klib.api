@@ -33,7 +33,7 @@ abstract interface com.ditchoom.webtransport/WebTransportSendStream : com.ditcho
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportServerSession : com.ditchoom.webtransport/WebTransportSession { // com.ditchoom.webtransport/WebTransportServerSession|null[0]
-    abstract fun drain(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportServerSession.drain|drain(){}[0]
+    abstract fun drain(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/End> // com.ditchoom.webtransport/WebTransportServerSession.drain|drain(){}[0]
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportSession : com.ditchoom.io/BidiStreams<com.ditchoom.webtransport/WebTransportStream>, com.ditchoom.io/UniStreams<com.ditchoom.webtransport/WebTransportSendStream, com.ditchoom.webtransport/WebTransportReceiveStream> { // com.ditchoom.webtransport/WebTransportSession|null[0]
@@ -46,9 +46,10 @@ abstract interface com.ditchoom.webtransport/WebTransportSession : com.ditchoom.
     abstract val protocol // com.ditchoom.webtransport/WebTransportSession.protocol|{}protocol[0]
         abstract fun <get-protocol>(): com.ditchoom.webtransport/WebTransportProtocol // com.ditchoom.webtransport/WebTransportSession.protocol.<get-protocol>|<get-protocol>(){}[0]
 
-    abstract suspend fun awaitDrain(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportSession.awaitDrain|awaitDrain(){}[0]
+    abstract suspend fun abort(com.ditchoom.webtransport/WebTransportAppErrorCode, kotlin/String = ...) // com.ditchoom.webtransport/WebTransportSession.abort|abort(com.ditchoom.webtransport.WebTransportAppErrorCode;kotlin.String){}[0]
+    abstract suspend fun awaitDrain(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/End> // com.ditchoom.webtransport/WebTransportSession.awaitDrain|awaitDrain(){}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportSession.awaitEnd|awaitEnd(){}[0]
-    abstract suspend fun close(com.ditchoom.webtransport/WebTransportAppErrorCode = ..., kotlin/String = ...): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportSession.close|close(com.ditchoom.webtransport.WebTransportAppErrorCode;kotlin.String){}[0]
+    abstract suspend fun close(com.ditchoom.webtransport/WebTransportAppErrorCode = ..., kotlin/String = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.webtransport/WebTransportSession.close|close(com.ditchoom.webtransport.WebTransportAppErrorCode;kotlin.String;kotlin.time.Duration){}[0]
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportStream : com.ditchoom.io/BidiStream, com.ditchoom.io/ResettableSendStream<com.ditchoom.webtransport/WebTransportAppErrorCode>, com.ditchoom.io/StoppableReceiveStream<com.ditchoom.webtransport/WebTransportAppErrorCode> { // com.ditchoom.webtransport/WebTransportStream|null[0]

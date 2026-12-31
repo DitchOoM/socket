@@ -23,7 +23,6 @@ import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.WorkEnd
@@ -225,8 +224,8 @@ fun memoryStreamPair(): Pair<MemoryStream, MemoryStream> {
 
 /**
  * Two ends of one in-memory connection, [local] and [remote], each opening streams the other accepts. A stream opened while
- * the handshake is not complete ([completeHandshake]) arrives [Arrival.Early]; one opened after it arrives
- * [Arrival.Confirmed]. [closedByLocal] ends the connection from [local]: [local] sees [End.WeClosed] and [remote] [End.PeerClosed]
+ * the handshake is not complete ([completeHandshake]) arrives [Arrival.Early] at [MemoryStreamHost.acceptEachEarly], and at
+ * [MemoryStreamHost.acceptEach] once the handshake is; one opened after it arrives [Arrival.Confirmed]. [closedByLocal] ends the connection from [local]: [local] sees [End.WeClosed] and [remote] [End.PeerClosed]
  * (accepting returns that end, later opens fail with it, a waiting [Arrival.Early.confirmed] fails with it, and so do the reads and writes
  * of a stream that was open: a read after what was written before). There is no
  * stream limit, so an open never waits.
@@ -338,35 +337,50 @@ class MemoryStreamHost internal constructor(
     private fun <S> arrival(stream: S): Arrival<S> =
         if (connection.isShaken()) Arrival.Confirmed(stream) else Early(stream, connection, this)
 
-    override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
+    override suspend fun open(wait: Deadline): Outcome<MemoryStream, StreamNotOpened> {
         // bound not used: memory has room for every stream
         val over = connection.ending()
-        if (over is Ending.Ended) return StreamNotOpened.ConnectionEnded(connection.endFor(this))
+        if (over is Ending.Ended) return Outcome.failed(StreamNotOpened.ConnectionEnded(connection.endFor(this)))
         val (mine, theirs) = memoryStreamPair()
         connection.carries(this, mine.send)
         connection.carries(peer, theirs.send)
         peer.inboundBidi.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))
-        return StreamOpen.Opened(mine)
+        return Outcome.ok(mine)
     }
 
-    override suspend fun acceptEach(each: suspend (Arrival<MemoryStream>) -> Unit): End =
+    override suspend fun acceptEach(each: suspend (MemoryStream) -> Unit): End = acceptEachEarly { confirmed(it, each) }
+
+    /** As [acceptEach], at once: a stream opened before the handshake is handed over as [Arrival.Early]. */
+    suspend fun acceptEachEarly(each: suspend (Arrival<MemoryStream>) -> Unit): End =
         acceptFrom(inboundBidi, each) { stream, how ->
             stream.stop(LEFT_BY_ITS_BLOCK)
             stream.send.leave(how)
         }
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<MemorySendStream> {
+    override suspend fun openUni(wait: Deadline): Outcome<MemorySendStream, StreamNotOpened> {
         // bound not used: memory has room for every stream
         val over = connection.ending()
-        if (over is Ending.Ended) return StreamNotOpened.ConnectionEnded(connection.endFor(this))
+        if (over is Ending.Ended) return Outcome.failed(StreamNotOpened.ConnectionEnded(connection.endFor(this)))
         val pipe = MemoryPipe()
         val theirs = MemoryReceiveStream(pipe)
         peer.inboundUni.offer(Incoming.Arrived(theirs, peer.arrival(theirs)))
-        return StreamOpen.Opened(MemorySendStream(pipe).also { connection.carries(this, it) })
+        return Outcome.ok(MemorySendStream(pipe).also { connection.carries(this, it) })
     }
 
-    override suspend fun acceptUniEach(each: suspend (Arrival<MemoryReceiveStream>) -> Unit): End =
+    override suspend fun acceptUniEach(each: suspend (MemoryReceiveStream) -> Unit): End = acceptUniEachEarly { confirmed(it, each) }
+
+    /** As [acceptEachEarly], for the receive-only streams. */
+    suspend fun acceptUniEachEarly(each: suspend (Arrival<MemoryReceiveStream>) -> Unit): End =
         acceptFrom(inboundUni, each) { stream, _ -> stream.stop(LEFT_BY_ITS_BLOCK) }
+
+    /** Runs [each] on the stream of [arrival] once its handshake is complete; the connection that ended first has none to give. */
+    private suspend fun <S> confirmed(
+        arrival: Arrival<S>,
+        each: suspend (S) -> Unit,
+    ) = when (arrival) {
+        is Arrival.Confirmed -> each(arrival.stream)
+        is Arrival.Early -> arrival.confirmed().fold({ each(it) }, { })
+    }
 
     private suspend fun <S> acceptFrom(
         inbound: Unclaimed<Incoming<S>>,

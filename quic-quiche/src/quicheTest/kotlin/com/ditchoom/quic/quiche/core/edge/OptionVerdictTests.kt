@@ -10,7 +10,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -168,7 +167,7 @@ class OptionVerdictTests {
         for (declaration in listOf(QlogDeclaration.NotBudgeted, QlogDeclaration.Budgeted)) {
             val trace =
                 QuicTraceCapture.minting({ throw AssertionError("a declaration is judged without the factory") }, declaration)
-            assertHonoured(verdictOn(base.withTrace(Tracing.Captured(trace)), StandbySource.None))
+            assertHonoured(verdictOn(base.withReplay(trace), StandbySource.None))
         }
     }
 

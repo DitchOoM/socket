@@ -6,9 +6,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside

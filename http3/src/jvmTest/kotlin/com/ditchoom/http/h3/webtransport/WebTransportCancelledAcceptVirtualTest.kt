@@ -20,7 +20,6 @@ import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.queue
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -28,6 +27,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -56,6 +56,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -104,7 +105,7 @@ class WebTransportCancelledAcceptVirtualTest {
         private val accepts = ArrayList<Job>()
 
         fun accepting(each: suspend (WebTransportStream) -> Unit = { }): Job =
-            scope.launch(lane) { server.acceptEach { each(it.stream()) } }.also { accepts += it }
+            scope.launch(lane) { server.acceptEach(each) }.also { accepts += it }
 
         /** Also after a failed test: an accept that still waits would keep the pair's scope open. */
         fun end() {
@@ -128,18 +129,12 @@ class WebTransportCancelledAcceptVirtualTest {
             before: suspend () -> Unit,
         ) {
             scope.launch {
-                val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(client.open()).stream
+                val stream = client.open().getOrElse { fail("no stream: $it") }
                 stream.send.closeWrite().fold({ }, { error("$it") })
                 before()
                 end.complete(stream.receive.readEach { heard += remaining.also { skip() } })
             }
         }
-
-        private suspend fun com.ditchoom.io.Arrival<WebTransportStream>.stream() =
-            when (this) {
-                is com.ditchoom.io.Arrival.Confirmed -> stream
-                is com.ditchoom.io.Arrival.Early -> confirmed().fold({ it }, { error("$it") })
-            }
     }
 
     private fun run(test: suspend Rig.() -> Unit) =
@@ -388,8 +383,7 @@ class WebTransportCancelledAcceptVirtualTest {
             var finishing = false
             scope.launch(lane) {
                 try {
-                    server.acceptEach { arrival ->
-                        val stream = (arrival as com.ditchoom.io.Arrival.Confirmed).stream
+                    server.acceptEach { stream ->
                         repeat(5) { stream.send.write { repeat(1_000) { writeInt(it) } }.fold({ }, { why -> error("$why") }) }
                         coroutineScope {
                             launch {

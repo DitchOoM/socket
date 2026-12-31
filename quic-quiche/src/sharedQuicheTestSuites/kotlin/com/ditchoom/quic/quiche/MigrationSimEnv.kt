@@ -9,7 +9,6 @@ import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.SocketAddressCodec
@@ -47,14 +46,12 @@ internal fun migrationSimOptions(
     idleTimeout: IdleTimeout = (IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout,
     keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     migration: ClientMigration = ClientMigration.Never,
-    trace: Tracing = Tracing.Off,
 ): QuicClientOptions =
     QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("migsim")))
         .withCertificateCheck(QuicCertificateCheck.Skipped)
         .withIdleTimeout(idleTimeout)
         .withMigration(migration)
-        .withTrace(trace)
         .withKeepAlive(keepAlive)
 
 /**

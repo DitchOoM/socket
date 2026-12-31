@@ -13,6 +13,7 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
@@ -24,7 +25,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.forServer
@@ -100,7 +100,7 @@ class CoreEarlyEdgeTests {
             .withMigration(ClientMigration.Never)
             .withDatagrams(DatagramSupport.Enabled())
 
-    private val serverOptions = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted)
+    private val serverOptions = clientOptions.forServer().withEarlyDataRule(EarlyDataRule.Accepted)
 
     /** What a handler saw of one datagram: its bytes, and whether the client's Finished was held as it arrived. */
     private data class SeenDatagram(
@@ -208,7 +208,11 @@ class CoreEarlyEdgeTests {
     fun aServerWithDefaultOptionsHandsAConnectionOverAt0RttWhenItsClientPresentsNoCertificate() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                val defaults = QuicServerOptions.Default.withApplicationProtocols(listOf(PROTOCOL)).withEarlyData(ServerEarlyData.Accepted)
+                val defaults =
+                    QuicServerOptions.Default
+                        .withApplicationProtocols(
+                            listOf(PROTOCOL),
+                        ).withEarlyDataRule(EarlyDataRule.Accepted)
                 withHeldServer(defaults) { server, hold ->
                     val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
                     val serving =

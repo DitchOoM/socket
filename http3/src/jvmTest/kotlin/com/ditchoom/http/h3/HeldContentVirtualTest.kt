@@ -41,9 +41,9 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
@@ -554,7 +554,7 @@ class HeldContentVirtualTest {
                 pair.runs(5.seconds)
                 assertFalse(app.over.isCompleted)
                 assertTrue(app.got < whole.inWholeBytes / 2, "the lane waits for the reader")
-                launch { served.abort(QuicError.ApplicationError(Http3ErrorCode.NO_ERROR)) }
+                launch { served.abort(QuicAppErrorCode(Http3ErrorCode.NO_ERROR)) }
                 pair.until { app.over.isCompleted }
                 assertEquals(whole.inWholeBytes, app.got)
                 assertEquals(End.PeerFinished, app.over.await())

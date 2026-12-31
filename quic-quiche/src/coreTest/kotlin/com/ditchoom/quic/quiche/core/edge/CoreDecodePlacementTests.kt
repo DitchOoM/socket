@@ -21,6 +21,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite

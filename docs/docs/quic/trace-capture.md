@@ -37,12 +37,11 @@ decode a persisted trace back into events, and `parse(e.toString()) == e` holds 
 
 ## Enabling capture on a client
 
-Set the options' `trace` to `Tracing.Captured(capture)` (it is `Tracing.Off` by default). The engine then wraps the connection's UDP channels
+Give the options `withReplay(capture)` (nothing is recorded by default). The engine then wraps the connection's UDP channels
 in a recording decorator and mirrors state/error/stats transitions onto your sink.
 
 ```kotlin
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.NetworkObservations
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.trace.TraceEvent
@@ -63,7 +62,7 @@ connectQuic(
     Quiche,
     Dial("example.com", 443),
     Alpn("myproto"),
-    QuicClientOptions.Default.withTrace(Tracing.Captured(capture)),
+    QuicClientOptions.Default.withReplay(capture),
     TransportConfig.Default.withConnectTimeout(15.seconds),
 ) {
     openStream {
@@ -107,7 +106,7 @@ val capture = QuicTraceCapture.perConnection {
     TraceSink { event -> writer.write(event.toString() + "\n") }
 }
 
-bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tlsConfig, quicOptions.withReplay(capture)) {
     serve { /* this: QuicConnection */ }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -341,7 +340,7 @@ mind on a trip:
 
 ## End-to-end
 
-1. **Capture** — set `trace = Tracing.Captured(QuicTraceCapture(…))` and persist each `event.toString()`.
+1. **Capture** — give the options `withReplay(QuicTraceCapture.sharing(…))` and persist each `event.toString()`.
 2. **Ship** the app minified (R8/ProGuard) and archive its `mapping.txt`. `STATE`/`ERROR` names land
    obfuscated in traces from the field.
 3. **Retrace** offline — feed the captured trace + `mapping.txt` to `TraceDeobfuscator` (or the

@@ -7,7 +7,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -113,7 +115,7 @@ class ValueSendTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
-    private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> Outcome<S, StreamNotOpened>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     internal companion object {
         const val LONG = 3_000

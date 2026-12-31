@@ -14,9 +14,10 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
@@ -25,7 +26,6 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicLinkedStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.read
@@ -73,12 +73,12 @@ class LinkTakingVirtualTests {
     @Test
     fun aLinkTakesAStreamOf0RttOnceTheHandshakeConfirmedIt() {
         var ticket: QuicSessionTicket? = null
-        VirtualPair.with(EARLY, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(EARLY, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val issued = pair.client.connection.sessionTicket
             pair.runUntil { issued.value is QuicSessionTicketState.Issued }
             ticket = assertIs<QuicSessionTicketState.Issued>(issued.value).ticket
         }
-        VirtualPair.with(EARLY, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(EARLY, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept()
             val got = ArrayList<String>()
             val arrivals = ArrayList<Any>()
@@ -175,11 +175,11 @@ class LinkTakingVirtualTests {
         }
 
     private suspend fun opened(pair: VirtualPair): QuicStream =
-        (
-            pair.client.connection
-                .public()
-                .open() as StreamOpen.Opened
-        ).stream
+
+        pair.client.connection
+            .public()
+            .open()
+            .getOrElse { throw AssertionError("no stream: $it") }
 
     private class Heard :
         LinkReads,

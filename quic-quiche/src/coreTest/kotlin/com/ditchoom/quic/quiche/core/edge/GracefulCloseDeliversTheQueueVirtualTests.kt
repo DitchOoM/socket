@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnection
@@ -41,7 +42,7 @@ class GracefulCloseDeliversTheQueueVirtualTests {
     fun aGracefulCloseDeliversWhatTheQueueHeldAndRefusesAWriteAfterIt() =
         onAFullWindow { rig ->
             var report: ShutdownReport? = null
-            launch { report = rig.client.close(Shutdown.Graceful()) }
+            launch { report = rig.client.close() }
             rig.pair.runUntil {
                 rig.pair.client.connection
                     .closePoint() is ClosePoint.Past
@@ -66,7 +67,7 @@ class GracefulCloseDeliversTheQueueVirtualTests {
             rig.pair.runFor(100.milliseconds)
             assertNull(answer, "the finish waits for the bytes before it")
             var report: ShutdownReport? = null
-            launch { report = rig.client.close(Shutdown.Graceful()) }
+            launch { report = rig.client.close() }
             rig.pair.runFor(1.milliseconds)
             rig.reads.complete(Unit)
             rig.pair.runUntil { report != null }
@@ -86,7 +87,7 @@ class GracefulCloseDeliversTheQueueVirtualTests {
     private fun countsTheQueue(how: Shutdown) =
         onAFullWindow { rig ->
             var report: ShutdownReport? = null
-            launch { report = rig.client.close(how) }
+            launch { report = rig.client.endedAs(how) }
             rig.pair.runUntil { report != null }
 
             val stream =

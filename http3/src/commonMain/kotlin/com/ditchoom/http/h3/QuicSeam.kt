@@ -23,10 +23,11 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.io.within
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.BesideTheVpn
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
@@ -37,7 +38,6 @@ import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -158,17 +158,14 @@ internal class QuicLink(
      * reading ends early.
      */
     suspend fun openStream(abandoned: ReceiveAbandoned): H3Stream =
-        when (val opened = connection.open()) {
-            is StreamOpen.Opened -> H3Stream.both(opened.stream, pool, config, watch, abandoned)
-            is StreamNotOpened -> throw notOpened(opened, StreamDirection.Bidirectional)
-        }
+        connection.open().fold(
+            { H3Stream.both(it, pool, config, watch, abandoned) },
+            { throw notOpened(it, StreamDirection.Bidirectional) },
+        )
 
     /** Opens a stream this side only sends on, as [openStream] does. */
     suspend fun openUniStream(): H3Stream =
-        when (val opened = connection.openUni()) {
-            is StreamOpen.Opened -> H3Stream.sendOnly(opened.stream, pool, config, watch)
-            is StreamNotOpened -> throw notOpened(opened, StreamDirection.Unidirectional)
-        }
+        connection.openUni().fold({ H3Stream.sendOnly(it, pool, config, watch) }, { throw notOpened(it, StreamDirection.Unidirectional) })
 
     /**
      * Runs [handler] for every stream the peer opens, and returns how the connection ended once it has and every
@@ -184,10 +181,10 @@ internal class QuicLink(
             // Both kinds the peer opens, each in its own accept loop; a stream that arrived in 0-RTT is read at once (an early
             // request's HEADERS say whether it may run before the handshake is confirmed, RFC 8470 section 3), and its handle
             // stays with the stream for the handler that must wait for the handshake.
-            launch { val _ = connection.acceptUniEach { arrival -> handler(H3Stream.arrivedUni(arrival, pool, config, watch)) } }
+            launch { val _ = connection.eachUniArrival { arrival -> handler(H3Stream.arrivedUni(arrival, pool, config, watch)) } }
             // The end of each accept loop is the connection's, which awaitQuicEnd answers below.
             val _ =
-                connection.acceptEach { arrival ->
+                connection.eachArrival { arrival ->
                     val stream = H3Stream.arrived(arrival, pool, config, watch, abandoned)
                     try {
                         handler(stream)
@@ -203,7 +200,7 @@ internal class QuicLink(
 
     /** Closes the connection at once with the HTTP/3 [errorCode] as its application error. */
     suspend fun closeWithError(errorCode: Long) {
-        connection.abort(QuicError.ApplicationError(errorCode))
+        connection.abort(QuicAppErrorCode(errorCode))
     }
 
     /** The failure a stream that could not be opened raises, told to the observer first. */
@@ -930,6 +927,14 @@ internal class H3Stream private constructor(
             )
     }
 }
+
+/** The bidirectional streams the peer opens as they arrive: early ones only on the connection of a server that accepts 0-RTT. */
+private suspend fun QuicConnection.eachArrival(each: suspend (Arrival<QuicStream>) -> Unit): End =
+    if (this is EarlyQuicConnection) acceptEachEarly(each) else acceptEach { each(Arrival.Confirmed(it)) }
+
+/** As [eachArrival], for the streams only the peer sends on. */
+private suspend fun QuicConnection.eachUniArrival(each: suspend (Arrival<QuicReceiveStream>) -> Unit): End =
+    if (this is EarlyQuicConnection) acceptUniEachEarly(each) else acceptUniEach { each(Arrival.Confirmed(it)) }
 
 /** How [H3Stream.discardToEnd] left a stream. */
 internal enum class Discarded {

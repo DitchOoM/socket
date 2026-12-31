@@ -11,15 +11,18 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -32,7 +35,6 @@ import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
@@ -385,7 +387,7 @@ class EndingsGiveRunsBackTests {
             handler: suspend QuicConnection.() -> Unit,
             host: String = LOOPBACK,
             tls: QuicTlsConfig = platformTlsConfig(),
-            block: suspend (QuicListener) -> R,
+            block: suspend (QuicListener<QuicConnection>) -> R,
         ): R =
             bindQuic(Quiche, BindTo.at(IpAddress(host), LocalPort.Ephemeral), ALPN, tls, options, config = config("server")) {
                 val listener = this
@@ -486,7 +488,7 @@ class EndingsGiveRunsBackTests {
         close().let { }
     }
 
-    private suspend fun <S> StreamOpen<S>.opened(): S = getOrElse { fail("no stream: $it") }
+    private suspend fun <S> Outcome<S, StreamNotOpened>.opened(): S = getOrElse { fail("no stream: $it") }
 
     private suspend fun QuicConnection.echoOnce() {
         val s = open().opened()
@@ -536,13 +538,13 @@ class EndingsGiveRunsBackTests {
                 val c = env.dial(port)
                 env.unread(c)
                 c.echoOnce()
-                c.close(Shutdown.Graceful())
+                c.close()
             },
             onServer("close by client, immediate") { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
                 c.echoOnce()
-                c.close(Shutdown.Immediate)
+                c.abort(QuicAppErrorCode(0))
             },
             onServer(
                 "close by server",
@@ -733,8 +735,8 @@ class EndingsGiveRunsBackTests {
             Ending.Alone("stream: server stops, client resets after", env) { _ -> streamEnds(env, StreamFirst.ServerStops) },
             Ending.Alone("stream: server resets, client stops after", env) { _ -> streamEnds(env, StreamFirst.ServerResets) },
             Ending.Alone("stream: client stops, server resets after", env) { _ -> streamEnds(env, StreamFirst.ClientStops) },
-            Ending.Alone("0-RTT accepted", env) { _ -> zeroRtt(env, ServerEarlyData.Accepted) },
-            Ending.Alone("0-RTT rejected", env) { _ -> zeroRtt(env, ServerEarlyData.Refused) },
+            Ending.Alone("0-RTT accepted", env) { _ -> zeroRtt(env, EarlyDataRule.Accepted) },
+            Ending.Alone("0-RTT rejected", env) { _ -> zeroRtt(env, EarlyDataRule.Refused) },
             // Short idle timeout: with the default one the server's connection stays up until it fires (another agent looks into why).
             onServer("bulk transfer cut off in the middle", options = shortIdle.forServer()) { port, _ ->
                 val c = env.dial(port)
@@ -750,7 +752,7 @@ class EndingsGiveRunsBackTests {
                         }
                     }
                 heard.await()
-                c.close(Shutdown.Immediate)
+                c.abort(QuicAppErrorCode(0))
                 writer.cancelAndJoin()
                 reader.cancelAndJoin()
             },
@@ -852,13 +854,13 @@ class EndingsGiveRunsBackTests {
             env.unread(this)
             serverReady.complete(Unit)
             clientReady.await()
-            close(choice).let { }
+            endedAs(choice).let { }
         }) { listener ->
             val c = env.dial(listener.port.number)
             env.unread(c)
             serverReady.await()
             clientReady.complete(Unit)
-            c.close(choice).let { }
+            c.endedAs(choice).let { }
         }
     }
 
@@ -906,16 +908,16 @@ class EndingsGiveRunsBackTests {
     private class OneTicket : QuicSessionCache {
         val kept = CompletableDeferred<QuicSessionTicket>()
 
-        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {
             kept.complete(ticket)
         }
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit
@@ -923,18 +925,18 @@ class EndingsGiveRunsBackTests {
 
     private suspend fun zeroRtt(
         env: Env,
-        second: ServerEarlyData,
+        second: EarlyDataRule,
     ) {
         val keys = QuicSessionTicketKeys.Shared(ticketKeyMaterial())
         val tls = coreTlsConfig().withSessionTicketKeys(keys)
         val cache = OneTicket()
-        val firstOptions = env.options().forServer().withEarlyData(ServerEarlyData.Accepted)
+        val firstOptions = env.options().forServer().withEarlyDataRule(EarlyDataRule.Accepted)
         env.serving(firstOptions, env.echo, tls = tls) { listener ->
             val c = env.dial(listener.port.number, env.options { it.withSessionStore(QuicSessionStore.Supplied(cache)) })
             withTimeout(WAIT) { cache.kept.await() }
             c.close()
         }
-        env.serving(env.options().forServer().withEarlyData(second), env.echo, tls = tls) { listener ->
+        env.serving(env.options().forServer().withEarlyDataRule(second), env.echo, tls = tls) { listener ->
             val ticket = withTimeout(WAIT) { cache.kept.await() }
             val resume =
                 QuicResumption.ResumeWithEarlyData(ticket) {

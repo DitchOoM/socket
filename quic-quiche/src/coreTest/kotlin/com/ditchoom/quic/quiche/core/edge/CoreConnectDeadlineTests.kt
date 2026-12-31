@@ -10,6 +10,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicListener
@@ -53,7 +54,7 @@ class CoreConnectDeadlineTests {
                     coreTestOptions.forServer(),
                     memory = leakedMemory(),
                 )
-            val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
+            val listener = assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
             val serving = launch { listener.serve { awaitEnd() } }
             try {

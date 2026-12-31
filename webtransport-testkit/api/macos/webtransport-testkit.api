@@ -21,7 +21,7 @@ public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportRes
 
 public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportSessionContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
-	public final fun aCloseAnswersTheEndTheSessionHadAlready ()V
+	public final fun aCloseChangesNothingOfASessionThatEndedAlready ()V
 	public final fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses ()V
 	public final fun aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide ()V
 	public final fun aServersCloseIsTheClientsPeerClose ()V
@@ -29,6 +29,7 @@ public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportSes
 	public final fun aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain ()V
 	public final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason ()V
 	public final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide ()V
+	public final fun anAbortEndsTheSessionWithItsCodeAndReasonAndCutsItsStreams ()V
 	public final fun everyApplicationCodeReachesThePeerAsTheSameNumber ()V
 }
 

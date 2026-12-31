@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Port
 import com.ditchoom.io.Begins
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
@@ -11,6 +12,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicUnfinished
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
@@ -28,29 +30,31 @@ import kotlinx.coroutines.supervisorScope
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
-internal class CoreListener(
+internal class CoreListener<C : QuicConnection>(
     private val server: CoreServer,
-) : QuicListener,
+    private val serves: Serves<C>,
+) : QuicListener<C>,
     Tallied by server.ledgers {
     override val port: Port get() = Port(server.port)
 
-    override suspend fun accept(): QuicAccept =
-        when (val next = next()) {
-            is Listened.Ready -> QuicAccept.Accepted(next.connection)
-            is Listened.Closed -> QuicAccept.Closed
-        }
+    override suspend fun accept(wait: Deadline): QuicAccept<C> {
+        // One end for the whole call, over every connection that turns out never to have been established.
+        val until = WaitEnd.of(wait.toDuration(), server.clock)
+        return next { if (wait is Deadline.Within) server.next(until) else server.next() }
+    }
 
     /**
-     * The next connection the server offered (its handshake completed, or its client's 0-RTT was accepted), or
-     * [Listened.Closed] once the server stopped. Nothing waits between the server's queue and the answer: a cancelled call takes no connection.
+     * The next connection [offers] says the server offered (its handshake completed, or its client's 0-RTT was accepted), or what ended the
+     * wait. Nothing waits between the server's queue and the answer: a cancelled call takes no connection.
      */
-    private suspend fun next(): Listened {
+    private suspend inline fun next(offers: () -> ServerNext): QuicAccept<C> {
         while (true) {
-            when (val next = server.next()) {
-                is ServerNext.Stopped -> return Listened.Closed
+            when (val next = offers()) {
+                is ServerNext.Stopped -> return QuicAccept.StoppedAccepting
+                is ServerNext.Late -> return QuicAccept.DeadlinePassed
                 is ServerNext.Offered ->
                     when (val offered = next.connection.shaken()) {
-                        is Shaken.Ready -> return Listened.Ready(offered.connection)
+                        is Shaken.Ready -> return QuicAccept.Accepted(serves.connection(next.connection, offered.by))
                         is Shaken.NeverEstablished -> next.connection.abandon(QuicError.NoError)
                     }
             }
@@ -65,14 +69,14 @@ internal class CoreListener(
      */
     override suspend fun serve(
         group: (ConnectionArrival) -> ConnectionScope,
-        onDrain: suspend QuicConnection.() -> Unit,
-        handler: suspend QuicConnection.() -> Unit,
+        onDrain: suspend C.() -> Unit,
+        handler: suspend C.() -> Unit,
     ) = supervisorScope {
         while (true) {
-            when (val accepted = next()) {
-                is Listened.Closed -> break
+            when (val accepted = next { server.next() }) {
+                is QuicAccept.StoppedAccepting, is QuicAccept.DeadlinePassed -> break
                 // Always: the offer made this connection the handler's to close (its block ends it).
-                is Listened.Ready ->
+                is QuicAccept.Accepted ->
                     startOwed(ownWork, Begins.Always, work = { handled(accepted.connection, handler) }) { }
             }
         }
@@ -83,10 +87,10 @@ internal class CoreListener(
      * further; an `Error` reaches the thread's uncaught handler, as the process tier says.
      */
     private suspend fun handled(
-        connection: CoreQuicConnection,
-        handler: suspend QuicConnection.() -> Unit,
+        connection: C,
+        handler: suspend C.() -> Unit,
     ) {
-        handlerCode(failed = ::connectionHandlerFailed) { connection.asBlock { it.handler() } }
+        handlerCode(failed = ::appCodeFailed) { serves.core(connection).asBlock { connection.handler() } }
     }
 
     override suspend fun stopAccepting() = server.stopAccepting()
@@ -106,8 +110,8 @@ internal class CoreListener(
     }
 }
 
-/** A connection handler's failure is its connection's alone, an `Error` excepted. */
-private fun connectionHandlerFailed(failure: Throwable) {
+/** What the app's own code throws, a connection handler or a ticket cache, ends that code alone; an `Error` reaches the thread's uncaught handler. */
+internal fun appCodeFailed(failure: Throwable) {
     when (Tiers.of(failure)) {
         Tier.Connection -> Unit
         Tier.Process -> reportOnThisThread(failure)
@@ -116,26 +120,17 @@ private fun connectionHandlerFailed(failure: Throwable) {
 
 /** What an offered server connection came to once its handshake was decided. */
 private sealed interface Shaken {
+    /** Its handshake settled what [by] says. */
     class Ready(
-        val connection: CoreQuicConnection,
+        val by: HandshakeRecord.Settled,
     ) : Shaken
 
     /** Offered at its client's 0-RTT, it ended before its handshake completed. */
     data object NeverEstablished : Shaken
 }
 
-/** What the listener's next wait came to. */
-private sealed interface Listened {
-    class Ready(
-        val connection: CoreQuicConnection,
-    ) : Listened
-
-    /** The server stopped: nothing more is offered. */
-    data object Closed : Listened
-}
-
 /**
- * This connection in its public shape, as the server offered it: once its handshake completed or its client's 0-RTT
+ * What this connection's handshake settled, as the server offered it: once its handshake completed or its client's 0-RTT
  * was accepted. One that ended since without completing its handshake is never handed out. The edge records what the handshake
  * settled before the server offers the connection, so nothing waits here.
  */
@@ -151,6 +146,6 @@ private fun CoreConnection.shaken(): Shaken =
 
 private fun CoreConnection.asSettled(): Shaken =
     when (val by = edge.handshake.value) {
-        is HandshakeRecord.Settled -> Shaken.Ready(settled(by))
+        is HandshakeRecord.Settled -> Shaken.Ready(by)
         HandshakeRecord.Pending -> Shaken.NeverEstablished
     }

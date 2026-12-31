@@ -10,7 +10,6 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.NO_TIMEOUT_NANOS
 import com.ditchoom.quic.quiche.QuicRole
@@ -351,9 +350,8 @@ class CoreRecordingReplayTests {
                 tls = coreTlsConfig(TestCertificate.Rsa2048),
                 options =
                     coreTestOptions
-                        .withTrace(
-                            Tracing.Captured(QuicTraceCapture.sharing(TraceSink { serverRecording += it })),
-                        ).forServer(),
+                        .withReplay(QuicTraceCapture.sharing(TraceSink { serverRecording += it }))
+                        .forServer(),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 readPolicy = Deadline.Within(10.seconds),
@@ -385,7 +383,7 @@ class CoreRecordingReplayTests {
                     host = Host("127.0.0.1"),
                     port = server.port,
                     identity = Host("localhost"),
-                    options = coreTestOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { clientRecording += it }))),
+                    options = coreTestOptions.withReplay(QuicTraceCapture.sharing(TraceSink { clientRecording += it })),
                     factory = BufferFactory.Default,
                     api =
                         when (host) {

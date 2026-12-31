@@ -64,7 +64,7 @@ internal object QuicFixtures {
     }
 
     /** Serves every connection: echo each stream's first chunk back prefixed with `echo:`, then FIN. */
-    suspend fun QuicListener.serveEcho() =
+    suspend fun QuicListener<QuicConnection>.serveEcho() =
         serve {
             val connection = this
             connection.acceptEachStream {

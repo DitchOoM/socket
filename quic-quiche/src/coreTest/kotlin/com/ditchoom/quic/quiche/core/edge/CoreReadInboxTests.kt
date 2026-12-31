@@ -5,7 +5,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -209,7 +212,7 @@ class CoreReadInboxTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
-    private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> Outcome<S, StreamNotOpened>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     private class Collect : QuicStreamReceiver {
         private val got = ArrayList<Byte>()

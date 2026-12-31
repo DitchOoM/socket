@@ -89,7 +89,7 @@ class CoreServerClosesAfterHandshakeTests {
                         connected(
                             connect(
                                 listener.port.number,
-                                options.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(checking)).withTrace(seen.tracing),
+                                options.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(checking)).withReplay(seen.capture),
                             ),
                         )
                     assertIs<QuicConnectionLife.Ended>(client.life(), "the server's close landed while it was being checked")
@@ -103,7 +103,7 @@ class CoreServerClosesAfterHandshakeTests {
     /** Serves [served] with a handler that returns at once, and runs [body] with the listener. */
     private suspend fun closingAtOnce(
         served: PeerCertificate,
-        body: suspend (QuicListener) -> Unit,
+        body: suspend (QuicListener<QuicConnection>) -> Unit,
     ) {
         val outcome =
             served.withIdentity { identity ->

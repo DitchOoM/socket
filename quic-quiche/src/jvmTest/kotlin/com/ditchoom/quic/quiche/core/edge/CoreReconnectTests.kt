@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
@@ -9,7 +10,6 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -56,7 +56,7 @@ class CoreReconnectTests {
         val options =
             base
                 .withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             ticketOf(pair)
             val from = pair.now()
             val client = connected(pair, options)
@@ -71,7 +71,7 @@ class CoreReconnectTests {
     fun noTicketIsOfferedTwiceAndAnAppOfferDiscardsTheKeptOne() {
         val cache = RecordingCache()
         val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val first = pair.outside { cache.kept() }
             val second = connected(pair, options)
             assertIs<QuicResumptionOutcome.Resumed>(second.connection.resumption)
@@ -96,7 +96,7 @@ class CoreReconnectTests {
     fun anExpiredTicketIsDroppedAndTheReconnectIsAFullHandshake() {
         val time = TestTimeSource()
         val options = base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(time)))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             ticketOf(pair)
             time += QuicSessionMemory.MAX_AGE + 1.milliseconds
             val stale = connected(pair, options)
@@ -113,10 +113,10 @@ class CoreReconnectTests {
     fun aRejectedTicketFallsBackToAFullHandshakeAndIsNeverOfferedAgain() {
         val cache = RecordingCache()
         val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val rejected = pair.outside { cache.kept() }
             // A server of another ticket key behind the same name: the cache hands it the first server's ticket.
-            pair.restartServer(options.forServer().withEarlyData(ServerEarlyData.Accepted))
+            pair.restartServer(options.forServer().withEarlyDataRule(EarlyDataRule.Accepted))
             val full = connected(pair, options)
             assertEquals(
                 QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.TicketNotResumed),
@@ -133,7 +133,7 @@ class CoreReconnectTests {
     @Test
     fun aClientThatOptsOutNeverResumes() {
         val options = base.withSessionStore(QuicSessionStore.NotKept)
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             ticketOf(pair)
             repeat(2) {
                 assertEquals(
@@ -147,7 +147,7 @@ class CoreReconnectTests {
     @Test
     fun aConnectQuicheNeverLetSendHandsItsTicketBack() {
         val options = base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             ticketOf(pair)
             assertEquals(0, endedBeforeItsFirstFlight(pair, options), "the failed connect sent nothing")
             assertIs<QuicResumptionOutcome.Resumed>(connected(pair, options).connection.resumption, "the next connect resumed")
@@ -158,7 +158,7 @@ class CoreReconnectTests {
     fun anAppCacheGetsBackTheVeryTicketAConnectNeverSent() {
         val cache = RecordingCache()
         val options = base.withSessionStore(QuicSessionStore.Supplied(cache))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val kept = pair.outside { cache.kept() }
             endedBeforeItsFirstFlight(pair, options)
             assertEquals(kept, pair.outside { cache.restored() })
@@ -169,7 +169,7 @@ class CoreReconnectTests {
     @Test
     fun aTicketWhoseFirstFlightLeftStaysUsedThoughTheConnectFailed() {
         val options = base.withSessionStore(QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             ticketOf(pair)
             val client = pair.reconnect(options)
             pair.lose(End.Client, LOST)
@@ -199,13 +199,13 @@ class CoreReconnectTests {
         private val keeps = Channel<QuicSessionTicket>(Channel.UNLIMITED)
         val taken: MutableList<QuicSessionTicketState> = Collections.synchronizedList(ArrayList())
 
-        override fun take(server: QuicSessionKey): QuicSessionTicketState =
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState =
             slot.getAndSet(QuicSessionTicketState.NotIssued).also {
                 taken +=
                     it
             }
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {
@@ -213,7 +213,7 @@ class CoreReconnectTests {
             keeps.trySend(ticket)
         }
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {

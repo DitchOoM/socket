@@ -29,10 +29,10 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ObservationSequence
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkAtClose
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -50,7 +50,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.withNetworkMonitor
@@ -144,7 +143,7 @@ class CorePinnedRadioLifeTests {
                 val winner = assertIs<QuicConnect.Connected<CoreQuicConnection>>(won).value
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "the losing candidate's request is let go; the winner's is held")
-                winner.close(Shutdown.Immediate)
+                winner.abort(QuicAppErrorCode(0))
                 radios.awaitRelease()
                 assertEquals(2, radios.releases)
             }
@@ -157,7 +156,7 @@ class CorePinnedRadioLifeTests {
                 val radios = FakeRadios()
                 val client = pinnedConnect(server.port, coreTestOptions, radios.source, jdkLoops, onlyWifi)
                 val public = client.connection.public()
-                public.close(Shutdown.Graceful(1.seconds))
+                public.close(within = 1.seconds)
                 radios.awaitRelease()
                 assertEquals(1, radios.releases, "a closed connection lets its request go once")
             }
@@ -207,7 +206,7 @@ class CorePinnedRadioLifeTests {
                 assertIs<ReadBuffer>(echoed, "the pinned socket carried on after the report")
                 echoed.freeIfNeeded()
                 assertIs<QuicConnectionLife.Open>(public.life(), "the report ended the connection")
-                public.abort(QuicError.NoError)
+                public.abort(QuicAppErrorCode(0))
             }
         }
 
@@ -219,7 +218,7 @@ class CorePinnedRadioLifeTests {
                 val client =
                     pinnedConnect(server.port, coreTestOptions, FakeRadios().source, jdkLoops, onlyWifi, network = { defaultRoute })
                 val public = client.connection.public()
-                public.close(Shutdown.Graceful(1.seconds))
+                public.close(within = 1.seconds)
                 val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
                 assertEquals(
                     NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, RIG_HANDLE), InternetAccess.Unobserved),
@@ -241,7 +240,7 @@ class CorePinnedRadioLifeTests {
                 monitor.observe(NetworkState.Offline)
                 monitor.observe(NetworkState.Offline)
                 val public = client.connection.public()
-                public.close(Shutdown.Graceful(1.seconds))
+                public.close(within = 1.seconds)
                 val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
                 assertEquals(NetworkState.Offline, atEnd.observation.state)
                 assertIs<NetworkObservation.Sequenced>(atEnd.observation)

@@ -8,7 +8,9 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.acceptEachStream
@@ -24,7 +26,6 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,7 +77,7 @@ class FakeNetworkQuicTests {
         val serverPort = net.udp("chat.test", SERVER_PORT)
         val clientPort = net.udp("client.test")
         val served =
-            assertIs<QuicServe.Serving<QuicListener>>(
+            assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                 serveQuicOnCore(
                     FakeDatagramChannel.over(net, serverPort),
                     platformTlsConfig(),
@@ -98,7 +99,7 @@ class FakeNetworkQuicTests {
                 memory = leakedMemory(),
             ).getOrElse { throw AssertionError("not connected across the fake network: $it") }
         assertSharedPortEchoes(connection, 0)
-        connection.close(Shutdown.Immediate)
+        connection.abort(QuicAppErrorCode(0))
         handlers.cancel()
         listener.closeAll()
     }

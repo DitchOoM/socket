@@ -8,6 +8,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.acceptEachStream

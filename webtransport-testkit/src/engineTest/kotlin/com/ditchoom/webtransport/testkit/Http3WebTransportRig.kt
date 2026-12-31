@@ -20,8 +20,6 @@ import com.ditchoom.http.h3.server.serveWebTransport
 import com.ditchoom.http.h3.webtransport.Http3WebTransport
 import com.ditchoom.http.h3.webtransport.Http3WebTransportOptions
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.contract.BidiConnection
 import com.ditchoom.io.testkit.contract.BidiPair
@@ -263,7 +261,7 @@ internal class Http3WebTransportRig(
             scope.async {
                 sessions.server.acceptEach { arrival ->
                     try {
-                        arrivals.send((arrival as Arrival.Confirmed).stream)
+                        arrivals.send(arrival)
                         letGo.await()
                     } finally {
                         returned.complete(Unit)
@@ -275,7 +273,7 @@ internal class Http3WebTransportRig(
                     letGo.complete(Unit)
                     withTimeout(WAIT) { returned.await() }
                 }
-            val left = (sessions.client.open() as StreamOpen.Opened).stream
+            val left = sessions.client.open().getOrElse { throw AssertionError("no stream: $it") }
             left.write { writeText(PRIME) }.fold({ }, { fail("the priming write failed: $it") })
             val right = withTimeout(WAIT) { arrivals.receive() }
             right.read { readString(PRIME.length) }.fold({ }, { fail("the priming read failed: $it") })

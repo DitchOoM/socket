@@ -9,7 +9,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.wait.Documented
@@ -24,6 +23,7 @@ import com.ditchoom.io.testkit.wait.WaitSubject
 import com.ditchoom.io.testkit.wait.WaitSuite
 import com.ditchoom.io.testkit.wait.WaitWire
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
@@ -92,7 +92,7 @@ internal object QuicStreamReadWait : WaitSubject {
                         awaitCancellation()
                     }
                 }
-            val sends = (server.open() as StreamOpen.Opened).stream.send
+            val sends = server.open().getOrElse { throw AssertionError("no stream: $it") }.send
             launch { sends.seam.write(bufferOf(listOf(0)), SendEnd.More) }
             pair.runUntil { stream != null }
             // The scenario begins one flight from now, so its first piece can be there as the read is asked.

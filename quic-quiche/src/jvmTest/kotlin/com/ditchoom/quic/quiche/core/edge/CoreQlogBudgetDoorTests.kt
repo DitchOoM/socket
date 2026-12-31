@@ -4,7 +4,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -69,7 +68,7 @@ class CoreQlogBudgetDoorTests {
     ) {
         withCoreEchoServer(realClock) { server ->
             val client =
-                connectCore(realClock, server.port, options = coreTestOptions.withTrace(Tracing.Captured(capture)), loops = realClock.loops)
+                connectCore(realClock, server.port, options = coreTestOptions.withReplay(capture), loops = realClock.loops)
             val stream = client.connection.openStream()
             repeat(echoes) { n -> echoOver(stream, "echo-$n".encodeToByteArray()) }
             client.connection.close(QuicError.NoError)
@@ -106,7 +105,7 @@ class CoreQlogBudgetDoorTests {
                             connectCore(
                                 realClock,
                                 port,
-                                options = coreTestOptions.withTrace(Tracing.Captured(captureInto(directory, name))),
+                                options = coreTestOptions.withReplay(captureInto(directory, name)),
                                 timeout = 1.seconds,
                                 loops = realClock.loops,
                             )

@@ -22,6 +22,7 @@ import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicStreamLimit
@@ -88,7 +89,7 @@ private class OnFakeNetwork(
         val served = net.udp(SERVER, PORT)
         val dialled = net.udp("client.test")
         val listener =
-            assertIs<QuicServe.Serving<QuicListener>>(
+            assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                 serveQuicOnCore(
                     FakeDatagramChannel.over(net, served),
                     platformTlsConfig(),

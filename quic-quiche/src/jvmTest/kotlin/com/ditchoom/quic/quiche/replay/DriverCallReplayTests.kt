@@ -17,7 +17,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.StreamPriority
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.Urgency
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrationSimEnv
@@ -110,20 +109,13 @@ class DriverCallReplayTests {
         val clients = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
         val served = CopyOnWriteArrayList<CopyOnWriteArrayList<TraceEvent>>()
         val into = { all: MutableList<CopyOnWriteArrayList<TraceEvent>> ->
-            Tracing.Captured(
-                QuicTraceCapture.perConnection {
-                    CopyOnWriteArrayList<TraceEvent>().also { all += it }.let { held ->
-                        TraceSink {
-                            held +=
-                                it
-                        }
-                    }
-                },
-            )
+            QuicTraceCapture.perConnection {
+                CopyOnWriteArrayList<TraceEvent>().also { all += it }.let { held -> TraceSink { held += it } }
+            }
         }
         val plain = setup.toOptions(ALPN)
-        clientOptions = options(plain).withTrace(into(clients))
-        serverOptions = setup.toOptions(ALPN).withTrace(into(served))
+        clientOptions = options(plain).withReplay(into(clients))
+        serverOptions = setup.toOptions(ALPN).withReplay(into(served))
         VirtualPair.with(
             clientOptions,
             serverOptions = { serverOptions.forServer() },

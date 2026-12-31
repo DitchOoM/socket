@@ -10,12 +10,12 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHoldApi
@@ -78,7 +78,7 @@ class CoreListenerEarlyOfferTests {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val hold = HandshakeHoldApi(platformQuicheApi())
-                val listener = CoreListener(heldServer(hold))
+                val listener = CoreListener(heldServer(hold), Serves.Early)
                 val handled = Channel<ByteStreamOrigin>(Channel.UNLIMITED)
                 val serving =
                     launch {
@@ -123,7 +123,7 @@ class CoreListenerEarlyOfferTests {
             mismatch = MismatchResponse.Fail,
             bind = loopbackV4(),
             tls = platformTlsConfig(),
-            options = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted),
+            options = clientOptions.forServer().withEarlyDataRule(EarlyDataRule.Accepted),
             factory = leakedMemory(),
             api = hold,
             stack = testNetStack,

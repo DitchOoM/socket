@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.trust.QuicCertificateCheck
@@ -14,7 +15,6 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -47,15 +47,15 @@ class QuicEndingsLedgerVirtualTests {
         PeerClosesImmediately({ pair, _ ->
             pair.client.connection
                 .public()
-                .close(Shutdown.Immediate)
+                .abort(QuicAppErrorCode(0))
         }),
         PeerClosesGracefully({ pair, _ ->
             pair.client.connection
                 .public()
-                .close(Shutdown.Graceful())
+                .close()
         }),
-        WeCloseImmediately({ _, served -> served.public().close(Shutdown.Immediate) }),
-        WeCloseGracefully({ _, served -> served.public().close(Shutdown.Graceful()) }),
+        WeCloseImmediately({ _, served -> served.public().abort(QuicAppErrorCode(0)) }),
+        WeCloseGracefully({ _, served -> served.public().close() }),
         IdleTimeout({ pair, _ ->
             pair.link.impair(End.Client) { drop(probability = 1.0) }
             pair.link.impair(End.Server) { drop(probability = 1.0) }
@@ -111,7 +111,7 @@ class QuicEndingsLedgerVirtualTests {
                 launch {
                     pair.client.connection
                         .public()
-                        .close(Shutdown.Immediate)
+                        .abort(QuicAppErrorCode(0))
                 }
             pair.runUntil(within = 10.seconds) { served.end() is EdgeEnd.Ended }
             closing.join()

@@ -16,11 +16,10 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -33,14 +32,13 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.webtransport.WebTransportAppErrorCode
-import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -100,7 +98,7 @@ class WebTransportSweepVirtualTest {
                             offer.accept {
                                 // Opens its streams and reads none of them: what the client writes on them is never read here.
                                 repeat(streams) {
-                                    val opened = assertIs<StreamOpen.Opened<WebTransportStream>>(open()).stream
+                                    val opened = open().getOrElse { fail("no stream: $it") }
                                     val hello = BufferFactory.deterministic().allocate(1.bytes)
                                     hello.writeByte(1)
                                     hello.resetForRead()
@@ -125,8 +123,7 @@ class WebTransportSweepVirtualTest {
                                     val session = this
                                     coroutineScope {
                                         launch {
-                                            acceptEach { arrival ->
-                                                val stream = (arrival as Arrival.Confirmed).stream
+                                            acceptEach { stream ->
                                                 val bytes = BufferFactory.deterministic().allocate(perStreamBytes.bytes)
                                                 repeat(perStreamBytes) { bytes.writeByte(7) }
                                                 bytes.resetForRead()

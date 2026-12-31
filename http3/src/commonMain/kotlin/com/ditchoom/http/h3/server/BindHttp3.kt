@@ -21,6 +21,9 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.ownWork
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.EarlyData
+import com.ditchoom.quic.EarlyDataRule
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicEngine
@@ -30,6 +33,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.webtransport.WebTransportOffer
@@ -49,7 +53,7 @@ import kotlinx.coroutines.withContext
  */
 @ExperimentalHttpApi
 public class Http3Server internal constructor(
-    private val listener: QuicListener,
+    private val listener: QuicListener<QuicConnection>,
     private val live: LiveHttp3Connections,
 ) : HttpServer {
     /** The port the server is bound to (the port drawn when an ephemeral one was requested). */
@@ -75,7 +79,7 @@ public class Http3Server internal constructor(
  * its GOAWAYs, lets the requests in flight finish, and closes it, then closes the socket. The default binds both families on a port the system gives.
  *
  * What the HTTP/3 layer does is [options]: [Http3ServerOptions.qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions
- * (0, the default, is static-only); with [QuicServerOptions.earlyData], a request that arrived as 0-RTT runs at once when
+ * (0, the default, is static-only); on a connection that accepts 0-RTT, a request that arrived in it runs at once when
  * [Http3ServerOptions.replaySafety] says replaying it is harmless, and after the handshake is confirmed otherwise. With
  * [WebTransportUse.On] in [Http3ServerOptions.webTransport] the server advertises WebTransport, turns QUIC datagrams on, and hands every
  * WebTransport CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501. With
@@ -93,14 +97,22 @@ public suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): Outcome<Http3Server, Failure> =
-    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(options.transport()), config = config.underHttp3())
-        .fold({ listener ->
-            Outcome.ok(
-                serving(listener, config, options, onWebTransport, onRequest),
-            )
-        }, {
-            Outcome.failed(it)
-        })
+    boundForHttp3(engine, at, tls, quicOptions.forHttp3Server(options.transport()), config.underHttp3())
+        .fold({ listener -> Outcome.ok(serving(listener, config, options, onWebTransport, onRequest)) }, { Outcome.failed(it) })
+
+/** The listener under a server: one that accepts 0-RTT when [quic] says so, which HTTP/3 asks per request ([Http3ServerOptions.replaySafety]). */
+@OptIn(InternalQuicApi::class)
+private suspend fun ConnectionScope.boundForHttp3(
+    engine: QuicEngine,
+    at: BindTo,
+    tls: QuicTlsConfig,
+    quic: QuicServerOptions,
+    config: TransportConfig,
+): Outcome<QuicListener<QuicConnection>, NotBound> =
+    when (quic.earlyData) {
+        EarlyDataRule.Refused -> bindQuic(engine, at, H3, tls, quic, config)
+        EarlyDataRule.Accepted -> bindQuic(engine, at, H3, tls, EarlyData.Accepted, quic, config)
+    }
 
 /** [bindHttp3] presenting a generated [certificate], whose private key stays in memory. */
 @ExperimentalHttpApi
@@ -226,7 +238,7 @@ public suspend fun <R> bindHttp3(
  * returns once the listener closed and every handler returned.
  */
 private fun serving(
-    listener: QuicListener,
+    listener: QuicListener<QuicConnection>,
     config: TransportConfig,
     options: Http3ServerOptions,
     onWebTransport: suspend (WebTransportOffer) -> Unit,

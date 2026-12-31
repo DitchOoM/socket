@@ -4,6 +4,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.quiche.candidatesDial
@@ -14,7 +15,6 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -56,7 +56,7 @@ class EndpointLedgersTests {
                     assertEquals(1, mine.conns.unreleased.value, "the connect's connection is in its own ledger")
                     assertEquals(0, another.links.sockets.value, "another endpoint's ledger holds none of it")
                     assertEquals(0, another.conns.unreleased.value, "another endpoint's ledger holds none of it")
-                    connected.value.close(Shutdown.Immediate)
+                    connected.value.abort(QuicAppErrorCode(0))
                     withTimeout(HANG_GUARD) {
                         mine.links.sockets.first { it == 0 }
                         mine.conns.unreleased.first { it == 0 }

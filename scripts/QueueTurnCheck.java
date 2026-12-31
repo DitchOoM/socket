@@ -18,7 +18,7 @@ import java.util.stream.Stream;
  * A take that finds something does not suspend. `Unclaimed` (`:io`) has the turn built in (`InlineRun`, one in 64 takes): use it and nothing is to
  * be done here. A production source that
  * - makes a kotlinx `Channel`, a `News`, a `callbackFlow` or a `channelFlow`,
- * - accepts from the system (`accept()`, the seat's or the ring's accept), or
+ * - accepts from the system (`accept()`, `accept(wait)`, the seat's or the ring's accept), or
  * - is a `receiveStep` of its own
  * stands in scripts/queue-turns.txt, with the number of such places, so one more is found too, and with one of
  *     path count turn                  the file gives the turn itself: it asks `turnDue`, `owesTurn` or `handOnEach`, or takes from an `Unclaimed`
@@ -33,7 +33,7 @@ public class QueueTurnCheck {
         + "|quic-quiche-testfixture|quic-quiche-sim|api-ksp|http-ksp|build|.*-testkit");
     static final Pattern PRODUCTION = Pattern.compile("\\w*(Main|Impl)|seatShared|loopShared");
     static final Pattern PLACE = Pattern.compile("(?<![\\w.])Channel\\s*(?:<[^()=;{}]*>)?\\s*\\(|(?<![\\w.])News\\s*\\(\\s*\\)|\\b(?:callbackFlow|channelFlow)\\b\\s*(?:<[^()=;{}]*>\\s*)?\\{"
-        + "|\\.accept\\(\\)|\\bditchoom_seat_accept\\s*\\(|\\b\\w*prep_accept\\w*\\s*\\(|\\bsuspend\\s+fun\\s+receiveStep\\s*\\([^)]*\\)\\s*(?::\\s*\\w+\\s*)?[={]");
+        + "|\\.accept\\((?:wait|until\\.deadline\\(\\w+\\)|Deadline\\.\\w+)?\\)|\\bditchoom_seat_accept\\s*\\(|\\b\\w*prep_accept\\w*\\s*\\(|\\bsuspend\\s+fun\\s+receiveStep\\s*\\([^)]*\\)\\s*(?::\\s*\\w+\\s*)?[={]");
     static final Pattern TURN = Pattern.compile("\\b(?:turnDue|owesTurn|handOnEach)\\b|\\bUnclaimed\\s*<[^()=;{}]*>\\s*\\(");
 
     record Line(int count, String how, String rest) {}

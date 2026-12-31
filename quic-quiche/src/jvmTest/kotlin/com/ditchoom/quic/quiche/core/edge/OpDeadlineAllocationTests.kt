@@ -4,6 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd

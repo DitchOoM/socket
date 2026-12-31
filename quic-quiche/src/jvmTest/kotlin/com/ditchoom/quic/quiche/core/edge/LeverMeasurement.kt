@@ -7,6 +7,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicClientOptions
@@ -20,7 +22,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.forServer
@@ -331,7 +332,7 @@ class LeverMeasurement {
             withCoreServer(
                 realClock,
                 bind = bind,
-                options = options.forServer().withEarlyData(ServerEarlyData.Accepted),
+                options = options.forServer().withEarlyDataRule(EarlyDataRule.Accepted),
                 stack = stack,
                 onConnection = { core -> core.public().run { acceptEachStream { answer(this) }.let { reportEnd(awaitQuicEnd()) } } },
             ) { server ->

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd

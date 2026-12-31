@@ -848,6 +848,7 @@ type	com.ditchoom.socket.quic.PinnedRadioUnavailableException	com.ditchoom.trans
 type	com.ditchoom.socket.quic.PmtuDiscovery	com.ditchoom.quic.PmtuDiscovery
 type	com.ditchoom.socket.quic.QuicAbortCodes	com.ditchoom.quic.QuicAbortCodes
 type	com.ditchoom.socket.quic.QuicAccept	com.ditchoom.quic.QuicAccept
+type	com.ditchoom.socket.quic.QuicAccept.Closed	com.ditchoom.quic.QuicAccept.StoppedAccepting
 type	com.ditchoom.socket.quic.QuicAccessDenial	com.ditchoom.quic.QuicAccessDenial
 type	com.ditchoom.socket.quic.QuicAccessRemedy	com.ditchoom.quic.QuicAccessRemedy
 type	com.ditchoom.socket.quic.QuicActivePathStats	com.ditchoom.quic.QuicPath, in the list QuicConnectionStats.paths (alpha19: the path that carries is `paths.firstOrNull { it.use is QuicPathUse.Carries }`, its round trip `roundTrip.expected`)
@@ -932,8 +933,8 @@ type	com.ditchoom.socket.quic.SizedEncoder	com.ditchoom.quic.SizedEncoder
 type	com.ditchoom.socket.quic.StandbyLink	com.ditchoom.network.StandbyLink
 type	com.ditchoom.socket.quic.StandbyLinkChange	com.ditchoom.quic.StandbyLinkChange
 type	com.ditchoom.socket.quic.StreamEnded	com.ditchoom.quic.StreamEnded
-type	com.ditchoom.socket.quic.StreamOpen	com.ditchoom.io.StreamOpen
-type	com.ditchoom.socket.quic.StreamOpen.Kept	com.ditchoom.io.StreamOpen.Opened
+type	com.ditchoom.socket.quic.StreamOpen	(deleted in alpha21: an open answers com.ditchoom.outcome.Outcome<S, com.ditchoom.io.StreamNotOpened>)
+type	com.ditchoom.socket.quic.StreamOpen.Kept	(deleted in alpha21: the stream is the value of the Outcome)
 type	com.ditchoom.socket.quic.StreamOpen.NotOpened	com.ditchoom.io.StreamNotOpened
 type	com.ditchoom.socket.quic.StreamOpenPolicy	com.ditchoom.io.Deadline (the open's own wait: open(wait = Deadline.Within(..)); there is no connection-wide default)
 type	com.ditchoom.socket.quic.StreamReceive	com.ditchoom.quic.StreamReceive
@@ -2086,8 +2087,8 @@ type	com.ditchoom.http.h3.webtransport.WebTransportFailure	com.ditchoom.webtrans
 type	com.ditchoom.webtransport.WebTransportIn	com.ditchoom.webtransport.WebTransportReceiveStream (alpha10 A4: a StoppableReceiveStream<WebTransportAppErrorCode>; read { }, readEach { }, stop(code))
 type	com.ditchoom.webtransport.WebTransportOut	com.ditchoom.webtransport.WebTransportSendStream (alpha10 A4: a ResettableSendStream<WebTransportAppErrorCode>; write, closeWrite(), reset(code))
 type	com.ditchoom.webtransport.WebTransportBidi	com.ditchoom.webtransport.WebTransportStream (alpha10 A4: a BidiStream with send and receive; closeWrite() replaces finishWriting())
-member	com.ditchoom.webtransport.WebTransportSession.openBidiStream()	com.ditchoom.webtransport.WebTransportSession.open(wait) (alpha10 A4: BidiStreams<WebTransportStream>; answers StreamOpen)
-member	com.ditchoom.webtransport.WebTransportSession.openUniStream()	com.ditchoom.webtransport.WebTransportSession.openUni(wait) (alpha10 A4: UniStreams; answers StreamOpen)
+member	com.ditchoom.webtransport.WebTransportSession.openBidiStream()	com.ditchoom.webtransport.WebTransportSession.open(wait) (alpha10 A4: BidiStreams<WebTransportStream>; answers Outcome<S, StreamNotOpened>)
+member	com.ditchoom.webtransport.WebTransportSession.openUniStream()	com.ditchoom.webtransport.WebTransportSession.openUni(wait) (alpha10 A4: UniStreams; answers Outcome<S, StreamNotOpened>)
 member	com.ditchoom.webtransport.WebTransportSession.incomingBidiStreams	com.ditchoom.webtransport.WebTransportSession.acceptEach { arrival -> } (alpha10 A4: a stream lives as long as the block; never Arrival.Early)
 member	com.ditchoom.webtransport.WebTransportSession.incomingUniStreams	com.ditchoom.webtransport.WebTransportSession.acceptUniEach { arrival -> } (alpha10 A4)
 type	com.ditchoom.webtransport.WebTransportStreamAbortException	(deleted in alpha10 A4: End.PeerReset(code) on the read or write)
@@ -2415,7 +2416,7 @@ type	com.ditchoom.http.h3.webtransport.WebTransportSend	(deleted in alpha17: wri
 type	com.ditchoom.http.h3.webtransport.WebTransportWrite	(deleted in alpha17: write(bytes) answers an Outcome)
 type	com.ditchoom.http.h3.webtransport.WebTransportRoom	(deleted in alpha17: write(bytes) waits for room)
 type	com.ditchoom.http.h3.webtransport.WebTransportRead	(deleted in alpha17: read { } answers an Outcome)
-type	com.ditchoom.http.h3.webtransport.WebTransportStreamOpen	(deleted in alpha17: com.ditchoom.io.StreamOpen)
+type	com.ditchoom.http.h3.webtransport.WebTransportStreamOpen	(deleted in alpha17: an open answers Outcome<S, com.ditchoom.io.StreamNotOpened>)
 type	com.ditchoom.http.h3.webtransport.WebTransportStreamsHandled	(deleted in alpha17: acceptEach { } and acceptUniEach { })
 type	com.ditchoom.http.h3.webtransport.WebTransportIncomingStream	(deleted in alpha17: com.ditchoom.io.Arrival, from acceptEach { } and acceptUniEach { })
 type	com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery	(deleted in alpha17: datagrams.receive { } lends each datagram from the queue)

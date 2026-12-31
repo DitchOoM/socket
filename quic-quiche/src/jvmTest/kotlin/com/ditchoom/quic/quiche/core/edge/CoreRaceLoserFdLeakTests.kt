@@ -6,6 +6,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
@@ -22,7 +23,6 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectPacing
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -157,7 +157,7 @@ class CoreRaceLoserFdLeakTests {
         gate.arm()
         val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, options, transport, 20.seconds))
         val loss = assertIs<QuicCandidateRace.Raced>(connected.race).lost.single()
-        connected.value.close(Shutdown.Immediate)
+        connected.value.abort(QuicAppErrorCode(0))
         assertTrue(gate.opened, "the race finished without both candidates' first flights reaching the gate: $loss")
         return loss
     }

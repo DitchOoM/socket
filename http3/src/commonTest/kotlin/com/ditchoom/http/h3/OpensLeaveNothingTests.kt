@@ -30,13 +30,14 @@ import com.ditchoom.http.h3.webtransport.headersOf
 import com.ditchoom.http.h3.webtransport.wireOf
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.testkit.OpenCase
 import com.ditchoom.io.testkit.cancelledAtEveryStep
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicAppErrorCode
@@ -149,7 +150,14 @@ class OpensLeaveNothingTests {
             tls: QuicTlsConfig,
             options: QuicServerOptions,
             transport: TransportConfig,
-        ): QuicServe<QuicListener> = error("not a server")
+        ): QuicServe<QuicListener<QuicConnection>> = error("not a server")
+
+        override suspend fun serveEarly(
+            at: BindTo,
+            tls: QuicTlsConfig,
+            options: QuicServerOptions,
+            transport: TransportConfig,
+        ): QuicServe<QuicListener<EarlyQuicConnection>> = error("not a server")
 
         suspend fun http3(): Http3Connection =
             owner
@@ -230,10 +238,10 @@ class OpensLeaveNothingTests {
                     val world = World(this, on, OpensAgain)
                     val connection =
                         world.owner.connectQuic(world, ORIGIN.dial, H3, config = world.config).getOrElse { throw AssertionError("$it") }
-                    object : OpenCase<StreamOpen<QuicStream>> {
+                    object : OpenCase<Outcome<QuicStream, StreamNotOpened>> {
                         override suspend fun open() = connection.open(Deadline.UntilClosed)
 
-                        override suspend fun close(opened: StreamOpen<QuicStream>) =
+                        override suspend fun close(opened: Outcome<QuicStream, StreamNotOpened>) =
                             opened.fold({
                                 it.reset(QuicAppErrorCode(0))
                                 it.stop(QuicAppErrorCode(0))

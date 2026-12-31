@@ -12,6 +12,7 @@ import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServeWatch
+import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.conn.Ledgers
@@ -36,6 +37,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.sansio.Clock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
@@ -93,6 +95,13 @@ internal class CoreServer(
      * none: the connection is the next one's.
      */
     suspend fun next(): ServerNext = accepted.next(got = { ServerNext.Offered(it) }, over = { ServerNext.Stopped })
+
+    /** The time an accept's wait is counted on. */
+    val clock: Clock get() = clocks.monotonic
+
+    /** [next], waiting until [until] at most, then [ServerNext.Late]: no connection is lost by it. */
+    suspend fun next(until: WaitEnd): ServerNext =
+        accepted.next(until, clock, got = { ServerNext.Offered(it) }, over = { ServerNext.Stopped }, late = { ServerNext.Late })
 
     /**
      * Takes no new connection: an Initial that would start one is dropped, and [next] answers what was offered
@@ -314,6 +323,9 @@ internal sealed interface ServerNext {
     class Offered(
         val connection: CoreConnection,
     ) : ServerNext
+
+    /** The wait was over first. */
+    data object Late : ServerNext
 
     /** The server stopped: nothing more is offered. */
     data object Stopped : ServerNext

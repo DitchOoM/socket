@@ -1305,7 +1305,7 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
     final fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole|aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
+    final fun aStreamOpenedAfterTheHandshakeArrivesAndReads(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesAndReads|aStreamOpenedAfterTheHandshakeArrivesAndReads(){}[0]
 
     // Targets: [js, wasmJs]
     final fun afterTheConnectionEndedAnOpenFailsWithItsEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/BidiStreamsContract.afterTheConnectionEndedAnOpenFailsWithItsEnd|afterTheConnectionEndedAnOpenFailsWithItsEnd(){}[0]
@@ -1332,7 +1332,7 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
     final fun aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole|aBlockThatWasCancelledGivesThePeerNoEndThatLooksWhole(){}[0]
 
     // Targets: [linux]
-    final fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads|aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads(){}[0]
+    final fun aStreamOpenedAfterTheHandshakeArrivesAndReads() // com.ditchoom.io.testkit.contract/BidiStreamsContract.aStreamOpenedAfterTheHandshakeArrivesAndReads|aStreamOpenedAfterTheHandshakeArrivesAndReads(){}[0]
 
     // Targets: [linux]
     final fun afterTheConnectionEndedAnOpenFailsWithItsEnd() // com.ditchoom.io.testkit.contract/BidiStreamsContract.afterTheConnectionEndedAnOpenFailsWithItsEnd|afterTheConnectionEndedAnOpenFailsWithItsEnd(){}[0]
@@ -1345,10 +1345,16 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
 }
 
 abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract { // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract|null[0]
-    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/BidiConnection<#A>>) // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.BidiConnection<1:0>>){}[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/EarlyBidiConnection<#A>>) // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.EarlyBidiConnection<1:0>>){}[0]
 
     // Targets: [js, wasmJs]
     final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes|acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes|acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes(){}[0]
 
     // Targets: [js, wasmJs]
     final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
@@ -1363,6 +1369,12 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
     final fun aConnectionThatEndsBeforeTheHandshakeFailsConfirmed() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed|aConnectionThatEndsBeforeTheHandshakeFailsConfirmed(){}[0]
 
     // Targets: [linux]
+    final fun acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes|acceptEachHoldsAnEarlyStreamUntilTheHandshakeCompletes(){}[0]
+
+    // Targets: [linux]
+    final fun acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes|acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes(){}[0]
+
+    // Targets: [linux]
     final fun acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes() // com.ditchoom.io.testkit.contract/EarlyBidiStreamsContract.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes|acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes(){}[0]
 
     // Targets: [linux]
@@ -1373,7 +1385,7 @@ abstract class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract
 }
 
 abstract class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> com.ditchoom.io.testkit.contract/EarlyUniStreamsContract { // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract|null[0]
-    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/UniConnection<#A, #B>>) // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.UniConnection<1:0,1:1>>){}[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.io.testkit.contract/EarlyUniConnection<#A, #B>>) // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.io.testkit.contract.EarlyUniConnection<1:0,1:1>>){}[0]
 
     // Targets: [js, wasmJs]
     final fun anEarlyUniStreamIsGatedLikeABidiOne(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/EarlyUniStreamsContract.anEarlyUniStreamIsGatedLikeABidiOne|anEarlyUniStreamIsGatedLikeABidiOne(){}[0]
@@ -2541,6 +2553,24 @@ final class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/Bi
         final fun <get-remote>(): com.ditchoom.io/BidiStreams<#A> // com.ditchoom.io.testkit.contract/BidiConnection.remote.<get-remote>|<get-remote>(){}[0]
 }
 
+final class <#A: com.ditchoom.io/BidiStream> com.ditchoom.io.testkit.contract/EarlyBidiConnection { // com.ditchoom.io.testkit.contract/EarlyBidiConnection|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/BidiConnection<#A>, kotlin.coroutines/SuspendFunction1<kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#A>, kotlin/Unit>, com.ditchoom.outcome/End>) // com.ditchoom.io.testkit.contract/EarlyBidiConnection.<init>|<init>(com.ditchoom.io.testkit.contract.BidiConnection<1:0>;kotlin.coroutines.SuspendFunction1<kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<1:0>,kotlin.Unit>,com.ditchoom.outcome.End>){}[0]
+
+    final val acceptEachEarly // com.ditchoom.io.testkit.contract/EarlyBidiConnection.acceptEachEarly|{}acceptEachEarly[0]
+        final fun <get-acceptEachEarly>(): kotlin.coroutines/SuspendFunction1<kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#A>, kotlin/Unit>, com.ditchoom.outcome/End> // com.ditchoom.io.testkit.contract/EarlyBidiConnection.acceptEachEarly.<get-acceptEachEarly>|<get-acceptEachEarly>(){}[0]
+    final val connection // com.ditchoom.io.testkit.contract/EarlyBidiConnection.connection|{}connection[0]
+        final fun <get-connection>(): com.ditchoom.io.testkit.contract/BidiConnection<#A> // com.ditchoom.io.testkit.contract/EarlyBidiConnection.connection.<get-connection>|<get-connection>(){}[0]
+}
+
+final class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> com.ditchoom.io.testkit.contract/EarlyUniConnection { // com.ditchoom.io.testkit.contract/EarlyUniConnection|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/UniConnection<#A, #B>, kotlin.coroutines/SuspendFunction1<kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#B>, kotlin/Unit>, com.ditchoom.outcome/End>) // com.ditchoom.io.testkit.contract/EarlyUniConnection.<init>|<init>(com.ditchoom.io.testkit.contract.UniConnection<1:0,1:1>;kotlin.coroutines.SuspendFunction1<kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<1:1>,kotlin.Unit>,com.ditchoom.outcome.End>){}[0]
+
+    final val acceptUniEachEarly // com.ditchoom.io.testkit.contract/EarlyUniConnection.acceptUniEachEarly|{}acceptUniEachEarly[0]
+        final fun <get-acceptUniEachEarly>(): kotlin.coroutines/SuspendFunction1<kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<#B>, kotlin/Unit>, com.ditchoom.outcome/End> // com.ditchoom.io.testkit.contract/EarlyUniConnection.acceptUniEachEarly.<get-acceptUniEachEarly>|<get-acceptUniEachEarly>(){}[0]
+    final val connection // com.ditchoom.io.testkit.contract/EarlyUniConnection.connection|{}connection[0]
+        final fun <get-connection>(): com.ditchoom.io.testkit.contract/UniConnection<#A, #B> // com.ditchoom.io.testkit.contract/EarlyUniConnection.connection.<get-connection>|<get-connection>(){}[0]
+}
+
 final class <#A: com.ditchoom.io/SendStream, #B: com.ditchoom.io/ReceiveStream> com.ditchoom.io.testkit.contract/UniConnection { // com.ditchoom.io.testkit.contract/UniConnection|null[0]
     constructor <init>(com.ditchoom.io/UniStreams<#A, #B>, com.ditchoom.io/UniStreams<#A, #B>, kotlin/Function0<kotlin/Unit>, kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.testkit.contract/UniConnection.<init>|<init>(com.ditchoom.io.UniStreams<1:0,1:1>;com.ditchoom.io.UniStreams<1:0,1:1>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<kotlin.Unit>){}[0]
 
@@ -3363,10 +3393,12 @@ final class com.ditchoom.io.testkit/MemoryStreamCode : com.ditchoom.io/StreamCod
 }
 
 final class com.ditchoom.io.testkit/MemoryStreamHost : com.ditchoom.io/BidiStreams<com.ditchoom.io.testkit/MemoryStream>, com.ditchoom.io/UniStreams<com.ditchoom.io.testkit/MemorySendStream, com.ditchoom.io.testkit/MemoryReceiveStream> { // com.ditchoom.io.testkit/MemoryStreamHost|null[0]
-    final suspend fun acceptEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<com.ditchoom.io.testkit/MemoryStream>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptEach|acceptEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<com.ditchoom.io.testkit.MemoryStream>,kotlin.Unit>){}[0]
-    final suspend fun acceptUniEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<com.ditchoom.io.testkit/MemoryReceiveStream>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptUniEach|acceptUniEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<com.ditchoom.io.testkit.MemoryReceiveStream>,kotlin.Unit>){}[0]
-    final suspend fun open(com.ditchoom.io/Deadline): com.ditchoom.io/StreamOpen<com.ditchoom.io.testkit/MemoryStream> // com.ditchoom.io.testkit/MemoryStreamHost.open|open(com.ditchoom.io.Deadline){}[0]
-    final suspend fun openUni(com.ditchoom.io/Deadline): com.ditchoom.io/StreamOpen<com.ditchoom.io.testkit/MemorySendStream> // com.ditchoom.io.testkit/MemoryStreamHost.openUni|openUni(com.ditchoom.io.Deadline){}[0]
+    final suspend fun acceptEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io.testkit/MemoryStream, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptEach|acceptEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.testkit.MemoryStream,kotlin.Unit>){}[0]
+    final suspend fun acceptEachEarly(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<com.ditchoom.io.testkit/MemoryStream>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptEachEarly|acceptEachEarly(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<com.ditchoom.io.testkit.MemoryStream>,kotlin.Unit>){}[0]
+    final suspend fun acceptUniEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.io.testkit/MemoryReceiveStream, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptUniEach|acceptUniEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.testkit.MemoryReceiveStream,kotlin.Unit>){}[0]
+    final suspend fun acceptUniEachEarly(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<com.ditchoom.io.testkit/MemoryReceiveStream>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptUniEachEarly|acceptUniEachEarly(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<com.ditchoom.io.testkit.MemoryReceiveStream>,kotlin.Unit>){}[0]
+    final suspend fun open(com.ditchoom.io/Deadline): com.ditchoom.outcome/Outcome<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io/StreamNotOpened> // com.ditchoom.io.testkit/MemoryStreamHost.open|open(com.ditchoom.io.Deadline){}[0]
+    final suspend fun openUni(com.ditchoom.io/Deadline): com.ditchoom.outcome/Outcome<com.ditchoom.io.testkit/MemorySendStream, com.ditchoom.io/StreamNotOpened> // com.ditchoom.io.testkit/MemoryStreamHost.openUni|openUni(com.ditchoom.io.Deadline){}[0]
 }
 
 final object com.ditchoom.io.testkit.echo/EchoCorruption { // com.ditchoom.io.testkit.echo/EchoCorruption|null[0]

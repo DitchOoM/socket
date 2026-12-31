@@ -4,7 +4,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.neverIntercepted
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.FinishAsked
@@ -12,12 +11,13 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Offered
 import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.sendAfter
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.webtransport.WebTransportReceiveStream
@@ -290,56 +290,52 @@ internal class WebTransportSessionStreams(
         }
 
     /** Runs [each] for every bidirectional stream the peer opens until the session ends, and answers how it ended. */
-    suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End = accepting(bidi, each)
+    suspend fun acceptEach(each: suspend (WebTransportStream) -> Unit): End = accepting(bidi, each)
 
     /** Runs [each] for every unidirectional stream the peer opens until the session ends, and answers how it ended. */
-    suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End = accepting(uni, each)
+    suspend fun acceptUniEach(each: suspend (WebTransportReceiveStream) -> Unit): End = accepting(uni, each)
 
     // Each stream's block runs on its own coroutine; the stream is released when it ends, and [incoming] does it by how it ended. The loop
     // ends with the session. A stream stays in the queue until this takes it, and from then on its block begins, also when this is cancelled
     // meanwhile: so it is always released.
     private suspend fun <S> accepting(
         from: Unclaimed<Held<S>>,
-        each: suspend (Arrival<S>) -> Unit,
+        each: suspend (S) -> Unit,
     ): End {
         coroutineScope {
             while (true) {
                 val held = from.next(got = { it }, over = { return@coroutineScope })
-                startOwed(begins = Begins.Always, work = { each(Arrival.Confirmed(held.stream)) }) { how -> held.ended(how) }
+                startOwed(begins = Begins.Always, work = { each(held.stream) }) { how -> held.ended(how) }
             }
         }
         return session.awaitEnd()
     }
 
     /** Opens a bidirectional stream whose first send carries the `WT_STREAM` signal and the session id (draft-17 §4.3). */
-    suspend fun openBidi(wait: Deadline): StreamOpen<WebTransportStream> {
+    suspend fun openBidi(wait: Deadline): Outcome<WebTransportStream, StreamNotOpened> {
         session.ifEnded { return sessionEnded(it) }
         ifTakingNoMore { return sessionEnded(it) }
-        return when (val opened = session.table.link.openRawStream(wait)) {
-            is StreamOpen.Opened -> {
-                val quic = opened.stream
-                started(RawStream.Both(quic.send, quic.receive)) {
-                    SessionStream(
-                        SessionSendStream(quic.send.seam, it, owed(WebTransportWire.WT_BIDI_STREAM_SIGNAL)),
-                        SessionReceiveStream(quic.receive.seam, it),
-                    )
-                }
-            }
-            is StreamNotOpened -> notOpened(opened)
+        val quic =
+            session.table.link
+                .openRawStream(wait)
+                .orReturn { return notOpened(it) }
+        return started(RawStream.Both(quic.send, quic.receive)) {
+            SessionStream(
+                SessionSendStream(quic.send.seam, it, owed(WebTransportWire.WT_BIDI_STREAM_SIGNAL)),
+                SessionReceiveStream(quic.receive.seam, it),
+            )
         }
     }
 
     /** Opens a unidirectional stream whose first send carries its type, 0x54, and the session id (draft-17 §4.2). */
-    suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> {
+    suspend fun openUni(wait: Deadline): Outcome<WebTransportSendStream, StreamNotOpened> {
         session.ifEnded { return sessionEnded(it) }
         ifTakingNoMore { return sessionEnded(it) }
-        return when (val opened = session.table.link.openRawSendStream(wait)) {
-            is StreamOpen.Opened -> {
-                val quic = opened.stream
-                started(RawStream.SendOnly(quic)) { SessionSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
-            }
-            is StreamNotOpened -> notOpened(opened)
-        }
+        val quic =
+            session.table.link
+                .openRawSendStream(wait)
+                .orReturn { return notOpened(it) }
+        return started(RawStream.SendOnly(quic)) { SessionSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
     }
 
     private fun owed(type: Long): HeaderDue.Owed = HeaderDue.Owed(type, session.id.id)
@@ -349,18 +345,21 @@ internal class WebTransportSessionStreams(
     private inline fun <S> started(
         raw: RawStream,
         wrap: (LiveStream) -> S,
-    ): StreamOpen<S> =
+    ): Outcome<S, StreamNotOpened> =
         when (val adopted = adopt(raw)) {
-            is StreamAdoption.Adopted -> StreamOpen.Opened(wrap(adopted.stream))
+            is StreamAdoption.Adopted -> Outcome.ok(wrap(adopted.stream))
             is StreamAdoption.SessionEnded -> sessionEnded(adopted.over)
         }
 
-    private fun sessionEnded(over: SessionOver): StreamNotOpened = StreamNotOpened.ConnectionEnded(over.end)
+    private fun sessionEnded(over: SessionOver): Outcome<Nothing, StreamNotOpened> =
+        Outcome.failed(StreamNotOpened.ConnectionEnded(over.end))
 
-    private suspend fun notOpened(why: StreamNotOpened): StreamNotOpened =
-        when (why) {
-            is StreamNotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(session.awaitEnd())
-            StreamNotOpened.DeadlinePassed -> why
-            is StreamNotOpened.Intercepted -> neverIntercepted()
-        }
+    private suspend fun notOpened(why: StreamNotOpened): Outcome<Nothing, StreamNotOpened> =
+        Outcome.failed(
+            when (why) {
+                is StreamNotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(session.awaitEnd())
+                StreamNotOpened.DeadlinePassed -> why
+                is StreamNotOpened.Intercepted -> neverIntercepted()
+            },
+        )
 }

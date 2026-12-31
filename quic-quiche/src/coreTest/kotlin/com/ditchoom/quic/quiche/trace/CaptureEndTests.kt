@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.connectCore
@@ -36,7 +35,7 @@ class CaptureEndTests {
                         connectCore(
                             realClock,
                             server.port,
-                            options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                            options = coreTestOptions.withReplay(capture),
                             loops = realClock.loops,
                         )
                     when (writes) {

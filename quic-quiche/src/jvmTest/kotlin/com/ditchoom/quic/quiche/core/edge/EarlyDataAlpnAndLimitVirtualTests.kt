@@ -13,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -24,7 +25,6 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -85,7 +85,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
     fun aClientNamingTwoProtocolsOffersOnlyTheSessionsWhenItSendsEarlyData() {
         val ticket = ticketFrom(options())
         VirtualPair.with(options(alpn = listOf(OTHER_PROTOCOL)), tls = tls, serverOptions = {
-            it.withEarlyData(ServerEarlyData.Accepted)
+            it.withEarlyDataRule(EarlyDataRule.Accepted)
         }) { pair ->
             // Control: without early data the client offers both, and the handshake negotiates the server's.
             val control = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).withResumption(QuicResumption.Resume(ticket)))
@@ -178,7 +178,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         VirtualPair.with(
             options(bidirectional = LIMIT),
             tls = tls,
-            serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) },
+            serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) },
         ) { pair ->
             pair.accept()
             val serving = serve(pair)
@@ -242,7 +242,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
 
     private fun ticketFrom(issuing: QuicClientOptions): QuicSessionTicket {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(issuing, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(issuing, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }

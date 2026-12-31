@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.CoreClient
@@ -39,7 +38,7 @@ private val realClock = RealClock(RealTime.LoopbackSocket)
 
 /** A capture's memory over the life of real connections: whatever way each ends, the capture holds nothing after the last. */
 class CaptureOfAConnectionTests {
-    private fun recording(capture: QuicTraceCapture) = coreTestOptions.withTrace(Tracing.Captured(capture))
+    private fun recording(capture: QuicTraceCapture) = coreTestOptions.withReplay(capture)
 
     /** What the public close does: it asks, and waits until quiche let go of the connection and its records were handed on. */
     private suspend fun closeWhole(client: CoreClient) {

@@ -8,6 +8,7 @@ import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -19,7 +20,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.RootsAsked
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
@@ -91,7 +91,7 @@ internal fun clientAuthVerdict(
             ClientAuth.None -> return OptionVerdict.Honoured
             is ClientAuth.Optional -> auth.trust
             is ClientAuth.Required -> {
-                if (options.earlyData == ServerEarlyData.Accepted || tls.sessionTicketKeys is QuicSessionTicketKeys.Shared) {
+                if (options.earlyData == EarlyDataRule.Accepted || tls.sessionTicketKeys is QuicSessionTicketKeys.Shared) {
                     return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
                 }
                 auth.trust

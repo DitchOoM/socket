@@ -6,6 +6,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode

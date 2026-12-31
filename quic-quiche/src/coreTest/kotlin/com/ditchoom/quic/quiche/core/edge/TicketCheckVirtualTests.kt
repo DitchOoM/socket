@@ -3,12 +3,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.TrustTestMaterial
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicEarlyDataRejection
@@ -48,7 +48,7 @@ class TicketCheckVirtualTests {
 
     @Test
     fun theEarlyDataOfSuchATicketNeitherRunsNorLeaves() =
-        VirtualPair.with(options(SKIPPED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(SKIPPED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val ticket = ticketOf(pair, options(SKIPPED))
             var ran = 0
             val strict = options(ROOTS).withResumption(QuicResumption.ResumeWithEarlyData(ticket) { ran++ })
@@ -116,7 +116,7 @@ class TicketCheckVirtualTests {
     /** The block of an early-data connect whose ticket was not offered: once, after the server passed its check, as ordinary data. */
     @Test
     fun theEarlyDataBlockRunsOnceWhenTheServerPassedItsCheck() =
-        VirtualPair.with(options(SKIPPED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(SKIPPED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val ticket = ticketOf(pair, options(SKIPPED))
             var ran = 0
             val again = options(TRUSTING).withResumption(QuicResumption.ResumeWithEarlyData(ticket) { ran++ })
@@ -180,14 +180,14 @@ class TicketCheckVirtualTests {
     private class OneTicket(
         private val ticket: QuicSessionTicket,
     ) : QuicSessionCache {
-        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.Issued(ticket)
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.Issued(ticket)
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit

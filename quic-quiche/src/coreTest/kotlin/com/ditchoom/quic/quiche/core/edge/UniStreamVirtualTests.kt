@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -16,7 +17,6 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.DrainUntil
@@ -202,7 +202,7 @@ class UniStreamVirtualTests {
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
         val early = options().withSessionStore(QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
@@ -213,7 +213,7 @@ class UniStreamVirtualTests {
             ),
             tls = tls,
             serverOptions = {
-                it.withEarlyData(ServerEarlyData.Accepted)
+                it.withEarlyDataRule(EarlyDataRule.Accepted)
             },
         ) { pair ->
             val resumption =
@@ -236,12 +236,12 @@ class UniStreamVirtualTests {
         val tls = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial()))
         val early = options().withSessionStore(QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
         val ticket = checkNotNull(issued)
-        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(early, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     openUni().orFail().sendAndFinish(bytes(PAYLOAD), 1.hours)

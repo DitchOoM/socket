@@ -32,7 +32,6 @@ import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.TlsIdentity
@@ -75,7 +74,7 @@ class QuicStreamEnder(
     }
 
     override suspend fun closeConnectionNow() {
-        connection?.close(Shutdown.Immediate)
+        connection?.abort(QuicAppErrorCode(0))
     }
 }
 
@@ -172,7 +171,7 @@ object SoakServer {
             suspend fun bindQuic(
                 port: Int,
                 mem: Memory,
-            ): QuicListener {
+            ): QuicListener<QuicConnection> {
                 var tries = 0
                 while (true) {
                     val bound =
@@ -184,7 +183,7 @@ object SoakServer {
                             quicOptions().forServer(),
                             config = mem.config(),
                         )
-                    var l: QuicListener? = null
+                    var l: QuicListener<QuicConnection>? = null
                     bound.fold({ l = it }, { Stats.add("bounce.rebind.retries") })
                     l?.let { listener ->
                         scope.launch {

@@ -8,6 +8,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -20,7 +21,6 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.test.Test
@@ -60,8 +60,8 @@ class CoreConnectionIdentityTests {
                         second.identity.session,
                         "two concurrent connections report one session id, so a log cannot tell them apart",
                     )
-                    first.close(Shutdown.Immediate)
-                    second.close(Shutdown.Immediate)
+                    first.abort(QuicAppErrorCode(0))
+                    second.abort(QuicAppErrorCode(0))
                 }
             assertIs<QuicServe.Serving<Unit>>(served)
             Unit

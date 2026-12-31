@@ -5,13 +5,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
@@ -67,12 +67,12 @@ class ZeroRttLimitsVirtualTests {
     @Test
     fun aClientThatOfferedZeroRttWaitsAtTheLimitOfTheServerThatRejectedIt() {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options(100), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(100), tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
         val otherKeys = platformTlsConfig().withSessionTicketKeys(QuicSessionTicketKeys.Shared(keyMaterial(seed = 11)))
-        VirtualPair.with(options(1), tls = otherKeys, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(1), tls = otherKeys, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {}
             val client = pair.reconnect(options(1).withResumption(resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
@@ -100,12 +100,12 @@ class ZeroRttLimitsVirtualTests {
         reachedUnder: Long,
     ): QuicResumptionOutcome {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options(issuedUnder), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(issuedUnder), tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
         lateinit var outcome: QuicResumptionOutcome
-        VirtualPair.with(options(reachedUnder), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(reachedUnder), tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {
                     openUni().orFail().sendAndFinish(bytes(), 1.hours)

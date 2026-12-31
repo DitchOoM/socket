@@ -10,7 +10,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.TraceDecryption
 import com.ditchoom.quic.quiche.core.demux.MutedIo
@@ -79,14 +78,12 @@ class CoreTrafficSecretsLogTests {
             ) {
                 coreTestOptions
             } else {
-                coreTestOptions.withTrace(
-                    Tracing.Captured(
-                        QuicTraceCapture
-                            .minting({
-                                capture
-                            }, QlogDeclaration.NotBudgeted)
-                            .withWrites(RecordingWrites.Through),
-                    ),
+                coreTestOptions.withReplay(
+                    QuicTraceCapture
+                        .minting({
+                            capture
+                        }, QlogDeclaration.NotBudgeted)
+                        .withWrites(RecordingWrites.Through),
                 )
             }
         val accepted = CompletableDeferred<CoreConnection>()
@@ -175,14 +172,12 @@ class CoreTrafficSecretsLogTests {
                 val sink = Recording()
                 val capture = QuicConnectionCapture(sink, trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys")))
                 val options =
-                    coreTestOptions.withTrace(
-                        Tracing.Captured(
-                            QuicTraceCapture
-                                .minting({
-                                    capture
-                                }, QlogDeclaration.NotBudgeted)
-                                .withWrites(RecordingWrites.Through),
-                        ),
+                    coreTestOptions.withReplay(
+                        QuicTraceCapture
+                            .minting({
+                                capture
+                            }, QlogDeclaration.NotBudgeted)
+                            .withWrites(RecordingWrites.Through),
                     )
                 val key = ResetKey.Shared.drawn()
                 val muted = AtomicReference(Muting.Speaking)

@@ -497,7 +497,7 @@ internal class QuichePairByHand private constructor(
     fun closeWith(
         conn: QuicheConn,
         error: QuicError,
-    ): Int = at(lead(conn)) { api.connClose(conn, error) }
+    ): Int = at(lead(conn)) { api.connClose(conn, error, 0L, 0) }
 
     private val sendEnds = mutableMapOf<QuicheConn, Int>()
 

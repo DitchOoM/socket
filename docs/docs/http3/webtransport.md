@@ -21,15 +21,14 @@ import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.connectWebTransport
 
 connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { // this: WebTransportSession
-    when (val opened = open()) {
-        is StreamOpen.Opened -> {
-            val stream = opened.stream
+    open().fold(
+        { stream ->
             stream.write { writeText("ping") }
             stream.closeWrite()
             stream.readEach { println(readString()) }
-        }
-        is StreamNotOpened -> println("no stream: $opened")
-    }
+        },
+        { why -> println("no stream: $why") }, // the session ended, or the deadline passed
+    )
     close(WebTransportAppErrorCode(7u), "done")
 }.fold({ }, { println("no session: $it") })
 ```
@@ -37,7 +36,9 @@ connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt
 The end of the block and `close(code, reason)` lose nothing that was finished. The session takes no new stream, what you wrote and ended with
 `closeWrite()` arrives, and only then the peer is told that the session is closed. That takes ten seconds at most (`Shutdown.DEFAULT_WITHIN`):
 what the peer has not acknowledged by then is cut, and the `ShutdownReport` of the connection lists it as a `WebTransportUnfinished`. A stream you
-did not finish ends with the session. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
+did not finish ends with the session. `close(code, reason, within)` answers a `ShutdownReport`: `Clean`, or `Incomplete` with a `WebTransportSessionCut`
+when it came to its limit, or when the session had been cut before; `awaitEnd()` says how the session ended. `abort(code, reason)` closes the session at once and
+cuts what is on its way. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
 In a browser the page tells us when a finished stream has arrived, so the same holds there, but it does not say what was cut at the limit.
 Safari is the exception: it calls a stream finished before the server has it, and its close can cut the end of it. For a page in Safari, let the server close,
 or have it answer that it has everything before the page closes.
@@ -96,13 +97,7 @@ bindQuic(
         val ours = offer.origin == WebTransportOrigin.Present("https://example.com")
         if (offer.path == "/wt" && ours) {
             offer.accept { // this: WebTransportServerSession
-                acceptEach { arrival ->
-                    when (arrival) {
-                        is Arrival.Confirmed -> arrival.stream.readEach { println(readString()) }
-                        // Only where the server takes 0-RTT: wait for the handshake, as early data can be a replay.
-                        is Arrival.Early -> arrival.confirmed().fold({ it.readEach { println(readString()) } }, { println("no stream: $it") })
-                    }
-                }
+                acceptEach { stream -> stream.readEach { println(readString()) } }
             }
         } else {
             offer.refuse(Status.Forbidden)
@@ -178,9 +173,9 @@ in memory too: it is never in a file.
 
 ## Streams
 
-A session is the io streams' own shape. `open()` and `openUni()` answer a `StreamOpen`, whose stream is yours until its both
-directions ended, and the peer's streams come to `acceptEach { }` and `acceptUniEach { }`, each living as long as its block. None is ever
-`Arrival.Early`: a session exists only after its request was answered. A stream reads and writes with the verbs of every stream here
+A session is the io streams' own shape. `open()` and `openUni()` answer an `Outcome`: a stream, yours until both its
+directions ended, or why there is none (`StreamNotOpened`), and the peer's streams come to `acceptEach { }` and `acceptUniEach { }`, each living as long as its block. None ever
+carries a 0-RTT replay: a session exists only after its request was answered. A stream reads and writes with the verbs of every stream here
 (`write`, `read`, `readEach`, `closeWrite`), so code over `ByteIn` and `ByteOut` takes one as it is.
 
 Reads lend the stream's bytes: they are valid only while the block runs, and a use after it throws. `Lent.copy()` keeps what must outlive the block.

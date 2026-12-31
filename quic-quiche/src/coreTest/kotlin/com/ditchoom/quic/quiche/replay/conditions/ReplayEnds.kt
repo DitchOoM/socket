@@ -38,6 +38,7 @@ import com.ditchoom.quic.quiche.core.conn.Offer
 import com.ditchoom.quic.quiche.core.conn.SendsAccess
 import com.ditchoom.quic.quiche.core.conn.SessionScratch
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.edge.CacheAsk
 import com.ditchoom.quic.quiche.core.edge.ClientParts
 import com.ditchoom.quic.quiche.core.edge.ClientWiring
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
@@ -264,6 +265,8 @@ internal suspend fun replayClient(
     routes: SocketRoutes = SocketRoutes.OfTheSystem,
     /** How its first socket was pinned: to a radio's network beside the default one, or to none. */
     pin: SocketPin = SocketPin.Default,
+    /** The app's ticket cache, as the connect asked it; none of a test's is asked unless it says so. */
+    tickets: CacheAsk = CacheAsk.Nobody,
 ): ReplayClient {
     val memory = EdgeMemory(factory)
     val datagram =
@@ -338,7 +341,7 @@ internal suspend fun replayClient(
     api.configFree(config)
     name.freeNativeMemory()
     scid.freeNativeMemory()
-    val plan = sessionPlan(options, Host(SERVER_NAME), Port(serverPort))
+    val plan = sessionPlan(options, Host(SERVER_NAME), Port(serverPort), supplied = tickets.ticket(), asked = tickets.over)
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())

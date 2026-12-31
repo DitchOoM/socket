@@ -10,6 +10,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.acceptEachStream
@@ -61,16 +62,18 @@ internal suspend fun lentClient(
     )
 
 /** A listener on [channel] (lent) whose connections echo every stream, and the job running its handlers. */
-internal suspend fun CoroutineScope.echoingListener(channel: AnyPeerDatagramChannel): Pair<QuicListener, kotlinx.coroutines.Job> {
+internal suspend fun CoroutineScope.echoingListener(
+    channel: AnyPeerDatagramChannel,
+): Pair<QuicListener<QuicConnection>, kotlinx.coroutines.Job> {
     val listener =
-        assertIs<QuicServe.Serving<QuicListener>>(
+        assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
             serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions.forServer(), memory = leakedMemory()),
         ).value
     return listener to launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
 }
 
 /** A listener on its own loopback socket whose connections echo every stream, and the job running its handlers. */
-internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, kotlinx.coroutines.Job> {
+internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener<QuicConnection>, kotlinx.coroutines.Job> {
     val served =
         serveQuicOnCore(
             BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
@@ -78,7 +81,7 @@ internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, k
             coreTestOptions.forServer(),
             memory = leakedMemory(),
         )
-    val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
+    val listener = assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(served).value
     return listener to launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
 }
 

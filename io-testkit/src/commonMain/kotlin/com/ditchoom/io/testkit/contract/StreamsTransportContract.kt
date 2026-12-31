@@ -5,7 +5,6 @@ package com.ditchoom.io.testkit.contract
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.ResettableSendStream
@@ -21,7 +20,6 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.WireCode
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -430,13 +428,7 @@ abstract class StreamsTransportContract<C : StreamCode, S>(
     private fun <R> CoroutineScope.accepting(
         rig: StreamsTransportRig<C, S>,
         handle: suspend (S) -> R,
-    ): Accepting<R> =
-        acceptingEach<S, R>({ rig.peer.acceptEach(it) }) { arrival ->
-            when (arrival) {
-                is Arrival.Confirmed -> handle(arrival.stream)
-                is Arrival.Early -> handle(arrival.confirmed().getOrElse { throw AssertionError("the handshake ended with $it") })
-            }
-        }
+    ): Accepting<R> = acceptingEach<S, R>({ rig.peer.acceptEach(it) }) { handle(it) }
 
     /** What the first stream said once it is held open. */
     private class Holding(

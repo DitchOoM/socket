@@ -1,9 +1,7 @@
 package com.ditchoom.webtransport.testkit.contract
 
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.TestStartMarker
 import com.ditchoom.io.testkit.awaitTeardown
@@ -12,8 +10,12 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.WebTransportStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  *   as the same number, whatever the carrier maps it to on the wire: the whole range, including the codes the HTTP/3 mapping skips
  *   around (draft section 4.3: `first + n + floor(n / 0x1e)`);
  * - a session's close (`WT_CLOSE_SESSION`, section 5) ends its streams with the close, its code and its reason, on both sides, and
- *   the session's own ends say the same;
+ *   the session's own ends say the same; an abort says its code and reason the same way;
  * - a close reason past the 1024 bytes the capsule allows is cut to them, and the session closes;
  * - a reset (the server's block threw) is no close, a drain is no end, and who asks later is told the first end.
  *
@@ -83,8 +85,7 @@ abstract class WebTransportSessionContract(
         val accepted =
             async {
                 session
-                    .acceptEach { arrival ->
-                        val stream = assertIs<Arrival.Confirmed<WebTransportStream>>(arrival).stream
+                    .acceptEach { stream ->
                         arrived.send(Unit)
                         val all = StringBuilder()
                         val end = stream.readEach { all.append(readString()) }
@@ -105,10 +106,11 @@ abstract class WebTransportSessionContract(
         }
 
     private suspend fun WebTransportSession.openedStream(): WebTransportStream =
-        when (val opened = open()) {
-            is StreamOpen.Opened -> opened.stream
-            is StreamNotOpened -> fail("the session opened no stream: $opened")
-        }
+        open().getOrElse { fail("the session opened no stream: $it") }
+
+    /** Why this session opens no stream. */
+    private suspend fun WebTransportSession.openRefused(): StreamNotOpened =
+        open().fold({ fail("an ended session opened a stream") }, { it })
 
     @Test
     fun everyApplicationCodeReachesThePeerAsTheSameNumber() =
@@ -140,12 +142,11 @@ abstract class WebTransportSessionContract(
             stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
             // The server has the stream before the session ends, so the cut is the close's and not a stream never seen.
             reading.arrived.receiveWithin()
-            val ours = assertIs<End.WeClosed>(sessions.client.close(WebTransportAppErrorCode(7u), "bye"))
+            assertEquals(ShutdownReport.Clean, sessions.client.close(WebTransportAppErrorCode(7u), "bye"))
             val cut = reading.cuts.receiveWithin("the stream was never cut")
             val peerEnd = assertIs<End.PeerClosed>(cut.end)
             assertEquals(RawCode(7), peerEnd.code)
             assertEquals(PeerReason.of("bye").toString(), peerEnd.reason.toString())
-            assertEquals(RawCode(7), ours.code)
             assertEquals(RawCode(7), assertIs<End.WeClosed>(sessions.client.awaitEnd()).code)
             for (end in listOf(sessions.server.awaitEnd(), reading.accepted.await())) {
                 val theirs = assertIs<End.PeerClosed>(end)
@@ -155,20 +156,43 @@ abstract class WebTransportSessionContract(
         }
 
     @Test
-    fun aCloseAnswersTheEndTheSessionHadAlready() =
+    fun aCloseChangesNothingOfASessionThatEndedAlready() =
         run {
             val sessions = rigs.create().sessions()
             sessions.client.close(WebTransportAppErrorCode(5u), "first")
             assertIs<End.PeerClosed>(sessions.server.awaitEnd())
-            assertEquals(RawCode(5), assertIs<End.PeerClosed>(sessions.server.close(WebTransportAppErrorCode(6u))).code)
-            assertEquals(RawCode(5), assertIs<End.WeClosed>(sessions.client.close(WebTransportAppErrorCode(6u))).code)
+            assertEquals(
+                ShutdownReport.Clean,
+                sessions.server.close(WebTransportAppErrorCode(6u)),
+                "a session its peer closed left nothing",
+            )
+            assertEquals(ShutdownReport.Clean, sessions.client.close(WebTransportAppErrorCode(6u)))
+            assertEquals(RawCode(5), assertIs<End.PeerClosed>(sessions.server.awaitEnd()).code)
+            assertEquals(RawCode(5), assertIs<End.WeClosed>(sessions.client.awaitEnd()).code)
+        }
+
+    @Test
+    fun anAbortEndsTheSessionWithItsCodeAndReasonAndCutsItsStreams() =
+        run {
+            val sessions = rigs.create().sessions()
+            val reading = readingEvery(sessions.server)
+            val stream = sessions.client.openedStream()
+            stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
+            reading.arrived.receiveWithin()
+            sessions.client.abort(WebTransportAppErrorCode(8u), "given up")
+            assertEquals(RawCode(8), assertIs<End.WeClosed>(sessions.client.awaitEnd()).code)
+            assertEquals(RawCode(8), assertIs<End.PeerClosed>(reading.cuts.receiveWithin("the stream was never cut").end).code)
+            val theirs = assertIs<End.PeerClosed>(sessions.server.awaitEnd())
+            assertEquals(RawCode(8), theirs.code)
+            assertEquals(PeerReason.of("given up").toString(), theirs.reason.toString())
         }
 
     @Test
     fun aServersCloseIsTheClientsPeerClose() =
         run {
             val sessions = rigs.create().sessions()
-            assertIs<End.WeClosed>(sessions.server.close(WebTransportAppErrorCode(9u), "server done"))
+            assertEquals(ShutdownReport.Clean, sessions.server.close(WebTransportAppErrorCode(9u), "server done"))
+            assertIs<End.WeClosed>(sessions.server.awaitEnd())
             val end = assertIs<End.PeerClosed>(sessions.client.awaitEnd())
             assertEquals(RawCode(9), end.code)
             assertEquals(PeerReason.of("server done").toString(), end.reason.toString())
@@ -181,7 +205,10 @@ abstract class WebTransportSessionContract(
             sessions.failServer()
             assertIs<End.PeerReset>(sessions.client.awaitEnd())
             assertIs<End.Threw>(sessions.server.awaitEnd())
-            assertIs<End.PeerReset>(sessions.client.close(), "a close that comes later is told the reset")
+            // A close that comes later says that the session was cut, and by whom.
+            val left = assertIs<ShutdownReport.Incomplete>(sessions.client.close()).unfinished
+            val cut = assertIs<WebTransportSessionCut>(left.single())
+            assertIs<End.PeerReset>(assertIs<UnfinishedWhy.PeerGone>(cut.why).end)
         }
 
     @Test
@@ -195,7 +222,7 @@ abstract class WebTransportSessionContract(
             stream.write { writeText("still here") }.fold({ }, { fail("the write failed: $it") })
             stream.closeWrite().fold({ }, { fail("the finish failed: $it") })
             assertEquals("still here", reading.cuts.receiveWithin("the stream never came").text)
-            assertIs<End.WeClosed>(sessions.client.close())
+            assertEquals(ShutdownReport.Clean, sessions.client.close())
             assertIs<End.PeerClosed>(reading.accepted.await())
         }
 
@@ -217,9 +244,9 @@ abstract class WebTransportSessionContract(
             val reading = readingEvery(sessions.server)
             sessions.client.close(WebTransportAppErrorCode(3u), "done")
             reading.accepted.await()
-            val ours = assertIs<StreamNotOpened.ConnectionEnded>(sessions.client.open())
+            val ours = assertIs<StreamNotOpened.ConnectionEnded>(sessions.client.openRefused())
             assertEquals(RawCode(3), assertIs<End.WeClosed>(ours.end).code)
-            val theirs = assertIs<StreamNotOpened.ConnectionEnded>(sessions.server.open())
+            val theirs = assertIs<StreamNotOpened.ConnectionEnded>(sessions.server.openRefused())
             assertEquals(RawCode(3), assertIs<End.PeerClosed>(theirs.end).code)
         }
 
@@ -227,7 +254,7 @@ abstract class WebTransportSessionContract(
     fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses() =
         run {
             val sessions = rigs.create().sessions()
-            assertIs<End.WeClosed>(sessions.client.close(WebTransportAppErrorCode(1u), "x".repeat(MOST_REASON_BYTES + 1)))
+            assertEquals(ShutdownReport.Clean, sessions.client.close(WebTransportAppErrorCode(1u), "x".repeat(MOST_REASON_BYTES + 1)))
             val end = assertIs<End.PeerClosed>(sessions.server.awaitEnd())
             assertEquals(RawCode(1), end.code)
             assertEquals(PeerReason.of("x".repeat(MOST_REASON_BYTES)).toString(), end.reason.toString())

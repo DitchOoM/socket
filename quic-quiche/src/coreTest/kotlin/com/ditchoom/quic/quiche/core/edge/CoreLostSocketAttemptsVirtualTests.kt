@@ -9,7 +9,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.ServerMigration
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.LinkSocketRefused
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -338,7 +337,7 @@ class CoreLostSocketAttemptsVirtualTests {
     }
 
     private fun QuicClientOptions.recordedIn(told: MutableList<TraceEvent>): QuicClientOptions =
-        withTrace(Tracing.Captured(QuicTraceCapture.sharing { told += it }.withWrites(RecordingWrites.Through)))
+        withReplay(QuicTraceCapture.sharing { told += it }.withWrites(RecordingWrites.Through))
 
     private fun assertNotToldItLivesOn(told: List<TraceEvent>) {
         assertTrue(told.any { it is TraceEvent.DgramOut }, "the recording holds nothing")

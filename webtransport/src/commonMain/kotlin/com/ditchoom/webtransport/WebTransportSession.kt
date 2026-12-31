@@ -10,11 +10,13 @@ import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import kotlin.time.Duration
 
 /**
  * An established WebTransport session (RFC 9220 + draft-ietf-webtrans-http3) — **platform-neutral**.
@@ -31,7 +33,7 @@ import com.ditchoom.transport.InternalSocketApi
  *  - **bidirectional** → [BidiStreams]: [open], [acceptEach], each a [WebTransportStream],
  *  - **unidirectional** → [UniStreams]: [openUni] (a [WebTransportSendStream]), [acceptUniEach] (a [WebTransportReceiveStream]).
  * A stream the peer opened lives as long as the block of the `acceptEach` that was handed it. Every stream of a session
- * answers a write or read after the session's end with that end. A WebTransport stream is never an `Arrival.Early`: a session
+ * answers a write or read after the session's end with that end. No byte of a WebTransport stream is ever a 0-RTT replay: a session
  * exists only after its CONNECT was answered, which a server does once the handshake is confirmed.
  *
  * Reads lend the bytes to a block ([com.ditchoom.io.ReceiveStream]'s `read`, `readEach`): valid only while it runs, `copy()` keeps
@@ -67,7 +69,7 @@ interface WebTransportSession :
      * start nothing new and [close]. The session stays usable meanwhile. The session's end, when it ended with nobody asking. A browser
      * that does not tell its page of a drain answers only at the end.
      */
-    suspend fun awaitDrain(): Outcome<Unit, Failure>
+    suspend fun awaitDrain(): Outcome<Unit, End>
 
     /**
      * The session's datagrams (draft section 4.4): the one datagram endpoint every transport shares: one peer (the server or client at
@@ -89,25 +91,40 @@ interface WebTransportSession :
     val datagrams: Datagrams.OnePeer
 
     /**
-     * Closes the session in order and answers how it ended. No stream joins it from now on. What this side finished ([WebTransportSendStream.closeWrite],
-     * or the return of the block that had the stream) arrives first; then the peer is told [code] and [reason] (`WT_CLOSE_SESSION`, draft section
-     * 6), and the streams nobody finished end with the session. The peer resets every stream of a session it is told is closed, so a close sent
-     * sooner would lose what is still on its way; W3C's own `close()` does that, and in a browser this waits for the finishes the page has
-     * not answered before it calls that one.
+     * Delivers what this side finished, then closes the session with [code] and [reason], and answers what was left undelivered. No stream joins the
+     * session from now on. What this side finished ([WebTransportSendStream.closeWrite], or the return of the block that had the stream) arrives
+     * first; then the peer is told [code] and [reason] (`WT_CLOSE_SESSION`, draft section 6), and the streams nobody finished end with the session.
+     * The peer resets every stream of a session it is told is closed, so a close sent sooner would lose what is still on its way.
+     *
+     * W3C's own `close()` is that other call: it cuts every stream the page has, as [abort] does. This one waits, in a browser too, for the
+     * finishes the page has not answered, before it calls the page's.
      *
      * Arrived means that the peer's machine acknowledged it, not that its app read it. A browser drops what its page has not read when it is told of
      * the close, so with a page at the other end, let the page close once it has everything, or have it answer that it does.
      *
-     * All of it takes at most `Shutdown.DEFAULT_WITHIN`. What the peer has not acknowledged by then is cut, and the report of the session's
-     * connection, which its observer is told, lists it. A caller that is cancelled goes at once, and the close goes on without it, by the same limit.
+     * All of it takes at most [within]. What the peer has not acknowledged by then is cut: the answer is [ShutdownReport.Incomplete] with a
+     * [WebTransportSessionCut] then, and also when the session had ended before without a close; it is [ShutdownReport.Clean] otherwise. The bytes
+     * are in the report of the session's connection, which its observer is told. A caller that is cancelled goes at once, and the close goes on
+     * without it, by the same limit.
      *
-     * The answer is [End.WeClosed] when this call or an earlier one closed the session, and the end it had when it was over already. The first of
-     * several calls gives the code and the reason. The reason is diagnostic: what is past the 1024 bytes of UTF-8 a close may carry is cut off, never in the middle of a character.
+     * How the session ended is [awaitEnd]'s to say. The first of several closes gives the code, the reason and the limit, and the others wait for
+     * it; an [abort] cuts it short. The reason is for people: what is past the 1024 bytes of UTF-8 a close may carry is cut off, never in the
+     * middle of a character.
      */
     suspend fun close(
         code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,
         reason: String = "",
-    ): End
+        within: Duration = Shutdown.DEFAULT_WITHIN,
+    ): ShutdownReport
+
+    /**
+     * Closes the session at once with [code] and [reason] and cuts every stream of it: what is still on its way is lost, and nothing is waited for
+     * but the close itself. There is no default code: say why the work is thrown away.
+     */
+    suspend fun abort(
+        code: WebTransportAppErrorCode,
+        reason: String = "",
+    )
 }
 
 /** A session as the server that accepted it has it: it alone can ask for the session to be wound down, because a browser's page cannot. */
@@ -118,5 +135,5 @@ interface WebTransportServerSession : WebTransportSession {
      * Asks the client to wind the session down (`WT_DRAIN_SESSION`, sent once, whoever asks again); its [awaitDrain] answers. The session
      * stays usable until a side closes it. The session's end, when it ended before this side asked.
      */
-    fun drain(): Outcome<Unit, Failure>
+    fun drain(): Outcome<Unit, End>
 }

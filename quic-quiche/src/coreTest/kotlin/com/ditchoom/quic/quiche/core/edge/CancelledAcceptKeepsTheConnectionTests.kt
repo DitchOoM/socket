@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAccept
@@ -76,7 +77,9 @@ class CancelledAcceptKeepsTheConnectionTests {
 
     @Test
     fun theListenersNextAcceptHasIt() =
-        cancelledAsItIsWoken({ CoreListener(it).accept() }, { CoreListener(it).accept() }) { assertIs<QuicAccept.Accepted>(it) }
+        cancelledAsItIsWoken({
+            CoreListener(it, Serves.Confirmed).accept(Deadline.UntilClosed)
+        }, { CoreListener(it, Serves.Confirmed).accept(Deadline.UntilClosed) }) { assertIs<QuicAccept.Accepted<*>>(it) }
 
     @Test
     fun theServersNextAcceptHasIt() =
@@ -85,5 +88,8 @@ class CancelledAcceptKeepsTheConnectionTests {
     /** A serve whose owner ended as the connection came: it runs no handler, and closes no connection it was not given. */
     @Test
     fun anAcceptAfterACancelledServeHasIt() =
-        cancelledAsItIsWoken({ CoreListener(it).serve { } }, { CoreListener(it).accept() }) { assertIs<QuicAccept.Accepted>(it) }
+        cancelledAsItIsWoken({
+            CoreListener(it, Serves.Confirmed).serve {
+            }
+        }, { CoreListener(it, Serves.Confirmed).accept(Deadline.UntilClosed) }) { assertIs<QuicAccept.Accepted<*>>(it) }
 }

@@ -13,7 +13,6 @@ import com.ditchoom.quic.CloseWent
 import com.ditchoom.quic.ConnectionOver
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.PeerCloseKind
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -27,6 +26,7 @@ import com.ditchoom.quic.quiche.core.life.LifeStep
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.Refusal
 import com.ditchoom.quic.quiche.core.life.refusalOf
+import com.ditchoom.quic.quiche.core.life.words
 import com.ditchoom.quic.quiche.core.observe.info
 import com.ditchoom.quic.quiche.core.observe.leveled
 import com.ditchoom.quic.quiche.core.observe.warning
@@ -65,7 +65,7 @@ internal fun ConnParts.close(
             is CloseChoice.Graceful ->
                 CloseAsked(
                     it,
-                    QuicError.NoError,
+                    choice.words().error,
                     CloseHow.Graceful,
                     by,
                     when (choice.waits) {
@@ -73,10 +73,10 @@ internal fun ConnParts.close(
                         DrainUntil.PeerDone -> CloseWaits.PeerClose
                     },
                 )
-            is CloseChoice.Immediate -> CloseAsked(it, choice.error, CloseHow.Immediate, by, CloseWaits.Immediate)
+            is CloseChoice.Immediate -> CloseAsked(it, choice.words().error, CloseHow.Immediate, by, CloseWaits.Immediate)
         }
     }
-    handing(errorHanded(choice)) { life.close(choice, end, now, streams::closePoint) }
+    handing(choice.words().error) { life.close(choice, end, now, streams::closePoint) }
 }
 
 /** quiche refused what the peer sent and holds the CONNECTION_CLOSE that says why: the close point, and it leaves in the next write. */
@@ -99,7 +99,7 @@ internal fun ConnParts.ending(
 ): Ending {
     if (life.view() is Life.Over) return Ending.Already
     announceAtEnd(now, slots.paths, end)
-    val ending = handing(QuicError.NoError) { life.end(end) }
+    val ending = handing(life.closesWith()) { life.end(end) }
     when (ending) {
         is Ending.First -> {
             timer.disarm()
@@ -167,7 +167,7 @@ internal fun ConnParts.flushStep(
     out: SendBatch,
     paths: Paths,
 ): LifeStep =
-    when (handing(QuicError.NoError) { life.flushStep(now, streams::holdsWritten) }) {
+    when (handing(life.closesWith()) { life.flushStep(now, streams::holdsWritten) }) {
         Flushed.Waiting -> LifeStep.Open
         Flushed.Handed -> LifeStep.Open.also { writeOut(out, paths) }
         Flushed.Closed -> LifeStep.Closed

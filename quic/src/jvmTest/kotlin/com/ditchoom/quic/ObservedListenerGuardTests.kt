@@ -12,7 +12,7 @@ import kotlin.test.assertIs
 class ObservedListenerGuardTests {
     private var closes = 0
 
-    private fun listener(): QuicListener =
+    private fun listener(): QuicListener<QuicConnection> =
         Proxy.newProxyInstance(QuicListener::class.java.classLoader, arrayOf(QuicListener::class.java)) { self, method, args ->
             when (method.name) {
                 "closeAll" -> Unit.also { closes++ }
@@ -21,7 +21,7 @@ class ObservedListenerGuardTests {
                 "equals" -> self === args[0]
                 else -> error("not expected: ${method.name}")
             }
-        } as QuicListener
+        } as QuicListener<QuicConnection>
 
     @Test
     fun aFirstReportThatThrowsClosesTheListenerAndAnswersNotBound() =

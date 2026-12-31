@@ -14,7 +14,6 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forServer
@@ -61,7 +60,7 @@ fun main(args: Array<String>) {
                     .withInitialMaxStreamDataBidiLocal((16L * 1024 * 1024).bytes)
                     .withInitialMaxStreamDataBidiRemote((16L * 1024 * 1024).bytes),
             ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
-    val options = if (args.size > 3) base.withTrace(Tracing.Captured(perConnectionCapture(File(args[3])))) else base
+    val options = if (args.size > 3) base.withReplay(perConnectionCapture(File(args[3]))) else base
     recordedBlocking(Dispatchers.IO) {
         serveQuic(tls, options.forServer(), BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
             println("READY port=${listener.port.number}")

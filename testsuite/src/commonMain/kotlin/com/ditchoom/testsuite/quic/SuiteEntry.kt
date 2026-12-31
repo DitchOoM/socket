@@ -14,7 +14,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
@@ -67,7 +67,7 @@ internal suspend fun <R> withListener(
     port: Int = 0,
     host: String = ANY_HOST,
     alpn: Alpn = TEST_ALPN,
-    block: suspend CoroutineScope.(QuicListener) -> R,
+    block: suspend CoroutineScope.(QuicListener<QuicConnection>) -> R,
 ): R =
     coroutineScope {
         val caller = this
@@ -116,7 +116,7 @@ internal fun <T> Outcome<T, Failure>.failure(): Failure? = fold({ null }, { it }
 internal fun within(timeout: Duration): TransportConfig = TransportConfig.Default.withConnectTimeout(timeout)
 
 /** The stream an open made, or the test fails with why none was opened. */
-internal fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream opened: $it") }
+internal fun <S> Outcome<S, StreamNotOpened>.orFail(): S = getOrElse { throw AssertionError("no stream opened: $it") }
 
 /** The receiving direction of a stream the peer opened. */
 internal fun receiveOf(incoming: QuicIncomingStream): QuicReceiveStream =

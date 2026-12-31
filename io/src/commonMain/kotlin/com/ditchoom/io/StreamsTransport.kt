@@ -77,10 +77,7 @@ abstract class StreamsTransport<C : StreamCode, S>(
     final override suspend fun run(session: Driven): Failure {
         val dialed =
             session.dialUnlessAbandoned<Outcome<S, Failure>>(Outcome.failed(End.WeFinished)) {
-                when (val opened = streams.open()) {
-                    is StreamOpen.Opened -> Outcome.ok(opened.stream)
-                    is StreamNotOpened -> Outcome.failed(failureOf(opened))
-                }
+                streams.open().fold({ Outcome.ok(it) }, { Outcome.failed(failureOf(it)) })
             }
         val stream = dialed.getOrElse { return it }
         return onLink(stream) { drive(it, session, clock, Limits.Default, CHUNK_BYTES.bytes, memory) }

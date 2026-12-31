@@ -5,13 +5,15 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
@@ -295,7 +297,7 @@ class CoreReceiverTests {
         recordedBlocking {
             withCoreServer(realClock, onConnection = { core ->
                 val connection = core.public()
-                connection.acceptEachStream { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
+                connection.acceptEachStream { connection.abort(QuicAppErrorCode(CLOSE_CODE)) }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.open().orFail()
@@ -347,7 +349,7 @@ class CoreReceiverTests {
 
     private suspend fun connect(port: Int): QuicConnection = connectCore(realClock, port, loops = loops).connection.public()
 
-    private fun <S> com.ditchoom.io.StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+    private fun <S> Outcome<S, StreamNotOpened>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {

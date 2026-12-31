@@ -9,8 +9,8 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
@@ -184,10 +184,14 @@ class AwaitedReadsVirtualTests {
     private fun quiet(
         expected: List<Duration>,
         read: suspend CoroutineScope.(QuicStream, Got) -> Unit,
-    ) = quietAfter(expected, { (it.open() as StreamOpen.Opened).stream.send }) { stream, got -> read(stream as QuicStream, got) }
+    ) = quietAfter(expected, {
+        it.open().getOrElse { throw AssertionError("no stream: $it") }.send
+    }) { stream, got -> read(stream as QuicStream, got) }
 
     private fun quietPeerStream(read: suspend CoroutineScope.(QuicReceiveStream, Got) -> Unit) =
-        quietAfter(SILENT, { (it.openUni() as StreamOpen.Opened).stream }) { stream, got -> read(stream as QuicReceiveStream, got) }
+        quietAfter(SILENT, {
+            it.openUni().getOrElse { throw AssertionError("no stream: $it") }
+        }) { stream, got -> read(stream as QuicReceiveStream, got) }
 
     private fun quietAfter(
         expected: List<Duration>,

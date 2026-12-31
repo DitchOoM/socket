@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.PlatformDomain
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
@@ -135,7 +136,7 @@ open class FirstSocketRefusedTests {
         recordedBlocking {
             for (refusal in noWay + others + descriptors) {
                 val served =
-                    servedOrWhyNot {
+                    servedOrWhyNot<QuicConnection> {
                         openServerLink(refusing(refusal), ANY, SocketBuffers.Default, UdpBatching.Newest)
                         throw AssertionError("$refusal opened a socket")
                     }
@@ -195,7 +196,7 @@ open class FirstSocketRefusedTests {
             val why = IllegalStateException("planted")
             for (missing in listOf(CoreLoopThreadRefused(why), SocketMemoryFailed(why))) {
                 assertIs<QuicConnectionEnd.Network.SocketFailed>(endOf { throw missing }, "$missing")
-                assertIs<QuicServe.Failed>(servedOrWhyNot { throw missing }, "$missing")
+                assertIs<QuicServe.Failed>(servedOrWhyNot<QuicConnection> { throw missing }, "$missing")
             }
             assertEquals(QuicConnectionEnd.Closed.ByUs.LoopStopped, endOf { throw CoreLoopsClosed(LoopEnd.Closed) })
             assertEquals(QuicConnectionEnd.Crashed(why), endOf { throw CoreLoopsClosed(LoopEnd.PassFailed(why)) })

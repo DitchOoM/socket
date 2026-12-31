@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -272,7 +271,7 @@ class QuicSide(
                 sendBye = false,
                 expectEcho = false,
             )
-            deadlined("$kind close immediate", 15.seconds) { close(Shutdown.Immediate) }
+            deadlined("$kind close immediate", 15.seconds) { abort(QuicAppErrorCode(0)) }
             var opened = false
             deadlined("$kind open after close", 10.seconds) { open().fold({ opened = true }, { }) }
             if (opened) Failures.record("OPEN_AFTER_CLOSE", "$kind: a stream opened on a connection closed at once")

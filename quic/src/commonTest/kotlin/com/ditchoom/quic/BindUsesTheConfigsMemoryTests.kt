@@ -35,7 +35,17 @@ class BindUsesTheConfigsMemoryTests {
             tls: QuicTlsConfig,
             options: QuicServerOptions,
             transport: TransportConfig,
-        ): QuicServe<QuicListener> {
+        ): QuicServe<QuicListener<QuicConnection>> {
+            served = transport
+            return QuicServe.Refused(QuicRefusal.Platform.NoQuic)
+        }
+
+        override suspend fun serveEarly(
+            at: BindTo,
+            tls: QuicTlsConfig,
+            options: QuicServerOptions,
+            transport: TransportConfig,
+        ): QuicServe<QuicListener<EarlyQuicConnection>> {
             served = transport
             return QuicServe.Refused(QuicRefusal.Platform.NoQuic)
         }
@@ -56,6 +66,14 @@ class BindUsesTheConfigsMemoryTests {
         recordedTest {
             val engine = RecordingEngine()
             connectionScope { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of(emptyIdentity()), config = mine) }
+            assertSame(mine.bufferFactory, engine.served?.bufferFactory)
+        }
+
+    @Test
+    fun theBindThatAcceptsEarlyDataGivesItsEngineTheOwnersConfig() =
+        recordedTest {
+            val engine = RecordingEngine()
+            connectionScope(mine) { bindQuic(engine, BindTo.Ephemeral, Alpn("t"), QuicTlsConfig.of(emptyIdentity()), EarlyData.Accepted) }
             assertSame(mine.bufferFactory, engine.served?.bufferFactory)
         }
 }

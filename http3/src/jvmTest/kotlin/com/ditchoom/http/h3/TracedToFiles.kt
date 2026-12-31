@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.quic.QuicServerOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -25,5 +24,5 @@ internal fun tracedTo(directory: File): QuicServerOptions {
                 },
             )
         }, QlogDeclaration.NotBudgeted)
-    return QuicServerOptions.Default.withTrace(Tracing.Captured(capture))
+    return QuicServerOptions.Default.withReplay(capture)
 }

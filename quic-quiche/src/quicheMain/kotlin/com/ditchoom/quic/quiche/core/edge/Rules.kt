@@ -8,6 +8,7 @@ import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
 import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.KeepAlivePolicy
@@ -17,7 +18,6 @@ import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServerOptions
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.conn.AgeBound
 import com.ditchoom.quic.quiche.core.conn.DatagramRule
@@ -133,7 +133,7 @@ internal fun keepAliveRuleOf(options: QuicOptions): KeepAliveRule =
     }
 
 /** Whether a server accepts 0-RTT, from [QuicServerOptions.earlyData]. */
-internal fun earlyDataRuleOf(options: QuicServerOptions): ServerEarlyData = options.earlyData
+internal fun earlyDataRuleOf(options: QuicServerOptions): EarlyDataRule = options.earlyData
 
 /** The link class of a network the monitor identified; a VPN, another kind or no identity is [LinkClass.Unknown]. */
 internal fun linkClassOf(id: NetworkId): LinkClass =

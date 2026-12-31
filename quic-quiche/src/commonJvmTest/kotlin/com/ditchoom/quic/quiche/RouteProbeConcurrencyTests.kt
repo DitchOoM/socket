@@ -22,7 +22,6 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.describe
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramCapabilities

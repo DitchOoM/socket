@@ -13,7 +13,6 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
@@ -66,8 +65,7 @@ class WebTransportReadsOverHttp3Test {
                 options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
-                        acceptEach { arrival ->
-                            val stream = (arrival as Arrival.Confirmed).stream
+                        acceptEach { stream ->
                             stream.receive.read { readString() }
                             val payload = BufferFactory.managed().allocate(PAYLOAD.bytes)
                             repeat(PAYLOAD / 8) { payload.writeLong(it.toLong()) }

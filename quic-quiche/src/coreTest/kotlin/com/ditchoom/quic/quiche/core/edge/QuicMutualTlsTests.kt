@@ -20,10 +20,14 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.EarlyData
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicErrorCode
 import com.ditchoom.quic.QuicHandshakeFacts
+import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRejected
@@ -31,7 +35,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
@@ -176,7 +179,7 @@ class QuicMutualTlsTests {
             val cached = options.withSessionStore(QuicSessionStore.Supplied(cache))
             val optional = ClientAuth.Optional(anchors)
             val issued =
-                serving(optional, QuicServerOptions.Default.withEarlyData(ServerEarlyData.Accepted)) { port ->
+                serving(optional, QuicServerOptions.Default.withEarlyDataRule(EarlyDataRule.Accepted)) { port ->
                     verifiedExchange(port, cached)
                     val ticket = cache.issued.await()
                     val presenting = cached.withClientIdentity(first.credentials)
@@ -212,9 +215,8 @@ class QuicMutualTlsTests {
     fun aRequiredListenerRefusesEarlyHandlersAndSharedTicketKeys() =
         recordedBlocking<Unit> {
             val required = server.withClientAuth(ClientAuth.Required(first.anchors))
-            val early = QuicServerOptions.Default.withEarlyData(ServerEarlyData.Accepted)
             val keys = QuicSessionTicketKeys.Shared(BufferFactory.Default.wrap(ByteArray(QuicSessionTicketKeys.Shared.KEY_BYTES)))
-            val listening = bindQuic(Quiche, at, protocol, required, early) { fail("required mode allowed early handlers") }
+            val listening = bindQuic(Quiche, at, protocol, required, EarlyData.Accepted) { fail("required mode allowed early handlers") }
             val sharing = bindQuic(Quiche, at, protocol, required.withSessionTicketKeys(keys)) { fail("required mode shared tickets") }
             assertIs<QuicRefusal.Option.ClientAuth.FreshHandshakeRequired>(rejected(listening))
             assertIs<QuicRefusal.Option.ClientAuth.FreshHandshakeRequired>(rejected(sharing))
@@ -245,19 +247,19 @@ class QuicMutualTlsTests {
         val issued = CompletableDeferred<QuicSessionTicket>()
         val taken = AtomicInt(0)
 
-        override fun take(server: QuicSessionKey): QuicSessionTicketState {
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState {
             taken.update { it + 1 }
             return QuicSessionTicketState.NotIssued
         }
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {
             issued.complete(ticket)
         }
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = fail("restored a ticket that was never taken")
@@ -311,7 +313,8 @@ class QuicMutualTlsTests {
     ): List<QuicHandshakeFacts> =
         withTimeout(30.seconds) {
             val calls = AtomicReference(emptyList<QuicHandshakeFacts>())
-            bindQuic(Quiche, at, protocol, server.withClientAuth(auth), serverOptions) {
+            val tls = server.withClientAuth(auth)
+            val serve: suspend QuicListener<QuicConnection>.() -> Unit = {
                 val listener = this
                 coroutineScope {
                     val job =
@@ -332,6 +335,10 @@ class QuicMutualTlsTests {
                         job.join()
                     }
                 }
+            }
+            when (serverOptions.earlyData) {
+                EarlyDataRule.Refused -> bindQuic(Quiche, at, protocol, tls, serverOptions, block = serve)
+                EarlyDataRule.Accepted -> bindQuic(Quiche, at, protocol, tls, EarlyData.Accepted, serverOptions, block = serve)
             }.getOrElse { fail("bind: $it") }
             calls.load()
         }

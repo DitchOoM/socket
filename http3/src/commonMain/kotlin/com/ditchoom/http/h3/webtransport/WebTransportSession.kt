@@ -3,25 +3,27 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.shutdownReportOf
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.WebTransportStream
 import com.ditchoom.webtransport.closeReasonOf
+import kotlin.time.Duration
 
 /** A WebTransport session on an HTTP/3 connection: the calls any thread may make on [core]. A client's; a server's is [Http3ServerSession]. */
 internal open class Http3WebTransportSession(
@@ -36,20 +38,30 @@ internal open class Http3WebTransportSession(
 
     override suspend fun awaitEnd(): End = core.awaitEnd()
 
-    override suspend fun awaitDrain(): Outcome<Unit, Failure> = core.awaitDrain()
+    override suspend fun awaitDrain(): Outcome<Unit, End> = core.awaitDrain()
 
-    override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> = core.streams.openBidi(wait)
+    override suspend fun open(wait: Deadline): Outcome<WebTransportStream, StreamNotOpened> = core.streams.openBidi(wait)
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> = core.streams.openUni(wait)
+    override suspend fun openUni(wait: Deadline): Outcome<WebTransportSendStream, StreamNotOpened> = core.streams.openUni(wait)
 
-    override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End = core.streams.acceptEach(each)
+    override suspend fun acceptEach(each: suspend (WebTransportStream) -> Unit): End = core.streams.acceptEach(each)
 
-    override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End = core.streams.acceptUniEach(each)
+    override suspend fun acceptUniEach(each: suspend (WebTransportReceiveStream) -> Unit): End = core.streams.acceptUniEach(each)
 
     override suspend fun close(
         code: WebTransportAppErrorCode,
         reason: String,
-    ): End = core.close(code.value, closeReasonOf(reason))
+        within: Duration,
+    ): ShutdownReport =
+        when (val left = core.close(code.value, closeReasonOf(reason), within).leftAs) {
+            SessionLeftAs.InOrder -> ShutdownReport.Clean
+            is SessionLeftAs.CutShort -> shutdownReportOf(listOf(WebTransportSessionCut(core.name(), left.why)))
+        }
+
+    override suspend fun abort(
+        code: WebTransportAppErrorCode,
+        reason: String,
+    ) = core.abort(code.value, closeReasonOf(reason))
 
     override fun toString(): String = "WebTransportSession(${core.id}, $protocol, ${core.state()})"
 }
@@ -61,5 +73,5 @@ internal class Http3ServerSession(
     datagrams: SessionDatagrams,
 ) : Http3WebTransportSession(core, protocol, datagrams),
     WebTransportServerSession {
-    override fun drain(): Outcome<Unit, Failure> = core.askDrain()
+    override fun drain(): Outcome<Unit, End> = core.askDrain()
 }

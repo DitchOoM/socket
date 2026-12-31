@@ -14,7 +14,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
@@ -24,7 +26,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicServerOptions
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -33,7 +34,6 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.quic.quiche.toTracePath
 import com.ditchoom.quic.session.QuicResumption
@@ -50,7 +50,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.UdpSocket
@@ -120,7 +119,7 @@ class CoreCandidateRaceTests {
                     connected.value.handshake.applicationProtocol,
                     "the winner is an established connection",
                 )
-                connected.value.close(Shutdown.Immediate)
+                connected.value.abort(QuicAppErrorCode(0))
             }
         }
 
@@ -151,7 +150,7 @@ class CoreCandidateRaceTests {
                 val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port.number)).getOrElse { error("$it") }.toPeerKey()
                 val ended = withTimeoutOrNull(ABANDON_BOUND) { while (!endedSendingTo(blackhole)) delay(10) }
                 assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
-                connected.value.close(Shutdown.Immediate)
+                connected.value.abort(QuicAppErrorCode(0))
             }
         }
 
@@ -202,7 +201,7 @@ class CoreCandidateRaceTests {
                         connected.value.handshake.applicationProtocol,
                         "the surviving connection is usable",
                     )
-                    connected.value.close(Shutdown.Immediate)
+                    connected.value.abort(QuicAppErrorCode(0))
                     jobs.forEach { it.cancel() }
                 }
             }
@@ -212,7 +211,7 @@ class CoreCandidateRaceTests {
     @OptIn(ExperimentalAtomicApi::class)
     fun anEarlyDataBlockRunsOncePerCandidateTheRaceReaches() =
         recordedBlocking {
-            serving(options.forServer().withEarlyData(ServerEarlyData.Accepted)) { listener ->
+            serving(options.forServer().withEarlyDataRule(EarlyDataRule.Accepted)) { listener ->
                 val job = launch { listener.hold() }
                 val ticket = firstTicket(listener.port.number, options)
                 val runs = AtomicInt(0)
@@ -245,7 +244,7 @@ class CoreCandidateRaceTests {
                     "a 0-RTT block belongs to a connection attempt: each candidate is its own connection with its own " +
                         "first flight, so a raced connect runs the block once per candidate it reaches",
                 )
-                connected.value.close(Shutdown.Immediate)
+                connected.value.abort(QuicAppErrorCode(0))
                 job.cancel()
             }
         }
@@ -264,14 +263,14 @@ class CoreCandidateRaceTests {
         }
     }
 
-    private suspend fun QuicListener.hold() = serve { awaitCancellation() }
+    private suspend fun QuicListener<QuicConnection>.hold() = serve { awaitCancellation() }
 
     private suspend fun serving(
         serverOptions: QuicServerOptions,
-        block: suspend (QuicListener) -> Unit,
+        block: suspend (QuicListener<QuicConnection>) -> Unit,
     ) {
         val served =
-            serveQuicOnCore(
+            serveByItsRule(
                 BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 platformTlsConfig(),
                 serverOptions,

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
@@ -110,7 +111,7 @@ class CloseReportVirtualTests {
 
         suspend fun closed(how: Shutdown): ShutdownReport {
             var report: ShutdownReport? = null
-            launch { report = client.close(how) }
+            launch { report = client.endedAs(how) }
             pair.runUntil { report != null }
             return checkNotNull(report)
         }

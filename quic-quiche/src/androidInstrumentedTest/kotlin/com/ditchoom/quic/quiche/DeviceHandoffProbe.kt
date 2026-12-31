@@ -53,6 +53,7 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.network.installAndroidApplicationContext
 import com.ditchoom.network.shared
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.InternalQuicApi
@@ -65,7 +66,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
@@ -396,37 +396,35 @@ class DeviceHandoffProbe {
                 QuicClientOptions.Default
                     .withApplicationProtocols(listOf(ApplicationProtocol("test")))
                     .withCertificateCheck(QuicCertificateCheck.Skipped)
-                    .withTrace(
-                        Tracing.Captured(
-                            QuicTraceCapture.minting({
-                                val connection = traceFiles.next(lane)
-                                // The network the device is already on, so a fixture cut from this
-                                // connection starts from it rather than from whatever changed later.
-                                osNet.seed(connection.sink)
-                                probe.trace.value = connection.sink
-                                // Tee: the lane's ring keeps the cross-connection tail its watchdog needs,
-                                // the file keeps this connection's own replayable trace. The qlog rides
-                                // along unchanged; its directory reports every segment, drop and refusal as
-                                // a line of this lane.
-                                QuicConnectionCapture(
-                                    qlog = connection.qlog,
-                                    trafficSecrets = connection.trafficSecrets,
-                                    sink =
-                                        TraceSink { event ->
-                                            probe.ring.emit(event)
-                                            connection.sink.emit(event)
-                                            // The qlog directory reports its own events; a key log has only this one.
-                                            if (event is TraceEvent.TrafficSecretsRefused) {
-                                                laneEmit(
-                                                    "TRAFFIC-SECRETS-REFUSED path=${event.path}",
-                                                )
-                                            }
-                                            // The core's own path marks, read as the earlier walks' PATH states.
-                                            if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
-                                        },
-                                )
-                            }, QlogDeclaration.NotBudgeted),
-                        ),
+                    .withReplay(
+                        QuicTraceCapture.minting({
+                            val connection = traceFiles.next(lane)
+                            // The network the device is already on, so a fixture cut from this
+                            // connection starts from it rather than from whatever changed later.
+                            osNet.seed(connection.sink)
+                            probe.trace.value = connection.sink
+                            // Tee: the lane's ring keeps the cross-connection tail its watchdog needs,
+                            // the file keeps this connection's own replayable trace. The qlog rides
+                            // along unchanged; its directory reports every segment, drop and refusal as
+                            // a line of this lane.
+                            QuicConnectionCapture(
+                                qlog = connection.qlog,
+                                trafficSecrets = connection.trafficSecrets,
+                                sink =
+                                    TraceSink { event ->
+                                        probe.ring.emit(event)
+                                        connection.sink.emit(event)
+                                        // The qlog directory reports its own events; a key log has only this one.
+                                        if (event is TraceEvent.TrafficSecretsRefused) {
+                                            laneEmit(
+                                                "TRAFFIC-SECRETS-REFUSED path=${event.path}",
+                                            )
+                                        }
+                                        // The core's own path marks, read as the earlier walks' PATH states.
+                                        if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
+                                    },
+                            )
+                        }, QlogDeclaration.NotBudgeted),
                     )
                     // Keepalive keeps an idle connection honest.
                     .withIdleTimeout((IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout)

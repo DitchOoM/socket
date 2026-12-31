@@ -8,11 +8,8 @@ import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Url
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.SendStream
-import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
@@ -336,16 +333,10 @@ private fun inThePage(block: suspend () -> Unit) =
     }
 
 private suspend fun WebTransportSession.opened(): WebTransportStream =
-    when (val opened = open()) {
-        is StreamOpen.Opened -> opened.stream
-        is StreamNotOpened -> fail("no stream: $opened")
-    }
+    open().getOrElse { fail("no stream: $it") }
 
 private suspend fun WebTransportSession.openedUni(): WebTransportSendStream =
-    when (val opened = openUni()) {
-        is StreamOpen.Opened -> opened.stream
-        is StreamNotOpened -> fail("no stream: $opened")
-    }
+    openUni().getOrElse { fail("no stream: $it") }
 
 /** Sends [text] on a stream of its own and answers what comes back on it. */
 private suspend fun WebTransportSession.echoed(text: String): String {
@@ -370,7 +361,7 @@ private suspend fun <R> WebTransportSession.firstUni(
         val got = CompletableDeferred<R>()
         val accepting =
             launch {
-                val end = acceptUniEach { got.complete(assertIs<Arrival.Confirmed<WebTransportReceiveStream>>(it).stream.read()) }
+                val end = acceptUniEach { got.complete(it.read()) }
                 if (!got.isCompleted) got.complete(none(end))
             }
         got.await().also { accepting.cancel() }

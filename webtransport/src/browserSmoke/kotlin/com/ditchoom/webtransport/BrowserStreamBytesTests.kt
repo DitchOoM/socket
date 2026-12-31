@@ -3,12 +3,11 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.ByteInContract
 import com.ditchoom.io.testkit.contract.ByteOutContract
 import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +18,7 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.fail
 
 /** A browser's stream moves bytes by the rules of every other sink and source, over the page in memory ([PagePair]). */
 class BrowserStreamBytesTests {
@@ -30,12 +29,12 @@ class BrowserStreamBytesTests {
     ) = recordedTest {
         withContext(Dispatchers.Default) {
             val pages = PagePair()
-            val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(pages.local.open()).stream
+            val stream = pages.local.open().getOrElse { fail("no stream: $it") }
             val done = CompletableDeferred<Unit>()
             val accept =
                 CoroutineScope(coroutineContext).launch {
                     pages.remote.acceptEach {
-                        far(assertIs<Arrival.Confirmed<WebTransportStream>>(it).stream)
+                        far(it)
                         done.complete(Unit)
                     }
                 }

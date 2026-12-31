@@ -22,8 +22,11 @@ import com.ditchoom.quic.quiche.core.edge.End
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.connectWebTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -91,7 +94,8 @@ class WebTransportLostVirtualTest {
                 pair.runUntil(within = 60.seconds) { ends.all { it.second.isCompleted } }
                 for ((session, end) in ends) {
                     assertEquals(LossKind.IdleTimeout, assertIs<SessionEnd.Lost>(end.await()).why)
-                    assertIs<SessionEnd.Lost>(session.close())
+                    val cut = assertIs<WebTransportSessionCut>(assertIs<ShutdownReport.Incomplete>(session.close()).unfinished.single())
+                    assertIs<SessionEnd.Lost>(assertIs<UnfinishedWhy.PeerGone>(cut.why).end)
                 }
             } finally {
                 clientRun.cancel()

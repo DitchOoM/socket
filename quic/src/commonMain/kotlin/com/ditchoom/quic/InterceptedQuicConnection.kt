@@ -5,8 +5,8 @@ package com.ditchoom.quic
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptors
@@ -45,22 +45,22 @@ private class InterceptedQuicConnection(
     private val codes: QuicAbortCodes,
     private val closing: Releases,
 ) : QuicConnection by inner {
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = through("bidirectional", ::cut) { inner.open(wait) }
+    override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> = through("bidirectional", ::cut) { inner.open(wait) }
 
     override suspend fun <R> openStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
-    ): StreamOpen<R> = through("bidirectional", { }) { inner.openStreamBlock(wait, onThrow, block) }
+    ): Outcome<R, StreamNotOpened> = through("bidirectional", { }) { inner.openStreamBlock(wait, onThrow, block) }
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
+    override suspend fun openUni(wait: Deadline): Outcome<QuicSendStream, StreamNotOpened> =
         through("send", { it.reset(codes.writeCut) }) { inner.openUni(wait) }
 
     override suspend fun <R> openSendStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
-    ): StreamOpen<R> = through("send", { }) { inner.openSendStreamBlock(wait, onThrow, block) }
+    ): Outcome<R, StreamNotOpened> = through("send", { }) { inner.openSendStreamBlock(wait, onThrow, block) }
 
     private fun cut(stream: QuicStream) {
         stream.reset(codes.writeCut)
@@ -71,8 +71,8 @@ private class InterceptedQuicConnection(
     private suspend fun <S> through(
         what: String,
         cut: (S) -> Unit,
-        open: suspend () -> StreamOpen<S>,
-    ): StreamOpen<S> =
+        open: suspend () -> Outcome<S, StreamNotOpened>,
+    ): Outcome<S, StreamNotOpened> =
         StreamOpening(
             closing,
             inner,
@@ -88,18 +88,18 @@ private class StreamOpening<S>(
     closing: Releases,
     private val connection: QuicConnection,
     private val cut: (S) -> Unit,
-    private val open: suspend () -> StreamOpen<S>,
-) : OpenAttempt<StreamOpen<S>, S>(closing) {
-    override suspend fun open(): StreamOpen<S> = open.invoke()
+    private val open: suspend () -> Outcome<S, StreamNotOpened>,
+) : OpenAttempt<Outcome<S, StreamNotOpened>, S>(closing) {
+    override suspend fun open(): Outcome<S, StreamNotOpened> = open.invoke()
 
-    override fun split(answer: StreamOpen<S>): CallResult<S> =
+    override fun split(answer: Outcome<S, StreamNotOpened>): CallResult<S> =
         answer.fold({ CallResult.ok(it) }, { CallResult.failed(it.asFailure(connection.handshake.applicationProtocol)) })
 
-    override fun join(value: S): StreamOpen<S> = StreamOpen.Opened(value)
+    override fun join(value: S): Outcome<S, StreamNotOpened> = Outcome.ok(value)
 
     override suspend fun release(value: S) = cut(value)
 
-    override fun foreign(failure: Failure): StreamOpen<S> = StreamNotOpened.Intercepted(failure)
+    override fun foreign(failure: Failure): Outcome<S, StreamNotOpened> = Outcome.failed(StreamNotOpened.Intercepted(failure))
 
     /** A stream that waited out its deadline at the peer's limit may be opened again; a connection that ended may not. */
     override fun repeat(why: Failure): Repeat = if (why === StreamNotOpened.DeadlinePassed) Repeat.Always else Repeat.Never

@@ -18,6 +18,7 @@ import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRacedConnect
@@ -30,6 +31,8 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.raceEndpoints
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.Dialing
 import com.ditchoom.transport.NetworksHere
@@ -103,13 +106,13 @@ internal suspend fun connectOnTheCore(
     // One endpoint for the whole race: its candidates' sockets and connections are counted in the same tallies, the caller's when it made them.
     val ledgers = endpointLedgers()
     val raced =
-        heldUntilReturned<CoreQuicConnection, QuicRacedConnect<CoreQuicConnection>>({ val _ = it.close(Shutdown.Immediate) }) { hold ->
+        heldUntilReturned<CoreQuicConnection, QuicRacedConnect<CoreQuicConnection>>({ it.dropped() }) { hold ->
             withContext(ledgers) {
                 raceEndpoints(
                     to,
                     candidates,
                     transport,
-                    close = { late: CoreQuicConnection -> val _ = late.close(Shutdown.Immediate) },
+                    close = { late: CoreQuicConnection -> late.dropped() },
                     attempt = { endpoint ->
                         admitted(endpoint, to, transport, deadline)
                         connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport, reach)
@@ -255,13 +258,14 @@ internal suspend fun connectOverLent(
  * Serves on [channel], which the caller lent and keeps. A channel that already carries a QUIC connection or listener is
  * refused ([QuicRefusal.InUse.Channel]); so is a serve whose options cannot be honoured, by [coreServeLent].
  */
-internal suspend fun serveOverLent(
+internal suspend fun <C : QuicConnection> serveOverLent(
+    serves: Serves<C>,
     channel: AnyPeerDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     factory: BufferFactory,
     transport: TransportConfig = TransportConfig.Default,
-): QuicServe<CoreListener> {
+): QuicServe<CoreListener<C>> {
     val lent =
         when (val claimed = LentChannels.claim(channel)) {
             is Claimed.Lent -> claimed.channel
@@ -274,7 +278,7 @@ internal suspend fun serveOverLent(
             coreServeLent(
                 lent,
                 tls,
-                options,
+                serves.of(options),
                 factory,
                 api,
                 transport.readPolicy,
@@ -283,7 +287,7 @@ internal suspend fun serveOverLent(
                 clock = MonotonicClock,
                 stack = stack,
             )
-        return QuicServe.Serving(CoreListener(server)).also { handed = Handed.Yes }
+        return QuicServe.Serving(CoreListener(server, serves)).also { handed = Handed.Yes }
     } finally {
         if (handed == Handed.No) lent.claim.entryFailed()
     }
@@ -297,15 +301,16 @@ private suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<Quich
 private enum class Handed { No, Yes }
 
 /** Serves at [at] on the core; a serve whose options cannot be honoured is refused before any socket opens. */
-internal suspend fun serveOnTheCore(
+internal suspend fun <C : QuicConnection> serveOnTheCore(
+    serves: Serves<C>,
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     factory: BufferFactory,
     transport: TransportConfig = TransportConfig.Default,
-): QuicServe<CoreListener> {
+): QuicServe<CoreListener<C>> {
     // A server's socket is pinned to no radio.
-    when (val verdict = serverVerdictOn(options, tls)) {
+    when (val verdict = serverVerdictOn(serves.of(options), tls)) {
         is OptionVerdict.Refused -> return QuicServe.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
@@ -316,7 +321,7 @@ internal suspend fun serveOnTheCore(
         coreServe(
             bind = bind,
             tls = tls,
-            options = options,
+            options = serves.of(options),
             factory = factory,
             api = api,
             readPolicy = transport.readPolicy,
@@ -325,5 +330,10 @@ internal suspend fun serveOnTheCore(
             clock = MonotonicClock,
             stack = stack,
         )
-    return QuicServe.Serving(CoreListener(server))
+    return QuicServe.Serving(CoreListener(server, serves))
+}
+
+/** Ends at once a connection its connect hands to nobody. */
+private suspend fun CoreQuicConnection.dropped() {
+    val _ = closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Immediate)
 }

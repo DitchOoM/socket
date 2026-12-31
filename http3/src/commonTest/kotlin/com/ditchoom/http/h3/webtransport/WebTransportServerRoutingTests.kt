@@ -12,7 +12,6 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -201,7 +200,7 @@ class WebTransportServerRoutingTests {
             val got = CompletableDeferred<List<Int>>()
             backgroundScope.launch {
                 control.streams.acceptUniEach { arrival ->
-                    (arrival as Arrival.Confirmed).stream.read { got.complete(taken(this)) }.fold({ }, { })
+                    arrival.read { got.complete(taken(this)) }.fold({ }, { })
                 }
             }
             assertEquals(listOf(5), got.await())

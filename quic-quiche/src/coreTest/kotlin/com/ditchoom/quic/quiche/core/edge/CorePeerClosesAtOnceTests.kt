@@ -140,7 +140,7 @@ class CorePeerClosesAtOnceTests {
                         coreTestOptions
                             .withCertificateCheck(
                                 QuicCertificateCheck.VerifiersOnly.of(waiting),
-                            ).withTrace(seen.tracing)
+                            ).withReplay(seen.capture)
                     withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                         when (verdict) {
                             is ServerCertVerdict.Trusted -> {

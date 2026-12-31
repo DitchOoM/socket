@@ -56,7 +56,6 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -252,7 +251,7 @@ class UdpTunnelVirtualTest {
                 val end = async { tunnel.awaitEnd() }
                 val connection = checkNotNull(ends[who])
                 val from = pair.now()
-                val closing = launch { connection.close(Shutdown.Graceful(30.seconds)).let { } }
+                val closing = launch { connection.close(within = 30.seconds).let { } }
                 pair.runUntil(within = 60.seconds) { closing.isCompleted && end.isCompleted }
                 val wanted: Ending = if (who == End.Client) Ending.WeFinished else Ending.PeerFinished
                 assertEquals(wanted, end.await(), "$who closed")

@@ -8,13 +8,12 @@ import com.ditchoom.io.Begins
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.WaitEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.Shutdown
+import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -82,23 +81,33 @@ internal class WebTransportSessionCore(
     suspend fun awaitOver(): SessionOver = ended.await()
 
     /** Suspends until either side asks to drain, or the session ends first, which is the failure. */
-    suspend fun awaitDrain(): Outcome<Unit, Failure> =
+    suspend fun awaitDrain(): Outcome<Unit, End> =
         select {
             drainSeen.onAwait { Outcome.Ok }
             ended.onAwait { Outcome.failed(it.end) }
         }
 
     /**
-     * The app's own close, with [code] and [reason], unless the session has ended or is being ended in order already: answers how it ended, once
-     * the peer has what was finished ([endInOrder], within [Shutdown.DEFAULT_WITHIN]) and QUIC took the capsule or refused it.
+     * The app's own close, with [code] and [reason], unless the session has ended or is being ended in order already: answers what it ended as, once
+     * the peer has what was finished ([endInOrder], [within] the limit) and QUIC took the capsule or refused it.
      */
     suspend fun close(
         code: UInt,
         reason: String,
-    ): End {
-        endInOrder(SessionOver.weClosed(code, reason), Shutdown.DEFAULT_WITHIN)
-        return awaitEnd()
+        within: Duration,
+    ): SessionOver {
+        endInOrder(SessionOver.weClosed(code, reason), within)
+        return awaitOver()
     }
+
+    /** The app's own end at once, with [code] and [reason], unless the session has ended: what is on its way is lost. */
+    suspend fun abort(
+        code: UInt,
+        reason: String,
+    ) = endedBy(SessionOver.weClosed(code, reason)).let { }
+
+    /** What a report calls this session: its connection's session, and its own stream there. */
+    fun name(): Where.Link = Where.Link("webtransport#${table.link.connection.identity.session.hex}/${id.id}")
 
     /** Ends the session in order with nothing to say, unless it has ended: the end of its block. */
     suspend fun finish(within: Duration) = endInOrder(SessionOver.WeClosedClean, within)
@@ -211,7 +220,7 @@ internal class WebTransportSessionCore(
      * answered as the first was even if the session has ended since: that is this side's own history, so it does
      * not depend on whether the peer's close overtook the call.
      */
-    fun askDrain(): Outcome<Unit, Failure> {
+    fun askDrain(): Outcome<Unit, End> {
         if (drainAsked.isCompleted) return Outcome.Ok
         ifEnded { return Outcome.failed(it.end) }
         if (drainAsked.complete(Unit)) drained(DrainBy.Local)

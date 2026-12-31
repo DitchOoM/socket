@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.ExperimentalMultipathApi
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions

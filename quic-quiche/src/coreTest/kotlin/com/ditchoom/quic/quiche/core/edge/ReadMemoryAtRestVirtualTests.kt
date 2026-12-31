@@ -13,8 +13,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.IdleMemory
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
@@ -125,7 +125,7 @@ class ReadMemoryAtRestVirtualTests {
                     }
                 }
             }
-        val stream = (client.open() as StreamOpen.Opened).stream
+        val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
         val got = Got()
         body(pair) {
             val before = got.bytes
@@ -161,7 +161,7 @@ class ReadMemoryAtRestVirtualTests {
             var ended = 0
             repeat(STREAMS) {
                 launch {
-                    val stream = (client.open() as StreamOpen.Opened).stream
+                    val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                     stream.send.seam.write(someBytes(), SendEnd.Finish)
                     stream.eachRead { got.all(it) }
                     ended++
@@ -216,7 +216,7 @@ class ReadMemoryAtRestVirtualTests {
                     }
                 }
             val got = Got()
-            val stream = (client.open() as StreamOpen.Opened).stream
+            val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
             launch { stream.send.seam.write(someBytes(), SendEnd.More) }
             reads(stream, got)
             pair.runUntil { peer != null }

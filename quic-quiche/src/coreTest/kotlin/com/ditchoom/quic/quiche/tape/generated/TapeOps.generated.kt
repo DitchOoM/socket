@@ -415,7 +415,7 @@ internal object TapeOp {
             "conn:1",
             "conn:1",
             "conn:1,localAddr:0,localLen:1,peerAddr:0,peerLen:1",
-            "conn:1,error.app:1,error.code:1",
+            "conn:1,error.app:1,error.code:1,reasonAddr:0,reasonLen:1",
             "conn:1,buf:0,bufLen:1",
             "conn:1,index:1,buf:0,bufLen:1",
             "conn:1,buf:0,bufLen:1",

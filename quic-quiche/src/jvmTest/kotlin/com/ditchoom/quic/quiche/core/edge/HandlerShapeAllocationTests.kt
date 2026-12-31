@@ -7,6 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError

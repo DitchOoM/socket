@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.Grease
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -11,7 +12,6 @@ import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.ServerMigration
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.path.IdsAhead
@@ -115,7 +115,7 @@ internal fun resolveVerifyPeer(options: QuicClientOptions): Boolean =
  */
 internal fun earlyDataEnabled(options: QuicOptions): Boolean =
     when (options) {
-        is QuicServerOptions -> options.earlyData == ServerEarlyData.Accepted
+        is QuicServerOptions -> options.earlyData == EarlyDataRule.Accepted
         is QuicClientOptions ->
             when (options.resumption) {
                 QuicResumption.None, is QuicResumption.Resume -> false

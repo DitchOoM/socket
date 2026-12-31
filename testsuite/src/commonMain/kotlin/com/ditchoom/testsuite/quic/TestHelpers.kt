@@ -8,7 +8,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -236,7 +235,7 @@ internal suspend fun withTracedQuicConnection(
     // UNLIMITED + trySend: the recorder emits from the connection's loop (non-suspend, off-thread), so a channel is
     // the simplest cross-platform thread-safe collector; drained only on the failure path.
     val traceLines = Channel<String>(Channel.UNLIMITED)
-    val traced = quicOptions.withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { traceLines.trySend(it.toString()) })))
+    val traced = quicOptions.withReplay(QuicTraceCapture.sharing(TraceSink { traceLines.trySend(it.toString()) }))
     val failure: Throwable =
         try {
             connectQuic(Quiche, Dial(hostname, port), TEST_ALPN, traced, within(timeout.scaled)) { block(this) }

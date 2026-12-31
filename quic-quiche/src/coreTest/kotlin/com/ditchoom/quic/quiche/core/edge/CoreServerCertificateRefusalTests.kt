@@ -12,6 +12,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -68,7 +69,7 @@ class CoreServerCertificateRefusalTests {
     /** Connects to a core server with [options] and answers the refusal the connect failed with. */
     private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicClientOptions): TrustFailure {
         val listener =
-            assertIs<QuicServe.Serving<QuicListener>>(
+            assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                     platformTlsConfig(),

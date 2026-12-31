@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicServerOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -114,7 +113,7 @@ class CoreOptionRefusalTests {
             failure ?: throw AssertionError("skipped")
         }
 
-    private val traced get() = coreTestOptions.withTrace(Tracing.Captured(tracing()))
+    private val traced get() = coreTestOptions.withReplay(tracing())
 
     @Test
     fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
@@ -167,7 +166,7 @@ class CoreOptionRefusalTests {
     @Test
     fun aDeclaredBudgetedQlogIsHonouredWithoutAskingTheFactory() {
         assertIs<OptionVerdict.Honoured>(
-            verdictOn(coreTestOptions.withTrace(Tracing.Captured(tracing(budgeted, QlogDeclaration.Budgeted)))),
+            verdictOn(coreTestOptions.withReplay(tracing(budgeted, QlogDeclaration.Budgeted))),
         )
         assertTrue(factoryThreads.isEmpty(), "a declared target is judged without minting a capture")
     }
@@ -182,7 +181,7 @@ class CoreOptionRefusalTests {
                         connectCore(
                             realClock,
                             server.port,
-                            options = coreTestOptions.withTrace(Tracing.Captured(tracing())),
+                            options = coreTestOptions.withReplay(tracing()),
                             loops = realClock.loops,
                         )
                     client.connection.close(QuicError.NoError)
@@ -196,7 +195,7 @@ class CoreOptionRefusalTests {
     fun anIdleServeMintsNoCapture() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                serveWith(coreTestOptions.withTrace(Tracing.Captured(tracing())).forServer()).close()
+                serveWith(coreTestOptions.withReplay(tracing()).forServer()).close()
                 assertTrue(factoryThreads.isEmpty(), "a server asks the factory only as it accepts a connection")
             }
         }

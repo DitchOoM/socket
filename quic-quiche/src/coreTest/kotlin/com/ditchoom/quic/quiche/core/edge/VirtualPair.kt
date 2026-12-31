@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.AroundVpn
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
@@ -1250,10 +1252,14 @@ internal class VirtualPair private constructor(
         old.scope.cancel()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
+        val own = isolated(options)
+        val tickets = CacheAsk.of(own, Host("localhost"), Port(server.port), ClientIdentityLoan.Anonymous, clocks().monotonic)
+        // A connect waits a moment for its cache; the pair's time stands still meanwhile, so the cache answers in it.
+        if (own.sessionStore is QuicSessionStore.Supplied) outside { tickets.over.join() }
         client =
             replayClient(
                 wrapApi(CountingClientApi(api)),
-                isolated(options),
+                own,
                 leakedMemory(),
                 seat.io(Socket(End.Client)),
                 clock,
@@ -1261,6 +1267,7 @@ internal class VirtualPair private constructor(
                 server.port,
                 ++seeds,
                 LinkClass.Ethernet,
+                tickets = tickets,
                 onLink = ::freshAddress,
                 openedOn = openedOn,
                 into = into,

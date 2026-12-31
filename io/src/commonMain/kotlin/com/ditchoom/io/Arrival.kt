@@ -7,8 +7,9 @@ import com.ditchoom.outcome.Outcome
 import kotlin.jvm.JvmInline
 
 /**
- * A stream the peer opened, as [BidiStreams.acceptEach] and [UniStreams.acceptUniEach] hand it over: [Confirmed], ready to
- * read, or [Early], which arrived in 0-RTT data and has no read verbs yet. A `when` over it needs no `else`.
+ * A stream the peer opened, as the connection of a server that accepts 0-RTT hands it over at once (QUIC's `acceptEachEarly`): [Confirmed],
+ * ready to read, or [Early], which arrived in 0-RTT data and has no read verbs yet. A `when` over it needs no `else`. Everywhere else a stream is
+ * handed over once its peer is confirmed ([BidiStreams.acceptEach]), so there is nothing to tell apart.
  */
 @ExperimentalIoApi
 sealed interface Arrival<out S> {

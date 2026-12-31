@@ -4,7 +4,6 @@ import com.ditchoom.address.Host
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trust.ServerCertVerdict
@@ -77,7 +76,7 @@ internal class PublicEndpointAttempt private constructor(
      */
     fun observing(base: QuicClientOptions): QuicClientOptions =
         base
-            .withTrace(Tracing.Captured(QuicTraceCapture.sharing(TraceSink { event -> observe(event) })))
+            .withReplay(QuicTraceCapture.sharing(TraceSink { event -> observe(event) }))
             .withCertificateCheck(
                 when (val check = base.certificateCheck) {
                     is QuicCertificateCheck.Required -> check.withVerifiers(check.verifiers + chainAccepted)

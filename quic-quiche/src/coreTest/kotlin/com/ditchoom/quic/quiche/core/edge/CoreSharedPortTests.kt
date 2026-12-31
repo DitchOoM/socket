@@ -16,7 +16,9 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -42,7 +44,6 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
@@ -81,7 +82,7 @@ class CoreSharedPortTests {
                 assertSharedPortEchoes(connection, 0)
                 assertStunCrosses(server, client)
                 assertSharedPortEchoes(connection, 1)
-                connection.close(Shutdown.Immediate)
+                connection.abort(QuicAppErrorCode(0))
                 handlers.cancel()
                 listener.closeAll()
             }
@@ -95,7 +96,7 @@ class CoreSharedPortTests {
                 val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 assertSharedPortEchoes(connection, 0)
-                connection.close(Shutdown.Immediate)
+                connection.abort(QuicAppErrorCode(0))
                 handlers.cancel()
                 // The listener's close returns once its loop stopped and let go of its socket.
                 listener.closeAll()
@@ -109,7 +110,7 @@ class CoreSharedPortTests {
                 val reconnected = dial(client, server)
                 assertSharedPortEchoes(reconnected, 2)
                 assertTrue(client.socket.quic.isOpen, "the client's QUIC branch is the caller's, and stays open")
-                reconnected.close(Shutdown.Immediate)
+                reconnected.abort(QuicAppErrorCode(0))
                 again.cancel()
                 second.closeAll()
                 assertStunCrosses(client, server)
@@ -174,7 +175,7 @@ class CoreSharedPortTests {
                 )
                 names.forEach { assertTrue(arrived.getValue(it).tryReceive().isFailure, "$it got only its own datagram") }
                 assertSharedPortEchoes(connection, 1)
-                connection.close(Shutdown.Immediate)
+                connection.abort(QuicAppErrorCode(0))
                 handlers.cancel()
                 listener.closeAll()
             } finally {
@@ -218,8 +219,8 @@ class CoreSharedPortTests {
         return SharedPorts(SharedQuic(shared.handles.first, shared), shared.handles.second, stun)
     }
 
-    private suspend fun serving(server: SharedPorts): QuicListener =
-        assertIs<QuicServe.Serving<QuicListener>>(
+    private suspend fun serving(server: SharedPorts): QuicListener<QuicConnection> =
+        assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
             serveQuicOnCore(server.socket.quic, platformTlsConfig(), options.forServer(), memory = leakedMemory()),
         ).value
 

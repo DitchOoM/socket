@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
@@ -20,10 +22,8 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.session.SessionTrust
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.launch
 
 /** What becomes of the session tickets a connection receives. */
 internal sealed interface TicketHome {
@@ -49,11 +49,20 @@ internal sealed interface ClientTicketHome : TicketHome {
         val key: QuicSessionKey,
     ) : ClientTicketHome
 
-    /** The app's cache, kept on a background dispatcher: never caller code on the connection's thread. */
+    /** The app's cache, told on a background dispatcher, once it has been [asked] for this connection's own: never caller code on the connection's thread. */
     class Supplied(
         val cache: QuicSessionCache,
         val key: QuicSessionKey,
-    ) : ClientTicketHome
+        val asked: Job,
+    ) : ClientTicketHome {
+        fun tell(what: suspend QuicSessionCache.() -> Unit) {
+            val _ =
+                cache.inBackground {
+                    asked.join()
+                    what()
+                }
+        }
+    }
 }
 
 /** The check the connection's tickets are won under: the one its key of the kept sessions goes by. */
@@ -180,6 +189,9 @@ internal fun sessionPlan(
     port: Port,
     tokens: ClientTokens = ClientTokens.NotKept,
     credentials: ClientIdentityLoan = ClientIdentityLoan.Anonymous,
+    /** What the app's own cache answered ([CacheAsk]), when the options name one. */
+    supplied: QuicSessionTicketState = QuicSessionTicketState.NotIssued,
+    asked: Job = CacheAsk.Nobody.over,
 ): SessionPlan {
     val key = QuicSessionKey.of(identity, port, options)
     val tokenHome = TokenHome.of(tokens, key)
@@ -189,9 +201,9 @@ internal fun sessionPlan(
     return when (val store = options.sessionStore) {
         is QuicSessionStore.NotKept -> SessionPlan(options.resumption, Taken.NoneTaken, ClientTicketHome.NotKept(key.trust), tokenHome)
         is QuicSessionStore.InMemory ->
-            planned(options.resumption, store.memory.take(key), ClientTicketHome.Memory(store.memory, key), tokenHome)
+            planned(options.resumption, store.memory.takeNow(key), ClientTicketHome.Memory(store.memory, key), tokenHome)
         is QuicSessionStore.Supplied ->
-            planned(options.resumption, store.cache.take(key), ClientTicketHome.Supplied(store.cache, key), tokenHome)
+            planned(options.resumption, supplied, ClientTicketHome.Supplied(store.cache, key, asked), tokenHome)
     }
 }
 
@@ -220,8 +232,8 @@ private fun planned(
 internal fun ClientTicketHome.keep(ticket: QuicSessionTicket) {
     when (this) {
         is ClientTicketHome.NotKept, is ClientTicketHome.Disabled -> Unit
-        is ClientTicketHome.Memory -> memory.keep(key, ticket)
-        is ClientTicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.keep(key, ticket) }
+        is ClientTicketHome.Memory -> memory.keepNow(key, ticket)
+        is ClientTicketHome.Supplied -> tell { keep(key, ticket) }
     }
 }
 
@@ -229,7 +241,7 @@ internal fun ClientTicketHome.keep(ticket: QuicSessionTicket) {
 private fun ClientTicketHome.restore(ticket: QuicSessionTicket) {
     when (this) {
         is ClientTicketHome.NotKept, is ClientTicketHome.Disabled -> Unit
-        is ClientTicketHome.Memory -> memory.restore(key, ticket)
-        is ClientTicketHome.Supplied -> CoroutineScope(Dispatchers.Default).launch { cache.restore(key, ticket) }
+        is ClientTicketHome.Memory -> memory.restoreNow(key, ticket)
+        is ClientTicketHome.Supplied -> tell { restore(key, ticket) }
     }
 }

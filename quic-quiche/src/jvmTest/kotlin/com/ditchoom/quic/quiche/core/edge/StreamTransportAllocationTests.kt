@@ -10,10 +10,10 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
@@ -148,11 +148,8 @@ class StreamTransportAllocationTests {
     private class CallsOnly(
         private val inner: QuicConnection,
     ) : QuicConnection by inner {
-        override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
-            when (val opened = inner.open(wait)) {
-                is StreamOpen.Opened -> StreamOpen.Opened(object : QuicStream by opened.stream {})
-                is StreamNotOpened -> opened
-            }
+        override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> =
+            inner.open(wait).fold({ Outcome.ok(object : QuicStream by it {}) }, { Outcome.failed(it) })
     }
 
     /** What one run measured, per operation or per read. */

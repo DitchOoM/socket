@@ -53,7 +53,14 @@ class DialEndTellsItsMemoryTests {
             tls: QuicTlsConfig,
             options: QuicServerOptions,
             transport: TransportConfig,
-        ): QuicServe<QuicListener> = error("not dialled")
+        ): QuicServe<QuicListener<QuicConnection>> = error("not dialled")
+
+        override suspend fun serveEarly(
+            at: BindTo,
+            tls: QuicTlsConfig,
+            options: QuicServerOptions,
+            transport: TransportConfig,
+        ): QuicServe<QuicListener<EarlyQuicConnection>> = error("not dialled")
     }
 
     private val recorder = Recorder(1.MiB, WhenFull.DropOldest)

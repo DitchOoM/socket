@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
@@ -16,6 +15,7 @@ import com.ditchoom.io.testkit.contract.StoppableReceiveStreamContract
 import com.ditchoom.io.testkit.contract.StreamsTransportContract
 import com.ditchoom.io.testkit.contract.StreamsTransportRig
 import com.ditchoom.io.testkit.contract.UniStreamsContract
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
@@ -82,7 +82,7 @@ class QuicheEarlyBidiStreamsContractTests :
     EarlyBidiStreamsContract<QuicStream>(
         ContractFactory {
             val rig = rig()
-            rig.bidiConnection(rig.early())
+            rig.earlyBidiConnection(rig.early())
         },
     ) {
     @AfterTest
@@ -93,7 +93,7 @@ class QuicheEarlyUniStreamsContractTests :
     EarlyUniStreamsContract<QuicSendStream, QuicReceiveStream>(
         ContractFactory {
             val rig = rig()
-            rig.uniConnection(rig.early())
+            rig.earlyUniConnection(rig.early())
         },
     ) {
     @AfterTest
@@ -137,9 +137,6 @@ private fun transportRigs(
 private class CallsOnly(
     private val inner: QuicConnection,
 ) : QuicConnection by inner {
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
-        when (val opened = inner.open(wait)) {
-            is StreamOpen.Opened -> StreamOpen.Opened(object : QuicStream by opened.stream {})
-            is StreamNotOpened -> opened
-        }
+    override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> =
+        inner.open(wait).fold({ Outcome.ok(object : QuicStream by it {}) }, { Outcome.failed(it) })
 }

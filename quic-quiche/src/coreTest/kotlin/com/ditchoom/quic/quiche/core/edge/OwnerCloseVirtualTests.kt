@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -19,7 +20,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.UnfinishedWhy
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
@@ -62,7 +62,7 @@ class OwnerCloseVirtualTests {
             pair.runUntil { written }
             pair.runFor(pair.oneWay * 4)
             var report: ShutdownReport? = null
-            launch { report = client.close(Shutdown.Graceful(within = 1.seconds)) }
+            launch { report = client.close(within = 1.seconds) }
             pair.runUntil { report != null }
 
             val unfinished = assertIs<QuicUnfinished>(assertIs<ShutdownReport.Incomplete>(report).unfinished.single())

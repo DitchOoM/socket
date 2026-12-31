@@ -114,14 +114,14 @@ class RealSessionMemoryModel : AddressTokenMemoryModel() {
         }
 
     override fun take(): Int =
-        when (val got = memory.take(SERVER)) {
+        when (val got = memory.takeNow(SERVER)) {
             is QuicSessionTicketState.Issued -> tickets.entries.first { it.value === got.ticket }.key
             else -> 0
         }
 
-    override fun putBack(token: Int) = memory.restore(SERVER, tickets.getValue(token))
+    override fun putBack(token: Int) = memory.restoreNow(SERVER, tickets.getValue(token))
 
-    override fun keep(token: Int) = memory.keep(SERVER, tickets.getValue(token))
+    override fun keep(token: Int) = memory.keepNow(SERVER, tickets.getValue(token))
 }
 
 class PutsBackWhateverStandsModel : AddressTokenMemoryModel() {

@@ -13,11 +13,8 @@ import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.tracedTo
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.SendStream
-import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -103,15 +100,11 @@ private class Pages {
         println("session ${offer.path} from ${offer.origin}")
         when (val ask = InteropAsk.of(offer.path)) {
             InteropAsk.Echo -> offer.serve { echo() }
-            InteropAsk.Reset -> offer.serve { acceptEach { it.confirmedStream().resetOnceRead() }.let { } }
+            InteropAsk.Reset -> offer.serve { acceptEach { it.resetOnceRead() }.let { } }
             is InteropAsk.Take -> offer.serve { take(ask.name).complete(hearAll()).let { } }
             is InteropAsk.TakeOne ->
                 offer.serve {
-                    acceptUniEach {
-                        take(
-                            ask.name,
-                        ).complete(hearOne(it.confirmedStream())).let { }
-                    }.let { }
+                    acceptUniEach { take(ask.name).complete(hearOne(it)).let { } }.let { }
                 }
             is InteropAsk.Pour ->
                 offer.serve {
@@ -146,11 +139,10 @@ private class Pages {
         coroutineScope {
             launch {
                 acceptEach {
-                    val stream = it.confirmedStream()
-                    stream.say("echo:${stream.text()}")
+                    it.say("echo:${it.text()}")
                 }.let { }
             }
-            launch { acceptUniEach { openedUni().say("echo:${it.confirmedStream().text()}") }.let { } }
+            launch { acceptUniEach { openedUni().say("echo:${it.text()}") }.let { } }
             launch { datagrams.receiveEach { datagrams.send(it.payload.readString().toReadBuffer()).let { } }.let { } }
         }
         println("echo session ended: ${awaitEnd()}")
@@ -159,7 +151,7 @@ private class Pages {
     /** What came on every unidirectional stream of the session, and how the session ended, a line each. */
     private suspend fun WebTransportServerSession.hearAll(): String {
         val streams = ConcurrentHashMap.newKeySet<String>()
-        acceptUniEach { streams.add(it.confirmedStream().heard()) }.let { }
+        acceptUniEach { streams.add(it.heard()) }.let { }
         return (streams.sorted() + "${awaitEnd()}").joinToString("\n").also { println("heard: $it") }
     }
 
@@ -194,11 +186,7 @@ private class Pages {
     }
 }
 
-private suspend fun WebTransportServerSession.openedUni(): WebTransportSendStream =
-    when (val opened = openUni()) {
-        is StreamOpen.Opened -> opened.stream
-        is StreamNotOpened -> error("no stream: $opened")
-    }
+private suspend fun WebTransportServerSession.openedUni(): WebTransportSendStream = openUni().getOrElse { error("no stream: $it") }
 
 /** Writes [text] and finishes. */
 private suspend fun SendStream.say(text: String) {
@@ -213,10 +201,3 @@ private suspend fun ByteIn.text(): String {
     check(end === End.PeerFinished) { "the stream ended after \"$all\" with $end" }
     return all.toString()
 }
-
-/** A session exists only after its request was answered, so none of its streams is early data. */
-private fun <S> Arrival<S>.confirmedStream(): S =
-    when (this) {
-        is Arrival.Confirmed -> stream
-        is Arrival.Early -> error("a session's stream came as early data")
-    }

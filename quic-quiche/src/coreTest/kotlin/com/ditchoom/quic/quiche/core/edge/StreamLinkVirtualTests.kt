@@ -20,6 +20,7 @@ import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout

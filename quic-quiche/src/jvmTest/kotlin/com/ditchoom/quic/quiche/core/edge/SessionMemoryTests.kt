@@ -10,6 +10,7 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.offering
+import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
@@ -17,6 +18,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -40,17 +42,17 @@ class SessionMemoryTests {
         val asked = ArrayList<QuicSessionKey>()
         val cache =
             object : QuicSessionCache {
-                override fun take(server: QuicSessionKey): QuicSessionTicketState {
+                override suspend fun take(server: QuicSessionKey): QuicSessionTicketState {
                     asked += server
                     return QuicSessionTicketState.NotIssued
                 }
 
-                override fun keep(
+                override suspend fun keep(
                     server: QuicSessionKey,
                     ticket: QuicSessionTicket,
                 ) = Unit
 
-                override fun restore(
+                override suspend fun restore(
                     server: QuicSessionKey,
                     ticket: QuicSessionTicket,
                 ) = Unit
@@ -58,17 +60,20 @@ class SessionMemoryTests {
         val alpn = Alpn("test", "test/2")
         val ofTheApp = QuicClientOptions.Default.withSessionStore(QuicSessionStore.Supplied(cache))
         // What `connectQuic` hands its engine.
-        sessionPlan(ofTheApp.offering(alpn), Host("example.test"), Port(443)).let { }
+        val clock = HandClock()
+        recordedBlocking {
+            CacheAsk.of(ofTheApp.offering(alpn), Host("example.test"), Port(443), ClientIdentityLoan.Anonymous, clock).ticket().let { }
+        }
         assertEquals(listOf(QuicSessionKey.of(Host("example.test"), Port(443), alpn, ofTheApp)), asked)
     }
 
     @Test
     fun aTicketIsTakenOnceAndTheNewestReplacesTheOlder() {
         val memory = QuicSessionMemory(Clocks.System)
-        memory.keep(key, ticket(1))
-        memory.keep(key, ticket(2))
-        assertEquals(QuicSessionTicketState.Issued(ticket(2)), memory.take(key))
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key), "a taken ticket is gone")
+        memory.keepNow(key, ticket(1))
+        memory.keepNow(key, ticket(2))
+        assertEquals(QuicSessionTicketState.Issued(ticket(2)), memory.takeNow(key))
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key), "a taken ticket is gone")
     }
 
     @Test
@@ -76,38 +81,38 @@ class SessionMemoryTests {
         val time = TestTimeSource()
         val memory = QuicSessionMemory(time)
         val first = ticket(1)
-        memory.keep(key, first)
-        assertEquals(QuicSessionTicketState.Issued(first), memory.take(key))
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key), "a lent ticket is not taken twice")
-        memory.restore(key, first)
-        assertEquals(QuicSessionTicketState.Issued(first), memory.take(key), "the unsent ticket came back")
-        memory.restore(key, first)
+        memory.keepNow(key, first)
+        assertEquals(QuicSessionTicketState.Issued(first), memory.takeNow(key))
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key), "a lent ticket is not taken twice")
+        memory.restoreNow(key, first)
+        assertEquals(QuicSessionTicketState.Issued(first), memory.takeNow(key), "the unsent ticket came back")
+        memory.restoreNow(key, first)
         time += QuicSessionMemory.MAX_AGE + 1.milliseconds
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key), "it came back as old as it was")
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key), "it came back as old as it was")
     }
 
     @Test
     fun aTicketHandedBackAfterANewerWasKeptIsDropped() {
         val memory = QuicSessionMemory(Clocks.System)
         val first = ticket(1)
-        memory.keep(key, first)
-        memory.take(key)
-        memory.keep(key, ticket(2))
-        memory.restore(key, first)
-        assertEquals(QuicSessionTicketState.Issued(ticket(2)), memory.take(key))
-        memory.restore(key, ticket(2).let { QuicSessionTicket.restore(it.serialized(), it.protocol) })
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key), "only the very ticket lent goes back")
+        memory.keepNow(key, first)
+        memory.takeNow(key)
+        memory.keepNow(key, ticket(2))
+        memory.restoreNow(key, first)
+        assertEquals(QuicSessionTicketState.Issued(ticket(2)), memory.takeNow(key))
+        memory.restoreNow(key, ticket(2).let { QuicSessionTicket.restore(it.serialized(), it.protocol) })
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key), "only the very ticket lent goes back")
     }
 
     @Test
     fun aTicketPastItsAgeIsDroppedNotTaken() {
         val time = TestTimeSource()
         val memory = QuicSessionMemory(time)
-        memory.keep(key, ticket(1))
+        memory.keepNow(key, ticket(1))
         time += QuicSessionMemory.MAX_AGE + 1.milliseconds
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key))
         time += -QuicSessionMemory.MAX_AGE
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key), "the expired ticket was dropped")
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key), "the expired ticket was dropped")
     }
 
     @Test
@@ -129,20 +134,20 @@ class SessionMemoryTests {
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
         assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(QuicCertificateCheck.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
-        memory.keep(
+        memory.keepNow(
             QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(QuicCertificateCheck.Skipped)),
             ticket(1),
         )
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key))
     }
 
     @Test
     fun theLeastRecentlyKeptServerLeavesWhenTheMemoryIsFull() {
         val memory = QuicSessionMemory(Clocks.System)
         val keys = List(QuicSessionMemory.SERVERS + 1) { QuicSessionKey.of(Host("s$it.test"), Port(443), options) }
-        keys.forEachIndexed { i, k -> memory.keep(k, ticket(i)) }
-        assertEquals(QuicSessionTicketState.NotIssued, memory.take(keys.first()))
-        assertEquals(QuicSessionTicketState.Issued(ticket(keys.size - 1)), memory.take(keys.last()))
+        keys.forEachIndexed { i, k -> memory.keepNow(k, ticket(i)) }
+        assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(keys.first()))
+        assertEquals(QuicSessionTicketState.Issued(ticket(keys.size - 1)), memory.takeNow(keys.last()))
     }
 
     @Test
@@ -151,16 +156,16 @@ class SessionMemoryTests {
         try {
             repeat(ROUNDS) { round ->
                 val memory = QuicSessionMemory(Clocks.System)
-                memory.keep(key, ticket(round))
+                memory.keepNow(key, ticket(round))
                 val start = CountDownLatch(1)
                 val done = CountDownLatch(THREADS)
                 val got = AtomicInteger()
                 repeat(THREADS) {
                     pool.execute {
                         start.await()
-                        if (memory.take(key) is QuicSessionTicketState.Issued) got.incrementAndGet()
+                        if (memory.takeNow(key) is QuicSessionTicketState.Issued) got.incrementAndGet()
                         // Keeps racing takes: a keep never resurrects a taken ticket.
-                        memory.keep(QuicSessionKey.of(Host("t$it.test"), Port(443), options), ticket(it))
+                        memory.keepNow(QuicSessionKey.of(Host("t$it.test"), Port(443), options), ticket(it))
                         done.countDown()
                     }
                 }

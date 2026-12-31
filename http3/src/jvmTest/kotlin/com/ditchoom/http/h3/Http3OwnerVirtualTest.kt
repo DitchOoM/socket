@@ -31,15 +31,14 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.retainAll
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
@@ -71,6 +70,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -268,11 +268,10 @@ class Http3OwnerVirtualTest {
                 val late =
                     async {
                         val stream =
-                            assertIs<StreamOpen.Opened<QuicStream>>(
-                                pair.client.connection
-                                    .public()
-                                    .open(Deadline.UntilClosed),
-                            ).stream
+                            pair.client.connection
+                                .public()
+                                .open(Deadline.UntilClosed)
+                                .getOrElse { fail("no stream: $it") }
                         stream.send.seam
                             .write(bytes, SendEnd.Finish, Deadline.UntilClosed)
                             .let { }

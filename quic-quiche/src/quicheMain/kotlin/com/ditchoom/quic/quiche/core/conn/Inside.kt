@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.life.words
 import com.ditchoom.quic.quiche.core.path.PathEvent
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.stream.StreamTable
@@ -59,7 +60,7 @@ internal class Inside(
     fun close(
         choice: CloseChoice,
         by: CloseAsker = CloseAsker.App,
-    ) = c.close(choice, ConnEnd.ByLocal(errorOf(choice)), clock.now(), by)
+    ) = c.close(choice, ConnEnd.ByLocal(choice.words().error), clock.now(), by)
 
     /** The close point of a NO_ERROR close as the connection's configured close linger asks for it, whoever [by] asked. */
     fun closeAsConfigured(by: CloseAsker) = c.close(life.noError, ConnEnd.ByLocal(QuicError.NoError), clock.now(), by)
@@ -152,10 +153,3 @@ internal class Inside(
         )
     }
 }
-
-/** The error the CONNECTION_CLOSE of [choice] carries. */
-private fun errorOf(choice: CloseChoice): QuicError =
-    when (choice) {
-        is CloseChoice.Graceful -> QuicError.NoError
-        is CloseChoice.Immediate -> choice.error
-    }

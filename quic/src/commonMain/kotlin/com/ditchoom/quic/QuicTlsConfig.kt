@@ -31,7 +31,7 @@ class QuicTlsConfig private constructor(
      * Whether this server asks its clients for a certificate, in TCP's words: [ClientAuth.None] by default. [ClientAuth.Optional] with
      * [com.ditchoom.transport.tls.ClientTrust.Anchors] asks every client and refuses a certificate that does not lead to one of them, but
      * **serves a client that sends none**. [ClientAuth.Required] with named anchors rejects missing or untrusted certificates
-     * during TLS before any application handler runs. It disables tickets and refuses [ServerEarlyData.Accepted] and shared
+     * during TLS before any application handler runs. It disables tickets and refuses [EarlyData.Accepted] and shared
      * ticket keys. Neither mode accepts system roots for client certificates. Check [QuicHandshakeFacts.peerLeaf] for the
      * authenticated leaf when deciding what the client may do.
      */

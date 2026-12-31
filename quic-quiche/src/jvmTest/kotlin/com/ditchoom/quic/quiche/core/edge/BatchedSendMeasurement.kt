@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection

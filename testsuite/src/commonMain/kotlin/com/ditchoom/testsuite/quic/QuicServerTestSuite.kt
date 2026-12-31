@@ -32,7 +32,6 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicStream
@@ -61,7 +60,6 @@ import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -429,7 +427,7 @@ abstract class QuicServerTestSuite {
                                 try {
                                     pingOn(connection)
                                 } finally {
-                                    connection.close(Shutdown.Immediate)
+                                    connection.abort(QuicAppErrorCode(0))
                                 }
                             }
                         assertEquals("quic:ping", reply, "the handshake and round trip completed over the shared branch")
@@ -538,7 +536,7 @@ abstract class QuicServerTestSuite {
                                         try {
                                             pingOn(connection)
                                         } finally {
-                                            connection.close(Shutdown.Immediate)
+                                            connection.abort(QuicAppErrorCode(0))
                                         }
                                     }
                                 assertEquals("reply:ping", reply, "$client -> $dialled")
@@ -812,7 +810,7 @@ abstract class QuicServerTestSuite {
                                         }
                                     }
                                     primed.await()
-                                    connection.abort(QuicError.ApplicationError(CONNECTION_CLOSE_APP_CODE))
+                                    connection.abort(QuicAppErrorCode(CONNECTION_CLOSE_APP_CODE))
                                 }
                             }
                         }
@@ -960,7 +958,7 @@ abstract class QuicServerTestSuite {
                                     }
                                     replied.await()
                                     // The CONNECTION_CLOSE reaches the client while its reply is still sitting unread.
-                                    connection.close(Shutdown.Graceful())
+                                    connection.close()
                                 }
                             }
                         }
@@ -970,7 +968,11 @@ abstract class QuicServerTestSuite {
                                 .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
                                     val end = withTimeout(15.seconds) { connection.awaitQuicEnd() }
-                                    assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(end, "the server closed the connection")
+                                    assertEquals<QuicConnectionEnd>(
+                                        QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(0)),
+                                        end,
+                                        "the server closed the connection",
+                                    )
                                     val (reply, why) = receive.readToEnd(BOUNDED_READ)
                                     assertEquals("ping", reply, "the reply read after the peer's close (it ended: $why)")
                                 }.orFail()

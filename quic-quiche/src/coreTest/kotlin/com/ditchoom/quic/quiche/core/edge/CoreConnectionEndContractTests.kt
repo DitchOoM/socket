@@ -13,6 +13,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
@@ -37,7 +38,6 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
@@ -77,7 +77,7 @@ class CoreConnectionEndContractTests {
                 // A close that reached the server with the client's last handshake flight would end the connection in the
                 // serve that completes its handshake, which is never offered: the client closes once its handler runs.
                 withTimeout(CLOSE_BOUND) { offered.await() }
-                client.abort(QuicError.ApplicationError(CLIENT_CODE))
+                client.abort(QuicAppErrorCode(CLIENT_CODE))
                 assertEquals<EndCode>(
                     QuicAppErrorCode(CLIENT_CODE),
                     assertIs<End.PeerClosed>(withTimeout(CLOSE_BOUND) { handled.await() }).code,
@@ -106,7 +106,7 @@ class CoreConnectionEndContractTests {
                 val serving = launch { listener.serve { awaitEnd() } }
                 val connect =
                     connectBlock(listener.port.number, options) { connection ->
-                        connection.abort(QuicError.ApplicationError(CLIENT_CODE))
+                        connection.abort(QuicAppErrorCode(CLIENT_CODE))
                         // Time for anything that saw the end to stop this block, were anything to.
                         delay(GRACE)
                         connection.life()
@@ -140,7 +140,7 @@ class CoreConnectionEndContractTests {
                                 }
                             }
                             replied.await()
-                            connection.close(Shutdown.Graceful())
+                            connection.close()
                         }
                     }
                 val connect =
@@ -150,7 +150,7 @@ class CoreConnectionEndContractTests {
                         withTimeout(CLOSE_BOUND) { connection.awaitQuicEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(
-                    QuicConnectionEnd.Closed.ByPeer.Protocol(QuicError.NoError),
+                    QuicConnectionEnd.Closed.ByPeer.App(QuicAppErrorCode(0)),
                     assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value,
                 )
                 serving.cancel()
@@ -159,7 +159,7 @@ class CoreConnectionEndContractTests {
 
     private suspend fun serving(
         options: QuicServerOptions,
-        block: suspend (QuicListener) -> Unit,
+        block: suspend (QuicListener<QuicConnection>) -> Unit,
     ) {
         assertIs<QuicServe.Serving<Unit>>(
             serveQuicOnCore(

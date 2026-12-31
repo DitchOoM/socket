@@ -13,7 +13,6 @@ import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.webtransport.Http3WebTransport
 import com.ditchoom.http.h3.webtransport.Http3WebTransportOptions
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -22,6 +21,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.streamTransport
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -90,7 +90,7 @@ abstract class OneProtocolStackedSuite : Http3LoopbackHarness() {
     fun overAQuicStream() =
         speaks { protocol ->
             withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) {
-                val serving = launch { connections { acceptEach { it.stream().sums(protocol.served) } } }
+                val serving = launch { connections { acceptEach { it.sums(protocol.served) } } }
                 connectQuic(
                     Quiche,
                     Dial("localhost", port),
@@ -111,7 +111,7 @@ abstract class OneProtocolStackedSuite : Http3LoopbackHarness() {
                 quicOptions = serverQuicOptions,
                 connectionOptions = connectionOptions,
                 webTransport = WebTransportUse.On(),
-                onWebTransport = { offer -> offer.accept { acceptEach { it.stream().sums(protocol.served) } } },
+                onWebTransport = { offer -> offer.accept { acceptEach { it.sums(protocol.served) } } },
                 onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
                 connectWebTransport(
@@ -210,9 +210,3 @@ private suspend fun BidiStream.sums(ended: Channel<End>) {
     closeWrite().fold({ }, { fail("the answers were not finished: $it") })
     ended.send(end)
 }
-
-private suspend fun <S> Arrival<S>.stream(): S =
-    when (this) {
-        is Arrival.Confirmed -> stream
-        is Arrival.Early -> confirmed().getOrElse { fail("the handshake ended: $it") }
-    }

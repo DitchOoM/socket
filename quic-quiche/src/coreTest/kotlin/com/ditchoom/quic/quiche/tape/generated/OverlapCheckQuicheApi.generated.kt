@@ -819,11 +819,11 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
-    override fun connClose(conn: QuicheConn, error: QuicError): Int {
+    override fun connClose(conn: QuicheConn, error: QuicError, reasonAddr: Long, reasonLen: Int): Int {
         val key = conn.handle
         val owned = guard.enter(key, "connClose")
         try {
-            return inner.connClose(conn, error)
+            return inner.connClose(conn, error, reasonAddr, reasonLen)
         } finally {
             guard.leave(key, owned)
         }

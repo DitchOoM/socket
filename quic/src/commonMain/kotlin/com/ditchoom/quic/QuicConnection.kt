@@ -5,17 +5,17 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -87,20 +87,20 @@ interface QuicConnection :
      * Opens a bidirectional stream, waiting at the peer's stream limit as [wait] allows, and answers the stream or why none was
      * opened. The stream is reset with the connection if it is still open when the connection's block ends.
      */
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream>
+    override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened>
 
     /** Opens a stream this side only sends on. Waits and answers as [open] does. */
-    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream>
+    override suspend fun openUni(wait: Deadline): Outcome<QuicSendStream, StreamNotOpened>
 
     /**
-     * Hands every bidirectional stream the peer opens to [each], as [BidiStreams.acceptEach] says, each as [Arrival.Confirmed] or,
-     * when it arrived in 0-RTT data, [Arrival.Early]. Placed as [acceptEachStream]' handlers are. A second call for the same kind of
-     * stream while one is running raises [QuicStreamsAlreadyHandledException].
+     * Hands every bidirectional stream the peer opens to [each], as [BidiStreams.acceptEach] says: one that arrived in 0-RTT data is handed
+     * over once the handshake completed, and never when it did not. Placed as [acceptEachStream]' handlers are. A second call for the same kind
+     * of stream while one is running raises [QuicStreamsAlreadyHandledException].
      */
-    override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End
+    override suspend fun acceptEach(each: suspend (QuicStream) -> Unit): End
 
     /** As [acceptEach], for the receive-only streams the peer opens. */
-    override suspend fun acceptUniEach(each: suspend (Arrival<QuicReceiveStream>) -> Unit): End
+    override suspend fun acceptUniEach(each: suspend (QuicReceiveStream) -> Unit): End
 
     /**
      * Opens a bidirectional stream and runs [block] on it (the stream is its receiver, with every [com.ditchoom.io.ByteIn] and
@@ -121,7 +121,7 @@ interface QuicConnection :
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
-    ): StreamOpen<R>
+    ): Outcome<R, StreamNotOpened>
 
     /** The member behind the [openSendStream] extension: runs [block] on a stream this side only sends on. */
     @InternalQuicApi
@@ -129,7 +129,7 @@ interface QuicConnection :
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
-    ): StreamOpen<R>
+    ): Outcome<R, StreamNotOpened>
 
     /**
      * Runs [handler] once for every stream the peer opens, placed by the library, and returns how the connection ended
@@ -162,33 +162,53 @@ interface QuicConnection :
     ): End
 
     /**
-     * Ends the connection [how] and answers what it left undelivered, once the connection has ended and quiche freed it:
-     * its qlog and key log are written out whole by then, so a process may exit right after. A write, an open or a
-     * datagram that comes after this call is refused at once, and the connection leaves its owner.
+     * Delivers what was written, then ends the connection with the application's [code] and [reason], and answers what was left undelivered, once
+     * the connection has ended and the engine freed it: its qlog and key log are written out whole by then, so a process may exit right after. A
+     * write, an open or a datagram that comes after this call is refused at once, and the connection leaves its owner.
      *
-     * [Shutdown.Graceful] delivers what was written, as far as the peer acknowledges it, then closes with no error, within
-     * its limit; what is left at the limit is cut. [Shutdown.Immediate] closes at once with no error and drops what is
-     * queued. A close of a connection that already ended, or is ending, is one close: the later call answers the same
-     * report. [ShutdownReport.Clean] when nothing was left, else [ShutdownReport.Incomplete] with one [QuicUnfinished].
+     * Delivered means acknowledged by the peer. The close waits for that [within] at most; what is left then is cut and is in the report:
+     * [ShutdownReport.Clean] when nothing was left, else [ShutdownReport.Incomplete] with one [QuicUnfinished]. A close of a connection that
+     * already ended, or is ending, is one close: the first one's code goes to the peer, and the later call answers the same report. An [abort]
+     * during it cuts the wait short with its own code. To end at once from the start, [abort].
+     *
+     * The peer reads [code] and [reason] in how its connection ended ([com.ditchoom.outcome.End.PeerClosed]). QUIC's own error codes are the
+     * engine's to send, never an application's. Of [reason] the first 512 bytes of UTF-8 are sent, whole characters only. A connection
+     * whose handshake has not completed has no protected packet to put either in: the peer is told that the application closed, and no more
+     * (RFC 9000 section 10.2.3).
      */
-    suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport
+    suspend fun close(
+        code: QuicAppErrorCode = QuicAppErrorCode(0),
+        reason: String = "",
+        within: Duration = Shutdown.DEFAULT_WITHIN,
+    ): ShutdownReport
 
     /**
-     * Ends the connection at once with [error] as its CONNECTION_CLOSE, dropping what is queued: [close]'s immediate end with a code of its
-     * own. A [QuicError.PlatformError] has no code, so the peer is told [QuicError.InternalError]; this side's end keeps [error].
+     * Ends the connection at once with the application's [code] and [reason], and drops what was not delivered: nothing is waited for but the
+     * end itself. [reason] is sent as [close] sends it. There is no default code: say why the work is thrown away.
      */
-    suspend fun abort(error: QuicError)
+    suspend fun abort(
+        code: QuicAppErrorCode,
+        reason: String = "",
+    )
 
     /**
-     * [close] for an owner or the library: [by] is who asked (what the observer's close fact says), and [why] is what an
-     * [Unfinished] of a cut end says. The default is [close].
+     * The end an owner or the library asks for: [by] is who asked (what the observer's close fact says), and [why] is what an
+     * [Unfinished][com.ditchoom.sansio.Unfinished] of a cut end says. No application chose a code, so an engine sends QUIC's own NO_ERROR, or the
+     * failed handler's code after a throw. The default is for a connection with no engine under it: [close], or [abort].
      */
     @InternalQuicApi
     suspend fun closeAs(
         how: Shutdown,
         by: CloseAsker,
         why: UnfinishedWhy,
-    ): ShutdownReport = close(how)
+    ): ShutdownReport =
+        when (how) {
+            is Shutdown.Graceful -> close(within = how.within)
+            is Shutdown.Immediate -> {
+                abort(QuicAppErrorCode(0))
+                ShutdownReport.Clean
+            }
+        }
 
     /**
      * Runs [action] once when the connection has ended, on the thread that ended it, or at once when it has. A connection
@@ -286,7 +306,7 @@ suspend fun <R> QuicConnection.openStream(
     wait: Deadline = Deadline.UntilClosed,
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     block: @IoDsl suspend QuicStream.() -> R,
-): StreamOpen<R> {
+): Outcome<R, StreamNotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return openStreamBlock(wait, onThrow, block)
 }
@@ -297,7 +317,7 @@ suspend fun <R> QuicConnection.openSendStream(
     wait: Deadline = Deadline.UntilClosed,
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     block: @IoDsl suspend QuicSendStream.() -> R,
-): StreamOpen<R> {
+): Outcome<R, StreamNotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return openSendStreamBlock(wait, onThrow, block)
 }

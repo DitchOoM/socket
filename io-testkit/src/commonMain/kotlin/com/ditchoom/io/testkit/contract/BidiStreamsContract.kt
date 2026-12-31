@@ -1,13 +1,12 @@
 package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -18,11 +17,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * What every [com.ditchoom.io.BidiStreams] does, whether or not its carrier has 0-RTT (that is [EarlyBidiStreamsContract]):
  *
- * - a stream opened after the handshake arrives [Arrival.Confirmed] and reads;
+ * - a stream opened after the handshake arrives and reads;
  * - a connection that ends fails later opens, and ends the accept loop with it;
  * - streams arrive in the order the peer opened them;
  * - how a block ends says how its stream ends: only one that returned, or that asked for the end itself, gives the peer a finish.
@@ -37,20 +37,20 @@ abstract class BidiStreamsContract<S : BidiStream>(
     private val factory: ContractFactory<BidiConnection<S>>,
 ) {
     private suspend fun BidiConnection<S>.openWritten(text: String) {
-        val opened = assertIs<StreamOpen.Opened<S>>(local.open())
-        opened.stream.write { writeText(text) }.mustSucceed()
-        opened.stream.closeWrite().mustSucceed()
+        val opened = local.open().getOrElse { fail("no stream: $it") }
+        opened.write { writeText(text) }.mustSucceed()
+        opened.closeWrite().mustSucceed()
     }
 
     @Test
     @JupiterTest
-    fun aStreamOpenedAfterTheHandshakeArrivesConfirmedAndReads() =
+    fun aStreamOpenedAfterTheHandshakeArrivesAndReads() =
         runContractTest(factory) {
             val connection = factory.create()
             connection.completeHandshake()
             val accepting =
                 acceptingEach<S, ReadToEnd>({ connection.remote.acceptEach(it) }) {
-                    assertIs<Arrival.Confirmed<S>>(it).stream.readToEnd()
+                    it.readToEnd()
                 }
             connection.openWritten("hello")
             val read = accepting.results.receive()
@@ -69,10 +69,10 @@ abstract class BidiStreamsContract<S : BidiStream>(
             val accepting = acceptingEach<S, Unit>({ connection.remote.acceptEach(it) }) { }
             connection.endConnection()
             // The closing side knows at once; the other side after the event reached it, which its accept loop's end is.
-            val local = assertIs<StreamNotOpened.ConnectionEnded>(connection.local.open())
+            val local = assertIs<StreamNotOpened.ConnectionEnded>(connection.local.open().failureOrFail())
             assertIs<End.WeClosed>(local.end)
             assertIs<End.PeerClosed>(accepting.ended.await())
-            val remote = assertIs<StreamNotOpened.ConnectionEnded>(connection.remote.open())
+            val remote = assertIs<StreamNotOpened.ConnectionEnded>(connection.remote.open().failureOrFail())
             assertIs<End.PeerClosed>(remote.end)
         }
 
@@ -84,7 +84,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
             connection.completeHandshake()
             val accepting =
                 acceptingEach<S, ReadToEnd>({ connection.remote.acceptEach(it) }) {
-                    assertIs<Arrival.Confirmed<S>>(it).stream.readToEnd()
+                    it.readToEnd()
                 }
             // A stream went through the loop and the loop is still running: it ends with the connection and not before.
             connection.openWritten("through")
@@ -105,7 +105,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
                 acceptingEach<S, Pair<Int, String>>({ connection.remote.acceptEach(it) }) {
                     // The handlers start in the order the loop hands the streams out (one thread): its count is the arrival order.
                     val nth = arrivals++
-                    nth to assertIs<Arrival.Confirmed<S>>(it).stream.readToEnd().text
+                    nth to it.readToEnd().text
                 }
             val names = listOf("a", "b", "c")
             for (name in names) connection.openWritten(name)
@@ -200,8 +200,7 @@ abstract class BidiStreamsContract<S : BidiStream>(
         val accept =
             launch {
                 try {
-                    connection.remote.acceptEach {
-                        val stream = assertIs<Arrival.Confirmed<S>>(it).stream
+                    connection.remote.acceptEach { stream ->
                         assertEquals("ask", stream.readToEnd().text)
                         block(stream)
                     }
@@ -209,10 +208,10 @@ abstract class BidiStreamsContract<S : BidiStream>(
                     // An engine hands what a block threw to the accept's caller, or reports it and goes on.
                 }
             }
-        val opened = assertIs<StreamOpen.Opened<S>>(connection.local.open())
-        opened.stream.write { writeText("ask") }.mustSucceed()
-        opened.stream.closeWrite().mustSucceed()
+        val opened = connection.local.open().getOrElse { fail("no stream: $it") }
+        opened.write { writeText("ask") }.mustSucceed()
+        opened.closeWrite().mustSucceed()
         meanwhile(accept)
-        return opened.stream.readToEnd().also { accept.cancel() }
+        return opened.readToEnd().also { accept.cancel() }
     }
 }

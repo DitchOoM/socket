@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
@@ -47,7 +48,14 @@ object Quiche : QuicEngine {
         tls: QuicTlsConfig,
         options: QuicServerOptions,
         transport: TransportConfig,
-    ): QuicServe<QuicListener> = coreServe(at, tls, options, transport)
+    ): QuicServe<QuicListener<QuicConnection>> = coreServe(at, tls, options, transport)
+
+    override suspend fun serveEarly(
+        at: BindTo,
+        tls: QuicTlsConfig,
+        options: QuicServerOptions,
+        transport: TransportConfig,
+    ): QuicServe<QuicListener<EarlyQuicConnection>> = coreServeEarly(at, tls, options, transport)
 
     /**
      * Connects to [peer] over [channel], which the caller bound and keeps. [transport] gives the connection's memory; no
@@ -69,7 +77,16 @@ object Quiche : QuicEngine {
         tls: QuicTlsConfig,
         options: QuicServerOptions,
         transport: TransportConfig,
-    ): QuicServe<QuicListener> = coreServeOver(channel, tls, options, transport)
+    ): QuicServe<QuicListener<QuicConnection>> = coreServeOver(channel, tls, options, transport)
+
+    /** [serveOver], accepting 0-RTT ([com.ditchoom.quic.EarlyData.Accepted]). */
+    @ExperimentalDatagramApi
+    suspend fun serveEarlyOver(
+        channel: AnyPeerDatagramChannel,
+        tls: QuicTlsConfig,
+        options: QuicServerOptions,
+        transport: TransportConfig,
+    ): QuicServe<QuicListener<EarlyQuicConnection>> = coreServeEarlyOver(channel, tls, options, transport)
 
     /**
      * Suspends until the memory of the recordings that gather by [writes] is back with its factory

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
@@ -29,7 +30,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -256,7 +256,7 @@ class CoreLoopWritesTests {
                     }
                 }
             } finally {
-                c.close(Shutdown.Immediate)
+                c.abort(QuicAppErrorCode(0))
             }
         }
 
@@ -268,7 +268,7 @@ class CoreLoopWritesTests {
                 val s = c.openOrFail()
                 assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(20_000, COUNT), policy = WRITE))
                 s.send.closeWrite()
-                c.close(Shutdown.Graceful())
+                c.close()
             }
             assertEquals(20_000, counted.await())
         }

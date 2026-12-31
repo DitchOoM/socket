@@ -6,10 +6,8 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -25,6 +23,7 @@ import com.ditchoom.outcome.CodeOutOfRange
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -55,6 +54,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 
 // The page's side is in memory ([PagePair]), so these run on node: no browser is needed for what the library itself decides.
@@ -92,9 +92,7 @@ class BrowserBlockEndTests {
     private fun onEventLoop(block: suspend CoroutineScope.() -> Unit): TestResult =
         recordedTest { withContext(Dispatchers.Default) { block() } }
 
-    private suspend fun PagePair.opened(): WebTransportStream = assertIs<StreamOpen.Opened<WebTransportStream>>(local.open()).stream
-
-    private fun Arrival<WebTransportStream>.stream() = assertIs<Arrival.Confirmed<WebTransportStream>>(this).stream
+    private suspend fun PagePair.opened(): WebTransportStream = local.open().getOrElse { fail("no stream: $it") }
 
     /** Runs [block] for one stream, whose peer does not take what [holds] names, and cancels it there; the end the opener reads, and its bytes. */
     private suspend fun CoroutineScope.cancelledAt(
@@ -117,7 +115,7 @@ class BrowserBlockEndTests {
                         repeat(TURNS) { yield() }
                         waits.complete(Unit)
                     }
-                    block(it.stream())
+                    block(it)
                 }
             }
         waits.await()
@@ -133,7 +131,7 @@ class BrowserBlockEndTests {
         onEventLoop {
             val pages = PagePair()
             val ended = CompletableDeferred<Failure>()
-            val accept = launch { pages.remote.acceptEach { ended.complete(it.stream().readEach { skip() }) } }
+            val accept = launch { pages.remote.acceptEach { ended.complete(it.readEach { skip() }) } }
             val session = Session(AbortsAtOnce, Limits.Default, Reconnect.Never)
             assertEquals(1L shl 32, assertFailsWith<CodeOutOfRange> { session.runOn(pages.local.streamTransport()) }.wire)
             assertEquals(WebTransportAppErrorCode.None.end, assertIs<End.PeerReset>(ended.await()).code)
@@ -192,9 +190,9 @@ class BrowserBlockEndTests {
             val accept =
                 launch {
                     pages.remote.acceptEach {
-                        it.stream().queue(7, Number).fold({ }, { why -> error("$why") })
+                        it.queue(7, Number).fold({ }, { why -> error("$why") })
                         finishing.complete(Unit)
-                        it.stream().closeWrite()
+                        it.closeWrite()
                     }
                 }
             finishing.await()
@@ -228,7 +226,7 @@ class BrowserBlockEndTests {
             val accept =
                 launch {
                     pages.remote.acceptEach {
-                        val stream = it.stream()
+                        val stream = it
                         val read = launch { stream.read { error("nothing was written yet") } }
                         repeat(TURNS) { yield() }
                         read.cancelAndJoin()
@@ -281,8 +279,14 @@ class BrowserBlockEndTests {
             val pages = PagePair()
             val room = CompletableDeferred<Unit>()
             pages.near.opens = room
-            assertSame(StreamNotOpened.DeadlinePassed, pages.local.open(Deadline.Within(1.milliseconds)))
-            assertSame(StreamNotOpened.DeadlinePassed, pages.local.openUni(Deadline.Within(1.milliseconds)))
+            assertSame(
+                StreamNotOpened.DeadlinePassed,
+                pages.local.open(Deadline.Within(1.milliseconds)).fold({ fail("opened: $it") }, { it }),
+            )
+            assertSame(
+                StreamNotOpened.DeadlinePassed,
+                pages.local.openUni(Deadline.Within(1.milliseconds)).fold({ fail("opened: $it") }, { it }),
+            )
             room.complete(Unit)
             bothEndAtThePeer(pages)
         }
@@ -296,14 +300,13 @@ class BrowserBlockEndTests {
             listOf(
                 launch {
                     pages.remote.acceptEach {
-                        val stream = it.stream()
+                        val stream = it
                         bidi.complete(stream.readEach { error("nothing was written") })
                         stream.write { writeInt(7) }.fold({ error("the opener reads") }, { why -> taken.complete(why) })
                     }
                 },
                 launch {
-                    pages.remote.acceptUniEach {
-                        val stream = assertIs<Arrival.Confirmed<WebTransportReceiveStream>>(it).stream
+                    pages.remote.acceptUniEach { stream ->
                         uni.complete(stream.readEach { error("nothing was written") })
                     }
                 },

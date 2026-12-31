@@ -2,10 +2,10 @@
 package com.ditchoom.quic.quiche.core.conformance
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.MigrateOutcome
@@ -89,7 +89,7 @@ internal object H3SpecPortedRowRunner {
                         api.configLogKeys(it)
                         api.configEnableEarlyData(it)
                     },
-                    serverOptions = migrationSimOptions().forServer().withEarlyData(ServerEarlyData.Accepted),
+                    serverOptions = migrationSimOptions().forServer().withEarlyDataRule(EarlyDataRule.Accepted),
                     opening = PairOpening(PtoRule.Rfc9002, PtoRule.Rfc9002, PairSession.Resumed),
                 )
             } else {

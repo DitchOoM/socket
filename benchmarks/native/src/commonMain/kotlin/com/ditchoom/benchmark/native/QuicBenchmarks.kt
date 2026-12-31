@@ -8,10 +8,10 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
 import com.ditchoom.quic.write

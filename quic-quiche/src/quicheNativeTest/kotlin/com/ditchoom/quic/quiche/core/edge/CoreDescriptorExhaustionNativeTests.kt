@@ -11,6 +11,7 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -44,7 +45,7 @@ class CoreDescriptorExhaustionNativeTests {
     fun aConnectWithNoDescriptorLeftEndsWithTheExhaustionAndTheLimit() =
         recordedBlocking {
             val listener =
-                assertIs<QuicServe.Serving<QuicListener>>(
+                assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                     serveQuicOnCore(
                         BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                         platformTlsConfig(),

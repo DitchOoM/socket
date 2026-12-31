@@ -30,7 +30,7 @@ abstract class com.ditchoom.webtransport.testkit.contract/WebTransportResettable
 abstract class com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract { // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract|null[0]
     constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.webtransport.testkit.contract/WebTransportContractRig>) // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.webtransport.testkit.contract.WebTransportContractRig>){}[0]
 
-    final fun aCloseAnswersTheEndTheSessionHadAlready() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseAnswersTheEndTheSessionHadAlready|aCloseAnswersTheEndTheSessionHadAlready(){}[0]
+    final fun aCloseChangesNothingOfASessionThatEndedAlready() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseChangesNothingOfASessionThatEndedAlready|aCloseChangesNothingOfASessionThatEndedAlready(){}[0]
     final fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses|aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses(){}[0]
     final fun aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide|aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide(){}[0]
     final fun aServersCloseIsTheClientsPeerClose() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aServersCloseIsTheClientsPeerClose|aServersCloseIsTheClientsPeerClose(){}[0]
@@ -38,6 +38,7 @@ abstract class com.ditchoom.webtransport.testkit.contract/WebTransportSessionCon
     final fun aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain|aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain(){}[0]
     final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason|aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason(){}[0]
     final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.afterTheCloseEveryOpenAnswersTheEndOfItsSide|afterTheCloseEveryOpenAnswersTheEndOfItsSide(){}[0]
+    final fun anAbortEndsTheSessionWithItsCodeAndReasonAndCutsItsStreams() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.anAbortEndsTheSessionWithItsCodeAndReasonAndCutsItsStreams|anAbortEndsTheSessionWithItsCodeAndReasonAndCutsItsStreams(){}[0]
     final fun everyApplicationCodeReachesThePeerAsTheSameNumber() // com.ditchoom.webtransport.testkit.contract/WebTransportSessionContract.everyApplicationCodeReachesThePeerAsTheSameNumber|everyApplicationCodeReachesThePeerAsTheSameNumber(){}[0]
 }
 

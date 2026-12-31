@@ -33,6 +33,7 @@ PRE = {
     "connSendNewToken": [("DRAW", "buf", "bufLen", 512)],
     "retry": [("DRAW", "newScidAddr", "newScidLen", None), ("DRAW", "tokenAddr", "tokenLen", 512)],
     "connRecv": [("HEAD", "buf", "bufLen", HEAD)],
+    "connClose": [("HEAD", "reasonAddr", "reasonLen", 512)],
 }
 FROM_ANSWER = "(if (r > 0) minOf(r, bufLen) else 0)"
 POST = {

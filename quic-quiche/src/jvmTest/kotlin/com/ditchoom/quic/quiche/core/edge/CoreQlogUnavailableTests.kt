@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -61,7 +60,7 @@ class CoreQlogUnavailableTests {
                         connectCore(
                             realClock,
                             server.port,
-                            options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                            options = coreTestOptions.withReplay(capture),
                             loops = realClock.loops,
                         )
                     val stream = client.connection.openStream()

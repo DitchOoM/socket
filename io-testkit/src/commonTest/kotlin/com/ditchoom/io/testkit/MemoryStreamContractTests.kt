@@ -3,17 +3,18 @@
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamsTransport
 import com.ditchoom.io.testkit.contract.BidiConnection
 import com.ditchoom.io.testkit.contract.BidiPair
 import com.ditchoom.io.testkit.contract.BidiStreamContract
 import com.ditchoom.io.testkit.contract.BidiStreamsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.io.testkit.contract.EarlyBidiConnection
 import com.ditchoom.io.testkit.contract.EarlyBidiStreamsContract
+import com.ditchoom.io.testkit.contract.EarlyUniConnection
 import com.ditchoom.io.testkit.contract.EarlyUniStreamsContract
 import com.ditchoom.io.testkit.contract.PairClose
 import com.ditchoom.io.testkit.contract.ResettablePair
@@ -26,6 +27,7 @@ import com.ditchoom.io.testkit.contract.UniConnection
 import com.ditchoom.io.testkit.contract.UniStreamsContract
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
@@ -79,7 +81,10 @@ class MemoryEarlyBidiStreamsContractTests :
     EarlyBidiStreamsContract<MemoryStream>(
         ContractFactory {
             val connection = MemoryConnection()
-            BidiConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)
+            EarlyBidiConnection(
+                BidiConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal),
+                connection.remote::acceptEachEarly,
+            )
         },
     )
 
@@ -87,7 +92,10 @@ class MemoryEarlyUniStreamsContractTests :
     EarlyUniStreamsContract<MemorySendStream, MemoryReceiveStream>(
         ContractFactory {
             val connection = MemoryConnection()
-            UniConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal)
+            EarlyUniConnection(
+                UniConnection(connection.local, connection.remote, connection::completeHandshake, connection::closedByLocal),
+                connection.remote::acceptUniEachEarly,
+            )
         },
     )
 
@@ -148,7 +156,7 @@ private class StreamRoom {
 
     fun opening(streams: BidiStreams<MemoryStream>): BidiStreams<MemoryStream> =
         object : BidiStreams<MemoryStream> by streams {
-            override suspend fun open(wait: Deadline): StreamOpen<MemoryStream> {
+            override suspend fun open(wait: Deadline): Outcome<MemoryStream, StreamNotOpened> {
                 // Closed: the connection ended, which the open itself says.
                 places.receiveCatching().let { }
                 return streams.open(wait)
@@ -157,7 +165,7 @@ private class StreamRoom {
 
     fun accepting(streams: BidiStreams<MemoryStream>): BidiStreams<MemoryStream> =
         object : BidiStreams<MemoryStream> by streams {
-            override suspend fun acceptEach(each: suspend (Arrival<MemoryStream>) -> Unit): End =
+            override suspend fun acceptEach(each: suspend (MemoryStream) -> Unit): End =
                 streams.acceptEach {
                     try {
                         each(it)

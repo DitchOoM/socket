@@ -20,10 +20,10 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.EncodedDatagramNegotiation
@@ -68,6 +68,8 @@ import com.ditchoom.quic.WaitEnd
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
@@ -98,6 +100,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 // The 5.0 stream and connection fakes HTTP/3's unit tests drive the production seam (QuicLink, H3Stream) with. A
@@ -641,7 +644,7 @@ internal class FakeQuicConnection(
     /** How many opens wait for credit now: a test learns that a call reached its open without guessing how long that takes. */
     val opensWaiting = MutableStateFlow(0)
 
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> {
+    override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> {
         if (bidiCredits.tryAcquire()) return openScripted()
         opensWaiting.update { it + 1 }
         try {
@@ -651,8 +654,8 @@ internal class FakeQuicConnection(
                 try {
                     select {
                         credit.onAwait { openScripted() }
-                        ended.onAwait { StreamNotOpened.ConnectionEnded(it.asEnd()) }
-                    }.also { if (it is StreamNotOpened) giveBack(credit) }
+                        ended.onAwait { Outcome.failed(StreamNotOpened.ConnectionEnded(it.asEnd())) }
+                    }.also { opened -> opened.fold({ }, { giveBack(credit) }) }
                 } catch (e: CancellationException) {
                     giveBack(credit)
                     throw e
@@ -671,38 +674,36 @@ internal class FakeQuicConnection(
             if (!credit.isCancelled) bidiCredits.release()
         }
 
-    private fun openScripted(): StreamOpen<QuicStream> =
+    private fun openScripted(): Outcome<QuicStream, StreamNotOpened> =
         if (bidi.isEmpty()) {
             throw UnsupportedOperationException(
                 "no scripted bidirectional stream",
             )
         } else {
-            StreamOpen.Opened(bidi.removeFirst())
+            Outcome.ok(bidi.removeFirst())
         }
 
     override suspend fun <R> openStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
-    ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
+    ): Outcome<R, StreamNotOpened> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
+    override suspend fun openUni(wait: Deadline): Outcome<QuicSendStream, StreamNotOpened> =
         when (opens) {
-            Opens.Scripted -> StreamOpen.Opened(outgoing.removeFirst())
-            is Opens.Ended -> StreamNotOpened.ConnectionEnded(opens.end.asEnd())
+            Opens.Scripted -> Outcome.ok(outgoing.removeFirst())
+            is Opens.Ended -> Outcome.failed(StreamNotOpened.ConnectionEnded(opens.end.asEnd()))
         }
 
     override suspend fun <R> openSendStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
-    ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
+    ): Outcome<R, StreamNotOpened> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End =
-        accepting(bidiIn) { stream -> each(Arrival.Confirmed(stream)) }
+    override suspend fun acceptEach(each: suspend (QuicStream) -> Unit): End = accepting(bidiIn, each)
 
-    override suspend fun acceptUniEach(each: suspend (Arrival<QuicReceiveStream>) -> Unit): End =
-        accepting(uniIn) { stream -> each(Arrival.Confirmed(stream)) }
+    override suspend fun acceptUniEach(each: suspend (QuicReceiveStream) -> Unit): End = accepting(uniIn, each)
 
     private val bidiIn = Channel<QuicStream>(Channel.UNLIMITED)
     private val uniIn = Channel<QuicReceiveStream>(Channel.UNLIMITED)
@@ -772,20 +773,36 @@ internal class FakeQuicConnection(
         return ENDED.asEnd()
     }
 
-    /** How many times [close] was called: a second one is harmless to the connection and shows two owners that each thought it theirs. */
+    /** How many times it was closed, by an app's [close] or an owner's [closeAs]: a second one is harmless to the connection and shows two owners that each thought it theirs. */
     var closes = 0
         private set
 
-    override suspend fun close(how: Shutdown): ShutdownReport {
+    override suspend fun close(
+        code: QuicAppErrorCode,
+        reason: String,
+        within: Duration,
+    ): ShutdownReport = closed(code.value.toLong())
+
+    @InternalQuicApi
+    override suspend fun closeAs(
+        how: Shutdown,
+        by: CloseAsker,
+        why: UnfinishedWhy,
+    ): ShutdownReport = closed(0L)
+
+    private fun closed(code: Long): ShutdownReport {
         closes++
-        closeErrorCode.complete(0L)
+        closeErrorCode.complete(code)
         // A closed connection is an ended one: whoever waits for its end hears it.
         ended.complete(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError))
         return ShutdownReport.Clean
     }
 
-    override suspend fun abort(error: QuicError) {
-        closeErrorCode.complete(error.code)
+    override suspend fun abort(
+        code: QuicAppErrorCode,
+        reason: String,
+    ) {
+        closeErrorCode.complete(code.value.toLong())
     }
 
     override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
@@ -821,7 +838,11 @@ internal suspend fun <R> runHttp3Client(
                 Http3Connection.bootstrap(this, link, config).block().also { returned = true }
             } finally {
                 withContext(NonCancellable) {
-                    link.connection.close(if (returned) Shutdown.Graceful() else Shutdown.Immediate)
+                    link.connection.closeAs(
+                        if (returned) Shutdown.Graceful() else Shutdown.Immediate,
+                        CloseAsker.App,
+                        UnfinishedWhy.Immediate,
+                    )
                 }
             }
         }

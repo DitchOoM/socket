@@ -10,6 +10,7 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection

@@ -3,7 +3,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.ScopedRead
@@ -20,7 +22,7 @@ import kotlin.time.Duration
  */
 
 /** The stream the open made, or the block's value; the test fails when no stream was opened. */
-internal fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+internal fun <S> Outcome<S, StreamNotOpened>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 
 /** Writes every remaining byte of [bytes] and the stream's end within [deadline]; the test fails unless all were taken. */
 internal suspend fun QuicSendStream.sendAndFinish(

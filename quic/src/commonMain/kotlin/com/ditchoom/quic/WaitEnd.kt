@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.jvm.JvmInline
@@ -24,6 +25,9 @@ value class WaitEnd private constructor(
         val left = raw - clock.now().raw
         return if (left > 0) left.nanoseconds else Duration.ZERO
     }
+
+    /** [left] as a wait of its own: what a call that waits in parts gives to its next part. */
+    fun deadline(clock: Clock): Deadline = if (raw == NEVER) Deadline.UntilClosed else Deadline.Within(left(clock))
 
     override fun toString(): String = if (raw == NEVER) "WaitEnd.Never" else "WaitEnd($raw)"
 

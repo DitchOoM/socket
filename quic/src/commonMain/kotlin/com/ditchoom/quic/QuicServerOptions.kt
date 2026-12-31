@@ -4,6 +4,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Value
+import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.HandshakePacing
@@ -26,20 +27,9 @@ class QuicServerOptions
          * [ServerMigration.Forbidden] tells it not to. A server never moves its own.
          */
         val migration: ServerMigration,
-        /**
-         * [ServerEarlyData.Accepted] accepts 0-RTT from resuming clients, and issues session tickets that permit it
-         * (RFC 9001 §4.6.1). 0-RTT data can be replayed (RFC 8446 §8, RFC 9001 §9.2): a stream the client
-         * opens early arrives as [com.ditchoom.io.Arrival.Early], a handle with no read verbs until the
-         * app waits for the handshake ([com.ditchoom.io.Arrival.Early.confirmed]) or vouches for a replay
-         * ([com.ditchoom.io.Arrival.Early.acceptReplay]). A datagram the client sends
-         * as 0-RTT reaches no receive until the handshake completed, and none of a handshake that never does.
-         * The handler itself starts once 0-RTT is accepted, so work it does before reading can run for a
-         * replayed handshake too. It starts with the client's certificate the resumed session carries, the
-         * one [QuicTlsConfig.clientAuth] had checked when the session's ticket was issued.
-         *
-         * A client asks for 0-RTT per connection through [QuicClientOptions.resumption].
-         */
-        val earlyData: ServerEarlyData,
+        /** Whether 0-RTT is accepted: set by the bind, from the form that was called. */
+        @InternalQuicApi
+        val earlyData: EarlyDataRule,
         /**
          * How many connections wait at once for the application to accept them, [AcceptQueueLength.Default] unless
          * set. While that many wait, a new client is refused with CONNECTION_REFUSED at its first packet and the server keeps nothing
@@ -66,7 +56,8 @@ class QuicServerOptions
         override val pmtuDiscovery: PmtuDiscovery get() = shared.pmtuDiscovery
         override val grease: Grease get() = shared.grease
         override val datagrams: DatagramSupport get() = shared.datagrams
-        override val trace: Tracing get() = shared.trace
+
+        @InternalQuicApi override val trace: Tracing get() = shared.trace
 
         @ExperimentalMultipathApi override val multipath: QuicMultipath get() = shared.multipath
         override val handshakePacing: HandshakePacing get() = shared.handshakePacing
@@ -110,7 +101,7 @@ class QuicServerOptions
         override fun withDatagrams(datagrams: DatagramSupport): QuicServerOptions = with(shared.copy(datagrams = datagrams))
 
         @ExperimentalSansIoApi
-        override fun withTrace(trace: Tracing): QuicServerOptions = with(shared.copy(trace = trace))
+        override fun withReplay(capture: QuicTraceCapture): QuicServerOptions = with(shared.copy(trace = Tracing.Captured(capture)))
 
         @ExperimentalMultipathApi
         override fun withMultipath(multipath: QuicMultipath): QuicServerOptions = with(shared.copy(multipath = multipath))
@@ -132,7 +123,8 @@ class QuicServerOptions
         fun withMigration(migration: ServerMigration): QuicServerOptions = QuicServerOptions(shared, migration, earlyData, acceptQueue)
 
         /** This value with [earlyData]. */
-        fun withEarlyData(earlyData: ServerEarlyData): QuicServerOptions = QuicServerOptions(shared, migration, earlyData, acceptQueue)
+        @InternalQuicApi
+        fun withEarlyDataRule(earlyData: EarlyDataRule): QuicServerOptions = QuicServerOptions(shared, migration, earlyData, acceptQueue)
 
         /** This value with [acceptQueue]. */
         fun withAcceptQueue(acceptQueue: AcceptQueueLength): QuicServerOptions =
@@ -148,7 +140,7 @@ class QuicServerOptions
                 QuicServerOptions(
                     shared = SharedQuicOptions.Default,
                     migration = ServerMigration.Allowed,
-                    earlyData = ServerEarlyData.Refused,
+                    earlyData = EarlyDataRule.Refused,
                     acceptQueue = AcceptQueueLength.Default,
                 )
         }

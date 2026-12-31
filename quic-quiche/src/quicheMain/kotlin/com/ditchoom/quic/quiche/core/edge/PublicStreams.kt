@@ -41,6 +41,35 @@ import kotlin.time.Duration
 /** A stream the peer opened, in the public shape its handler is given: both directions, or the receiving one alone. */
 internal sealed interface CoreIncoming
 
+/** A connection's streams in their public shapes. */
+internal class PublicStreams(
+    private val connection: CoreConnection,
+    private val codes: QuicAbortCodes,
+) {
+    fun sending(half: SendHalf) = CoreSendStream(connection, half, codes)
+
+    fun both(
+        stream: BidiStream,
+        arrival: Arrival,
+    ): CoreBidiStream = both(stream.send, stream.receive, arrival)
+
+    /** The two halves of a stream this side opened, wrapped without a [BidiStream] to hold them between. */
+    fun both(
+        sendHalf: SendHalf,
+        receiveHalf: ReceiveHalf,
+        arrival: Arrival,
+    ): CoreBidiStream {
+        val send = CoreSendStream(connection, sendHalf, codes)
+        return CoreBidiStream(send, CoreReceiveStream(connection, receiveHalf, arrival, codes, send.outbox))
+    }
+
+    fun incoming(stream: IncomingStream): CoreIncoming =
+        when (stream) {
+            is IncomingStream.Bidirectional -> both(stream.stream, stream.arrival)
+            is IncomingStream.ReceiveOnly -> CoreReceiveStream(connection, stream.receive, stream.arrival, codes, NoRoomSource)
+        }
+}
+
 /** A [ReceiveHalf] as the public [QuicReceiveStream]: every outcome of a read is a value. */
 @Published
 internal class CoreReceiveStream(

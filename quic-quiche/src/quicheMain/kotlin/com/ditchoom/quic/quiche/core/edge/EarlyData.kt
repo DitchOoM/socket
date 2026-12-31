@@ -4,7 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -120,9 +121,9 @@ private class CoreEarlyDataScope(
 
     override val bufferFactory: BufferFactory get() = connection.bufferFactory
 
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = streams.openBoth(connection, wait)
+    override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> = streams.openBoth(connection, wait)
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> = streams.openSending(connection, wait)
+    override suspend fun openUni(wait: Deadline): Outcome<QuicSendStream, StreamNotOpened> = streams.openSending(connection, wait)
 }
 
 private fun flightOf(offer: Offer): FirstFlight =

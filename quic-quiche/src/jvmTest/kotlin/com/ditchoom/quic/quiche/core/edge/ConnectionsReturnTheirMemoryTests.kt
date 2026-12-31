@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.acceptEachStream
@@ -21,7 +23,6 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -150,7 +151,7 @@ class ConnectionsReturnTheirMemoryTests {
                             }
                             if (!abort) s.send.closeWrite()
                         }
-                        c.close(if (abort) Shutdown.Immediate else Shutdown.Graceful())
+                        if (abort) c.abort(QuicAppErrorCode(0)) else c.close().let { }
                     }
                 }
             }

@@ -82,6 +82,8 @@ internal suspend fun OnSetupLane.connectOnLane(
     identity: Host,
     options: QuicClientOptions,
     credentials: ClientIdentityLoan,
+    /** The app's ticket cache, asked as the connect began. */
+    tickets: CacheAsk,
     /** Which networks the connection may use. */
     networks: AllowedNetworks,
     /** Whether it may go around a VPN. */
@@ -176,6 +178,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         val localSockAddr = local.encodeToNative(opening)
         val encoded = ClientSetup.Encoded(opened, peerSockAddr, localSockAddr)
         setup = encoded
+        val supplied = tickets.ticket()
         val (scidHex, handle) =
             SystemEntropy.shared.connectionId(opening).use { scid ->
                 scid.toHexString() to
@@ -197,7 +200,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             }
         val quiche = QuicheConnRef(api, handle)
         setup = ClientSetup.Connected(encoded, quiche)
-        val plan = sessionPlan(options, identity, Port(port), tokens, credentials)
+        val plan = sessionPlan(options, identity, Port(port), tokens, credentials, supplied, tickets.over)
         val planned = offerPlanned(quiche, plan, factory)
         val offer = planned.offer
         val scope = CoroutineScope(SupervisorJob())

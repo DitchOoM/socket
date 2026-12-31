@@ -10,6 +10,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseException
@@ -21,7 +22,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.HandshakeHold
@@ -91,7 +91,7 @@ class CoreEarlyDataServerTests {
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(ClientMigration.Never)
 
-    private val serverOptions = clientOptions.forServer().withEarlyData(ServerEarlyData.Accepted)
+    private val serverOptions = clientOptions.forServer().withEarlyDataRule(EarlyDataRule.Accepted)
 
     /** What the server handler saw on one connection. */
     private data class Seen(
@@ -157,7 +157,7 @@ class CoreEarlyDataServerTests {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val origins = Channel<ByteStreamOrigin>(Channel.UNLIMITED)
-                    val serving = launch { CoreListener(server).serve { answerReplaySafe(origins) } }
+                    val serving = launch { CoreListener(server, Serves.Early).serve { answerReplaySafe(origins) } }
                     try {
                         val ticket = firstConnection(server.port)
                         withTimeout(STEP) { origins.receive() }

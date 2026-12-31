@@ -8,8 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
@@ -19,7 +18,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -66,7 +64,7 @@ class CoreServerCheckVirtualTests {
 
     @Test
     fun anEarlyDataBlockThatRunsAfterTheHandshakeNeverRunsForAServerThatFailsItsCheck() =
-        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             var ran = false
@@ -94,7 +92,7 @@ class CoreServerCheckVirtualTests {
     @Test
     fun zeroRttAFullHandshakeDeclinedWaitsForTheCheckAndNeverReachesAServerThatFailsIt() {
         val ticket = ticketFromAnotherServer()
-        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             // The check takes long enough for anything the client sent at completion to reach the server first.
@@ -125,7 +123,7 @@ class CoreServerCheckVirtualTests {
     @Test
     fun zeroRttAFullHandshakeDeclinedReachesATrustedServerOnceTheCheckPassed() {
         val ticket = ticketFromAnotherServer()
-        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val serving = serve(pair)
             val trusting = options(TRUSTED).withResumption(early(ticket) {})
@@ -140,7 +138,7 @@ class CoreServerCheckVirtualTests {
 
     @Test
     fun aResumedConnectionIsCheckedAgainstItsChainAndFailsClosedWhenItCannotBeCopied() =
-        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val ticket = ticketOf(pair)
             val verifier = RecordingVerifier(TRUSTED)
             val resumed =
@@ -189,7 +187,7 @@ class CoreServerCheckVirtualTests {
      */
     private fun blockAgainstAClosingServer(order: CloseOrder): Pair<String, QuicConnectionEnd> {
         var seen: Pair<String, QuicConnectionEnd>? = null
-        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(TRUSTED), serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept() // the pair's own first connection, so what the server offers next is the client's under test
             val writing = options(TRUSTED).withResumption(early(unusableTicket()) {})
             val client = pair.reconnect(writing)
@@ -224,7 +222,7 @@ class CoreServerCheckVirtualTests {
         var issued: QuicSessionTicket? = null
         VirtualPair.with(
             options(TRUSTED),
-            serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) },
+            serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) },
         ) { pair -> issued = ticketOf(pair) }
         return checkNotNull(issued)
     }
@@ -255,12 +253,14 @@ class CoreServerCheckVirtualTests {
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        when (val opened = open()) {
-            is StreamOpen.Opened ->
-                opened.stream.send.seam
+        open().fold(
+            { stream ->
+                stream.send.seam
                     .write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE))
-            is StreamNotOpened -> Unit
-        }
+                    .let { }
+            },
+            { },
+        )
     }
 
     /** What every connection the server offers received on its streams. */

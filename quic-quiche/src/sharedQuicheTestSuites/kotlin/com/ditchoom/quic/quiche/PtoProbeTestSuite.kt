@@ -6,11 +6,11 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
@@ -253,7 +253,7 @@ abstract class PtoProbeTestSuite {
     @Test
     fun anInitialProbeReSendsNoEarlyData() {
         val enableEarlyData: (QuicheConfig) -> Unit = { simEnv().api.configEnableEarlyData(it) }
-        val server = migrationSimOptions().forServer().withEarlyData(ServerEarlyData.Accepted)
+        val server = migrationSimOptions().forServer().withEarlyDataRule(EarlyDataRule.Accepted)
         var session = ByteArray(0)
         eachRecovery(serverOptions = server, configureClient = enableEarlyData) { pair ->
             pair.connected()

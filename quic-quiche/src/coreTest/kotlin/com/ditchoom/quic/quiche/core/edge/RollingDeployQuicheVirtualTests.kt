@@ -12,6 +12,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
@@ -77,10 +78,10 @@ class RollingDeployQuicheVirtualTests {
     /** A listener that offers the connections it was given, and serves until they all returned. */
     private class Offered(
         private val offered: List<QuicConnection>,
-    ) : QuicListener {
+    ) : QuicListener<QuicConnection> {
         override val port: Port get() = Port(4433)
 
-        override suspend fun accept(): QuicAccept = QuicAccept.Closed
+        override suspend fun accept(wait: Deadline): QuicAccept<QuicConnection> = QuicAccept.StoppedAccepting
 
         override suspend fun serve(
             group: (ConnectionArrival) -> ConnectionScope,

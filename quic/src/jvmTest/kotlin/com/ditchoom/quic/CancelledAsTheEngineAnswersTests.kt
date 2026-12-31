@@ -30,7 +30,7 @@ class CancelledAsTheEngineAnswersTests {
     private inline fun <reified T : Any> countingCloses(): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { self, method, args ->
             when (method.name) {
-                "close", "closeAll" -> ShutdownReport.Clean.also { closes++ }
+                "closeAs", "closeAll" -> ShutdownReport.Clean.also { closes++ }
                 "getPort" -> 4433
                 "toString" -> "a ${T::class.simpleName} that counts its closes"
                 "hashCode" -> System.identityHashCode(self)
@@ -60,7 +60,18 @@ class CancelledAsTheEngineAnswersTests {
             tls: QuicTlsConfig,
             options: QuicServerOptions,
             transport: TransportConfig,
-        ): QuicServe<QuicListener> = QuicServe.Serving(countingCloses<QuicListener>()).also { caller().cancel() }
+        ): QuicServe<QuicListener<QuicConnection>> =
+            QuicServe.Serving(countingCloses<QuicListener<QuicConnection>>()).also { caller().cancel() }
+
+        override suspend fun serveEarly(
+            at: BindTo,
+            tls: QuicTlsConfig,
+            options: QuicServerOptions,
+            transport: TransportConfig,
+        ): QuicServe<QuicListener<EarlyQuicConnection>> =
+            QuicServe.Serving(countingCloses<QuicListener<EarlyQuicConnection>>()).also {
+                caller().cancel()
+            }
     }
 
     private val observed = TransportConfig.Default.observe(Quic.Info, Observer { })
@@ -93,6 +104,12 @@ class CancelledAsTheEngineAnswersTests {
     fun aBindClosesItsListener() =
         cancelled { engine ->
             connectionScope { bindQuic(engine, BindTo.Ephemeral, ALPN, TLS, config = observed) }
+        }
+
+    @Test
+    fun aBindThatAcceptsEarlyDataClosesItsListener() =
+        cancelled { engine ->
+            connectionScope { bindQuic(engine, BindTo.Ephemeral, ALPN, TLS, EarlyData.Accepted, config = observed) }
         }
 
     private companion object {

@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -51,7 +50,7 @@ class CoreServerTraceFactoryOffLoopTests {
                             else -> TraceSink { }
                         }
                     })
-                withCoreEchoServer(realClock, options = coreTestOptions.withTrace(Tracing.Captured(trace)).forServer()) { server ->
+                withCoreEchoServer(realClock, options = coreTestOptions.withReplay(trace).forServer()) { server ->
                     val first =
                         async(
                             Dispatchers.IO,
@@ -79,8 +78,8 @@ class CoreServerTraceFactoryOffLoopTests {
     fun aThrowingTraceFactoryLeavesItsConnectionServed() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreServerTraceFactoryOffLoopTests::class) {
-                val trace = Tracing.Captured(QuicTraceCapture.perConnection({ throw IllegalStateException("no sink today") }))
-                withCoreEchoServer(realClock, options = coreTestOptions.withTrace(trace).forServer()) { server ->
+                val capture = QuicTraceCapture.perConnection({ throw IllegalStateException("no sink today") })
+                withCoreEchoServer(realClock, options = coreTestOptions.withReplay(capture).forServer()) { server ->
                     repeat(2) {
                         val client = runCatching { connectCore(realClock, server.port, timeout = 3.seconds, loops = realClock.loops) }
                         assertTrue(client.isSuccess, "a throwing factory refused its connection: ${client.exceptionOrNull()}")

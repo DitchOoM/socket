@@ -10,7 +10,6 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -54,14 +53,12 @@ class CoreConnectivityTraceTests {
                     val options =
                         coreTestOptions
                             .withMigration(ClientMigration.Never)
-                            .withTrace(
-                                Tracing.Captured(
-                                    QuicTraceCapture
-                                        .sharing({ e ->
-                                            lines += e.toString()
-                                        })
-                                        .withNetworkObservations(NetworkObservations.Recorded),
-                                ),
+                            .withReplay(
+                                QuicTraceCapture
+                                    .sharing({ e ->
+                                        lines += e.toString()
+                                    })
+                                    .withNetworkObservations(NetworkObservations.Recorded),
                             )
                     val client =
                         connectCore(

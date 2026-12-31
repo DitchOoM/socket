@@ -935,13 +935,15 @@ internal class FfmQuicheApi private constructor(
     override fun connClose(
         conn: QuicheConn,
         error: QuicError,
+        reasonAddr: Long,
+        reasonLen: Int,
     ): Int =
         ConnCalls.hConnClose.invokeExact(
             conn.handle,
             error is QuicError.ApplicationError,
             error.closeCode(),
-            0L,
-            0L,
+            reasonAddr,
+            reasonLen.toLong(),
         ) as Int
 
     // --- Path migration ---

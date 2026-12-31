@@ -1,14 +1,20 @@
-@file:OptIn(com.ditchoom.io.ExperimentalIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    com.ditchoom.io.ExperimentalIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.Url
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,6 +26,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 
 /** How the browser session reports its end, driven by a scripted `closed` promise (no browser needed). */
 class BrowserSessionEndJsTest {
@@ -39,15 +47,16 @@ class BrowserSessionEndJsTest {
             assertTrue(end is End.PeerClosed, "$end")
             assertEquals(7L, (end.code as WireCode).wire)
             assertEquals(PeerReason.of("bye").toString(), end.reason.toString())
-            assertEquals(end, session.close(), "the end is told once")
+            assertSame(ShutdownReport.Clean, session.close(), "the peer closed it: nothing was left")
+            assertEquals(end, session.awaitEnd(), "the end is told once")
         }
 
     @Test
     fun aLocalCloseIsOurClose() =
         onEventLoop {
             val session = BrowserWebTransportSession(closedPending(), "https://example.test/wt")
-            val end = session.close(WebTransportAppErrorCode(3u), "done")
-            assertSame(end, session.awaitEnd())
+            assertSame(ShutdownReport.Clean, session.close(WebTransportAppErrorCode(3u), "done"))
+            val end = session.awaitEnd()
             assertTrue(end is End.WeClosed, "$end")
             assertEquals(3L, (end.code as WireCode).wire)
         }
@@ -75,13 +84,45 @@ class BrowserSessionEndJsTest {
             coroutineScope {
                 val page = finishingWhenTold()
                 val session = BrowserWebTransportSession(page, "https://example.test/wt")
-                val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(session.openUni()).stream
+                val stream = session.openUni().getOrElse { fail("no stream: $it") }
                 val finishing = async(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite() }
                 val closing = async(start = CoroutineStart.UNDISPATCHED) { session.close(WebTransportAppErrorCode(3u), "done") }
                 acknowledge(page)
-                assertIs<End.WeClosed>(closing.await())
+                assertSame(ShutdownReport.Clean, closing.await())
                 assertEquals(Outcome.Ok, finishing.await())
                 assertEquals("finish,acknowledged,close 3", logOf(page))
+            }
+        }
+
+    /** The page never answers the finish: the close comes to its limit, cuts, and says so. */
+    @Test
+    fun aCloseThatComesToItsLimitSaysTheSessionWasCut() =
+        onEventLoop {
+            coroutineScope {
+                val page = finishingWhenTold()
+                val session = BrowserWebTransportSession(page, "https://example.test/wt")
+                val stream = session.openUni().getOrElse { fail("no stream: $it") }
+                val finishing = async(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite() }
+                val left = assertIs<ShutdownReport.Incomplete>(session.close(WebTransportAppErrorCode(3u), within = 1.milliseconds))
+                assertSame(UnfinishedWhy.LimitReached, assertIs<WebTransportSessionCut>(left.unfinished.single()).why)
+                assertEquals("finish,close 3", logOf(page))
+                finishing.cancel()
+            }
+        }
+
+    /** An abort waits for no finish. */
+    @Test
+    fun anAbortClosesThePageAtOnce() =
+        onEventLoop {
+            coroutineScope {
+                val page = finishingWhenTold()
+                val session = BrowserWebTransportSession(page, "https://example.test/wt")
+                val stream = session.openUni().getOrElse { fail("no stream: $it") }
+                val finishing = async(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite() }
+                session.abort(WebTransportAppErrorCode(4u), "given up")
+                assertEquals("finish,close 4", logOf(page))
+                assertEquals(4L, (assertIs<End.WeClosed>(session.awaitEnd()).code as WireCode).wire)
+                finishing.cancel()
             }
         }
 

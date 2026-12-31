@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -43,7 +44,7 @@ public fun QuicServerOptions.forWebTransportServer(): QuicServerOptions = forHtt
  * [limits] is what one connection carries: one session by default. [config] is the sessions': its buffers, its observers, its waits.
  */
 @ExperimentalIoApi
-public suspend fun QuicListener.serveWebTransport(
+public suspend fun QuicListener<QuicConnection>.serveWebTransport(
     limits: WebTransportLimits = WebTransportLimits.Default,
     config: TransportConfig = TransportConfig.Default,
     onOffer: suspend (WebTransportOffer) -> Unit,

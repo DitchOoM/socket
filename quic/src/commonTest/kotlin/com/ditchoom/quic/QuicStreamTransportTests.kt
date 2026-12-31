@@ -13,14 +13,13 @@ import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.BidiStreams
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.StreamsTransport
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -226,9 +225,9 @@ class QuicStreamTransportTests {
     private class OneStream(
         private val stream: QuicStream,
     ) : BidiStreams<QuicStream> {
-        override suspend fun open(wait: Deadline): StreamOpen<QuicStream> = StreamOpen.Opened(stream)
+        override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> = Outcome.ok(stream)
 
-        override suspend fun acceptEach(each: suspend (Arrival<QuicStream>) -> Unit): End = End.WeFinished
+        override suspend fun acceptEach(each: suspend (QuicStream) -> Unit): End = End.WeFinished
     }
 
     /** Writes [say] once, records what arrives, stops on `!stop`, aborts on `!abort`, finishes after the peer or a stop. */

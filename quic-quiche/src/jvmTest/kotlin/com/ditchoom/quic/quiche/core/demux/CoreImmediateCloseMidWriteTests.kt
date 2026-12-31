@@ -9,11 +9,13 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.connectQuic
@@ -26,7 +28,6 @@ import com.ditchoom.quic.quiche.core.edge.withCoreServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -113,7 +114,7 @@ class CoreImmediateCloseMidWriteTests {
                                 }
                             heard.await()
                             echoed.await()
-                            c.close(Shutdown.Immediate)
+                            c.abort(QuicAppErrorCode(0))
                             writer.cancelAndJoin()
                             reader.cancelAndJoin()
                         }

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream

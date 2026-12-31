@@ -7,7 +7,6 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -37,7 +36,7 @@ class CloseFreesAtCloseOutVirtualTests {
             val asked = pair.now()
             var returned: Returned = Returned.Not
             launch {
-                public.close(Shutdown.Graceful())
+                public.close()
                 val conn = pair.client.parts.conn
                 returned = Returned.At(pair.now(), conn.life(), frees.count)
             }
@@ -57,7 +56,7 @@ class CloseFreesAtCloseOutVirtualTests {
             val asked = pair.now()
             var returned: Returned = Returned.Not
             launch {
-                served.close(Shutdown.Graceful())
+                served.close()
                 returned = Returned.At(pair.now(), Life.Running, frees.count)
             }
             pair.runUntil { returned is Returned.At }

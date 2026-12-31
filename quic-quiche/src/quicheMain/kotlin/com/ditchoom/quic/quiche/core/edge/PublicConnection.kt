@@ -7,13 +7,14 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.within
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.InternalQuicApi
@@ -22,6 +23,7 @@ import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAbortCodes
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -46,6 +48,7 @@ import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.Negotiation
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
+import com.ditchoom.quic.quiche.core.life.CloseWords
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.toPublic
@@ -94,41 +97,12 @@ internal suspend fun CoreConnection.settledPublic(): CoreQuicConnection =
  * client's accepted 0-RTT, which settles the protocol and the resumption before the handshake completes.
  */
 internal fun CoreConnection.settled(by: HandshakeRecord.Settled): CoreQuicConnection =
-    CoreQuicConnection(
-        this,
-        QuicHandshakeFacts(by.applicationProtocol, by.resumption, by.leaf.toPublic(), by.migration),
-        codes,
-        by.datagrams,
-    )
+    CoreQuicConnection(this, by.facts(), codes, by.datagrams)
 
-/** A connection's streams in their public shapes. */
-internal class PublicStreams(
-    private val connection: CoreConnection,
-    private val codes: QuicAbortCodes,
-) {
-    fun sending(half: SendHalf) = CoreSendStream(connection, half, codes)
+/** [settled], for a server that accepts 0-RTT. */
+internal fun CoreConnection.settledEarly(by: HandshakeRecord.Settled): CoreEarlyQuicConnection = CoreEarlyQuicConnection(settled(by))
 
-    fun both(
-        stream: BidiStream,
-        arrival: Arrival,
-    ): CoreBidiStream = both(stream.send, stream.receive, arrival)
-
-    /** The two halves of a stream this side opened, wrapped without a [BidiStream] to hold them between. */
-    fun both(
-        sendHalf: SendHalf,
-        receiveHalf: ReceiveHalf,
-        arrival: Arrival,
-    ): CoreBidiStream {
-        val send = CoreSendStream(connection, sendHalf, codes)
-        return CoreBidiStream(send, CoreReceiveStream(connection, receiveHalf, arrival, codes, send.outbox))
-    }
-
-    fun incoming(stream: IncomingStream): CoreIncoming =
-        when (stream) {
-            is IncomingStream.Bidirectional -> both(stream.stream, stream.arrival)
-            is IncomingStream.ReceiveOnly -> CoreReceiveStream(connection, stream.receive, stream.arrival, codes, NoRoomSource)
-        }
-}
+private fun HandshakeRecord.Settled.facts() = QuicHandshakeFacts(applicationProtocol, resumption, leaf.toPublic(), migration)
 
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
 @Published
@@ -243,7 +217,7 @@ internal class CoreQuicConnection(
             withContext(NonCancellable) {
                 plain.blockEnded()
                 when (how) {
-                    ConnectionBlockEnd.Returned -> close(Shutdown.Graceful())
+                    ConnectionBlockEnd.Returned -> closeAs(Shutdown.Graceful(), CloseAsker.App, UnfinishedWhy.Immediate)
                     // The work will never finish: its streams were cut above, the connection ends gracefully with NO_ERROR.
                     ConnectionBlockEnd.Cancelled ->
                         ended(CloseAsker.App, Shutdown.Graceful(), UnfinishedWhy.Cut) { core.closeAsConfigured(it) }
@@ -273,59 +247,54 @@ internal class CoreQuicConnection(
         return publicEndOf(ended)
     }
 
-    override suspend fun open(wait: Deadline): StreamOpen<QuicStream> =
-        bidirectional(wait).also { opened -> if (opened is StreamOpen.Opened) plain.opened(opened.stream) }
+    override suspend fun open(wait: Deadline): Outcome<QuicStream, StreamNotOpened> =
+        bidirectional(wait).also { it.fold({ stream -> plain.opened(stream) }, { }) }
 
     @InternalQuicApi
     override suspend fun <R> openStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicStream.() -> R,
-    ): StreamOpen<R> =
+    ): Outcome<R, StreamNotOpened> =
         placed {
-            when (val opened = bidirectional(wait)) {
-                is StreamOpen.Opened -> {
-                    val stream = opened.stream
-                    StreamOpen.Opened(
-                        owning(
-                            onThrow,
-                            cancelled = { stream.abandonAfterAcked(codes.writeCut) },
-                            cut = { stream.abandon(codes.handlerFailed) },
-                            finish = { stream.complete() },
-                        ) { block(stream).also { stream.complete() } },
-                    )
-                }
-                is StreamNotOpened -> opened
-            }
+            val stream = bidirectional(wait).orReturn { return@placed Outcome.failed(it) }
+            Outcome.ok(
+                owning(
+                    onThrow,
+                    cancelled = { stream.abandonAfterAcked(codes.writeCut) },
+                    cut = { stream.abandon(codes.handlerFailed) },
+                    finish = { stream.complete() },
+                ) { block(stream).also { stream.complete() } },
+            )
         }
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<QuicSendStream> =
-        sendOnly(wait).also { opened -> if (opened is StreamOpen.Opened) plain.opened(opened.stream) }
+    override suspend fun openUni(wait: Deadline): Outcome<QuicSendStream, StreamNotOpened> =
+        sendOnly(wait).also { it.fold({ stream -> plain.opened(stream) }, { }) }
 
     @InternalQuicApi
     override suspend fun <R> openSendStreamBlock(
         wait: Deadline,
         onThrow: StreamOnThrow,
         block: @IoDsl suspend QuicSendStream.() -> R,
-    ): StreamOpen<R> =
+    ): Outcome<R, StreamNotOpened> =
         placed {
-            when (val opened = sendOnly(wait)) {
-                is StreamOpen.Opened -> {
-                    val stream = opened.stream
-                    StreamOpen.Opened(
-                        owning(
-                            onThrow,
-                            cancelled = { stream.resetAfterAcked(codes.writeCut) },
-                            cut = { stream.cut(codes.handlerFailed) },
-                            finish = { stream.complete() },
-                        ) { block(stream).also { stream.complete() } },
-                    )
-                }
-                is StreamNotOpened -> opened
-            }
+            val stream = sendOnly(wait).orReturn { return@placed Outcome.failed(it) }
+            Outcome.ok(
+                owning(
+                    onThrow,
+                    cancelled = { stream.resetAfterAcked(codes.writeCut) },
+                    cut = { stream.cut(codes.handlerFailed) },
+                    finish = { stream.complete() },
+                ) { block(stream).also { stream.complete() } },
+            )
         }
 
-    override suspend fun acceptEach(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End =
+    override suspend fun acceptEach(each: suspend (QuicStream) -> Unit): End = eachBidirectional { confirmed(it, each) }
+
+    override suspend fun acceptUniEach(each: suspend (QuicReceiveStream) -> Unit): End = eachReceiveOnly { confirmed(it, each) }
+
+    /** Every bidirectional stream the peer opens, as it arrives: only a server that accepts 0-RTT has an early one, and hands it to its app. */
+    suspend fun eachBidirectional(each: suspend (com.ditchoom.io.Arrival<QuicStream>) -> Unit): End =
         accepting(Handled.Bidirectional, StreamOnThrow.Inherit) { incoming ->
             when (incoming) {
                 is CoreBidiStream -> each(arrivalOf(incoming, incoming.receive))
@@ -333,13 +302,26 @@ internal class CoreQuicConnection(
             }
         }
 
-    override suspend fun acceptUniEach(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End =
+    /** As [eachBidirectional], for the receive-only streams. */
+    suspend fun eachReceiveOnly(each: suspend (com.ditchoom.io.Arrival<QuicReceiveStream>) -> Unit): End =
         accepting(Handled.Unidirectional, StreamOnThrow.Inherit) { incoming ->
             when (incoming) {
                 is CoreReceiveStream -> each(arrivalOf(incoming, incoming))
                 is CoreBidiStream -> raise(Raised.NoSuchDirection(incoming.id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
             }
         }
+
+    /**
+     * Hands the stream of [arrival] to [each] once its bytes can be no replay. The wait is the stream's own coroutine's, so no other stream waits
+     * with it; a connection whose handshake never completed has no stream to hand over.
+     */
+    private suspend fun <S> confirmed(
+        arrival: com.ditchoom.io.Arrival<S>,
+        each: suspend (S) -> Unit,
+    ) = when (arrival) {
+        is com.ditchoom.io.Arrival.Confirmed -> each(arrival.stream)
+        is com.ditchoom.io.Arrival.Early -> arrival.confirmed().fold({ each(it) }, { })
+    }
 
     override suspend fun acceptEachStreamBlock(
         onThrow: StreamOnThrow,
@@ -384,10 +366,20 @@ internal class CoreQuicConnection(
             Arrival.Early -> CoreEarlyArrival(stream, core, receive)
         }
 
-    override suspend fun close(how: Shutdown): ShutdownReport = closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
+    override suspend fun close(
+        code: QuicAppErrorCode,
+        reason: String,
+        within: Duration,
+    ): ShutdownReport =
+        ended(CloseAsker.App, Shutdown.Graceful(within), UnfinishedWhy.Immediate) {
+            core.close(CloseChoice.Graceful(limitOf(within), DrainUntil.Acknowledged, appWords(code, reason)), it)
+        }
 
-    override suspend fun abort(error: QuicError) {
-        ended(CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate) { core.close(CloseChoice.Immediate(error), it) }
+    override suspend fun abort(
+        code: QuicAppErrorCode,
+        reason: String,
+    ) {
+        ended(CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate) { core.close(CloseChoice.Immediate(appWords(code, reason)), it) }
     }
 
     @InternalQuicApi
@@ -456,10 +448,7 @@ internal class CoreQuicConnection(
     ): CloseChoice =
         when (how) {
             is Shutdown.Graceful ->
-                CloseChoice.Graceful(
-                    how.within.coerceIn(Duration.ZERO, LONGEST_LIMIT).inWholeNanoseconds,
-                    DrainUntil.Acknowledged,
-                )
+                CloseChoice.Graceful(limitOf(how.within), DrainUntil.Acknowledged)
             is Shutdown.Immediate ->
                 CloseChoice.Immediate(
                     if (why is UnfinishedWhy.Cut) QuicError.ApplicationError(codes.handlerFailed.value) else QuicError.NoError,
@@ -475,9 +464,9 @@ internal class CoreQuicConnection(
 
     override suspend fun stats(): QuicStatsRead = core.stats()
 
-    private suspend inline fun bidirectional(wait: Deadline): StreamOpen<CoreBidiStream> = streams.openBoth(core, wait)
+    private suspend inline fun bidirectional(wait: Deadline): Outcome<CoreBidiStream, StreamNotOpened> = streams.openBoth(core, wait)
 
-    private suspend inline fun sendOnly(wait: Deadline): StreamOpen<CoreSendStream> = streams.openSending(core, wait)
+    private suspend inline fun sendOnly(wait: Deadline): Outcome<CoreSendStream, StreamNotOpened> = streams.openSending(core, wait)
 
     /**
      * Runs [handler] on [stream], then completes the stream it returned from. A throw is [onThrow]'s: the stream is reset
@@ -542,7 +531,7 @@ internal class CoreQuicConnection(
             }
             Thrown.CutsConnection -> {
                 cut()
-                abort(QuicError.ApplicationError(codes.handlerFailed.value))
+                abort(codes.handlerFailed)
                 true
             }
         }
@@ -584,6 +573,15 @@ internal class CoreQuicConnection(
 
 /** The longest limit a graceful close is given: a longer one is this long. */
 private val LONGEST_LIMIT = 365.days
+
+/** [within] as a graceful close's limit. */
+private fun limitOf(within: Duration): Long = within.coerceIn(Duration.ZERO, LONGEST_LIMIT).inWholeNanoseconds
+
+/** What an application's own close tells the peer: always an application's code, never one of QUIC's. */
+private fun appWords(
+    code: QuicAppErrorCode,
+    reason: String,
+) = CloseWords(QuicError.ApplicationError(code.value), reason)
 
 /** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
 private enum class Thrown { CutsStream, FinishesStream, CutsConnection }

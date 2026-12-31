@@ -93,19 +93,17 @@ fun theOtherSideReadsWhatWasSent() = runTest {
     val connection = MemoryConnection()
     connection.completeHandshake()
     backgroundScope.launch {
-        connection.remote.acceptEach { arrival ->
-            when (arrival) {
-                is Arrival.Confirmed -> arrival.stream.readEach { println(readString()) }
-                is Arrival.Early -> error("the handshake was done")
-            }
-        }
+        connection.remote.acceptEach { stream -> stream.readEach { println(readString()) } }
     }
-    when (val opened = connection.local.open()) {
-        is StreamOpen.Opened -> println(opened.stream.write("hi".toReadBuffer()))
-        is StreamNotOpened -> println("no stream: $opened")
-    }
+    connection.local.open().fold(
+        { stream -> println(stream.write("hi".toReadBuffer())) },
+        { why -> println("no stream: $why") },
+    )
 }
 ```
+
+`acceptEach` holds a stream that came before `completeHandshake()` until then. For code that takes 0-RTT, the host's own `acceptEachEarly` hands it over at once, as
+`Arrival.Early`.
 
 There is no fake QUIC engine to `connectQuic` with: test that part against a real loopback server.
 

@@ -19,14 +19,18 @@ import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
+import com.ditchoom.quic.EarlyData
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.answer
 import com.ditchoom.quic.listenedOn
 import com.ditchoom.quic.offering
+import com.ditchoom.quic.rule
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ConnectionScope
@@ -148,12 +152,30 @@ suspend fun ConnectionScope.bindQuic(
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicServerOptions = QuicServerOptions.Default,
-): Outcome<QuicListener, NotBound> {
+    onThrow: OnThrow = this.onThrow,
+): Outcome<QuicListener<QuicConnection>, NotBound> =
+    boundOver(channel, onThrow) { engine.serveOver(channel, tls, options.offering(alpn), config) }
+
+/** [bindQuic] over a channel, accepting 0-RTT, as [early] says: read [EarlyData.Accepted] first. */
+@ExperimentalDatagramApi
+suspend fun ConnectionScope.bindQuic(
+    engine: Quiche,
+    channel: AnyPeerDatagramChannel,
+    alpn: Alpn,
+    tls: QuicTlsConfig,
+    early: EarlyData.Accepted,
+    options: QuicServerOptions = QuicServerOptions.Default,
+    onThrow: OnThrow = this.onThrow,
+): Outcome<QuicListener<EarlyQuicConnection>, NotBound> =
+    boundOver(channel, onThrow) { engine.serveEarlyOver(channel, tls, options.offering(alpn).withEarlyDataRule(early.rule), config) }
+
+private suspend fun <C : QuicConnection> ConnectionScope.boundOver(
+    channel: AnyPeerDatagramChannel,
+    onThrow: OnThrow,
+    serve: suspend () -> QuicServe<QuicListener<C>>,
+): Outcome<QuicListener<C>, NotBound> {
     refusal()?.let { return Outcome.failed(it) }
     val at = BindTo.at(channel.localAddress.ip, channel.localAddress.port)
     config.mayBind(at).fold({ }, { return Outcome.failed(it) })
-    return engine
-        .serveOver(channel, tls, options.offering(alpn), config)
-        .answer(at)
-        .fold({ listener -> listenedOn(listener, onThrow) }, { Outcome.failed(it) })
+    return serve().answer(at).fold({ listener -> listenedOn(listener, onThrow) }, { Outcome.failed(it) })
 }

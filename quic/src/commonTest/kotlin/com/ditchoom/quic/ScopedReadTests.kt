@@ -12,7 +12,8 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -58,14 +59,14 @@ class ScopedReadTests {
 
     @Test
     fun anOpenGivesItsStreamOrWhyThereIsNone() {
-        assertEquals(7, StreamOpen.Opened(7).getOrElse { 0 })
+        assertEquals(7, Outcome.ok(7).getOrElse { 0 })
         val ended = StreamNotOpened.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported).asEnd())
         for (reason in listOf(ended, StreamNotOpened.DeadlinePassed)) {
-            val open: StreamOpen<Int> = reason
+            val open: Outcome<Int, StreamNotOpened> = Outcome.failed(reason)
             assertSame(reason, open.fold({ ended }, { it }))
             assertEquals(-1, open.getOrElse { -1 })
         }
-        val kept: StreamOpen<StreamNotOpened> = StreamOpen.Opened(StreamNotOpened.DeadlinePassed)
+        val kept: Outcome<StreamNotOpened, StreamNotOpened> = Outcome.ok(StreamNotOpened.DeadlinePassed)
         assertEquals("opened", kept.fold({ "opened" }, { "not opened" }))
     }
 

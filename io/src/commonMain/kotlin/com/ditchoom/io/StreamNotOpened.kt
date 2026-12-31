@@ -9,33 +9,11 @@ import com.ditchoom.outcome.ProtocolAuthor
 import kotlin.jvm.JvmInline
 
 /**
- * What an open of a stream came to: the stream, or why none was opened. No outcome of an open is an exception, and a
- * failed open spends no stream id and leaves the connection as it was.
+ * Why `open` and `openUni` opened no stream: what they answer beside the stream, `Outcome<S, StreamNotOpened>`. A failed open spends no stream
+ * id and leaves the connection as it was; only [ConnectionEnded] says that no other open can succeed. No case is ever added behind your `when`.
  */
 @ExperimentalIoApi
-sealed interface StreamOpen<out S> {
-    /** [stream] was opened. */
-    @JvmInline
-    value class Opened<out S>(
-        val stream: S,
-    ) : StreamOpen<S>
-
-    /** [opened] of the stream, or [notOpened] of why there is none. */
-    fun <T> fold(
-        opened: (S) -> T,
-        notOpened: (StreamNotOpened) -> T,
-    ): T =
-        when (this) {
-            is Opened -> opened(stream)
-            is StreamNotOpened -> notOpened(this)
-        }
-}
-
-/** Why no stream was opened. The connection is as it was: only [ConnectionEnded] says that no other open can succeed. */
-@ExperimentalIoApi
-sealed interface StreamNotOpened :
-    StreamOpen<Nothing>,
-    Failure {
+sealed interface StreamNotOpened : Failure {
     /** The connection ended, or passed its close point, with [end]. Its [kind] is the end's. */
     @JvmInline
     value class ConnectionEnded(

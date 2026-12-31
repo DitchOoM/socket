@@ -134,6 +134,6 @@ class RulesTests {
         assertEquals(3_000 * ms, peerDone.limitNanos)
         assertEquals(DrainUntil.PeerDone, peerDone.waits)
         val now = assertIs<CloseChoice.Immediate>(closeChoiceOf(defaults.withCloseLinger(QuicCloseLinger.Immediate)))
-        assertEquals(QuicError.NoError, now.error)
+        assertEquals(QuicError.NoError, now.says.error)
     }
 }

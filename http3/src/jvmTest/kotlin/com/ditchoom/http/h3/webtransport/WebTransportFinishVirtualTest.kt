@@ -25,9 +25,6 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.queue
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -35,12 +32,12 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.public
@@ -48,14 +45,15 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.webtransport.WebTransportAppErrorCode
-import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
+import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.connectWebTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -72,6 +70,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -133,7 +132,7 @@ class WebTransportFinishVirtualTest {
         at: Int = size,
         then: suspend () -> Unit = {},
     ) {
-        val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(openUni()).stream
+        val stream = openUni().getOrElse { fail("no stream: $it") }
         var left = size
         while (left > 0) {
             if (size - left == at) then()
@@ -145,8 +144,7 @@ class WebTransportFinishVirtualTest {
     }
 
     private suspend fun WebTransportSession.hear(heard: Heard) {
-        acceptUniEach {
-            val stream = (it as Arrival.Confirmed).stream
+        acceptUniEach { stream ->
             heard.end.complete(stream.readEach { heard.bytes += remaining.also { skip() } })
         }
         heard.sessionEnd.complete(awaitEnd())
@@ -302,7 +300,7 @@ class WebTransportFinishVirtualTest {
         for (streams in listOf(1, 3, 20)) {
             run(served = { heard ->
                 acceptUniEach { arrival ->
-                    val end = (arrival as Arrival.Confirmed).stream.readEach { heard.bytes += remaining.also { skip() } }
+                    val end = arrival.readEach { heard.bytes += remaining.also { skip() } }
                     if (end === End.PeerFinished) heard.finished++
                 }
                 heard.sessionEnd.complete(awaitEnd())
@@ -312,7 +310,7 @@ class WebTransportFinishVirtualTest {
                         session {
                             val id = (this as Http3WebTransportSession).core.id
                             repeat(streams) {
-                                val stream = assertIs<StreamOpen.Opened<QuicSendStream>>(quic.openUni()).stream
+                                val stream = quic.openUni().getOrElse { fail("no stream: $it") }
                                 stream
                                     .write {
                                         (uniHeader(id.id) + List(8) { 7 }).forEach { writeByte(it.toByte()) }
@@ -349,7 +347,7 @@ class WebTransportFinishVirtualTest {
         val ended =
             scope.launch {
                 session {
-                    val stream = assertIs<StreamOpen.Opened<QuicSendStream>>(quic.openUni()).stream
+                    val stream = quic.openUni().getOrElse { fail("no stream: $it") }
                     stream.write { behind.forEach { writeByte(it.toByte()) } }.fold({ }, { error("$it") })
                     (this as Http3WebTransportSession).core.settle(SessionOver.weClosed(42u, "done")).let { }
                     closed.complete(Unit)
@@ -432,7 +430,7 @@ class WebTransportFinishVirtualTest {
             assertTrue(!ended.isCompleted, "the end waits for the peer")
             val opening = scope.async { held.await().openUni() }
             pair.runUntil(within = 1.seconds) { opening.isCompleted }
-            val refused = assertIs<StreamNotOpened>(opening.await())
+            val refused = opening.await().fold({ fail("opened: $it") }, { it })
             assertTrue("WeClosed" in "$refused" || refused.toString().contains("Ended"), "$refused")
             pair.runUntil(within = 60.seconds) { ended.isCompleted }
         }
@@ -463,7 +461,7 @@ class WebTransportFinishVirtualTest {
     fun theAppsOwnCloseDeliversWhatWasFinishedAndThenSaysItsCode() =
         afterReady(served = { hear(it) }, then = { pair.lose(PairEnd.Client, 5) }, block = {
             sendWhole(8_000)
-            assertIs<End.WeClosed>(close(WebTransportAppErrorCode(42u), "done"))
+            assertEquals(ShutdownReport.Clean, close(WebTransportAppErrorCode(42u), "done"))
         }) { ended ->
             pair.runUntil(within = 30.seconds) { ended.isCompleted && heard.sessionEnd.isCompleted }
             assertEquals(8_000L, heard.bytes)
@@ -491,7 +489,8 @@ class WebTransportFinishVirtualTest {
     fun theAppsOwnCloseEndsAtTheLimit() =
         afterReady(served = { hear(it) }, then = { pair.lose(PairEnd.Client, Int.MAX_VALUE) }, block = {
             sendWhole(5_000)
-            assertIs<End.WeClosed>(close(WebTransportAppErrorCode(42u), "done"))
+            val left = assertIs<ShutdownReport.Incomplete>(close(WebTransportAppErrorCode(42u), "done")).unfinished.single()
+            assertEquals(UnfinishedWhy.LimitReached, assertIs<WebTransportSessionCut>(left).why)
         }) { ended ->
             val began = pair.now()
             pair.runUntil(within = 60.seconds) { ended.isCompleted }
@@ -540,7 +539,7 @@ class WebTransportFinishVirtualTest {
      * queue. The app that left its finish so has asked for it, and the session's end waits for it as for one that was answered.
      */
     private suspend fun Both.sendQueued(session: WebTransportSession) {
-        val stream = assertIs<StreamOpen.Opened<WebTransportSendStream>>(session.openUni()).stream
+        val stream = session.openUni().getOrElse { fail("no stream: $it") }
         repeat((SMALL_WINDOW + 30_000) / 5_000) { stream.queue(5, Filler(5_000)).fold({ }, { error("$it") }) }
         val finishing = scope.launch(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite().fold({ }, { }) }
         pair.clocks().monotonic.run { sleepUntil(Nanos(now().raw + 1_000_000_000L)) }

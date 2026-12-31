@@ -64,7 +64,7 @@ fun main(args: Array<String>) {
             // are unaffected — this only advertises the transport parameter.
             .withDatagrams(DatagramSupport.Enabled())
             // The process is stopped with a signal.
-            .let { it.withTrace(qlogWrittenThrough(it.trace)) }
+            .qlogWrittenThrough()
     val tlsConfig = QuicTlsConfig.of(pemIdentity(pathOf(certPath), pathOf(keyPath)))
 
     println(startLine(requestedPort))

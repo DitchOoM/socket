@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -29,7 +30,6 @@ import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -114,7 +114,7 @@ abstract class QuicIdleTimeoutTestSuite {
                                             try {
                                                 idleOut(connection, channel, confirmLive)
                                             } finally {
-                                                connection.close(Shutdown.Immediate)
+                                                connection.abort(QuicAppErrorCode(0))
                                             }
                                             Outcome.ok(Unit)
                                         },

@@ -8,6 +8,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -47,7 +48,7 @@ class CoreSharedPortLoopTests {
                     coreTestOptions.forServer(),
                     memory = leakedMemory(),
                 )
-            val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
+            val listener = assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(served).value
             val handlers = launch { listener.serve { acceptEachStream(::sharedPortEcho) } }
             val loops = LoopSet(1, clock = realClock, stack = testNetStack)
             val shared =

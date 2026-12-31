@@ -8,6 +8,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -70,7 +71,7 @@ class CoreRefusedServerTicketTests {
         verdict: ServerCertVerdict,
     ): QuicConnect<Unit> {
         val listener =
-            assertIs<QuicServe.Serving<QuicListener>>(
+            assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                     platformTlsConfig(),
@@ -103,16 +104,16 @@ class CoreRefusedServerTicketTests {
     private class RecordingCache : QuicSessionCache {
         val kept = Channel<QuicSessionTicket>(Channel.UNLIMITED)
 
-        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) {
             kept.trySend(ticket)
         }
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit

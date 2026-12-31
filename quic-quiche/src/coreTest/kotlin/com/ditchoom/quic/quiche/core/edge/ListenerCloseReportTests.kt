@@ -54,7 +54,7 @@ class ListenerCloseReportTests {
                 connectCore(realClock, server.port, loops = realClock.loops)
                 arrived.await()
                 io?.full = full
-                report = CoreListener(server).closeAll()
+                report = CoreListener(server, Serves.Confirmed).closeAll()
             }
             report
         }

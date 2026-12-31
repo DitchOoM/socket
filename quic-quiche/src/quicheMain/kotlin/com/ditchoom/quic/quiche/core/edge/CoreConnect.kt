@@ -9,6 +9,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.address.AllowedNetworks
 import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
@@ -119,6 +120,7 @@ internal suspend fun coreConnect(
         val radioWait = RadioWait()
         val ask = RouteAsk(network(), routeSource)
         val credentials = ClientIdentityLoan.of(options.clientIdentity, factory)
+        val tickets = CacheAsk.of(sized, identity, Port(port), credentials, deadline.clocks.monotonic)
         val ready =
             try {
                 val answer =
@@ -132,6 +134,7 @@ internal suspend fun coreConnect(
                             identity,
                             sized,
                             credentials,
+                            tickets,
                             networks,
                             around,
                             into,
@@ -165,6 +168,7 @@ internal suspend fun coreConnect(
                     is LaneAnswer.Late -> raise(radioWait.lateEnd(deadline, answer.held), QuicCloseCircumstance.HandshakeFailed)
                 }
             } finally {
+                tickets.close()
                 if (credentials is ClientIdentityLoan.Presenting) credentials.finish()
             }
         val started = ready.client

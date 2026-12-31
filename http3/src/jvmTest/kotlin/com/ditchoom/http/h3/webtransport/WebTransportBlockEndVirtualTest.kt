@@ -18,15 +18,14 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -46,6 +45,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -112,7 +112,7 @@ class WebTransportBlockEndVirtualTest {
                     onWebTransport = { offer ->
                         offer.accept {
                             acceptEach {
-                                served((it as Arrival.Confirmed).stream)
+                                served(it)
                                 returned.complete(Unit)
                             }
                         }
@@ -124,7 +124,7 @@ class WebTransportBlockEndVirtualTest {
             launch {
                 client.overHttp3(webTransport = WebTransportUse.On()) {
                     withSession(WebTransportRequest(Authority("localhost"), "/wt")) {
-                        val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(open()).stream
+                        val stream = open().getOrElse { fail("no stream: $it") }
                         stream.send.write(7, Filler(4)).fold({ }, { error("$it") })
                         opener(stream, heard)
                         awaitEnd()

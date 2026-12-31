@@ -6,11 +6,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
@@ -54,7 +54,7 @@ class CloseReportFromAnEncoderVirtualTests {
                         context: EncodeContext,
                     ) {
                         recordedBlocking {
-                            launch { report = client.close(Shutdown.Immediate) }
+                            launch { report = client.endedAs(Shutdown.Immediate) }
                             pair.runUntil { report != null }
                         }
                         buffer.writeByte(1)

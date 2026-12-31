@@ -10,7 +10,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -53,9 +52,7 @@ class InjectedClockWaitsTests {
             val clock = HandClock()
             val factoryReturns = CountDownLatch(1)
             val options =
-                QuicClientOptions.Default.withTrace(
-                    Tracing.Captured(QuicTraceCapture.perConnection { factoryReturns.await().let { TraceSink { } } }),
-                )
+                QuicClientOptions.Default.withReplay(QuicTraceCapture.perConnection { factoryReturns.await().let { TraceSink { } } })
             try {
                 val answered = CompletableDeferred<Kept<*>>()
                 launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {

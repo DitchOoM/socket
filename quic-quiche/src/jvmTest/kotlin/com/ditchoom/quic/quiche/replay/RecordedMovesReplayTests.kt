@@ -8,7 +8,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
@@ -252,12 +251,12 @@ class RecordedMovesReplayTests {
             val client = CopyOnWriteArrayList<TraceEvent>()
             val server = CopyOnWriteArrayList<TraceEvent>()
             val into = { events: MutableList<TraceEvent> ->
-                Tracing.Captured(QuicTraceCapture.perConnection { TraceSink { events += it } })
+                QuicTraceCapture.perConnection { TraceSink { events += it } }
             }
             val plain = SETUP.toOptions(ALPN)
             VirtualPair.with(
-                plain.withTrace(into(client)),
-                serverOptions = { plain.withTrace(into(server)).forServer() },
+                plain.withReplay(into(client)),
+                serverOptions = { plain.withReplay(into(server)).forServer() },
                 network = { oneWay = ONE_WAY },
                 linkSeed = seed,
                 tls = coreTlsConfig(TestCertificate.Rsa2048),

@@ -8,10 +8,10 @@ import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -84,12 +84,12 @@ class WebTransportCloseBehindConnectionEndTests {
             }
         }
 
-    private suspend fun TestScope.onAnOpen(open: suspend (WebTransportSessionStreams) -> StreamOpen<*>) {
+    private suspend fun TestScope.onAnOpen(open: suspend (WebTransportSessionStreams) -> Outcome<*, StreamNotOpened>) {
         val connection = FakeQuicConnection(opens = FakeQuicConnection.Opens.Ended(connectionEnd))
         // The open waits for the peer's credit, as one does whose peer allows no stream beside those it has.
         connection.limitBidiStreamsTo(0)
         val session = sessionOn(connection)
-        answersTheClose(session) { assertIs<StreamNotOpened.ConnectionEnded>(open(session.core.streams)).end }
+        answersTheClose(session) { assertIs<StreamNotOpened.ConnectionEnded>(open(session.core.streams).failure()).end }
     }
 
     @Test

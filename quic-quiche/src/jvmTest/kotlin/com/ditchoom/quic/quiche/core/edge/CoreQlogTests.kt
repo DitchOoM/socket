@@ -6,7 +6,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -63,7 +62,7 @@ class CoreQlogTests {
                             connectCore(
                                 realClock,
                                 server.port,
-                                options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                                options = coreTestOptions.withReplay(capture),
                                 loops = realClock.loops,
                             )
                         val stream = client.connection.openStream()
@@ -145,7 +144,7 @@ class CoreQlogTests {
                         connectCore(
                             realClock,
                             server.port,
-                            options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                            options = coreTestOptions.withReplay(capture),
                             wrapIo = { CloseAfter(it, read) },
                             loops = realClock.loops,
                         )
@@ -188,7 +187,7 @@ class CoreQlogTests {
                                     options =
                                         coreTestOptions
                                             .withApplicationProtocols(listOf(UNSERVED_ALPN))
-                                            .withTrace(Tracing.Captured(capture)),
+                                            .withReplay(capture),
                                     wrapIo = { CloseAfter(it, read) },
                                 )
                             }.exceptionOrNull()

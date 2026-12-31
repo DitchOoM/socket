@@ -11,6 +11,8 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.EarlyDataRule
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
@@ -20,11 +22,10 @@ import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forServer
+import com.ditchoom.quic.quiche.core.edge.serveByItsRule
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -180,26 +181,26 @@ private fun runServer(
     val traces = TraceDirectory.fromEnvironment()
     val options =
         traces.serverOptions(
-            interopBaseOptions(streams).forServer().withEarlyData(
+            interopBaseOptions(streams).forServer().withEarlyDataRule(
                 if (test == "zerortt" ||
                     test == "resumption"
                 ) {
-                    ServerEarlyData.Accepted
+                    EarlyDataRule.Accepted
                 } else {
-                    ServerEarlyData.Refused
+                    EarlyDataRule.Refused
                 },
             ),
         )
     val tls = QuicTlsConfig.of(pemIdentity(pathOf(certs.resolve("cert.pem").path), pathOf(certs.resolve("priv.key").path)))
     warmUp(
         test,
-        interopBaseOptions(streams).forServer().withEarlyData(
+        interopBaseOptions(streams).forServer().withEarlyDataRule(
             if (test == "zerortt" ||
                 test == "resumption"
             ) {
-                ServerEarlyData.Accepted
+                EarlyDataRule.Accepted
             } else {
-                ServerEarlyData.Refused
+                EarlyDataRule.Refused
             },
         ),
         tls,
@@ -209,7 +210,7 @@ private fun runServer(
         val serving =
             async {
                 val served =
-                    serveQuicOnCore(
+                    serveByItsRule(
                         BindTo.at(IpAddress(DUAL_STACK), LocalPort.At(Port(port))),
                         tls,
                         options,
@@ -279,7 +280,7 @@ private fun warmUp(
         val outcome =
             recordedBlocking(Dispatchers.IO) {
                 withTimeoutOrNull(WARMUP_BUDGET) {
-                    serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), tls, traced, memory = leakedMemory()) { listener ->
+                    serveByItsRule(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), tls, traced, memory = leakedMemory()) { listener ->
                         val serving =
                             launch {
                                 listener.serve {
@@ -362,8 +363,19 @@ internal suspend fun serveInteropConnection(
         val output = InteropOutput.writtenBy(this)
         try {
             // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
-            launch { connection.acceptUniEach { arrival -> replaySafe(arrival).seam.readEach { } } }
-            connection.acceptEach { arrival -> serveRequest(connection, replaySafe(arrival), www, output) }
+            launch {
+                when (connection) {
+                    is EarlyQuicConnection -> connection.acceptUniEachEarly { arrival -> replaySafe(arrival).seam.readEach { } }
+                    else -> connection.acceptUniEach { stream -> stream.seam.readEach { } }
+                }
+            }
+            when (connection) {
+                is EarlyQuicConnection ->
+                    connection.acceptEachEarly { arrival ->
+                        serveRequest(connection, replaySafe(arrival), www, output)
+                    }
+                else -> connection.acceptEach { stream -> serveRequest(connection, stream, www, output) }
+            }
         } finally {
             output.end()
         }
@@ -575,7 +587,7 @@ private sealed interface TraceDirectory {
     data object Unset : TraceDirectory {
         override fun clientCapture(): InteropConnectionCapture = InteropConnectionCapture.None
 
-        override fun serverOptions(base: QuicServerOptions): QuicServerOptions = base.withTrace(qlogWrittenThrough(base.trace))
+        override fun serverOptions(base: QuicServerOptions): QuicServerOptions = base.qlogWrittenThrough()
 
         override fun flushServerTraces() = Unit
     }
@@ -589,16 +601,14 @@ private sealed interface TraceDirectory {
         override fun clientCapture(): InteropConnectionCapture = FileConnectionCapture(file("client"))
 
         override fun serverOptions(base: QuicServerOptions): QuicServerOptions =
-            base.withTrace(
-                Tracing.Captured(
-                    QuicTraceCapture
-                        .minting({
-                            val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
-                            serverWriters.add(writer)
-                            QuicConnectionCapture(writer.sink)
-                        }, QlogDeclaration.NotBudgeted)
-                        .withWrites(RecordingWrites.Through),
-                ),
+            base.withReplay(
+                QuicTraceCapture
+                    .minting({
+                        val writer = BudgetedTraceWriter(file("server").bufferedWriter(), SERVER_TRACE_BUDGET)
+                        serverWriters.add(writer)
+                        QuicConnectionCapture(writer.sink)
+                    }, QlogDeclaration.NotBudgeted)
+                    .withWrites(RecordingWrites.Through),
             )
 
         override fun flushServerTraces() = serverWriters.forEach(BudgetedTraceWriter::flush)
@@ -622,14 +632,12 @@ private class FileConnectionCapture(
     private val writer = BudgetedTraceWriter(file.bufferedWriter(), Long.MAX_VALUE)
 
     override fun options(base: QuicClientOptions): QuicClientOptions =
-        base.withTrace(
-            Tracing.Captured(
-                QuicTraceCapture
-                    .minting({
-                        QuicConnectionCapture(writer.sink)
-                    }, QlogDeclaration.NotBudgeted)
-                    .withWrites(RecordingWrites.Through),
-            ),
+        base.withReplay(
+            QuicTraceCapture
+                .minting({
+                    QuicConnectionCapture(writer.sink)
+                }, QlogDeclaration.NotBudgeted)
+                .withWrites(RecordingWrites.Through),
         )
 
     override fun keep() = writer.close()

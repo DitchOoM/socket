@@ -7,6 +7,7 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
@@ -76,7 +77,8 @@ class QuicClientOptions
         override val pmtuDiscovery: PmtuDiscovery get() = shared.pmtuDiscovery
         override val grease: Grease get() = shared.grease
         override val datagrams: DatagramSupport get() = shared.datagrams
-        override val trace: Tracing get() = shared.trace
+
+        @InternalQuicApi override val trace: Tracing get() = shared.trace
 
         @ExperimentalMultipathApi override val multipath: QuicMultipath get() = shared.multipath
         override val handshakePacing: HandshakePacing get() = shared.handshakePacing
@@ -128,7 +130,7 @@ class QuicClientOptions
         override fun withDatagrams(datagrams: DatagramSupport): QuicClientOptions = with(shared.copy(datagrams = datagrams))
 
         @ExperimentalSansIoApi
-        override fun withTrace(trace: Tracing): QuicClientOptions = with(shared.copy(trace = trace))
+        override fun withReplay(capture: QuicTraceCapture): QuicClientOptions = with(shared.copy(trace = Tracing.Captured(capture)))
 
         @ExperimentalMultipathApi
         override fun withMultipath(multipath: QuicMultipath): QuicClientOptions = with(shared.copy(multipath = multipath))

@@ -121,6 +121,10 @@ kotlin {
         }
         // commonJvmTest: the tests that need a JVM (a thread to build off); the module has no Android unit-test target.
         jvmTest.get().kotlin.srcDir("src/commonJvmTest/kotlin")
+        jvmTest.dependencies {
+            // The compiler itself, to prove what does not compile (QuicMisuseDoesNotCompileTest).
+            implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
+        }
         all {
             // The seam this module shares with the engine and the protocols above it.
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")

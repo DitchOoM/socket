@@ -12,6 +12,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.asTheAppThrewIt
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode

@@ -57,7 +57,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.describe
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QlogBudget
@@ -588,9 +587,7 @@ object IosHandoffProbe {
         val options =
             QuicClientOptions.Default
                 .withCertificateCheck(QuicCertificateCheck.Skipped)
-                .withTrace(
-                    Tracing.Captured(
-                        QuicTraceCapture.minting({
+                .withReplay(QuicTraceCapture.minting({
                             val connection = traceFiles.next(lane)
                             // The network the phone is already on, so a fixture cut from this connection
                             // starts from it rather than from whatever changed later.
@@ -615,9 +612,7 @@ object IosHandoffProbe {
                                         if (event is TraceEvent.PathState) probe.pathFeed.value(WalkPath.of(event))
                                     },
                             )
-                        }, QlogDeclaration.NotBudgeted),
-                    ),
-                )
+                        }, QlogDeclaration.NotBudgeted))
 // Keepalive keeps an idle connection honest.
                 .withIdleTimeout(
                     (IdleTimeout.After.of(IDLE_TIMEOUT) as IdleTimeout.After.Made.Ok).timeout,

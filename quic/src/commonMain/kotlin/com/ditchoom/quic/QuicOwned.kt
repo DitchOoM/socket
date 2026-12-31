@@ -5,6 +5,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.address.Port
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -107,10 +108,10 @@ private fun QuicConnection.linkName(): Where.Link =
  * [com.ditchoom.transport.ScopeEnded]; the shutdown never waits for it.
  */
 @InternalQuicApi
-suspend fun ConnectionScope.takenOnto(
-    connection: QuicConnection,
+suspend fun <C : QuicConnection> ConnectionScope.takenOnto(
+    connection: C,
     onThrow: OnThrow,
-): Outcome<QuicConnection, ScopeEnded> {
+): Outcome<C, ScopeEnded> {
     val owned = OwnedQuic(connection, this, connection.linkName(), onThrow, NoDrain)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     owned.placed(place)
@@ -129,10 +130,10 @@ private fun ConnectionScope.counting(endpoint: Any): DisposableHandle =
 
 /** The listener [inner] as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
 @InternalQuicApi
-suspend fun ConnectionScope.listenedOn(
-    inner: QuicListener,
+suspend fun <C : QuicConnection> ConnectionScope.listenedOn(
+    inner: QuicListener<C>,
     onThrow: OnThrow,
-): Outcome<QuicListener, ScopeEnded> {
+): Outcome<QuicListener<C>, ScopeEnded> {
     val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"), counting(inner))
     val place = admit(listener) ?: return Outcome.failed(refuse(listener))
     listener.placed(place)
@@ -144,14 +145,14 @@ suspend fun ConnectionScope.listenedOn(
  * connections it accepted to end (the owner ends them, in parallel, newest first), and then closes the socket; an
  * immediate end closes everything at once.
  */
-internal class OwnedQuicListener(
-    private val inner: QuicListener,
+internal class OwnedQuicListener<out C : QuicConnection>(
+    private val inner: QuicListener<C>,
     private val scope: ConnectionScope,
     override val onThrow: OnThrow,
     override val at: Where.Link,
     /** Ends this listener's part in its owner's tallies once the listener closed. */
     private val counted: DisposableHandle,
-) : QuicListener,
+) : QuicListener<C>,
     Owned {
     private val placed = AtomicReference<Placed?>(null)
     private val live = AtomicInt(0)
@@ -164,10 +165,13 @@ internal class OwnedQuicListener(
 
     override val port: Port get() = inner.port
 
-    override suspend fun accept(): QuicAccept {
+    override suspend fun accept(wait: Deadline): QuicAccept<C> {
+        // One deadline over every connection an ending owner refused.
+        val clock = scope.config.clocks.monotonic
+        val until = WaitEnd.of(wait.toDuration(), clock)
         while (true) {
-            when (val next = inner.accept()) {
-                is QuicAccept.Closed -> return next
+            when (val next = inner.accept(until.deadline(clock))) {
+                QuicAccept.StoppedAccepting, QuicAccept.DeadlinePassed -> return next
                 is QuicAccept.Accepted -> if (adopted(next.connection, scope, onThrow, NoDrain)) return next
             }
         }
@@ -175,8 +179,8 @@ internal class OwnedQuicListener(
 
     override suspend fun serve(
         group: (ConnectionArrival) -> ConnectionScope,
-        onDrain: suspend QuicConnection.() -> Unit,
-        handler: suspend QuicConnection.() -> Unit,
+        onDrain: suspend C.() -> Unit,
+        handler: suspend C.() -> Unit,
     ) {
         val numbers = AtomicLong(0L)
         val own = scope
@@ -186,7 +190,7 @@ internal class OwnedQuicListener(
             val at = connection.linkName()
             val chosen = group(ConnectionArrival(numbers.fetchAndAdd(1L), at, own))
             val throws = if (chosen === own) ownThrow else chosen.onThrow
-            if (this@OwnedQuicListener.adopted(connection, chosen, throws, onDrain, at)) {
+            if (this@OwnedQuicListener.adopted(connection, chosen, throws, { connection.onDrain() }, at)) {
                 try {
                     handler()
                 } catch (e: CancellationException) {
@@ -194,7 +198,8 @@ internal class OwnedQuicListener(
                 } catch (t: Throwable) {
                     // A throw out of a handler cuts its connection as the owner says: the default, a close with an error, is the library's.
                     if (throws == OnThrow.Finish) {
-                        val _ = connection.close(Shutdown.Graceful()) // the throw that follows is the answer
+                        // The throw that follows is the answer.
+                        val _ = connection.closeAs(Shutdown.Graceful(), CloseAsker.App, UnfinishedWhy.Immediate)
                     }
                     throw t
                 }

@@ -8,12 +8,13 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
+import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.EncodedDatagrams
 import com.ditchoom.quic.InternalQuicApi
@@ -74,10 +75,11 @@ internal sealed interface StreamHandOver {
 }
 
 /** Opens a bidirectional stream for a WebTransport session: the core's own, with no HTTP/3 type around it. */
-internal suspend fun QuicLink.openRawStream(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicStream> = connection.open(wait)
+internal suspend fun QuicLink.openRawStream(wait: Deadline = Deadline.UntilClosed): Outcome<QuicStream, StreamNotOpened> =
+    connection.open(wait)
 
 /** Opens a stream this side only sends on, for a WebTransport session, as [openRawStream] does. */
-internal suspend fun QuicLink.openRawSendStream(wait: Deadline = Deadline.UntilClosed): StreamOpen<QuicSendStream> =
+internal suspend fun QuicLink.openRawSendStream(wait: Deadline = Deadline.UntilClosed): Outcome<QuicSendStream, StreamNotOpened> =
     connection.openUni(wait)
 
 /**

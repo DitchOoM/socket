@@ -3,7 +3,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -11,7 +13,6 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.Shutdown
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,7 +42,7 @@ class StagingEndsWithConnectionTests {
                     val send = connection.open().getOrElse { fail("no stream was opened: $it") }.send
                     send.write { writeByte(1) }.orReturn { fail("not sent: $it") }
                     assertTrue(factory.edgeBuffers().isNotEmpty(), "the write took its run from the connection's factory")
-                    connection.close(Shutdown.Immediate)
+                    connection.abort(QuicAppErrorCode(0))
                     connection.awaitEnd()
                     assertEquals(emptyList(), factory.unfreedOnceTheLaneEnded().map { it.toString() }, "runs still out after the end")
                 }

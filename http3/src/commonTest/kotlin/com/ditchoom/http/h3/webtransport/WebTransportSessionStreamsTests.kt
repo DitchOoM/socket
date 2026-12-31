@@ -21,7 +21,6 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.SeamReceiveStream
 import com.ditchoom.http.h3.ValueSend
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamNotOpened
@@ -255,7 +254,9 @@ class WebTransportSessionStreamsTests {
             }
             val refused =
                 assertIs<StreamNotOpened.ConnectionEnded>(
-                    session.core.streams.openBidi(Deadline.UntilClosed),
+                    session.core.streams
+                        .openBidi(Deadline.UntilClosed)
+                        .failure(),
                     "draft-17 §6: no new stream",
                 )
             assertTells(peerEnd.end, refused.end)
@@ -345,8 +346,7 @@ class WebTransportSessionStreamsTests {
 
             val got = ArrayList<Any>()
             val end =
-                session.core.streams.acceptEach {
-                    val stream = (it as Arrival.Confirmed).stream
+                session.core.streams.acceptEach { stream ->
                     got.add(stream.receive.bytes())
                     got.add(stream.receive.read { skip() }.failure())
                 }

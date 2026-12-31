@@ -6,8 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import kotlinx.coroutines.runBlocking
 import org.junit.After

@@ -49,8 +49,8 @@ sealed interface QuicSessionStore {
     ) : QuicSessionStore
 
     /**
-     * Tickets are kept in the app's [cache]. [QuicSessionCache.take] runs on the connecting coroutine and
-     * [QuicSessionCache.keep] and [QuicSessionCache.restore] on a background dispatcher, never on a connection's thread.
+     * Tickets are kept in the app's [cache], which only ever runs on a background dispatcher. A connect asks it for a ticket and dials on: a cache
+     * that throws, or that has not answered after a short wait, only costs that connection its resumption, never the connection.
      */
     @Value
     class Supplied(
@@ -67,6 +67,9 @@ sealed interface QuicSessionStore {
  * An app's own ticket store, for [QuicSessionStore.Supplied]. A ticket holds the session's resumption secret: keep it
  * like a credential.
  *
+ * Every call may suspend, and may read a file or ask a key store. Nothing waits for [keep] and [restore], and [take] holds a connect up for a short
+ * time at most: a ticket that comes later is handed back through [restore]. What a call throws is dropped: no connection fails for its cache.
+ *
  * An app implements this interface (it is the point of [QuicSessionStore.Supplied]), so it is open to implementers with no opt-in: a
  * member added later has a default body.
  */
@@ -75,10 +78,10 @@ interface QuicSessionCache {
      * Removes the ticket kept for [server] and returns it, or [QuicSessionTicketState.NotIssued]. Must be atomic: a
      * ticket handed to two connections is offered twice. Return none older than [QuicSessionMemory.MAX_AGE].
      */
-    fun take(server: QuicSessionKey): QuicSessionTicketState
+    suspend fun take(server: QuicSessionKey): QuicSessionTicketState
 
     /** Keeps [ticket] for [server] in place of any older one. */
-    fun keep(
+    suspend fun keep(
         server: QuicSessionKey,
         ticket: QuicSessionTicket,
     )
@@ -87,7 +90,7 @@ interface QuicSessionCache {
      * Hands back [ticket], which [take] returned for [server] and no connection sent: its connect failed before any
      * datagram left. Keep it as it was, age included, unless a ticket was kept for [server] since.
      */
-    fun restore(
+    suspend fun restore(
         server: QuicSessionKey,
         ticket: QuicSessionTicket,
     )
@@ -177,7 +180,21 @@ class QuicSessionMemory(
 
     private val held = AtomicReference<Map<QuicSessionKey, Entry>>(emptyMap())
 
-    override fun take(server: QuicSessionKey): QuicSessionTicketState {
+    override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = takeNow(server)
+
+    override suspend fun keep(
+        server: QuicSessionKey,
+        ticket: QuicSessionTicket,
+    ) = keepNow(server, ticket)
+
+    override suspend fun restore(
+        server: QuicSessionKey,
+        ticket: QuicSessionTicket,
+    ) = restoreNow(server, ticket)
+
+    /** [take], for a connection's own thread: it never waits, as neither do [keepNow] and [restoreNow]. */
+    @InternalQuicApi
+    fun takeNow(server: QuicSessionKey): QuicSessionTicketState {
         while (true) {
             val now = held.load()
             val found =
@@ -193,7 +210,9 @@ class QuicSessionMemory(
         }
     }
 
-    override fun keep(
+    /** [keep], at once. */
+    @InternalQuicApi
+    fun keepNow(
         server: QuicSessionKey,
         ticket: QuicSessionTicket,
     ) {
@@ -208,7 +227,9 @@ class QuicSessionMemory(
         }
     }
 
-    override fun restore(
+    /** [restore], at once. */
+    @InternalQuicApi
+    fun restoreNow(
         server: QuicSessionKey,
         ticket: QuicSessionTicket,
     ) {

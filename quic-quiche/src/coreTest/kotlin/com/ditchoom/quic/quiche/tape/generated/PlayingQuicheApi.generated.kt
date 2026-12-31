@@ -702,11 +702,14 @@ internal class PlayingQuicheApi(
         return r
     }
 
-    override fun connClose(conn: QuicheConn, error: QuicError): Int {
+    override fun connClose(conn: QuicheConn, error: QuicError, reasonAddr: Long, reasonLen: Int): Int {
         val call = player.next(TapeOp.connClose)
         call.arg(conn.handle)
         call.arg(if (error is QuicError.ApplicationError) 1L else 0L)
         call.arg(error.code)
+        call.arg(reasonAddr)
+        call.arg(reasonLen.toLong())
+        call.segment(SegmentKind.HEAD, 2, reasonAddr, reasonLen, limit = 512)
         val r = call.answers.int()
         call.done()
         return r

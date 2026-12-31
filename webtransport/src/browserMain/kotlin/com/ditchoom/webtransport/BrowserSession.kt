@@ -1,32 +1,34 @@
-@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class, ExperimentalSansIoApi::class, EngineApi::class)
 
 package com.ditchoom.webtransport
 
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.toldItsEnd
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +69,12 @@ internal class BrowserWebTransportSession(
     private val drainAsked = CompletableDeferred<Unit>()
     private val finishes = BrowserFinishes()
 
+    /** What a report calls this session. */
+    private val at: Where.Link = LinkNames.next("webtransport")
+
+    /** Whether a close in order came to its limit with a finish the page had not answered. */
+    private var cutAtLimit = false
+
     init {
         // The page is watched whether or not anybody waits for the end: a stream's end is the session's.
         scope.launch {
@@ -99,16 +107,16 @@ internal class BrowserWebTransportSession(
 
     override suspend fun awaitEnd(): End = ended.await()
 
-    override suspend fun awaitDrain(): Outcome<Unit, Failure> =
+    override suspend fun awaitDrain(): Outcome<Unit, End> =
         select {
             drainAsked.onAwait { Outcome.Ok }
             ended.onAwait { Outcome.failed(it) }
         }
 
-    override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> =
+    override suspend fun open(wait: Deadline): Outcome<WebTransportStream, StreamNotOpened> =
         opened(wait, { it.unwanted() }) { BrowserBidiStream(page.openBidi(), ended, finishes) }
 
-    override suspend fun openUni(wait: Deadline): StreamOpen<WebTransportSendStream> =
+    override suspend fun openUni(wait: Deadline): Outcome<WebTransportSendStream, StreamNotOpened> =
         opened(wait, { it.unwanted() }) { BrowserSendStream(page.openUni(), ended, finishes = finishes) }
 
     // The browser creates a stream once the peer's stream limit has room; a session that ended answers the open with its end. An open whose
@@ -117,20 +125,20 @@ internal class BrowserWebTransportSession(
         wait: Deadline,
         unwanted: (S) -> Unit,
         create: suspend () -> S,
-    ): StreamOpen<S> {
+    ): Outcome<S, StreamNotOpened> {
         val made = making.async(start = CoroutineStart.UNDISPATCHED) { create() }
         return try {
             when (val stream = withTimeoutOrNull(wait.toDuration()) { made.await() }) {
-                null -> StreamNotOpened.DeadlinePassed.also { made.givenUp(unwanted) }
-                else -> StreamOpen.Opened(stream)
+                null -> Outcome.failed(StreamNotOpened.DeadlinePassed).also { made.givenUp(unwanted) }
+                else -> Outcome.ok(stream)
             }
         } catch (c: CancellationException) {
             made.givenUp(unwanted)
             throw c
         } catch (_: Throwable) {
             when (val end = withTimeoutOrNull(wait.toDuration()) { ended.await() }) {
-                null -> StreamNotOpened.DeadlinePassed
-                else -> StreamNotOpened.ConnectionEnded(end)
+                null -> Outcome.failed(StreamNotOpened.DeadlinePassed)
+                else -> Outcome.failed(StreamNotOpened.ConnectionEnded(end))
             }
         }
     }
@@ -148,10 +156,10 @@ internal class BrowserWebTransportSession(
         }
     }
 
-    override suspend fun acceptEach(each: suspend (Arrival<WebTransportStream>) -> Unit): End =
+    override suspend fun acceptEach(each: suspend (WebTransportStream) -> Unit): End =
         accepting(page.bidi, each, { BrowserBidiStream(it, ended, finishes) }) { stream, how -> stream.leave(how) }
 
-    override suspend fun acceptUniEach(each: suspend (Arrival<WebTransportReceiveStream>) -> Unit): End =
+    override suspend fun acceptUniEach(each: suspend (WebTransportReceiveStream) -> Unit): End =
         accepting(page.uni, each, { BrowserReceiveStream(it, ended) }) { stream, _ -> stream.leave() }
 
     /**
@@ -160,7 +168,7 @@ internal class BrowserWebTransportSession(
      */
     private suspend fun <P, S : Any> accepting(
         from: BrowserIncoming<P>,
-        each: suspend (Arrival<S>) -> Unit,
+        each: suspend (S) -> Unit,
         made: (P) -> S,
         leave: suspend (S, WorkEnd) -> Unit,
     ): End {
@@ -172,7 +180,7 @@ internal class BrowserWebTransportSession(
                         BrowserArrival.NoMore -> break
                     }
                 // Always: the stream is out of the browser's hands, and only its block's end ends it.
-                startOwed(begins = Begins.Always, work = { toldItsEnd({ leave(stream, it) }) { each(Arrival.Confirmed(stream)) } }) { }
+                startOwed(begins = Begins.Always, work = { toldItsEnd({ leave(stream, it) }) { each(stream) } }) { }
             }
         }
         return ended.await()
@@ -191,12 +199,40 @@ internal class BrowserWebTransportSession(
     override suspend fun close(
         code: WebTransportAppErrorCode,
         reason: String,
-    ): End =
+        within: Duration,
+    ): ShutdownReport {
         // On the session's own scope: a caller that leaves does not take the close with it.
-        when (val before = making.async(start = CoroutineStart.UNDISPATCHED) { finish(Shutdown.DEFAULT_WITHIN, code, reason) }.await()) {
-            Closing.Begun -> ended.await()
-            is Closing.OverBefore -> before.end
+        making.async(start = CoroutineStart.UNDISPATCHED) { finish(within, code, reason) }.await().let { }
+        return when (val left = leftAs()) {
+            LeftAs.InOrder -> ShutdownReport.Clean
+            is LeftAs.CutShort -> shutdownReportOf(listOf(WebTransportSessionCut(at, left.why)))
         }
+    }
+
+    override suspend fun abort(
+        code: WebTransportAppErrorCode,
+        reason: String,
+    ) {
+        closeNow(code, reason).let { }
+    }
+
+    /** What the ended session is in a report. */
+    private suspend fun leftAs(): LeftAs {
+        val end = ended.await()
+        return when {
+            cutAtLimit -> LeftAs.CutShort(UnfinishedWhy.LimitReached)
+            end is End.Lost || end is End.PeerReset -> LeftAs.CutShort(UnfinishedWhy.PeerGone(end))
+            else -> LeftAs.InOrder
+        }
+    }
+
+    private sealed interface LeftAs {
+        data object InOrder : LeftAs
+
+        class CutShort(
+            val why: UnfinishedWhy,
+        ) : LeftAs
+    }
 
     /**
      * Closes the session in order: the finishes under way are waited for, at most [within], as a page's close cuts every stream it has.
@@ -207,9 +243,13 @@ internal class BrowserWebTransportSession(
         code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,
         reason: String = "",
     ): Closing {
-        clock.within(within, elapsed = { }) { finishes.awaitNone() }
-        return closeNow(code, reason)
+        val waited = clock.within(within, elapsed = { Waited.LimitReached }) { finishes.awaitNone().let { Waited.Answered } }
+        val closing = closeNow(code, reason)
+        if (closing === Closing.Begun && waited == Waited.LimitReached) cutAtLimit = true
+        return closing
     }
+
+    private enum class Waited { Answered, LimitReached }
 
     /** What [closeNow] found. */
     internal sealed interface Closing {

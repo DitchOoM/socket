@@ -298,7 +298,8 @@ sealed interface DatagramSupport {
     ) : DatagramSupport
 }
 
-/** Whether a connection's QUIC traffic is recorded for deterministic replay. */
+/** Whether a connection's QUIC traffic is recorded for deterministic replay, as the engine reads it: [QuicOptions.withReplay] turns it on. */
+@InternalQuicApi
 sealed interface Tracing {
     /** Nothing is recorded. */
     data object Off : Tracing
@@ -427,6 +428,7 @@ sealed interface QuicOptions {
      * stream of the config's network monitor — is recorded onto the sink its capture mints, for replay through the
      * sim harness.
      */
+    @InternalQuicApi
     val trace: Tracing
 
     /** Whether the connection offers its peer several paths at once (RFC 10069): [QuicMultipath.Off] by default. */
@@ -492,9 +494,12 @@ sealed interface QuicOptions {
     /** This value with [datagrams]. */
     fun withDatagrams(datagrams: DatagramSupport): QuicOptions
 
-    /** This value with [trace]. Until 5.x freezes how a connection is recorded, this may change in any release. */
+    /**
+     * This value, recording each connection's QUIC traffic onto the sink [capture] mints for it, so that a run can be replayed. There is no way to
+     * take a recording off again: keep the value from before.
+     */
     @ExperimentalSansIoApi
-    fun withTrace(trace: Tracing): QuicOptions
+    fun withReplay(capture: QuicTraceCapture): QuicOptions
 
     /** This value with [multipath]. */
     @ExperimentalMultipathApi

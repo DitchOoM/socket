@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -58,14 +57,12 @@ class CoreKeyLogTests {
     /** One client connection to a core server that echoes [PAYLOAD]; both connections are freed when this returns. */
     private suspend fun echoOnce(capture: QuicConnectionCapture): String {
         val options =
-            coreTestOptions.withTrace(
-                Tracing.Captured(
-                    QuicTraceCapture
-                        .minting({
-                            capture
-                        }, QlogDeclaration.NotBudgeted)
-                        .withWrites(RecordingWrites.Through),
-                ),
+            coreTestOptions.withReplay(
+                QuicTraceCapture
+                    .minting({
+                        capture
+                    }, QlogDeclaration.NotBudgeted)
+                    .withWrites(RecordingWrites.Through),
             )
         val accepted = CompletableDeferred<CoreConnection>()
         var reply = ""
@@ -111,12 +108,10 @@ class CoreKeyLogTests {
         recordedBlocking {
             val dir = scratchDirectory("core-keylog")
             val options =
-                coreTestOptions.withTrace(
-                    Tracing.Captured(
-                        QuicTraceCapture.minting(
-                            { QuicConnectionCapture(Recording(), trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys"))) },
-                            QlogDeclaration.NotBudgeted,
-                        ),
+                coreTestOptions.withReplay(
+                    QuicTraceCapture.minting(
+                        { QuicConnectionCapture(Recording(), trafficSecrets = TrafficSecretsLog.File(pathOf("$dir/conn-0001.keys"))) },
+                        QlogDeclaration.NotBudgeted,
                     ),
                 )
             withCoreEchoServer(realClock) { server ->

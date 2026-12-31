@@ -5,6 +5,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -42,14 +43,21 @@ internal actual suspend fun coreServe(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener> = serveQuicOnCore(at, tls, options, transport)
+): QuicServe<QuicListener<QuicConnection>> = serveQuicOnCore(at, tls, options, transport)
+
+internal actual suspend fun coreServeEarly(
+    at: BindTo,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig,
+): QuicServe<QuicListener<EarlyQuicConnection>> = serveEarlyQuicOnCore(at, tls, options, transport)
 
 internal actual suspend fun <R> coreServe(
     at: BindTo,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-    block: suspend (QuicListener) -> R,
+    block: suspend (QuicListener<QuicConnection>) -> R,
 ): QuicServe<R> = serveQuicOnCore(at, tls, options, transport, block = block)
 
 @OptIn(ExperimentalDatagramApi::class)
@@ -68,7 +76,15 @@ internal actual suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, transport)
+): QuicServe<QuicListener<QuicConnection>> = serveQuicOnCore(channel, tls, options, transport)
+
+@OptIn(ExperimentalDatagramApi::class)
+internal actual suspend fun coreServeEarlyOver(
+    channel: AnyPeerDatagramChannel,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig,
+): QuicServe<QuicListener<EarlyQuicConnection>> = serveEarlyQuicOnCore(channel, tls, options, transport)
 
 internal actual suspend fun coreMemoryBack(writes: RecordingWrites.Gathered) = LiveTraces.memoryBack(writes)
 

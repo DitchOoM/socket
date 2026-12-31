@@ -15,7 +15,6 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.ThenPeer
 import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
@@ -124,7 +123,7 @@ class WebTransportClientRoutingTests {
             val (rig, _) = clientRig()
             val session = rig.admitted(0)
             val got = CompletableDeferred<List<Int>>()
-            launch { session.streams.acceptUniEach { (it as Arrival.Confirmed).stream.read { got.complete(taken(this)) } } }
+            launch { session.streams.acceptUniEach { it.read { got.complete(taken(this)) } } }
             runCurrent()
             rig.arrive(peerStream(3, ConnectStreamPeer().apply { send(uniHeader(0) + "hi".map { it.code }) }))
             runCurrent()

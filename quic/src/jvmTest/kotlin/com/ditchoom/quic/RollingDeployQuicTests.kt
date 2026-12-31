@@ -173,7 +173,7 @@ class RollingDeployQuicTests {
     private fun listener(
         offered: List<QuicConnection>,
         scope: CoroutineScope,
-    ): QuicListener =
+    ): QuicListener<QuicConnection> =
         Proxy.newProxyInstance(QuicListener::class.java.classLoader, arrayOf(QuicListener::class.java)) { self, method, args ->
             when (method.name) {
                 "getPort" -> 4433
@@ -199,7 +199,7 @@ class RollingDeployQuicTests {
                 "equals" -> self === args[0]
                 else -> error("not expected: ${method.name}")
             }
-        } as QuicListener
+        } as QuicListener<QuicConnection>
 
     @Test
     fun twoGroupsDrainOverAWindowEachConnectionIsToldToMoveRightBeforeItsEndAndTheReportNamesTheOneThatDidNotFinish() =

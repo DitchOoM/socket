@@ -20,6 +20,7 @@ import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
@@ -36,7 +37,7 @@ import kotlin.test.assertEquals
 class QuicInterfacesNeedNoOptInTest {
     private fun useQuic(
         connection: QuicConnection,
-        listener: QuicListener,
+        listener: QuicListener<QuicConnection>,
     ): Int {
         connection.handshake
         connection.identity
@@ -46,7 +47,7 @@ class QuicInterfacesNeedNoOptInTest {
     /** Holds the engine, as an app does to connect with it, and hands it back. */
     private fun useEngine(engine: QuicEngine): QuicEngine = engine
 
-    private suspend fun useSession(session: WebTransportSession): End = session.close()
+    private suspend fun useSession(session: WebTransportSession): ShutdownReport = session.close()
 
     private fun useQuicStream(stream: QuicStream): Pair<QuicSendStream, QuicReceiveStream> = stream.send to stream.receive
 
@@ -68,14 +69,14 @@ class QuicInterfacesNeedNoOptInTest {
     }
 
     private object Cache : QuicSessionCache {
-        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+        override suspend fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
 
-        override fun keep(
+        override suspend fun keep(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit
 
-        override fun restore(
+        override suspend fun restore(
             server: QuicSessionKey,
             ticket: QuicSessionTicket,
         ) = Unit

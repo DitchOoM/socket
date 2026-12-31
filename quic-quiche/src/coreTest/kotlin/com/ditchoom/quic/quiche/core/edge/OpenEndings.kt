@@ -12,6 +12,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicIncomingStream

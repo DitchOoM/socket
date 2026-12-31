@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
@@ -12,6 +13,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream
@@ -24,7 +26,6 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,7 @@ class WriteOwnershipTests {
                     try {
                         body(connection, send)
                     } finally {
-                        connection.close(Shutdown.Immediate)
+                        connection.abort(QuicAppErrorCode(0))
                     }
                 }
             }
@@ -90,7 +91,7 @@ class WriteOwnershipTests {
                 try {
                     body(connection)
                 } finally {
-                    connection.close(Shutdown.Immediate)
+                    connection.abort(QuicAppErrorCode(0))
                 }
             }
         }
@@ -167,7 +168,7 @@ class WriteOwnershipTests {
         withStream { connection, send ->
             // A run of at least the queue's adopt size is kept where it lies until the peer has it: the case that holds the pool's run longest.
             assertTrue(send.write(payloads.segments(ADOPTED)).isOk(), "the write was refused")
-            connection.close(Shutdown.Immediate)
+            connection.abort(QuicAppErrorCode(0))
             payloads.assertTheLibraryGaveBack("accepted segments")
         }
 
@@ -191,7 +192,7 @@ class WriteOwnershipTests {
                 }
             withTimeoutOrNull(PARKED) { writing.join() }
             writing.cancelAndJoin()
-            connection.close(Shutdown.Immediate)
+            connection.abort(QuicAppErrorCode(0))
             payloads.assertTheLibraryGaveBack("cancelled segments")
         }
 
@@ -230,7 +231,7 @@ class WriteOwnershipTests {
     @Test
     fun aDatagramOnAnEndedConnectionIsRefusedAndThePayloadStaysWithTheCaller() =
         withDatagrams(negotiated = true) { connection ->
-            connection.close(Shutdown.Immediate)
+            connection.abort(QuicAppErrorCode(0))
             val payload = payloads.payload(SMALL)
             assertSame(DatagramSend.Dropped.Closed, connection.datagrams.negotiated().send(payload))
             payloads.assertStillTheCallers("ended connection datagram", payload, SMALL)

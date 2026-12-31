@@ -1194,14 +1194,17 @@ internal class RecordingQuicheApi(
         }
     }
 
-    override fun connClose(conn: QuicheConn, error: QuicError): Int {
+    override fun connClose(conn: QuicheConn, error: QuicError, reasonAddr: Long, reasonLen: Int): Int {
         tape.open(TapeOp.connClose)
         tape.arg(conn.handle)
         tape.arg(if (error is QuicError.ApplicationError) 1L else 0L)
         tape.arg(error.code)
+        tape.arg(reasonAddr)
+        tape.arg(reasonLen.toLong())
+        tape.segment(SegmentKind.HEAD, 2, reasonAddr, reasonLen, limit = 512)
         var threw = true
         try {
-            val r = inner.connClose(conn, error)
+            val r = inner.connClose(conn, error, reasonAddr, reasonLen)
             tape.answer(r)
             threw = false
             return r

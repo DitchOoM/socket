@@ -165,7 +165,7 @@ alpha08's `QuicListener.close()` stopped accepting and closed every connection i
 listener.close()
 ```
 
-```kotlin given="listener: QuicListener, owner: ConnectionScope"
+```kotlin given="listener: QuicListener<QuicConnection>, owner: ConnectionScope"
 listener.stopAccepting()              // refuse new clients; the connections it has go on, the port stays bound for them
 owner.shutdown(Shutdown.Graceful())   // end the connections the owner holds, then the listener's socket
 ```

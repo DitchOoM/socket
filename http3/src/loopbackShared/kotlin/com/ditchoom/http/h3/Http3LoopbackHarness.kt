@@ -26,7 +26,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -93,7 +92,7 @@ abstract class Http3LoopbackHarness {
         QuicServerOptions.Default
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
-            ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.serverSink)))
+            ).withReplay(QuicTraceCapture.sharing(diagnostics.serverSink))
             .forHttp3Server()
 
     internal val clientQuicOptions =
@@ -101,7 +100,7 @@ abstract class Http3LoopbackHarness {
             .withCertificateCheck(QuicCertificateCheck.Skipped)
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
-            ).withTrace(Tracing.Captured(QuicTraceCapture.sharing(diagnostics.clientSink)))
+            ).withReplay(QuicTraceCapture.sharing(diagnostics.clientSink))
             .forHttp3Client()
 
     // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,
@@ -255,7 +254,7 @@ internal fun bindToOf(port: Int): BindTo = if (port == 0) BindTo.Ephemeral else 
 
 /** A raw QUIC listener as [Http3LoopbackHarness]'s tests drive it: its port, and its connections to a handler. */
 internal class LoopbackQuicServer(
-    private val listener: QuicListener,
+    private val listener: QuicListener<QuicConnection>,
     scope: CoroutineScope,
 ) : CoroutineScope by scope {
     val port: Int get() = listener.port.number

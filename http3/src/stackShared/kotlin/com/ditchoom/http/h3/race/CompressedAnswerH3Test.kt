@@ -41,6 +41,7 @@ import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.WireCode
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicCandidateRace
@@ -151,7 +152,14 @@ class CompressedAnswerH3Test : CompressedAnswerSuite() {
             tls: QuicTlsConfig,
             options: QuicServerOptions,
             transport: TransportConfig,
-        ): QuicServe<QuicListener> = error("not a server")
+        ): QuicServe<QuicListener<QuicConnection>> = error("not a server")
+
+        override suspend fun serveEarly(
+            at: BindTo,
+            tls: QuicTlsConfig,
+            options: QuicServerOptions,
+            transport: TransportConfig,
+        ): QuicServe<QuicListener<EarlyQuicConnection>> = error("not a server")
     }
 
     private class Http3(

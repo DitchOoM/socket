@@ -5,7 +5,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -101,7 +100,7 @@ internal object EntropyProbe {
                     connectCore(
                         realClock,
                         server.port,
-                        options = coreTestOptions.withTrace(Tracing.Captured(capture)),
+                        options = coreTestOptions.withReplay(capture),
                         wrapIo = { SendTap(it, fromClient) },
                         loops = realClock.loops,
                     )

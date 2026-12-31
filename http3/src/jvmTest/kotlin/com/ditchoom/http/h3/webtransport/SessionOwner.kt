@@ -4,8 +4,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
@@ -41,8 +39,4 @@ internal class SessionOwner {
 }
 
 /** The bidirectional stream this session opened, or the test fails with why none was. */
-internal suspend fun WebTransportSession.openBidiStream(): WebTransportStream =
-    when (val opened = open()) {
-        is StreamOpen.Opened -> opened.stream
-        is StreamNotOpened -> fail("no stream: $opened")
-    }
+internal suspend fun WebTransportSession.openBidiStream(): WebTransportStream = open().getOrElse { fail("no stream: $it") }

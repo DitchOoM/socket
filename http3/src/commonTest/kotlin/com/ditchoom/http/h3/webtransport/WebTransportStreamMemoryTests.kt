@@ -17,7 +17,6 @@ import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.peerStream
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
@@ -255,7 +254,7 @@ class WebTransportStreamMemoryTests {
             rig.session.control
                 .await()
                 .streams
-        backgroundScope.launch { streams.acceptEach { block((it as Arrival.Confirmed).stream) } }
+        backgroundScope.launch { streams.acceptEach { block(it) } }
         return launch { streams.incoming(RawStream.Both(raw.send, raw.receive)) }
     }
 

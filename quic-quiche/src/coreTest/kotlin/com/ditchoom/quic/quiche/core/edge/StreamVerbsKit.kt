@@ -6,6 +6,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream

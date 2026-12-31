@@ -9,6 +9,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.writeFully
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -19,7 +20,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -108,7 +108,7 @@ class EarlyDataReplayVirtualTests {
     @Test
     fun aRejectedZeroRttWithinTheServersLowerStreamLimitsIsReplayed() {
         val ticket = ticketFrom(options(uni = 100))
-        VirtualPair.with(options(uni = 1), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(uni = 1), tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept()
             val serving = serve(pair, uni = true)
             val resumption = uniStreams(ticket, count = 1)
@@ -126,7 +126,7 @@ class EarlyDataReplayVirtualTests {
     @Test
     fun aRejectedZeroRttOnMoreStreamsThanTheServerNowGrantsEndsTheConnectionUnsent() {
         val ticket = ticketFrom(options(uni = 100))
-        VirtualPair.with(options(uni = 1), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(uni = 1), tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.accept()
             val serving = serve(pair, uni = true)
             var runs = 0
@@ -177,7 +177,7 @@ class EarlyDataReplayVirtualTests {
     @Test
     fun aSocketLostWithZeroRttInFlightEndsTheConnection() {
         val ticket = ticketFrom(options())
-        VirtualPair.with(options(), tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options(), tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val resumption =
                 QuicResumption.ResumeWithEarlyData(ticket) {
                     val stream = open().orFail()
@@ -196,7 +196,7 @@ class EarlyDataReplayVirtualTests {
     /** A ticket from a server with [issuing] options and the shared keys. */
     private fun ticketFrom(issuing: QuicClientOptions): QuicSessionTicket {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(issuing, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(issuing, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }

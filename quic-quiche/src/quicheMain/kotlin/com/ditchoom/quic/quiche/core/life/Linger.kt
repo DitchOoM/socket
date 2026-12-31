@@ -12,27 +12,51 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 
+/** What a CONNECTION_CLOSE tells the peer: [error], and [reason] for people, of which at most [MAX_REASON_BYTES] of UTF-8 are sent. */
+internal class CloseWords(
+    val error: QuicError,
+    val reason: String = "",
+) {
+    companion object {
+        /** So long that the frame always fits the smallest packet beside what else one carries (RFC 9000 section 14: 1200 bytes). */
+        const val MAX_REASON_BYTES = 512
+
+        /** The library's own graceful close: NO_ERROR, and no reason. */
+        val NoError = CloseWords(QuicError.NoError)
+    }
+}
+
 /** What a close asks for: a graceful close, which first delivers what was written before it, or an immediate one. */
 internal sealed interface CloseChoice {
     /**
-     * Delivers everything written before the close point, as [waits] says, then closes with NO_ERROR: as soon as it is
+     * Delivers everything written before the close point, as [waits] says, then closes with [says]: as soon as it is
      * delivered, and [limitNanos] after the close at the latest.
      */
     class Graceful(
         val limitNanos: Long,
         val waits: DrainUntil,
+        val says: CloseWords = CloseWords.NoError,
     ) : CloseChoice
 
-    /** Sends its CONNECTION_CLOSE with [error] at once; what was not delivered is abandoned. */
+    /** Sends its CONNECTION_CLOSE with [says] at once; what was not delivered is abandoned. */
     class Immediate(
-        val error: QuicError,
-    ) : CloseChoice
+        val says: CloseWords,
+    ) : CloseChoice {
+        constructor(error: QuicError) : this(CloseWords(error))
+    }
 
     companion object {
         /** A graceful close's limit unless the caller chose one. */
         const val DEFAULT_LIMIT_NANOS = 10_000_000_000L
     }
 }
+
+/** What this close's CONNECTION_CLOSE tells the peer. */
+internal fun CloseChoice.words(): CloseWords =
+    when (this) {
+        is CloseChoice.Graceful -> says
+        is CloseChoice.Immediate -> says
+    }
 
 /** Whether a close delivers what was written before it. */
 internal enum class Written { Delivered, Dropped }

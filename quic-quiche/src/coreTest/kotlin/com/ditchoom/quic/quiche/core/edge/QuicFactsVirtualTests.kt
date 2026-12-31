@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.AbortKind
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.CloseAsked
@@ -48,7 +49,6 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.TlsIdentity
@@ -137,7 +137,7 @@ class QuicFactsVirtualTests {
             release.complete(Unit)
             var closed = false
             launch {
-                client.close(Shutdown.Graceful())
+                client.close()
                 closed = true
             }
             pair.runUntil { closed && server.life() !is QuicConnectionLife.Open }

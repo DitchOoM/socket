@@ -10,6 +10,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -30,6 +31,10 @@ import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.read
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 import com.ditchoom.io.Arrival as IoArrival
@@ -73,6 +78,7 @@ internal suspend inline fun CoreServer.eachConnection(each: (CoreConnection) -> 
         when (val next = next()) {
             is ServerNext.Offered -> each(next.connection)
             ServerNext.Stopped -> return
+            ServerNext.Late -> error("a wait without a limit came to one")
         }
     }
 }
@@ -90,11 +96,22 @@ internal val CoreConnection.applicationProtocol: ApplicationProtocol
  * the handshake), with how it arrived.
  */
 internal suspend fun QuicConnection.acceptReplaySafe(each: suspend (QuicStream, ByteStreamOrigin) -> Unit): End =
-    acceptEach { arrival ->
-        when (arrival) {
-            is IoArrival.Confirmed -> each(arrival.stream, ByteStreamOrigin.Confirmed)
-            is IoArrival.Early -> each(arrival.acceptReplay(ReplaySafe.Idempotent), ByteStreamOrigin.Early { arrival.confirmed() })
-        }
+    when (this) {
+        is EarlyQuicConnection ->
+            acceptEachEarly { arrival ->
+                when (arrival) {
+                    is IoArrival.Confirmed -> each(arrival.stream, ByteStreamOrigin.Confirmed)
+                    is IoArrival.Early -> each(arrival.acceptReplay(ReplaySafe.Idempotent), ByteStreamOrigin.Early { arrival.confirmed() })
+                }
+            }
+        else -> acceptEach { stream -> each(stream, ByteStreamOrigin.Confirmed) }
+    }
+
+/** Ends this connection as an application does: [QuicConnection.close] within [how]'s limit, or [QuicConnection.abort]. */
+internal suspend fun QuicConnection.endedAs(how: Shutdown): ShutdownReport =
+    when (how) {
+        is Shutdown.Graceful -> close(within = how.within)
+        Shutdown.Immediate -> closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
     }
 
 /** [acceptEachStream] handing each stream to [handler] as a [QuicByteStream]; a failed handler's halves are abandoned with code 0x2. */

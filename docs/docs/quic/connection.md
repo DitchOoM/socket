@@ -74,8 +74,8 @@ with the owner), a block on an owner (the block's end closes it), and a block th
 connectionScope {
     connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")).fold(
         { connection ->
-            // The connection ends with this scope, or earlier through close(how) or abort(error).
-            val report: ShutdownReport = connection.close(Shutdown.Graceful(within = 5.seconds))
+            // The connection ends with this scope, or earlier through close() or abort(code).
+            val report: ShutdownReport = connection.close(QuicAppErrorCode(0), "done", within = 5.seconds)
             println(report)
         },
         { why -> println("not connected: $why") },
@@ -83,7 +83,11 @@ connectionScope {
 }
 ```
 
-`close(how)` answers a `ShutdownReport`: `Clean`, or `Incomplete` with a `QuicUnfinished` that lists, per stream, the bytes
+`close(code, reason, within)` delivers what was written, for ten seconds at most by default, and then tells the peer your code and reason: a protocol on QUIC says
+its own "no error" there (HTTP/3's is 0x100). `abort(code, reason)` cuts: what is on its way is lost, and it needs a code, because throwing work away has a reason.
+Both send an application's CONNECTION_CLOSE; QUIC's own error codes are the library's to send. The reason is for people, and at most 512 bytes of UTF-8 of it are sent.
+
+`close` answers a `ShutdownReport`: `Clean`, or `Incomplete` with a `QuicUnfinished` that lists, per stream, the bytes
 `notSent`, `sentNoAck` and `acked` (the delivery words of `QuicStreamDelivery`) and the datagrams that never left. A
 failure ends the smallest unit: a stream block that throws resets only its stream (`StreamOnThrow` says otherwise, e.g.
 `StreamOnThrow.CutConnection`), and a cancelled stream block resets its stream once everything it wrote is acknowledged.
@@ -134,8 +138,31 @@ different threads (and, where the platform has loops, on different loops) at the
 different thread after each suspension. Do not keep thread-confined state or a thread-local in a handler, and guard whatever
 handlers share as you would between any two coroutines. A handler that throws ends only its own connection.
 
-`listener.accept()` is the other way to take connections, one at a time: use `accept()` or
-`serve`, not both.
+`listener.accept(wait)` is the other way to take connections, one at a time: use `accept` or
+`serve`, not both. It has no default: `Deadline.UntilClosed` waits until the listener stops. It answers `QuicAccept.Accepted(connection)`, `QuicAccept.DeadlinePassed`
+(a connection that comes later is the next accept's), or `QuicAccept.StoppedAccepting`.
+
+### 0-RTT is in the type of the server
+
+A client that resumes a session can send data before the handshake completes. Such 0-RTT data saves a round trip, and it can be a **replay**: somebody who recorded a
+client's first datagrams can send them again. So a server refuses it, unless its bind says `EarlyData.Accepted`:
+
+```kotlin given="identity: TlsIdentity, out: WriteBuffer"
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(identity), EarlyData.Accepted) {
+    serve { // this: EarlyQuicConnection
+        acceptEachEarly { arrival ->
+            when (arrival) {
+                is Arrival.Confirmed -> arrival.stream.readEach { readInto(out) }
+                // Its bytes may be a replay: wait for the handshake, or say with acceptReplay(...) that a second run is harmless.
+                is Arrival.Early -> arrival.confirmed().fold({ it.readEach { readInto(out) } }, { println("the handshake never ended: $it") })
+            }
+        }
+    }
+}
+```
+
+Only an `EarlyQuicConnection` has `acceptEachEarly` and `acceptUniEachEarly`. Everything else, `acceptEach` and `acceptEachStream` on such a connection too, hands over a
+stream once the handshake completed, so code that never asked for 0-RTT cannot be handed data that may be a replay.
 
 A server keeps up to 1,024 connections that wait to be accepted; `QuicServerOptions.withAcceptQueue(AcceptQueueLength)` sets another
 number. While that many wait, a new client is refused with CONNECTION_REFUSED at its first packet and the server keeps nothing of
@@ -375,6 +402,10 @@ A connection to another name or with another check does not offer it, whether th
 certificate is checked, nothing goes as 0-RTT, and `connection.handshake.resumption` says `FullHandshake(TicketNotOffered.WonUnderAnotherCheck)`. Discard the ticket then. A
 verifier is compared by `equals`, so keep one instance for all connections to a server: with a new lambda each time no session is resumed. A ticket you
 store as bytes loses its verifiers, which are code: under a check with verifiers it resumes only in the process that won it, as the object it was.
+
+`QuicSessionStore.Supplied(cache)` keeps tickets in a `QuicSessionCache` of your own. Its calls suspend and run on a background dispatcher, never on a thread that carries
+connections, so they may read a file or a key store. A connect waits 50 ms at most for the ticket, counted from its start and beside its other setup; a later one is handed back through
+`restore`. A cache that is slow, or that throws, costs a connection its resumption and nothing else.
 
 ### Client certificates on a server
 

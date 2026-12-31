@@ -78,8 +78,8 @@ class StoppablePair<C : StreamCode, S>(
 ) where S : BidiStream, S : StoppableReceiveStream<C>
 
 /**
- * Two ends of one connection before its handshake completes: a stream [local] opens while it is incomplete arrives at
- * [remote] [Arrival.Early]; after [completeHandshake], [Arrival.Confirmed]. [endConnection] is [local] closing the
+ * Two ends of one connection before its handshake completes: a stream [local] opens is handed over at [remote] after
+ * [completeHandshake]. [endConnection] is [local] closing the
  * connection: from then on [local]'s opens fail with an [End.WeClosed], and what [remote] sees (its accept loop's end, an
  * early stream's `confirmed()`, its opens) is an [End.PeerClosed] once the handshake completed. [remote] learns of it after the
  * datagram that carries it: a contract awaits that event and never a time. [endSeenBeforeHandshake] is the typed class of the
@@ -103,6 +103,21 @@ class UniConnection<Out : SendStream, In : ReceiveStream>(
 )
 
 /**
+ * A [BidiConnection] whose remote end was bound to accept 0-RTT: [acceptEachEarly] is that end's call of the name, which hands a stream that
+ * [connection]'s local end opens while the handshake is incomplete over as [Arrival.Early].
+ */
+class EarlyBidiConnection<S : BidiStream>(
+    val connection: BidiConnection<S>,
+    val acceptEachEarly: suspend (suspend (Arrival<S>) -> Unit) -> End,
+)
+
+/** As [EarlyBidiConnection], for the unidirectional openers. */
+class EarlyUniConnection<Out : SendStream, In : ReceiveStream>(
+    val connection: UniConnection<Out, In>,
+    val acceptUniEachEarly: suspend (suspend (Arrival<In>) -> Unit) -> End,
+)
+
+/**
  * An accept loop whose every arrival is handled INSIDE the loop's `each` block: a stream lives as long as that block, so
  * nothing here stashes a stream to read it later. [results] holds what each handler answered, in the order the handlers
  * finished; [ended] is the [End] the loop came to.
@@ -112,9 +127,9 @@ internal class Accepting<R>(
     val ended: Deferred<End>,
 )
 
-internal fun <S, R> CoroutineScope.acceptingEach(
-    accept: suspend (suspend (Arrival<S>) -> Unit) -> End,
-    handle: suspend (Arrival<S>) -> R,
+internal fun <T, R> CoroutineScope.acceptingEach(
+    accept: suspend (suspend (T) -> Unit) -> End,
+    handle: suspend (T) -> R,
 ): Accepting<R> {
     val results = Channel<R>(Channel.UNLIMITED)
 

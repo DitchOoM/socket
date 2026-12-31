@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
@@ -61,15 +62,18 @@ class CoreListenerHandlerIsolationTests {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val listener =
-                    assertIs<QuicServe.Serving<*>>(
-                        serveQuicOnCore(
-                            BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
-                            platformTlsConfig(),
-                            options.forServer(),
-                            memory = leakedMemory(),
-                        ),
-                    ).value
-                listener as com.ditchoom.quic.QuicListener
+                    when (
+                        val served =
+                            serveQuicOnCore(
+                                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                                platformTlsConfig(),
+                                options.forServer(),
+                                memory = leakedMemory(),
+                            )
+                    ) {
+                        is QuicServe.Serving -> served.value
+                        is QuicServe.NotServing -> throw AssertionError("not serving: $served")
+                    }
                 val handled = AtomicInt(0)
                 // Outside the test's scope, so a failure of serve is read here rather than failing the test.
                 val outside = CoroutineScope(SupervisorJob())

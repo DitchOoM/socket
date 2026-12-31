@@ -14,9 +14,9 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.ReadRoom
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.PmtuDiscovery
@@ -110,7 +110,7 @@ class LinkFailureVirtualTests {
             var failure: Exception? = null
             val before = factory.unfreed()
             launch {
-                val stream = (client.open() as StreamOpen.Opened).stream
+                val stream = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 linked = stream
                 try {
                     (stream as QuicLinkedStream).onLink { link ->
@@ -133,7 +133,7 @@ class LinkFailureVirtualTests {
             assertEquals(PlainState.Done, (linked as CoreBidiStream).plainState(), "nobody has the failed stream")
             var answered = 0
             launch {
-                val healthy = (client.open() as StreamOpen.Opened).stream
+                val healthy = client.open().getOrElse { throw AssertionError("no stream: $it") }
                 assertIs<StreamWrite.Written>(healthy.send.seam.write(oneByte(), SendEnd.More))
                 healthy.receive.seam.read { answered = it.remaining() }
             }

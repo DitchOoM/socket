@@ -15,12 +15,11 @@ import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -36,8 +35,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -115,8 +114,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                             offer.accept {
                                 val session = this
                                 coroutineScope {
-                                    acceptEach { arrival ->
-                                        val stream = (arrival as Arrival.Confirmed).stream
+                                    acceptEach { stream ->
                                         if (clientReads) {
                                             // Wait for the client's read to be out, then the bytes with FIN, then the close in the same pass.
                                             readerParked.await()
@@ -138,7 +136,7 @@ class WebTransportStreamFinBeforeCloseVirtualTest {
                         val connected =
                             withSession(WebTransportRequest(Authority("localhost"), "/wt")) {
                                 val session = this
-                                val stream = assertIs<StreamOpen.Opened<WebTransportStream>>(open()).stream
+                                val stream = open().getOrElse { fail("no stream: $it") }
                                 stream.hi()
                                 if (clientReads) {
                                     stream.readEnd()

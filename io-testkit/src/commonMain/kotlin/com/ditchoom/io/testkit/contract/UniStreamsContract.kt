@@ -1,19 +1,19 @@
 package com.ditchoom.io.testkit.contract
 
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.Arrival
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
 import com.ditchoom.io.StreamNotOpened
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.fail
 
 /**
  * What every [com.ditchoom.io.UniStreams] does. The direction is the type, and the contract holds the engine to it:
@@ -45,11 +45,11 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
             connection.completeHandshake()
             val accepting =
                 acceptingEach<In, Inbound>({ connection.remote.acceptUniEach(it) }) {
-                    val inbound = assertIs<Arrival.Confirmed<In>>(it).stream
+                    val inbound = it
                     val receiver: Any = inbound
                     Inbound(inbound.readToEnd(), if (receiver is SendStream) Verbs.AlsoWrites else Verbs.ReadOnly)
                 }
-            val out = assertIs<StreamOpen.Opened<Out>>(connection.local.openUni()).stream
+            val out = connection.local.openUni().getOrElse { fail("no stream: $it") }
             val sender: Any = out
             assertFalse(sender is ReceiveStream, "an opened uni stream has read verbs")
             out.write { writeText("one way") }.mustSucceed()
@@ -70,10 +70,10 @@ abstract class UniStreamsContract<Out : SendStream, In : ReceiveStream>(
             connection.completeHandshake()
             val accepting = acceptingEach<In, Unit>({ connection.remote.acceptUniEach(it) }) { }
             connection.endConnection()
-            val local = assertIs<StreamNotOpened.ConnectionEnded>(connection.local.openUni())
+            val local = assertIs<StreamNotOpened.ConnectionEnded>(connection.local.openUni().failureOrFail())
             assertIs<End.WeClosed>(local.end)
             assertIs<End.PeerClosed>(accepting.ended.await())
-            val remote = assertIs<StreamNotOpened.ConnectionEnded>(connection.remote.openUni())
+            val remote = assertIs<StreamNotOpened.ConnectionEnded>(connection.remote.openUni().failureOrFail())
             assertIs<End.PeerClosed>(remote.end)
         }
 }

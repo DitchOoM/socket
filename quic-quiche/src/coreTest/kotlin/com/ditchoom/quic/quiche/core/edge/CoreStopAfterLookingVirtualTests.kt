@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -21,7 +22,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -213,7 +213,7 @@ class CoreStopAfterLookingVirtualTests {
     ) {
         var closed = false
         launch {
-            client.close(Shutdown.Graceful())
+            client.close()
             closed = true
         }
         pair.runUntil { closed && server.life() !is QuicConnectionLife.Open }

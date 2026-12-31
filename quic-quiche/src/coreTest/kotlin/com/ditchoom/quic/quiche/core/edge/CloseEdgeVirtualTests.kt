@@ -5,13 +5,13 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -111,7 +111,7 @@ class CloseEdgeVirtualTests {
 
     @Test
     fun aSessionTicketThatArrivesWithThePeersCloseIsKept() =
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }, start = PairStart.Started) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }, start = PairStart.Started) { pair ->
             pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
             // What the server sends once its handshake completes, its ticket among it, and its close arrive together.
             pair.hold(End.Server)

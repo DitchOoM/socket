@@ -8,13 +8,13 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.ByteStreamOrigin
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -61,7 +61,7 @@ class CoreResumptionVirtualTests {
 
     @Test
     fun aRequestWrittenAsZeroRttIsAnsweredOneRoundTripSoonerThanOnAFreshConnection() =
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val ticket = ticketOf(pair)
 
@@ -84,7 +84,7 @@ class CoreResumptionVirtualTests {
 
     @Test
     fun anEarlyStreamNotMarkedReplaySafeIsReadOnlyOnceTheHandshakeCompletes() =
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val serving = serve(pair, ReplaySafety.Default)
             val ticket = ticketOf(pair)
             val resumed = timedRequest(pair, early(ticket))
@@ -105,7 +105,7 @@ class CoreResumptionVirtualTests {
         val keys = QuicSessionTicketKeys.Shared(keyMaterial())
         val tls = coreTlsConfig().withSessionTicketKeys(keys)
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options, tls = tls, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, tls = tls, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             issued =
                 ticketOf(pair)
         }
@@ -131,10 +131,10 @@ class CoreResumptionVirtualTests {
     @Test
     fun aTicketOfferedToAnotherServerIsAFullHandshakeAndItsEarlyRequestArrivesOnce() {
         var issued: QuicSessionTicket? = null
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair -> issued = ticketOf(pair) }
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair -> issued = ticketOf(pair) }
         val ticket = assertNotNull(issued)
         // A server of its own ticket key cannot open the first server's ticket.
-        VirtualPair.with(options, serverOptions = { it.withEarlyData(ServerEarlyData.Accepted) }) { pair ->
+        VirtualPair.with(options, serverOptions = { it.withEarlyDataRule(EarlyDataRule.Accepted) }) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val resumed = timedRequest(pair, early(ticket))
 

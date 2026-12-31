@@ -14,6 +14,7 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
@@ -26,7 +27,6 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkStands
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -67,7 +67,7 @@ class CoreNetworkAtCloseTests {
         VirtualPair.with(options) { pair ->
             val served = pair.accept()
             val client = pair.client.connection.public()
-            launch { client.abort(QuicError.NoError) }
+            launch { client.abort(QuicAppErrorCode(0)) }
             pair.runUntil { served.end() is EdgeEnd.Ended && client.life() is QuicConnectionLife.Ended }
             assertEquals(NetworkAtClose.NotObserved, endedOf(client.life()).network)
             assertEquals(NetworkAtClose.NotObserved, assertIs<EdgeEnd.Ended>(served.end()).network)
@@ -92,7 +92,7 @@ class CoreNetworkAtCloseTests {
             monitor.set(NetworkState.Offline)
             sight.sees(NetworkState.Offline)
             pair.runFor(3.seconds)
-            launch { client.close(Shutdown.Graceful(1.seconds)) }
+            launch { client.close(within = 1.seconds) }
             pair.runUntil { client.life() is QuicConnectionLife.Ended }
             val atEnd = assertIs<NetworkAtClose.Observed>(endedOf(client.life()).network)
             assertEquals(NetworkState.Offline, atEnd.observation.state)

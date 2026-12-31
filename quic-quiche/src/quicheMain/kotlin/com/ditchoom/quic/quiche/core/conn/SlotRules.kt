@@ -3,9 +3,9 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.since
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
-import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.time.WaitResolution
@@ -24,9 +24,6 @@ internal sealed interface PacingRule {
         val mismatch: MismatchResponse,
     ) : PacingRule
 }
-
-/** Whether a server accepts a resuming client's 0-RTT. A client's offer is its own connection's. */
-internal enum class ServerEarlyData { Refused, Accepted }
 
 /**
  * When a connection writes the ACK quiche owes. Every turn writes at most one: quiche puts an ACK in the first packet a
@@ -170,7 +167,7 @@ internal class SlotRules(
     val close: CloseChoice,
     val datagrams: DatagramRule = DatagramRule.Off,
     val keepAlive: KeepAliveRule = KeepAliveRule.Off,
-    val earlyData: ServerEarlyData = ServerEarlyData.Refused,
+    val earlyData: EarlyDataRule = EarlyDataRule.Refused,
     /** The idle timeout this side asked for. */
     val idle: IdleTimeout = IdleTimeout.Never,
 ) {
@@ -198,7 +195,7 @@ internal class SlotRules(
             close: CloseChoice,
             datagrams: DatagramRule = DatagramRule.Off,
             keepAlive: KeepAliveRule = KeepAliveRule.Off,
-            earlyData: ServerEarlyData = ServerEarlyData.Refused,
+            earlyData: EarlyDataRule = EarlyDataRule.Refused,
             ack: AckRule = AckRule.UntilPassEnds,
             mismatch: MismatchResponse = MismatchResponse.Unpaced,
             idle: IdleTimeout = IdleTimeout.Never,

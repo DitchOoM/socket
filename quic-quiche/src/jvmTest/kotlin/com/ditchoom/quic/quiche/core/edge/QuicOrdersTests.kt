@@ -9,7 +9,6 @@ import com.ditchoom.sansio.testkit.orders.Effort
 import com.ditchoom.sansio.testkit.orders.OrdersRun
 import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.sansio.testkit.orders.everyOrder
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
@@ -62,7 +61,7 @@ class QuicOrdersTests {
                     Does.Asks, Does.AsksAgain -> ask()
                     Does.CallerLeaves -> asked.first().cancel()
                     Does.ClientCloses -> connection.closeNow(QuicError.NoError)
-                    Does.ClientClosesInOrder -> launch { client.close(Shutdown.Graceful(1.seconds)).let { } }.let { }
+                    Does.ClientClosesInOrder -> launch { client.close(within = 1.seconds).let { } }.let { }
                     Does.ServerCloses -> server.closeNow(QuicError.NoError)
                     Does.PathDies -> pair.defaultDark = true
                     Does.PathComesBack -> pair.defaultDark = false

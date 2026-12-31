@@ -9,8 +9,12 @@ enum class PmtuDiscovery {
     Probing,
 }
 
-/** Whether a server accepts 0-RTT from resuming clients (RFC 9001 §4.6.1): [QuicServerOptions.earlyData]. */
-enum class ServerEarlyData {
+/**
+ * Whether a server accepts 0-RTT, as the engine reads it: `bindQuic` sets it from the form that was called, so the listener's type and the engine
+ * always agree. An application says it with [EarlyData].
+ */
+@InternalQuicApi
+enum class EarlyDataRule {
     /** 0-RTT is refused and tickets do not permit it; the default. */
     Refused,
 

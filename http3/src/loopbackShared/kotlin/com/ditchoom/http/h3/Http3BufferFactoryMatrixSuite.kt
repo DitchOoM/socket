@@ -17,14 +17,13 @@ import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.withSession
-import com.ditchoom.io.Arrival
-import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
@@ -166,8 +165,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                 webTransport = on,
                 onWebTransport = { offer ->
                     offer.accept {
-                        acceptEach { arrival ->
-                            val stream = (arrival as Arrival.Confirmed).stream
+                        acceptEach { stream ->
                             val read = stream.receive.read { readString() }.fold({ it }, { "" })
                             val reply = textBuffer("echo:$read")
                             try {
@@ -190,7 +188,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
                         webTransport = on,
                     ) {
                         withSession(WebTransportRequest(authority = Authority("localhost"), path = "/wt")) {
-                            val stream = (open() as? StreamOpen.Opened)?.stream ?: fail("no stream was opened")
+                            val stream = open().getOrElse { fail("no stream was opened") }
                             val out = textBuffer("ping")
                             try {
                                 stream.send.write(out)

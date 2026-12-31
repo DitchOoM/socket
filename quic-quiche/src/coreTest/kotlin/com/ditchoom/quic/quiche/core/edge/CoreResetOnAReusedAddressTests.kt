@@ -16,6 +16,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.RealClock
@@ -26,7 +27,6 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket
@@ -75,7 +75,7 @@ class CoreResetOnAReusedAddressTests {
                     assertContentEquals(payload, echoOver(first.connection.openStream(), payload), "the first connection echoes")
                     val ticket = first.connection.sessionTicket
                     withTimeout(LENT_WAIT) { ticket.filterIsInstance<QuicSessionTicketState.Issued>().first() }
-                    first.connection.public().close(Shutdown.Immediate)
+                    first.connection.public().abort(QuicAppErrorCode(0))
                     // The server's scope is cancelled once its demux unrouted the connection's ids, after the drain.
                     val serverSide = ended.await()
                     withTimeout(LENT_WAIT) { serverSide.coroutineContext.job.join() }
@@ -93,7 +93,7 @@ class CoreResetOnAReusedAddressTests {
                         val again = Random(SECOND_SEED).nextBytes(PAYLOAD)
                         assertContentEquals(again, echoOver(second.connection.openStream(), again), "the second connection echoes")
                     } finally {
-                        second.connection.public().close(Shutdown.Immediate)
+                        second.connection.public().abort(QuicAppErrorCode(0))
                     }
                 } finally {
                     shared.close()

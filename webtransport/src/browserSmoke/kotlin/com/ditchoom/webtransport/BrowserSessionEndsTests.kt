@@ -16,6 +16,7 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
@@ -33,14 +34,28 @@ class BrowserSessionEndsTests {
     fun aCloseAnswersTheSideThatClosedAndIsTheOtherSidesPeerClose() =
         onEventLoop {
             val pages = PagePair()
-            val ours = pages.local.close(WebTransportAppErrorCode(7u), "bye")
+            assertSame(ShutdownReport.Clean, pages.local.close(WebTransportAppErrorCode(7u), "bye"))
+            val ours = pages.local.awaitEnd()
             assertEquals(WebTransportAppErrorCode(7u).end, assertIs<End.WeClosed>(ours).code)
             val theirs = assertIs<End.PeerClosed>(pages.remote.awaitEnd())
             assertEquals(WebTransportAppErrorCode(7u).end, theirs.code)
             assertEquals(PeerReason.of("bye").toString(), theirs.reason.toString())
-            // The first end stays: a later close changes nothing and is told it.
-            assertSame<End>(theirs, pages.remote.close(WebTransportAppErrorCode(9u)))
-            assertSame(ours, pages.local.close(WebTransportAppErrorCode(9u)))
+            // The first end stays: a later close, or abort, changes nothing.
+            assertSame(ShutdownReport.Clean, pages.remote.close(WebTransportAppErrorCode(9u)))
+            pages.local.abort(WebTransportAppErrorCode(9u))
+            assertSame<End>(theirs, pages.remote.awaitEnd())
+            assertSame(ours, pages.local.awaitEnd())
+        }
+
+    @Test
+    fun anAbortSaysItsCodeAndReasonToTheOtherSide() =
+        onEventLoop {
+            val pages = PagePair()
+            pages.local.abort(WebTransportAppErrorCode(8u), "given up")
+            assertEquals(WebTransportAppErrorCode(8u).end, assertIs<End.WeClosed>(pages.local.awaitEnd()).code)
+            val theirs = assertIs<End.PeerClosed>(pages.remote.awaitEnd())
+            assertEquals(WebTransportAppErrorCode(8u).end, theirs.code)
+            assertEquals(PeerReason.of("given up").toString(), theirs.reason.toString())
         }
 
     @Test
@@ -48,8 +63,8 @@ class BrowserSessionEndsTests {
         onEventLoop {
             val pages = PagePair()
             pages.near.loses()
-            assertIs<End.Lost>(pages.local.awaitEnd())
-            assertIs<End.Lost>(pages.local.close())
+            val end = assertIs<End.Lost>(pages.local.awaitEnd())
+            assertSame<End>(end, assertIs<UnfinishedWhy.PeerGone>(pages.local.close().cut()).end)
         }
 
     @Test
@@ -58,7 +73,7 @@ class BrowserSessionEndsTests {
             val pages = PagePair()
             pages.near.drains.complete(Unit)
             assertEquals(Unit, pages.local.awaitDrain().fold({ it }, { error("ended: $it") }))
-            assertIs<End.WeClosed>(pages.local.close())
+            assertSame(ShutdownReport.Clean, pages.local.close())
         }
 
     @Test
@@ -70,6 +85,9 @@ class BrowserSessionEndsTests {
         }
 
     private fun PagePair.held() = OwnedBrowserSession(local, LinkNames.next("webtransport"), OnThrow.Cut)
+
+    private fun ShutdownReport.cut(): UnfinishedWhy =
+        assertIs<WebTransportSessionCut>(assertIs<ShutdownReport.Incomplete>(this).unfinished.single()).why
 
     private fun OwnedEnd.cut(): UnfinishedWhy = assertIs<WebTransportSessionCut>(unfinished.single()).why
 

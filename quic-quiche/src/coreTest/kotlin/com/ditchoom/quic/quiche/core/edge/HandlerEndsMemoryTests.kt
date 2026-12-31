@@ -10,6 +10,7 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
@@ -22,7 +23,6 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -105,7 +105,7 @@ class HandlerEndsMemoryTests {
                     val stream = connection.openUni().getOrElse { throw AssertionError("no stream: $it") }
                     assertIs<StreamWrite.Written>(stream.seam.writeAndFree(payload()))
                     withTimeout(10.seconds) { threw.await() }
-                    connection.close(Shutdown.Graceful())
+                    connection.close()
                 }
                 memory.assertAllBack(rule)
             }
@@ -141,7 +141,7 @@ class HandlerEndsMemoryTests {
                 read.complete(Unit)
                 val doing = launch { client(stream) }
                 withTimeout(10.seconds) { doing.join() }
-                connection.close(Shutdown.Graceful())
+                connection.close()
             }
             memory.assertAllBack(rule)
         }

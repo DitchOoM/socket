@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -45,7 +46,15 @@ internal expect suspend fun coreServe(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener>
+): QuicServe<QuicListener<QuicConnection>>
+
+/** [coreServe], accepting 0-RTT. */
+internal expect suspend fun coreServeEarly(
+    at: BindTo,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig,
+): QuicServe<QuicListener<EarlyQuicConnection>>
 
 /** [serveQuic]'s block form on this platform's core. */
 internal expect suspend fun <R> coreServe(
@@ -53,7 +62,7 @@ internal expect suspend fun <R> coreServe(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-    block: suspend (QuicListener) -> R,
+    block: suspend (QuicListener<QuicConnection>) -> R,
 ): QuicServe<R>
 
 /** [connectQuic] over a channel the caller lent, on this platform's core. */
@@ -74,7 +83,16 @@ internal expect suspend fun coreServeOver(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener>
+): QuicServe<QuicListener<QuicConnection>>
+
+/** [coreServeOver], accepting 0-RTT. */
+@OptIn(ExperimentalDatagramApi::class)
+internal expect suspend fun coreServeEarlyOver(
+    channel: AnyPeerDatagramChannel,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig,
+): QuicServe<QuicListener<EarlyQuicConnection>>
 
 /** Suspends until the memory of the recordings that gather by [writes] went back to its factory. */
 internal expect suspend fun coreMemoryBack(writes: RecordingWrites.Gathered)
