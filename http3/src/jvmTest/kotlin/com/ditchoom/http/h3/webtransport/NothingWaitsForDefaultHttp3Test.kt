@@ -15,11 +15,11 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.HeldDefault
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.connectWebTransport
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -35,7 +35,7 @@ class NothingWaitsForDefaultHttp3Test {
     }
 
     private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
-    private val quic = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+    private val quic = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
 
     @Test
     fun aServerAcceptsAndASessionEchoes() =

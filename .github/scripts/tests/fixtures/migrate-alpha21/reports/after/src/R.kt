@@ -21,6 +21,7 @@ suspend fun servers() {
     val pins = LeafPins.AnyOf.of(hash)
     val roots = ServerRoots.System
     val trust = ClientTrust.Anchors(pem)
+    val mine = QuicCertificateCheck.VerifiersOnly.of(verifier)
     settings.withHttp3Check(check)
     val f = WebTransportFailure.Offer
     val r = WebTransportRejected(failure)

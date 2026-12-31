@@ -17,11 +17,11 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.tcp.TlsAsked
 import com.ditchoom.tcp.asked
 import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.tls.CertificateCheck
 
 /**
  * These settings with HTTP/3 over [engine]: the client tries HTTP/3 first and falls back to HTTP/2 or HTTP/1.1 by itself. The engine travels with
@@ -56,21 +56,21 @@ public fun HttpSettings.withHttp3Only(
 
 /**
  * These settings checking the server of every `https` origin with [check], except those given their own: an authority of the app's, a pin, a
- * verifier. TCP cannot make such a check, so these origins are reached over HTTP/3 alone, and a call that finds no way there is `NotSent`: no
+ * verifier. So these origins are reached over HTTP/3 alone, and a call that finds no way there is `NotSent`: no
  * network that keeps QUIC back brings the client to a server checked in another way.
  *
  * It takes the place of what [HttpSettings.withTls] said for them, and `withTls` the place of this: the last word is the only one.
  */
 @ExperimentalHttpApi
 @OptIn(InternalHttpApi::class)
-public fun HttpSettings.withHttp3Check(check: QuicCertificateCheck): HttpSettings = withTls(OriginTls.Http3Alone(QuicCheck(check)))
+public fun HttpSettings.withHttp3Check(check: CertificateCheck): HttpSettings = withTls(OriginTls.Http3Alone(QuicCheck(check)))
 
 /** [withHttp3Check] for [origin] alone. */
 @ExperimentalHttpApi
 @OptIn(InternalHttpApi::class)
 public fun HttpSettings.withHttp3Check(
     origin: Origin.Https,
-    check: QuicCertificateCheck,
+    check: CertificateCheck,
 ): HttpSettings = withTls(origin, OriginTls.Http3Alone(QuicCheck(check)))
 
 @OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalQuicApi::class)
@@ -78,7 +78,7 @@ private fun HttpSettings.dialing(
     engine: QuicEngine,
     options: QuicClientOptions,
 ): HttpSettings {
-    if (options.certificateCheck != QuicCertificateCheck.Required.Default) {
+    if (options.certificateCheck != CertificateCheck.Required.Default) {
         throw HttpSettingOutOfRange(
             "QuicClientOptions.certificateCheck of withHttp3",
             "${options.certificateCheck}",
@@ -99,10 +99,10 @@ private fun HttpSettings.dialing(
     )
 }
 
-/** [QuicCertificateCheck] on its way through the client's settings. */
+/** [CertificateCheck] on its way through the client's settings. */
 @OptIn(InternalHttpApi::class)
 private class QuicCheck(
-    val check: QuicCertificateCheck,
+    val check: CertificateCheck,
 ) : OwnCheck
 
 /** What [tls] says, in QUIC's words: the same check, or none at all. */
@@ -111,8 +111,8 @@ private fun checkOf(tls: OriginTls): Http3OriginCheck =
     when (tls) {
         is OriginTls.Config ->
             when (tls.config.asked()) {
-                TlsAsked.ChainAndName -> Http3OriginCheck.By(QuicCertificateCheck.Required.Default)
-                TlsAsked.Nothing -> Http3OriginCheck.By(QuicCertificateCheck.Skipped)
+                TlsAsked.ChainAndName -> Http3OriginCheck.By(CertificateCheck.Required.Default)
+                TlsAsked.Nothing -> Http3OriginCheck.By(CertificateCheck.Skipped)
                 TlsAsked.MoreOfTheServer -> Http3OriginCheck.NotPossible(TlsDemand.ServerCheck)
                 TlsAsked.ChainWithAnyName -> Http3OriginCheck.NotPossible(TlsDemand.AnyName)
                 TlsAsked.ClientCertificate -> Http3OriginCheck.NotPossible(TlsDemand.ClientCertificate)

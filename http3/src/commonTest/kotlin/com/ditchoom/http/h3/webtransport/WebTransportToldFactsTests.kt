@@ -27,7 +27,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -102,7 +102,7 @@ class WebTransportToldFactsTests {
             val first = c.connection.connectWebTransport(request("/a")).session()
             c.connection.connectWebTransport(request("/b")).why()
             val fact = told.next<SessionNotSent>()
-            assertIs<WebTransportFailure.SessionLimitReached>(fact.refusal)
+            assertIs<SessionNotOpened.CannotWebTransport.SessionLimitReached>(fact.refusal)
             assertEquals(Level.Warning, fact.level)
             first.close()
             c.end()
@@ -116,7 +116,7 @@ class WebTransportToldFactsTests {
             c.peers[0].send(wireOf(headersOf(":status" to "404")))
             c.connection.connectWebTransport(request("/a")).why()
             val fact = told.next<SessionRejected>()
-            assertIs<WebTransportFailure.ConnectRejected>(fact.failure)
+            assertIs<SessionNotOpened.Refused>(fact.failure)
             assertIs<Where.Stream>(fact.at)
             assertEquals(Level.Warning, fact.level)
             c.end()

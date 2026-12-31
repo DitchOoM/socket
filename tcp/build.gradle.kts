@@ -370,7 +370,8 @@ abstract class TrustTableCertificates : DefaultTask() {
             }
         store.delete()
         outputDir.get().asFile.resolve("com/ditchoom/trusttable").apply { mkdirs() }.resolve("TableCertificates.kt").writeText(
-            "package com.ditchoom.trusttable\n\n/** Made by the build's generateTrustTableCertificates task (tcp/build.gradle.kts). */\n" +
+            "package com.ditchoom.trusttable\n\n" +
+                "/** Made by the build's generateTrustTableCertificates task (tcp/build.gradle.kts). */\n" +
                 "object TableCertificates {\n    const val AUTHORITY_PEM: String = \"${pem(
                     "CERTIFICATE",
                     keys.getCertificate("authority").encoded,

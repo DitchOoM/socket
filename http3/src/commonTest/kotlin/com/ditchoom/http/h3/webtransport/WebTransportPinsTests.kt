@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class)
+@file:OptIn(ExperimentalIoApi::class, com.ditchoom.transport.InsecureTlsApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -6,15 +6,15 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
+import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.webtransport.WebTransportOptions
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.fail
 
 class WebTransportPinsTests {
     private fun hash(of: String) = CertificateHash.sha256(of.repeat(32).toReadBuffer()).getOrElse { error("$it") }
@@ -23,48 +23,55 @@ class WebTransportPinsTests {
 
     private fun sessionPinning(vararg of: String) = WebTransportOptions.Default.withServerCertificateHashes(of.map(::hash))
 
-    private fun checkOf(
+    private fun optionsOf(
         session: WebTransportOptions,
-        check: QuicCertificateCheck,
-    ): QuicCertificateCheck = session.on(quic.withCertificateCheck(check)).certificateCheck
-
-    /** The session's hashes took the place of the connection's, and a server the connection had pinned was refused. */
-    @Test
-    fun theHashesOfTheConnectionAndOfTheSessionAreBothPinned() {
-        val pinned = QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(hash("a"), hash("b")))
-        assertEquals(
-            QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(hash("a"), hash("b"), hash("c"))),
-            checkOf(sessionPinning("b", "c"), pinned),
-        )
-        assertEquals(pinned, checkOf(WebTransportOptions.Default, pinned))
-    }
+        check: CertificateCheck,
+    ): QuicClientOptions = session.on(quic.withCertificateCheck(check))
 
     /** What a page in a browser gets: the hash alone, no authority. */
     @Test
-    fun aSessionsHashesAloneDecideWhereTheConnectionNamesNoRootsOrPins() {
-        val alone = QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(hash("a")))
-        assertEquals(alone, checkOf(sessionPinning("a"), QuicCertificateCheck.Required.Default))
-        assertEquals(alone, checkOf(sessionPinning("a"), QuicCertificateCheck.Skipped))
+    fun aSessionsHashesAloneDecideWhereTheConnectionHasNoCheckOfItsOwn() {
+        val alone = quic.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(hash("a"), hash("b")))
+        for (check in listOf(CertificateCheck.Required.Default, CertificateCheck.Skipped)) {
+            val options = optionsOf(sessionPinning("a", "b"), check)
+            assertEquals(alone.certificateCheck, options.certificateCheck)
+            assertEquals(emptyList(), options.sessionHashes)
+        }
     }
 
+    /** A check that the app chose is never dropped or widened for a hash: both have to pass. */
     @Test
-    fun theAppsOwnVerifiersAreKeptBesideASessionsHashes() {
+    fun aCheckOfTheAppsStaysWholeBesideASessionsHashes() {
         val verifier = ServerCertVerifier { ServerCertVerdict.Trusted }
-        val kept = QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(hash("a"))).withVerifiers(listOf(verifier))
-        assertEquals(kept, checkOf(sessionPinning("a"), QuicCertificateCheck.VerifiersOnly.of(verifier)))
-        assertEquals(kept, checkOf(sessionPinning("a"), QuicCertificateCheck.Required.Default.withVerifiers(listOf(verifier))))
+        val own = CertificateCheck.Required.Default.withRoots(TrustedRoots.only(AUTHORITY.toReadBuffer()).getOrElse { fail("$it") })
+        val chosen =
+            listOf(
+                own,
+                CertificateCheck.Required.Default.withVerifiers(listOf(verifier)),
+                CertificateCheck.VerifiersOnly.of(verifier),
+                CertificateCheck.ShortLivedCertificate.of(hash("a"), hash("b")),
+            )
+        for (check in chosen) {
+            val options = optionsOf(sessionPinning("b", "c"), check)
+            assertEquals(check, options.certificateCheck)
+            assertEquals(listOf(hash("b"), hash("c")), options.sessionHashes)
+            assertEquals(emptyList(), optionsOf(WebTransportOptions.Default, check).sessionHashes)
+        }
     }
 
-    /** Roots the app chose, or pins it wanted beside the chain, are never dropped for a hash. */
-    @Test
-    fun aChainTheConnectionAsksForIsCheckedBesideASessionsHashes() {
-        val pem = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"
-        val own = QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem.toReadBuffer()))
-        assertEquals(own.withPins(LeafPins.AnyOf.of(hash("a"))), checkOf(sessionPinning("a"), own))
-        val both = QuicCertificateCheck.Required.Default.withPins(LeafPins.AnyOf.of(hash("b")))
-        assertEquals(
-            QuicCertificateCheck.Required.Default.withPins(LeafPins.AnyOf.of(hash("b"), hash("a"))),
-            checkOf(sessionPinning("a"), both),
-        )
+    private companion object {
+        val AUTHORITY =
+            """
+            -----BEGIN CERTIFICATE-----
+            MIIBUjCB+KADAgECAhQYCG96Viegn7Ws/8YLspOQtJVYBjAKBggqhkjOPQQDAjAO
+            MQwwCgYDVQQDDANvbmUwIBcNMjYxMjMxMTQyNDI1WhgPMjEyNjEyMDcxNDI0MjVa
+            MA4xDDAKBgNVBAMMA29uZTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABCNoc7JF
+            vLfSnrWP0xCV57/kLHO6wM7seh0aCvVdyOQjO5UKEy1JB8/AIbu0XC63bcrlXlw5
+            A1Y9l4dhd+UHUNGjMjAwMB0GA1UdDgQWBBSkjjeUQjuahKHePKFUkYabaxTzhDAP
+            BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQCHXbnnBBaaI8HImkGl
+            Q4n1yi40sNvUmYcYKwD5OiJbDwIhAJRXOTSUnxTdmxLkCyG4I4IUEbkMtMLuHZ1z
+            43AEG/Qo
+            -----END CERTIFICATE-----
+            """.trimIndent()
     }
 }

@@ -523,10 +523,6 @@ abstract fun interface <#A: kotlin/Any?> com.ditchoom.quic/NonSuspendingQuicFram
     abstract fun onFrame(#A, com.ditchoom.quic/QuicSendStream) // com.ditchoom.quic/NonSuspendingQuicFrameHandler.onFrame|onFrame(1:0;com.ditchoom.quic.QuicSendStream){}[0]
 }
 
-abstract fun interface com.ditchoom.quic.trust/ServerCertVerifier { // com.ditchoom.quic.trust/ServerCertVerifier|null[0]
-    abstract suspend fun verify(com.ditchoom.quic.trust/PeerCertificateChain): com.ditchoom.quic.trust/ServerCertVerdict // com.ditchoom.quic.trust/ServerCertVerifier.verify|verify(com.ditchoom.quic.trust.PeerCertificateChain){}[0]
-}
-
 abstract fun interface com.ditchoom.quic/StreamRoomWait { // com.ditchoom.quic/StreamRoomWait|null[0]
     abstract suspend fun awaitRoom(com.ditchoom.io/Deadline): com.ditchoom.quic/StreamRoom // com.ditchoom.quic/StreamRoomWait.awaitRoom|awaitRoom(com.ditchoom.io.Deadline){}[0]
 }
@@ -1621,48 +1617,6 @@ sealed interface com.ditchoom.quic.trace/TrafficSecretsLog { // com.ditchoom.qui
     }
 }
 
-sealed interface com.ditchoom.quic.trust/LeafPins { // com.ditchoom.quic.trust/LeafPins|null[0]
-    final class AnyOf : com.ditchoom.quic.trust/LeafPins { // com.ditchoom.quic.trust/LeafPins.AnyOf|null[0]
-        final val hashes // com.ditchoom.quic.trust/LeafPins.AnyOf.hashes|{}hashes[0]
-            final fun <get-hashes>(): kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash> // com.ditchoom.quic.trust/LeafPins.AnyOf.hashes.<get-hashes>|<get-hashes>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/LeafPins.AnyOf.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/LeafPins.AnyOf.hashCode|hashCode(){}[0]
-        final fun plus(kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.quic.trust/LeafPins.AnyOf // com.ditchoom.quic.trust/LeafPins.AnyOf.plus|plus(kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/LeafPins.AnyOf.toString|toString(){}[0]
-
-        sealed interface Made { // com.ditchoom.quic.trust/LeafPins.AnyOf.Made|null[0]
-            final class Ok : com.ditchoom.quic.trust/LeafPins.AnyOf.Made { // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok|null[0]
-                constructor <init>(com.ditchoom.quic.trust/LeafPins.AnyOf) // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok.<init>|<init>(com.ditchoom.quic.trust.LeafPins.AnyOf){}[0]
-
-                final val pins // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok.pins|{}pins[0]
-                    final fun <get-pins>(): com.ditchoom.quic.trust/LeafPins.AnyOf // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok.pins.<get-pins>|<get-pins>(){}[0]
-
-                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok.equals|equals(kotlin.Any?){}[0]
-                final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok.hashCode|hashCode(){}[0]
-                final fun toString(): kotlin/String // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Ok.toString|toString(){}[0]
-            }
-
-            final object Empty : com.ditchoom.quic.trust/LeafPins.AnyOf.Made { // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Empty|null[0]
-                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Empty.equals|equals(kotlin.Any?){}[0]
-                final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Empty.hashCode|hashCode(){}[0]
-                final fun toString(): kotlin/String // com.ditchoom.quic.trust/LeafPins.AnyOf.Made.Empty.toString|toString(){}[0]
-            }
-        }
-
-        final object Companion { // com.ditchoom.quic.trust/LeafPins.AnyOf.Companion|null[0]
-            final fun of(com.ditchoom.transport.tls/CertificateHash, kotlin/Array<out com.ditchoom.transport.tls/CertificateHash>...): com.ditchoom.quic.trust/LeafPins.AnyOf // com.ditchoom.quic.trust/LeafPins.AnyOf.Companion.of|of(com.ditchoom.transport.tls.CertificateHash;kotlin.Array<out|com.ditchoom.transport.tls.CertificateHash>...){}[0]
-            final fun of(kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.quic.trust/LeafPins.AnyOf.Made // com.ditchoom.quic.trust/LeafPins.AnyOf.Companion.of|of(kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
-        }
-    }
-
-    final object None : com.ditchoom.quic.trust/LeafPins { // com.ditchoom.quic.trust/LeafPins.None|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/LeafPins.None.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/LeafPins.None.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/LeafPins.None.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoom.quic.trust/PeerCertificateFailure|null[0]
     abstract val description // com.ditchoom.quic.trust/PeerCertificateFailure.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.description.<get-description>|<get-description>(){}[0]
@@ -1745,100 +1699,6 @@ sealed interface com.ditchoom.quic.trust/PeerCertificateSupport { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/PeerCertificateSupport.Unavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateSupport.Unavailable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateSupport.Unavailable.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.quic.trust/QuicCertificateCheck { // com.ditchoom.quic.trust/QuicCertificateCheck|null[0]
-    final class PinnedOnly : com.ditchoom.quic.trust/QuicCertificateCheck { // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly|null[0]
-        final val pins // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.pins|{}pins[0]
-            final fun <get-pins>(): com.ditchoom.quic.trust/LeafPins.AnyOf // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.pins.<get-pins>|<get-pins>(){}[0]
-        final val verifiers // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.verifiers|{}verifiers[0]
-            final fun <get-verifiers>(): kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.verifiers.<get-verifiers>|<get-verifiers>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.toString|toString(){}[0]
-        final fun withVerifiers(kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier>): com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.withVerifiers|withVerifiers(kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>){}[0]
-
-        final object Companion { // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.Companion|null[0]
-            final fun of(com.ditchoom.quic.trust/LeafPins.AnyOf): com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly // com.ditchoom.quic.trust/QuicCertificateCheck.PinnedOnly.Companion.of|of(com.ditchoom.quic.trust.LeafPins.AnyOf){}[0]
-        }
-    }
-
-    final class Required : com.ditchoom.quic.trust/QuicCertificateCheck { // com.ditchoom.quic.trust/QuicCertificateCheck.Required|null[0]
-        final val pins // com.ditchoom.quic.trust/QuicCertificateCheck.Required.pins|{}pins[0]
-            final fun <get-pins>(): com.ditchoom.quic.trust/LeafPins // com.ditchoom.quic.trust/QuicCertificateCheck.Required.pins.<get-pins>|<get-pins>(){}[0]
-        final val roots // com.ditchoom.quic.trust/QuicCertificateCheck.Required.roots|{}roots[0]
-            final fun <get-roots>(): com.ditchoom.quic.trust/ServerRoots // com.ditchoom.quic.trust/QuicCertificateCheck.Required.roots.<get-roots>|<get-roots>(){}[0]
-        final val verifiers // com.ditchoom.quic.trust/QuicCertificateCheck.Required.verifiers|{}verifiers[0]
-            final fun <get-verifiers>(): kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> // com.ditchoom.quic.trust/QuicCertificateCheck.Required.verifiers.<get-verifiers>|<get-verifiers>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/QuicCertificateCheck.Required.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/QuicCertificateCheck.Required.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/QuicCertificateCheck.Required.toString|toString(){}[0]
-        final fun withPins(com.ditchoom.quic.trust/LeafPins): com.ditchoom.quic.trust/QuicCertificateCheck.Required // com.ditchoom.quic.trust/QuicCertificateCheck.Required.withPins|withPins(com.ditchoom.quic.trust.LeafPins){}[0]
-        final fun withRoots(com.ditchoom.transport.tls/ClientTrust): com.ditchoom.quic.trust/QuicCertificateCheck.Required // com.ditchoom.quic.trust/QuicCertificateCheck.Required.withRoots|withRoots(com.ditchoom.transport.tls.ClientTrust){}[0]
-        final fun withVerifiers(kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier>): com.ditchoom.quic.trust/QuicCertificateCheck.Required // com.ditchoom.quic.trust/QuicCertificateCheck.Required.withVerifiers|withVerifiers(kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>){}[0]
-
-        final object Companion { // com.ditchoom.quic.trust/QuicCertificateCheck.Required.Companion|null[0]
-            final val Default // com.ditchoom.quic.trust/QuicCertificateCheck.Required.Companion.Default|{}Default[0]
-                final fun <get-Default>(): com.ditchoom.quic.trust/QuicCertificateCheck.Required // com.ditchoom.quic.trust/QuicCertificateCheck.Required.Companion.Default.<get-Default>|<get-Default>(){}[0]
-        }
-    }
-
-    final class VerifiersOnly : com.ditchoom.quic.trust/QuicCertificateCheck { // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly|null[0]
-        final val verifiers // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.verifiers|{}verifiers[0]
-            final fun <get-verifiers>(): kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.verifiers.<get-verifiers>|<get-verifiers>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.toString|toString(){}[0]
-
-        final object Companion { // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.Companion|null[0]
-            final fun of(com.ditchoom.quic.trust/ServerCertVerifier, kotlin/Array<out com.ditchoom.quic.trust/ServerCertVerifier>...): com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly // com.ditchoom.quic.trust/QuicCertificateCheck.VerifiersOnly.Companion.of|of(com.ditchoom.quic.trust.ServerCertVerifier;kotlin.Array<out|com.ditchoom.quic.trust.ServerCertVerifier>...){}[0]
-        }
-    }
-
-    final object Skipped : com.ditchoom.quic.trust/QuicCertificateCheck { // com.ditchoom.quic.trust/QuicCertificateCheck.Skipped|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/QuicCertificateCheck.Skipped.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/QuicCertificateCheck.Skipped.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/QuicCertificateCheck.Skipped.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.quic.trust/ServerCertVerdict { // com.ditchoom.quic.trust/ServerCertVerdict|null[0]
-    final class Rejected : com.ditchoom.quic.trust/ServerCertVerdict { // com.ditchoom.quic.trust/ServerCertVerdict.Rejected|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.quic.trust/ServerCertVerdict.Rejected.<init>|<init>(kotlin.String){}[0]
-
-        final val reason // com.ditchoom.quic.trust/ServerCertVerdict.Rejected.reason|{}reason[0]
-            final fun <get-reason>(): kotlin/String // com.ditchoom.quic.trust/ServerCertVerdict.Rejected.reason.<get-reason>|<get-reason>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/ServerCertVerdict.Rejected.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/ServerCertVerdict.Rejected.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/ServerCertVerdict.Rejected.toString|toString(){}[0]
-    }
-
-    final object Trusted : com.ditchoom.quic.trust/ServerCertVerdict { // com.ditchoom.quic.trust/ServerCertVerdict.Trusted|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/ServerCertVerdict.Trusted.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/ServerCertVerdict.Trusted.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/ServerCertVerdict.Trusted.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.quic.trust/ServerRoots { // com.ditchoom.quic.trust/ServerRoots|null[0]
-    final class Anchors : com.ditchoom.quic.trust/ServerRoots { // com.ditchoom.quic.trust/ServerRoots.Anchors|null[0]
-        final val certificates // com.ditchoom.quic.trust/ServerRoots.Anchors.certificates|{}certificates[0]
-            final fun <get-certificates>(): kotlin.collections/List<kotlin/String> // com.ditchoom.quic.trust/ServerRoots.Anchors.certificates.<get-certificates>|<get-certificates>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/ServerRoots.Anchors.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/ServerRoots.Anchors.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/ServerRoots.Anchors.toString|toString(){}[0]
-    }
-
-    final object System : com.ditchoom.quic.trust/ServerRoots { // com.ditchoom.quic.trust/ServerRoots.System|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/ServerRoots.System.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/ServerRoots.System.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.trust/ServerRoots.System.toString|toString(){}[0]
     }
 }
 
@@ -3672,10 +3532,16 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
         }
 
         sealed interface Trust : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.Trust|null[0]
-            final object NoCertificate : com.ditchoom.quic/QuicRefusal.Option.Trust { // com.ditchoom.quic/QuicRefusal.Option.Trust.NoCertificate|null[0]
-                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.Trust.NoCertificate.equals|equals(kotlin.Any?){}[0]
-                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.Trust.NoCertificate.hashCode|hashCode(){}[0]
-                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.Trust.NoCertificate.toString|toString(){}[0]
+            final object NotBuiltYet : com.ditchoom.quic/QuicRefusal.Option.Trust { // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet.toString|toString(){}[0]
+            }
+
+            final object RootsNotRead : com.ditchoom.quic/QuicRefusal.Option.Trust { // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead.toString|toString(){}[0]
             }
         }
 
@@ -4517,7 +4383,7 @@ final class com.ditchoom.quic.session/SessionTrust { // com.ditchoom.quic.sessio
     final fun toString(): kotlin/String // com.ditchoom.quic.session/SessionTrust.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.quic.session/SessionTrust.Companion|null[0]
-        final fun of(com.ditchoom.address/Host, com.ditchoom.quic.trust/QuicCertificateCheck): com.ditchoom.quic.session/SessionTrust // com.ditchoom.quic.session/SessionTrust.Companion.of|of(com.ditchoom.address.Host;com.ditchoom.quic.trust.QuicCertificateCheck){}[0]
+        final fun of(com.ditchoom.address/Host, com.ditchoom.transport.tls/CertificateCheck, kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.quic.session/SessionTrust // com.ditchoom.quic.session/SessionTrust.Companion.of|of(com.ditchoom.address.Host;com.ditchoom.transport.tls.CertificateCheck;kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
     }
 }
 
@@ -4676,19 +4542,6 @@ final class com.ditchoom.quic.trust/PeerCertificate : kotlin/AutoCloseable { // 
     final fun renewAt(kotlin.time/Duration): kotlin.time/Instant // com.ditchoom.quic.trust/PeerCertificate.renewAt|renewAt(kotlin.time.Duration){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificate.toString|toString(){}[0]
     final suspend fun <#A1: kotlin/Any?> withIdentity(kotlin.coroutines/SuspendFunction1<com.ditchoom.transport.tls/TlsIdentity, #A1>): #A1 // com.ditchoom.quic.trust/PeerCertificate.withIdentity|withIdentity(kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.tls.TlsIdentity,0:0>){0§<kotlin.Any?>}[0]
-}
-
-final class com.ditchoom.quic.trust/PeerCertificateChain { // com.ditchoom.quic.trust/PeerCertificateChain|null[0]
-    constructor <init>(kotlin/String, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Instant) // com.ditchoom.quic.trust/PeerCertificateChain.<init>|<init>(kotlin.String;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Instant){}[0]
-
-    final val certificates // com.ditchoom.quic.trust/PeerCertificateChain.certificates|{}certificates[0]
-        final fun <get-certificates>(): kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.quic.trust/PeerCertificateChain.certificates.<get-certificates>|<get-certificates>(){}[0]
-    final val leaf // com.ditchoom.quic.trust/PeerCertificateChain.leaf|{}leaf[0]
-        final fun <get-leaf>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.quic.trust/PeerCertificateChain.leaf.<get-leaf>|<get-leaf>(){}[0]
-    final val now // com.ditchoom.quic.trust/PeerCertificateChain.now|{}now[0]
-        final fun <get-now>(): kotlin.time/Instant // com.ditchoom.quic.trust/PeerCertificateChain.now.<get-now>|<get-now>(){}[0]
-    final val serverName // com.ditchoom.quic.trust/PeerCertificateChain.serverName|{}serverName[0]
-        final fun <get-serverName>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateChain.serverName.<get-serverName>|<get-serverName>(){}[0]
 }
 
 final class com.ditchoom.quic.trust/PeerCertificateException : kotlin/Exception { // com.ditchoom.quic.trust/PeerCertificateException|null[0]
@@ -5317,7 +5170,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final val applicationProtocols // com.ditchoom.quic/QuicClientOptions.applicationProtocols|{}applicationProtocols[0]
         final fun <get-applicationProtocols>(): kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol> // com.ditchoom.quic/QuicClientOptions.applicationProtocols.<get-applicationProtocols>|<get-applicationProtocols>(){}[0]
     final val certificateCheck // com.ditchoom.quic/QuicClientOptions.certificateCheck|{}certificateCheck[0]
-        final fun <get-certificateCheck>(): com.ditchoom.quic.trust/QuicCertificateCheck // com.ditchoom.quic/QuicClientOptions.certificateCheck.<get-certificateCheck>|<get-certificateCheck>(){}[0]
+        final fun <get-certificateCheck>(): com.ditchoom.transport.tls/CertificateCheck // com.ditchoom.quic/QuicClientOptions.certificateCheck.<get-certificateCheck>|<get-certificateCheck>(){}[0]
     final val clientIdentity // com.ditchoom.quic/QuicClientOptions.clientIdentity|{}clientIdentity[0]
         final fun <get-clientIdentity>(): com.ditchoom.quic/QuicClientIdentity // com.ditchoom.quic/QuicClientOptions.clientIdentity.<get-clientIdentity>|<get-clientIdentity>(){}[0]
     final val closeLinger // com.ditchoom.quic/QuicClientOptions.closeLinger|{}closeLinger[0]
@@ -5354,6 +5207,8 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
         final fun <get-pmtuDiscovery>(): com.ditchoom.quic/PmtuDiscovery // com.ditchoom.quic/QuicClientOptions.pmtuDiscovery.<get-pmtuDiscovery>|<get-pmtuDiscovery>(){}[0]
     final val resumption // com.ditchoom.quic/QuicClientOptions.resumption|{}resumption[0]
         final fun <get-resumption>(): com.ditchoom.quic.session/QuicResumption // com.ditchoom.quic/QuicClientOptions.resumption.<get-resumption>|<get-resumption>(){}[0]
+    final val sessionHashes // com.ditchoom.quic/QuicClientOptions.sessionHashes|{}sessionHashes[0]
+        final fun <get-sessionHashes>(): kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash> // com.ditchoom.quic/QuicClientOptions.sessionHashes.<get-sessionHashes>|<get-sessionHashes>(){}[0]
     final val sessionStore // com.ditchoom.quic/QuicClientOptions.sessionStore|{}sessionStore[0]
         final fun <get-sessionStore>(): com.ditchoom.quic.session/QuicSessionStore // com.ditchoom.quic/QuicClientOptions.sessionStore.<get-sessionStore>|<get-sessionStore>(){}[0]
     final val standbyLink // com.ditchoom.quic/QuicClientOptions.standbyLink|{}standbyLink[0]
@@ -5369,7 +5224,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final fun withAbortCodes(com.ditchoom.quic/QuicAbortCodes): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withAbortCodes|withAbortCodes(com.ditchoom.quic.QuicAbortCodes){}[0]
     final fun withActiveConnectionIdLimit(kotlin/Long): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withActiveConnectionIdLimit|withActiveConnectionIdLimit(kotlin.Long){}[0]
     final fun withApplicationProtocols(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withApplicationProtocols|withApplicationProtocols(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
-    final fun withCertificateCheck(com.ditchoom.quic.trust/QuicCertificateCheck): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCertificateCheck|withCertificateCheck(com.ditchoom.quic.trust.QuicCertificateCheck){}[0]
+    final fun withCertificateCheck(com.ditchoom.transport.tls/CertificateCheck): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCertificateCheck|withCertificateCheck(com.ditchoom.transport.tls.CertificateCheck){}[0]
     final fun withClientIdentity(com.ditchoom.transport.tls/TlsIdentity): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withClientIdentity|withClientIdentity(com.ditchoom.transport.tls.TlsIdentity){}[0]
     final fun withCloseLinger(com.ditchoom.quic/QuicCloseLinger): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCloseLinger|withCloseLinger(com.ditchoom.quic.QuicCloseLinger){}[0]
     final fun withCongestionControl(com.ditchoom.quic.tuning/CongestionControl): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withCongestionControl|withCongestionControl(com.ditchoom.quic.tuning.CongestionControl){}[0]
@@ -5389,6 +5244,7 @@ final class com.ditchoom.quic/QuicClientOptions : com.ditchoom.quic/QuicOptions 
     final fun withPmtuDiscovery(com.ditchoom.quic/PmtuDiscovery): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withPmtuDiscovery|withPmtuDiscovery(com.ditchoom.quic.PmtuDiscovery){}[0]
     final fun withReplay(com.ditchoom.quic.trace/QuicTraceCapture): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withReplay|withReplay(com.ditchoom.quic.trace.QuicTraceCapture){}[0]
     final fun withResumption(com.ditchoom.quic.session/QuicResumption): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withResumption|withResumption(com.ditchoom.quic.session.QuicResumption){}[0]
+    final fun withSessionHashes(kotlin.collections/List<com.ditchoom.transport.tls/CertificateHash>): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withSessionHashes|withSessionHashes(kotlin.collections.List<com.ditchoom.transport.tls.CertificateHash>){}[0]
     final fun withSessionStore(com.ditchoom.quic.session/QuicSessionStore): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withSessionStore|withSessionStore(com.ditchoom.quic.session.QuicSessionStore){}[0]
     final fun withStandbyLink(com.ditchoom.network/StandbyLink): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withStandbyLink|withStandbyLink(com.ditchoom.network.StandbyLink){}[0]
     final fun withUdpBatching(com.ditchoom.quic.tuning/UdpBatching): com.ditchoom.quic/QuicClientOptions // com.ditchoom.quic/QuicClientOptions.withUdpBatching|withUdpBatching(com.ditchoom.quic.tuning.UdpBatching){}[0]

@@ -8,10 +8,10 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.forServer
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeout
@@ -35,7 +35,7 @@ class AndroidQuicLoopbackTests {
     private val testQuicOptions =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** Verify 127.0.0.2 is bindable (Linux/Android: yes by default for 127.0.0.0/8). */

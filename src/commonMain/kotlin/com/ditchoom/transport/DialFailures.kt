@@ -49,7 +49,7 @@ class Untrusted
     }
 
 /**
- * Why a peer's certificate was not trusted: its chain ([Chain]), a pinned key ([Key]) or certificate ([Pin]), or the TLS library's own check
+ * Why a peer's certificate was not trusted: its chain ([Chain]), a pinned key ([Key]) or certificate ([Hash]), or the TLS library's own check
  * during the handshake ([Alerted]).
  */
 sealed interface TrustFailure : RefusalEvidence.OurVerdict {
@@ -67,16 +67,16 @@ sealed interface TrustFailure : RefusalEvidence.OurVerdict {
         }
 
     /** A pinned leaf hash, or the W3C constraints on the pinned leaf, refused it as [failure] says. */
-    class Pin
+    class Hash
         @InternalSocketApi
         constructor(
             val failure: CertificateHashPinningFailure,
         ) : TrustFailure {
-            override fun equals(other: Any?): Boolean = other is Pin && failure == other.failure
+            override fun equals(other: Any?): Boolean = other is Hash && failure == other.failure
 
             override fun hashCode(): Int = failure.hashCode()
 
-            override fun toString(): String = "Pin($failure)"
+            override fun toString(): String = "Hash($failure)"
         }
 
     /**

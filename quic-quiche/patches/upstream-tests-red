@@ -14,3 +14,5 @@ tests::skip_ping_ack_while_closing_in_early_data::cc_algorithm_name_1___cubic__	
 tests::skip_ping_ack_while_closing_in_early_data::cc_algorithm_name_2___bbr2_gcongestion__	0025-closing-sends-no-probes.patch	as above	as above
 tests::stream_empty_fin_is_retransmitted::cc_algorithm_name_1___cubic__::fin_with_data_1_true	0069-pto-probes.patch	the end is sent once more after the one probe that carried it was lost	the second probe carried it too and arrived: nothing is left to send
 tests::stream_empty_fin_is_retransmitted::cc_algorithm_name_2___bbr2_gcongestion__::fin_with_data_1_true	0069-pto-probes.patch	as above	as above
+tests::verify_custom_root	0135-common-name-is-no-server-name.patch	a certificate whose common name is the server's, and that has no alternative name, passes the check	it names no server (RFC 9525 section 2)
+tests::verify_client_invalid	0135-common-name-is-no-server-name.patch	as above: the client accepts its server and is refused itself	as above: the client refuses first

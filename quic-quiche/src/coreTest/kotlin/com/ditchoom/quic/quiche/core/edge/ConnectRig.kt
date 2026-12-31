@@ -11,12 +11,12 @@ import com.ditchoom.quic.quiche.HandshakeBudget
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.describe
 import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
-import com.ditchoom.quic.trust.PeerCertificateChain
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.tls.PeerCertificateChain
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds

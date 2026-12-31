@@ -16,15 +16,11 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerRoots
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
@@ -40,13 +36,14 @@ import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.DialedWebTransport
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportEngine
-import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOptions
-import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.holds
+import com.ditchoom.webtransport.sessionNotOpened
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlin.time.Duration
@@ -61,7 +58,7 @@ public class Http3WebTransportOptions private constructor(
     public val headers: Fields,
     /**
      * How long the server's answer may take once the request was sent, in all: fifteen seconds by default. Past it the connect answers
-     * [WebTransportFailure.ConnectDeadlinePassed]. [Deadline.UntilClosed] waits for as long as the connection is open.
+     * [SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed]. [Deadline.UntilClosed] waits for as long as the connection is open.
      */
     public val answerWait: Deadline,
     /** What the session's connection holds for it. */
@@ -110,7 +107,7 @@ public class Http3WebTransport(
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport, Failure> =
+    ): Outcome<DialedWebTransport, SessionNotOpened> =
         // A dial whose caller leaves while the server has not answered takes its connection with it.
         heldUntilReturned(release = { val _ = it.close(Shutdown.Immediate) }) { hold: Holding<Http3Connection> ->
             owner
@@ -130,7 +127,7 @@ public class Http3WebTransport(
                             { Outcome.failed(it).also { val _ = connection.close(Shutdown.Graceful()) } },
                         )
                     },
-                    { Outcome.failed(it) },
+                    { Outcome.failed(sessionNotOpened(it)) },
                 )
         }
 
@@ -164,7 +161,7 @@ public class Http3WebTransport(
  * This connection as the engine that opens sessions on it, for an app that wants several on one: the connection was made with
  * [WebTransportUse.On] and stays its owner's, and each session belongs to the owner it was opened on. The host of a session's URL is what the server is
  * asked for; who the server is was settled when the connection was made, so pinned hashes in the options are refused
- * ([WebTransportFailure.PinsAfterTheHandshake]), and the connect's config has nothing left to say.
+ * ([SessionNotOpened.BadSetup.PinsAfterTheHandshake]), and the connect's config has nothing left to say.
  */
 @ExperimentalHttpApi
 public fun Http3Connection.webTransportEngine(): WebTransportEngine = HeldHttp3WebTransport(this)
@@ -179,11 +176,11 @@ private class HeldHttp3WebTransport(
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport, Failure> {
+    ): Outcome<DialedWebTransport, SessionNotOpened> {
         if (options.serverCertificateHashes.isNotEmpty()) {
-            return Outcome.failed(WebTransportRejected(WebTransportFailure.PinsAfterTheHandshake))
+            return Outcome.failed(SessionNotOpened.BadSetup.PinsAfterTheHandshake)
         }
-        owner.refusal()?.let { return Outcome.failed(it) }
+        owner.refusal()?.let { return Outcome.failed(SessionNotOpened.NoConnection(it)) }
         return connection.sessionTo(url, options, Http3WebTransportOptions.Default).fold(
             { session ->
                 owner.holds(
@@ -245,7 +242,7 @@ private suspend fun Http3Connection.sessionTo(
     url: Url.Https,
     options: WebTransportOptions,
     http3: Http3WebTransportOptions,
-): Outcome<Http3WebTransportSession, Failure> =
+): Outcome<Http3WebTransportSession, SessionNotOpened> =
     connectWebTransport(
         WebTransportRequest(
             authority = url.origin.authority,
@@ -257,29 +254,18 @@ private suspend fun Http3Connection.sessionTo(
     )
 
 /**
- * [quicOptions] checking the hashes these options name, as W3C's `serverCertificateHashes` are: with the system's roots, or no check but the
- * app's own verifiers, the hashes alone decide. A QUIC check with pins of its own accepts these beside them, and one with roots the app chose
- * checks its chain as well.
+ * [quicOptions] checking the hashes these options name, as W3C's `serverCertificateHashes` are. Beside the default check, or none, the hashes
+ * alone decide. A check of the app's own has to pass as well.
  */
-internal fun WebTransportOptions.on(quicOptions: QuicClientOptions): QuicClientOptions =
-    when (val made = LeafPins.AnyOf.of(serverCertificateHashes)) {
-        LeafPins.AnyOf.Made.Empty -> quicOptions
-        is LeafPins.AnyOf.Made.Ok -> quicOptions.withCertificateCheck(quicOptions.certificateCheck.pinning(made.pins))
+@OptIn(InsecureTlsApi::class, InternalQuicApi::class)
+internal fun WebTransportOptions.on(quicOptions: QuicClientOptions): QuicClientOptions {
+    val hashes = serverCertificateHashes
+    if (hashes.isEmpty()) return quicOptions
+    return when (quicOptions.certificateCheck) {
+        CertificateCheck.Required.Default, CertificateCheck.Skipped ->
+            quicOptions.withCertificateCheck(
+                CertificateCheck.ShortLivedCertificate.of(hashes.first(), *hashes.drop(1).toTypedArray()),
+            )
+        else -> quicOptions.withSessionHashes(hashes)
     }
-
-@OptIn(InsecureTlsApi::class)
-private fun QuicCertificateCheck.pinning(session: LeafPins.AnyOf): QuicCertificateCheck =
-    when (this) {
-        QuicCertificateCheck.Skipped -> QuicCertificateCheck.PinnedOnly.of(session)
-        is QuicCertificateCheck.VerifiersOnly -> QuicCertificateCheck.PinnedOnly.of(session).withVerifiers(verifiers)
-        is QuicCertificateCheck.PinnedOnly -> QuicCertificateCheck.PinnedOnly.of(pins.plus(session.hashes)).withVerifiers(verifiers)
-        is QuicCertificateCheck.Required ->
-            when (val own = pins) {
-                is LeafPins.AnyOf -> withPins(own.plus(session.hashes))
-                LeafPins.None ->
-                    when (roots) {
-                        ServerRoots.System -> QuicCertificateCheck.PinnedOnly.of(session).withVerifiers(verifiers)
-                        is ServerRoots.Anchors -> withPins(session)
-                    }
-            }
-    }
+}

@@ -6,7 +6,7 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ abstract class QuicConnectCancelTestSuite {
 
     private val options =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** What one attempt saw of the connect. */

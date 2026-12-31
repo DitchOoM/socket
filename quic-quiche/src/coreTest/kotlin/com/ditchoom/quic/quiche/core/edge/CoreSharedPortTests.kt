@@ -40,11 +40,11 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.Unclaimed
@@ -250,7 +250,7 @@ class CoreSharedPortTests {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
         /** A STUN Binding request (RFC 8489): type 0x0001, no attributes, the magic cookie, a 12-byte transaction id. */

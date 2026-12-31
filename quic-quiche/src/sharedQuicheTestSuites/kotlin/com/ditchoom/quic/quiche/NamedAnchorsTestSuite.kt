@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicClientOptions
@@ -18,17 +19,18 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.PtoRule
 import com.ditchoom.quic.quiche.core.edge.buildClientConfig
 import com.ditchoom.quic.quiche.core.edge.configureServer
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.udp.encodeToNative
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * The authorities an endpoint's options name are all it trusts, while a file this process's `SSL_CERT_FILE` names vouches for
@@ -59,14 +61,19 @@ abstract class NamedAnchorsTestSuite {
         Identity(fileWith("other.crt", TrustTestMaterial.OTHER_CERT), fileWith("other.key", TrustTestMaterial.OTHER_KEY))
     }
 
-    protected val options: QuicClientOptions = migrationSimOptions().withCertificateCheck(QuicCertificateCheck.Required.Default)
+    protected val options: QuicClientOptions = migrationSimOptions().withCertificateCheck(CertificateCheck.Required.Default)
     protected val namingOne: QuicClientOptions =
         options.withCertificateCheck(
-            QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer())),
+            CertificateCheck.Required.Default.withRoots(
+                TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") },
+            ),
         )
 
     /** A server that asks its clients for a certificate of the authority the client above names. */
-    private val asks: ClientAuth = ClientAuth.Optional(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+    private val asks: ClientAuth =
+        ClientAuth.Optional(
+            TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") },
+        )
 
     /** What an endpoint's completed handshake says of its peer's certificate, or the alert it ended the handshake with. */
     protected sealed interface Seen {
@@ -125,7 +132,7 @@ abstract class NamedAnchorsTestSuite {
     @Test
     fun aRequiredListenerIssuesNoTicketEvenToATrustedClient() =
         whileTheDefaultFileVouchesForTheOther {
-            val required = ClientAuth.Required(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+            val required = ClientAuth.Required(TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") })
             val optionalPair = handshake(namingOne, named, asks, listOf(named))
             val requiredPair = handshake(namingOne, named, required, listOf(named))
             assertEquals(Seen.PeerWithCertificate, optionalPair.server)

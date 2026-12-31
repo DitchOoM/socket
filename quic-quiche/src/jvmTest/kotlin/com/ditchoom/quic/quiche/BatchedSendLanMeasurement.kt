@@ -27,11 +27,11 @@ import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -360,7 +360,7 @@ class BatchedSendLanMeasurement {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .withMigration(ClientMigration.Never)
                 .withFlowControl(

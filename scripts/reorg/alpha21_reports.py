@@ -27,7 +27,7 @@ ROWS = {
     "C4": "abort(QuicError): a QUIC error is no app code",
     "C5": "is TransportFailure.X: the cause of an end, or the reason of an open?",
     "C6": "servers with 0-RTT: the handler moves to acceptEachEarly",
-    "C7": "LeafPins, ServerRoots, withHttp3Check, TlsDemand, ClientTrust.Anchors: another value, or an Outcome",
+    "C7": "LeafPins, ServerRoots, withHttp3Check, TlsDemand, ClientTrust.Anchors, VerifiersOnly: another value, an Outcome, or a marker",
     "C8": "WebTransportFailure, WebTransportRejected: two types come out of one",
     "C9": "NotSent(why), NoResponse(why) made here: choose the case",
 }
@@ -96,12 +96,13 @@ REPORTS = {
     "C5": scan(r"\bis\s+(?:[\w.]*\.)?TransportFailure\.\w+", lambda m: f"{m.group(0)}: about an open (a case of NotOpened) or the cause of an end (End.Lost.cause)?"),
     "C6": scan(r"ServerEarlyData|\.withEarlyData\s*\(", "0-RTT on a server: the handler moves to acceptEachEarly on an EarlyQuicConnection"),
     "C7": scan(
-        r"(?<![\w$])(?:LeafPins|ServerRoots|withHttp3Check|TlsDemand|ClientTrust\.Anchors)(?![\w$])",
+        r"(?<![\w$])(?:LeafPins|ServerRoots|withHttp3Check|TlsDemand|ClientTrust\.Anchors|(?<=CertificateCheck\.)VerifiersOnly(?=\.of))(?![\w$])",
         lambda m: {
             "LeafPins": "LeafPins: the pin is another value now (KeyPins of a key, or ShortLivedCertificate for a hash)",
             "ServerRoots": "ServerRoots: gone, it is TrustedRoots",
             "withHttp3Check": "withHttp3Check: gone; withTls holds for all versions",
             "TlsDemand": "TlsDemand.AnyName and .Http3Check are gone",
+            "VerifiersOnly": "VerifiersOnly needs @OptIn(InsecureTlsApi::class): nothing but the app's code checks the server",
             "ClientTrust.Anchors": "ClientTrust.Anchors(pem) is TrustedRoots.only(pem), which answers an Outcome",
         }[m.group(0)],
     ),

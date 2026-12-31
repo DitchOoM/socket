@@ -17,9 +17,9 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -41,7 +41,7 @@ class StreamWriteProgressVirtualTests {
     private fun options() =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withKeepAlive((KeepAlivePolicy.Every.of(5.seconds) as KeepAlivePolicy.Every.Made.Ok).policy)
             .withPmtuDiscovery(PmtuDiscovery.Off)

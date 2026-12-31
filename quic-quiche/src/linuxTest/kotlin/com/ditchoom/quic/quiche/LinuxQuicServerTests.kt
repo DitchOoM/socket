@@ -56,7 +56,7 @@ class LinuxQuicServerTests : QuicServerTestSuite() {
 
     override fun localhostCertPem() = readFileText(certPath("localhost.crt"))
 
-    override fun unrelatedCaPem() = readFileText(certPath("cert.crt"))
+    override fun unrelatedCaPem() = readFileText(certPath("client-a.crt"))
 
     // Native targets compile quiche via cinterop — wrapTestBody stays
     // default (pass-through), no UnsatisfiedLinkError skip needed.

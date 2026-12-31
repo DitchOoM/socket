@@ -35,20 +35,20 @@ internal object NodeIdentity {
     }
 
     /**
-     * A client's secure context holding [identity] and, when given, [roots] as the CAs it trusts; Node's own roots otherwise. It speaks
+     * A client's secure context holding [identity]; [trusting] sets the CAs it trusts, Node's own where it sets none. It speaks
      * [clientCertificateMinimumTlsVersion] or newer.
      * Throws [TransportFailure.Tls.IdentityUnusable] for an identity Node cannot use: this is where a wrong password, a key that is not the
      * certificate's, or text that is not PEM is found, once, instead of at every handshake.
      */
     fun context(
         identity: TlsIdentity,
-        roots: Array<String>?,
+        trusting: (dynamic) -> Unit,
     ): dynamic {
         val options: dynamic = js("({})")
         applyTo(identity, options)
         refuseRenegotiation(options)
         stateMinimumTlsVersion(options, clientCertificateMinimumTlsVersion)
-        if (roots != null) options.ca = roots
+        trusting(options)
         try {
             return nodeModule("tls").createSecureContext(options)
         } catch (e: Throwable) {
@@ -85,8 +85,9 @@ internal fun refuseRenegotiation(options: dynamic) {
 }
 
 /**
- * A client certificate is offered only over TLS 1.3. There Node answers the server's Finished, the last of its proof, and judges the chain and the
- * name ([NodeServerCheck]) in the same turn, before the client's own flight is written: a server that is refused is sent no certificate.
+ * A client certificate is offered only over TLS 1.3. There Node answers the server's Finished, the last of its proof, and all but a
+ * verifier that suspends is asked ([NodeServerCheck]) in the same turn, before the client's own flight is written: a server refused then is sent
+ * no certificate. While a verifier is suspended the flight goes out, so a server it refuses has seen the certificate.
  */
 internal val clientCertificateMinimumTlsVersion: MinimumTlsVersion = MinimumTlsVersion.Tls13
 

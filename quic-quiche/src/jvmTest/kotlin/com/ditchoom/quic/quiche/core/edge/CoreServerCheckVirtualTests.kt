@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
@@ -30,10 +32,10 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.session.SessionTrust
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,11 +58,11 @@ class CoreServerCheckVirtualTests {
     private fun options(verdict: ServerCertVerdict) =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withSessionStore(QuicSessionStore.NotKept)
-            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(ChangingVerifier(RecordingVerifier(verdict))))
+            .withCertificateCheck(CertificateCheck.VerifiersOnly.of(ChangingVerifier(RecordingVerifier(verdict))))
 
     @Test
     fun anEarlyDataBlockThatRunsAfterTheHandshakeNeverRunsForAServerThatFailsItsCheck() =
@@ -101,7 +103,7 @@ class CoreServerCheckVirtualTests {
             val refusing =
                 options(
                     REJECTED,
-                ).withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(ChangingVerifier(slow))).withResumption(early(ticket) {})
+                ).withCertificateCheck(CertificateCheck.VerifiersOnly.of(ChangingVerifier(slow))).withResumption(early(ticket) {})
             val client = pair.reconnect(refusing)
             assertIs<Offer.Offered>(client.offer, "quiche took the ticket: the request goes as 0-RTT")
             val connect = connectOf(client, refusing)
@@ -145,7 +147,7 @@ class CoreServerCheckVirtualTests {
                 options(
                     TRUSTED,
                 ).withCertificateCheck(
-                    QuicCertificateCheck.VerifiersOnly.of(ChangingVerifier(verifier)),
+                    CertificateCheck.VerifiersOnly.of(ChangingVerifier(verifier)),
                 ).withResumption(QuicResumption.Resume(ticket))
             val client = pair.reconnect(resumed)
             val connect = connectOf(client, resumed)
@@ -241,7 +243,7 @@ class CoreServerCheckVirtualTests {
         QuicSessionTicket.issued(
             text("not a ticket"),
             ApplicationProtocol("test"),
-            SessionTrust.of(Host("localhost"), options(TRUSTED).certificateCheck),
+            SessionTrust.of(Host("localhost"), options(TRUSTED).certificateCheck, emptyList()),
         )
 
     /**

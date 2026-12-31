@@ -219,6 +219,7 @@ class CoreOptionRefusalTests {
             )
         val honoured =
             setOf(
+                "sessionHashes",
                 "applicationProtocols",
                 "flowControl",
                 "congestionControl",

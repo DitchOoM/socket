@@ -28,8 +28,8 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -296,7 +296,7 @@ class ReadMemoryAtRestVirtualTests {
         val OPTIONS =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withPmtuDiscovery(PmtuDiscovery.Off)
                 .withIncomingStreams(IncomingStreams.Accept())
 

@@ -21,9 +21,9 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
@@ -50,7 +50,7 @@ class AndroidCoreStreamReadMemorySoakTests {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(5.minutes) as IdleTimeout.After.Made.Ok).timeout)
 
     @After

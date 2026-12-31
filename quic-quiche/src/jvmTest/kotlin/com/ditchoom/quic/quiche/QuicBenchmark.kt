@@ -26,7 +26,6 @@ import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -40,6 +39,7 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -88,7 +88,7 @@ fun main(args: Array<String>) {
     val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("bench")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(ClientMigration.Never)
             .withFlowControl(

@@ -49,6 +49,13 @@ val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.D
 connectTcp(Dial("printer.local", 8443), anyName) { }
 ```
 
+## A client certificate and the check of the server
+
+A client that shows a certificate (`TlsConfig.withClientIdentity`) tells the server who it is, so it goes out only once the server has passed the
+whole `CertificateCheck`. **Node.js has one exception.** Node finishes the handshake before a verifier that suspends has answered: a server that such a
+verifier refuses has already seen the client's certificate, and so the name in it, but never the private key or any data. A verifier that answers
+without suspending, the chain, the name, the pins and the hashes are all asked in time. See [Node.js](./tls-support-matrix#nodejs).
+
 ## Platform Implementations
 
 | Platform | TLS Implementation |

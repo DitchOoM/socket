@@ -2,15 +2,15 @@
 # app chose, or is about something else than a server's certificate. One that hands an insecure choice to its caller carries the marker itself.
 http-quic/src/commonMain/kotlin/com/ditchoom/http/quic/Http3Settings.kt|1|reads the app's check for TCP, and says the same one in QUIC's words or none at all
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/Http3WebTransport.kt|1|reads the app's check, and makes it stricter by a session's pins
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/CertificateCheckParts.kt|3|reads the app's check: which verifiers, pins and roots it has
+quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/CertificateCheckParts.kt|4|reads the app's check: which verifiers, pins and roots it has
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/QuicConfigApplicator.kt|1|reads the app's check: whether BoringSSL checks the chain in the handshake
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PeerVerification.kt|1|reads the app's check: who checks the server, or that nobody does
-quic/src/commonMain/kotlin/com/ditchoom/quic/session/SessionTrust.kt|1|reads the app's check: a fingerprint of it for a session ticket
+quic/src/commonMain/kotlin/com/ditchoom/quic/session/SessionTrust.kt|2|reads the app's check: a fingerprint of it for a session ticket
 src/commonMain/kotlin/com/ditchoom/transport/PeerProof.kt|1|reads the app's check: a name that nothing checked is no proof
 tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/ServerJudge.kt|4|reads the app's check: what Network.framework is told to check, and makes the rest of it in the handshake
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|1|reads the app's check: compares the name unless it says not to
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|1|a server that checks its clients' chains: a client's certificate names no host
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerCheck.kt|1|reads the app's check: compares the name unless it says not to
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerCheck.kt|2|reads the app's check: makes every part of it before the app has the connection, and says which verifiers it asks
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/ServerCheckManager.kt|2|reads the app's check: makes every part of it in the handshake
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|1|reads the app's check: one that asks a verifier has a context of its own
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ChecksBuilt.kt|2|reads the app's check: whether it looks at the server at all, and whether this platform's TLS can make it

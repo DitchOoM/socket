@@ -84,7 +84,10 @@ internal expect fun loadTrustAnchors(
     bufferFactory: BufferFactory,
 )
 
-/** Loads [pems], the anchors an app named, and no others. What quiche cannot read is refused ([QuicRefusal.Option.Trust.NoCertificate]). */
+/**
+ * Loads [pems], the authorities an app named, and no others. One that BoringSSL cannot read, though it was an authority when the roots were
+ * made, is refused ([QuicRefusal.Option.Trust.RootsNotRead]).
+ */
 internal expect fun loadNamedAnchors(
     api: QuicheApi,
     config: QuicheConfig,

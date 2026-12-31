@@ -44,9 +44,9 @@ import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +87,7 @@ class CoreEarlyDataServerTests {
     private val clientOptions =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(ClientMigration.Never)
 

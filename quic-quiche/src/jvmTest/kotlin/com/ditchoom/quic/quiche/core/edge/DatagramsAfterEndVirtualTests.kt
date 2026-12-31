@@ -23,8 +23,8 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -46,7 +46,7 @@ class DatagramsAfterEndVirtualTests {
     private fun options(idle: IdleTimeout = (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout) =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout(idle)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(

@@ -18,19 +18,17 @@ import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.OfferNotTaken
 import com.ditchoom.webtransport.WebTransportAnswer
-import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOffer
 import com.ditchoom.webtransport.WebTransportOrigin
 import com.ditchoom.webtransport.WebTransportProtocol
-import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportServerSession
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -59,16 +57,16 @@ internal class Http3WebTransportOffer(
     override suspend fun <R> accept(
         answer: WebTransportAnswer,
         block: @IoDsl suspend WebTransportServerSession.() -> R,
-    ): Outcome<R, Failure> {
+    ): Outcome<R, OfferNotTaken> {
         val chosen =
             when (val sub = answer.protocol) {
                 WebTransportProtocol.None -> emptyList()
                 is WebTransportProtocol.Chosen -> {
-                    if (sub.name !in offeredProtocols) return notAnswered(WebTransportFailure.Offer.ProtocolNotOffered(sub.name))
+                    if (sub.name !in offeredProtocols) return notAnswered(OfferNotTaken.ProtocolNotOffered(sub.name))
                     when (val encoded = WebTransportProtocols.encodeChosen(sub.name)) {
                         is ProtocolEncoding.Encoded -> listOf(QpackHeaderField(WebTransportProtocols.PROTOCOL_FIELD, encoded.value))
                         ProtocolEncoding.NothingToOffer, is ProtocolEncoding.Unencodable ->
-                            return notAnswered(WebTransportFailure.Offer.ProtocolNotOffered(sub.name))
+                            return notAnswered(OfferNotTaken.ProtocolNotOffered(sub.name))
                     }
                 }
             }
@@ -76,17 +74,17 @@ internal class Http3WebTransportOffer(
             try {
                 connect.encode(listOf(QpackHeaderField(":status", "200")) + chosen + answer.headers.toQpack())
             } catch (unsendable: Http3StreamException) {
-                return notAnswered(WebTransportFailure.Offer.AnswerNotSendable(PlatformDetail.Text(unsendable.violation.describe())))
+                return notAnswered(OfferNotTaken.AnswerNotSendable(PlatformDetail.Text(unsendable.violation.describe())))
             }
         if (!answered.compareAndSet(OPEN, ANSWERED)) {
             section.release()
-            return notAnswered(WebTransportFailure.Offer.AlreadyAnswered)
+            return notAnswered(OfferNotTaken.AlreadyAnswered)
         }
         // Registered before the 2xx goes out: a datagram the client sends on receiving it is already routed to the session.
         val datagrams = connect.registerDatagrams()
         when (val written = connect.write(section, SendEnd.More)) {
             HeadWrite.Written -> Unit
-            is HeadWrite.Refused -> return notAnswered(WebTransportFailure.Offer.ClientGone(written.failure.clientsEnd()))
+            is HeadWrite.Refused -> return notAnswered(OfferNotTaken.ClientGone(written.failure.clientsEnd()))
         }
         connect.core.tell { SessionOpened(it, H3Role.Server, connect.version, answer.protocol) }
         val session = Http3ServerSession(connect.core, answer.protocol, datagrams)
@@ -95,12 +93,12 @@ internal class Http3WebTransportOffer(
         return run.after { Outcome.ok(it) }
     }
 
-    override suspend fun refuse(status: Status): Outcome<Unit, Failure> {
-        if (status.code !in 400..599) return notAnswered(WebTransportFailure.Offer.NotAnErrorStatus(status))
+    override suspend fun refuse(status: Status): Outcome<Unit, OfferNotTaken> {
+        if (status.code !in 400..599) return notAnswered(OfferNotTaken.NotAnErrorStatus(status))
         val section = connect.encode(listOf(QpackHeaderField(":status", status.code.toString())))
         if (!answered.compareAndSet(OPEN, ANSWERED)) {
             section.release()
-            return notAnswered(WebTransportFailure.Offer.AlreadyAnswered)
+            return notAnswered(OfferNotTaken.AlreadyAnswered)
         }
         return when (val written = connect.write(section, SendEnd.Finish)) {
             HeadWrite.Written -> {
@@ -108,11 +106,11 @@ internal class Http3WebTransportOffer(
                 connect.notEstablished()
                 Outcome.Ok
             }
-            is HeadWrite.Refused -> notAnswered(WebTransportFailure.Offer.ClientGone(written.failure.clientsEnd()))
+            is HeadWrite.Refused -> notAnswered(OfferNotTaken.ClientGone(written.failure.clientsEnd()))
         }
     }
 
-    private fun notAnswered(why: WebTransportFailure.Offer): Outcome<Nothing, Failure> = Outcome.failed(WebTransportRejected(why))
+    private fun notAnswered(why: OfferNotTaken): Outcome<Nothing, OfferNotTaken> = Outcome.failed(why)
 
     override fun toString(): String = "WebTransportOffer($authority$path)"
 

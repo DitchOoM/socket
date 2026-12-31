@@ -2,7 +2,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.quiche.core.edge.refuse
+import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.transport.tls.X509PinFields
 import com.ditchoom.transport.tls.parsePinnedLeafFieldsJvm
 
@@ -15,8 +17,9 @@ internal actual fun platformChainTrust(options: QuicClientOptions): PlatformChai
         RootsAsked.NoChain -> PlatformChainTrust.InHandshake
         is RootsAsked.Checked ->
             when (asked.roots) {
-                is ServerRoots.Anchors -> PlatformChainTrust.InHandshake
-                ServerRoots.System ->
+                is TrustedRoots.Only -> PlatformChainTrust.InHandshake
+                is TrustedRoots.SystemAnd -> refuse(QuicRefusal.Option.Trust.NotBuiltYet)
+                TrustedRoots.System ->
                     when (val trust = systemTrust) {
                         is SystemTrust.Roots -> PlatformChainTrust.InHandshake
                         is SystemTrust.Judge -> trust.check

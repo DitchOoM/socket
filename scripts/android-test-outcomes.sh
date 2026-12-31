@@ -56,7 +56,7 @@ modules_with_instrumented_tests() {
 ANDROID_QUIC_SHARD_MODULE="quic-quiche"
 ANDROID_QUIC_SHARDS="quic-device quic-core quic-edge-0 quic-edge-1 quic-edge-2 quic-edge-3 quic-edge-4 quic-edge-5 quic-edge-6 quic-edge-7"
 ANDROID_EDGE_SHARD_COUNT=8
-ANDROID_REST_SHARDS="rest-http rest-wire rest-other"
+ANDROID_REST_SHARDS="rest-http rest-wire rest-websocket rest-other"
 ANDROID_QUIC_CORE_PACKAGE="com.ditchoom.quic.quiche.core"
 ANDROID_QUIC_EDGE_PACKAGE="com.ditchoom.quic.quiche.core.edge"
 
@@ -79,16 +79,19 @@ is_rest_shard() {
   case " $ANDROID_REST_SHARDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac
 }
 
-# The modules the first two thirds of `rest` run, by name: the application layer of HTTP, and the wire formats (HTTP/1.1, 2 and 3, WebSocket). They are
-# the heavy ones: about half of `rest`'s test time on the emulator. rest-other is every module that is neither, so a new module is in some
-# third without anyone adding it to a list.
+# The modules the named parts of `rest` run: the application layer of HTTP, the wire formats (HTTP/1.1, 2 and 3), and WebSocket. They are
+# the heavy ones: about half of `rest`'s test time on the emulator. rest-other is every module that is in none, so a new module is in some
+# part without anyone adding it to a list.
 ANDROID_REST_HTTP_MODULES="http http-core http-json http-quic http-testkit http-tunnel http-tunnel-testkit"
-ANDROID_REST_WIRE_MODULES="http1 http1-testkit http2 http2-testkit http3 websocket"
+ANDROID_REST_WIRE_MODULES="http1 http1-testkit http2 http2-testkit http3"
+# Alone: its conformance tables take 5.5 of a 16-minute limit on API 29, and rest-wire with them missed it by 3 s (CI run 53007376118).
+ANDROID_REST_WEBSOCKET_MODULES="websocket"
 
 # The shard of `rest` that runs module $1 ("." is the root project).
 rest_shard_of_module() {
   case " $ANDROID_REST_HTTP_MODULES " in *" $1 "*) echo rest-http; return ;; esac
   case " $ANDROID_REST_WIRE_MODULES " in *" $1 "*) echo rest-wire; return ;; esac
+  case " $ANDROID_REST_WEBSOCKET_MODULES " in *" $1 "*) echo rest-websocket; return ;; esac
   echo rest-other
 }
 
@@ -122,8 +125,8 @@ modules_of_shard() {
   esac
 }
 
-# The Gradle tasks shard $1 runs, one word each: its connected-test tasks, less the quiche module's for `rest`. The first two thirds of `rest`
-# run the connected task of each of their modules; the third is the aggregate task less theirs and the quiche module's, so it is every other
+# The Gradle tasks shard $1 runs, one word each: its connected-test tasks, less the quiche module's for `rest`. The named parts of `rest`
+# run the connected task of each of their modules; rest-other is the aggregate task less theirs and the quiche module's, so it is every other
 # module's, those a later commit adds included.
 shard_gradle_tasks() {
   local module
@@ -132,9 +135,10 @@ shard_gradle_tasks() {
       echo ":quic-quiche:connectedAndroidTest" ;;
     rest-http) for module in $ANDROID_REST_HTTP_MODULES; do echo ":${module}:connectedAndroidTest"; done ;;
     rest-wire) for module in $ANDROID_REST_WIRE_MODULES; do echo ":${module}:connectedAndroidTest"; done ;;
+    rest-websocket) for module in $ANDROID_REST_WEBSOCKET_MODULES; do echo ":${module}:connectedAndroidTest"; done ;;
     rest-other)
       echo "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest"
-      for module in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES; do
+      for module in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES $ANDROID_REST_WEBSOCKET_MODULES; do
         echo "-x :${module}:connectedAndroidTest -x :${module}:connectedDebugAndroidTest"
       done ;;
     rest) echo "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" ;;

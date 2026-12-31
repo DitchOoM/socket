@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.tcp.linux.OPENSSL_init_ssl
 import com.ditchoom.tcp.linux.SSL_CTX
@@ -29,7 +30,7 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
@@ -138,10 +139,11 @@ internal class LinuxServerTls private constructor(
                 }
             val used =
                 when (trust) {
-                    ClientTrust.System -> systemTrust(context)
+                    TrustedRoots.System -> systemTrust(context)
                     // Only these certificates: the store is replaced, the host's trust is never read.
-                    is ClientTrust.Anchors -> {
-                        val read = trust.pem.withNativeAddress { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
+                    is TrustedRoots.Only -> {
+                        val certificates = trust.certificates.joinToString("").toReadBuffer()
+                        val read = certificates.withNativeAddress { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
                         if (read == 0) {
                             throw TransportException(
                                 TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
@@ -149,6 +151,7 @@ internal class LinuxServerTls private constructor(
                         }
                         TrustStoreUsed.SuppliedAnchors
                     }
+                    is TrustedRoots.SystemAnd -> throw TransportException(TlsFault.NotBuiltYet)
                 }
             ssl_ctx_ask_for_client_certificate(context, if (required) 1 else 0)
             return used

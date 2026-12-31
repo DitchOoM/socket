@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.BindTo
@@ -24,14 +26,13 @@ import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -53,7 +54,7 @@ class CoreServerClosesAfterHandshakeTests {
         recordedBlocking {
             mint().use { served ->
                 closingAtOnce(served) { listener ->
-                    val pinned = options.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(served.hash)))
+                    val pinned = options.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(served.hash))
                     val client = connected(connect(listener.port.number, pinned))
                     val end = withTimeout(WAIT) { client.awaitQuicEnd() }
                     assertEquals<QuicConnectionEnd>(
@@ -89,7 +90,7 @@ class CoreServerClosesAfterHandshakeTests {
                         connected(
                             connect(
                                 listener.port.number,
-                                options.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(checking)).withReplay(seen.capture),
+                                options.withCertificateCheck(CertificateCheck.VerifiersOnly.of(checking)).withReplay(seen.capture),
                             ),
                         )
                     assertIs<QuicConnectionLife.Ended>(client.life(), "the server's close landed while it was being checked")
@@ -146,7 +147,7 @@ class CoreServerClosesAfterHandshakeTests {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

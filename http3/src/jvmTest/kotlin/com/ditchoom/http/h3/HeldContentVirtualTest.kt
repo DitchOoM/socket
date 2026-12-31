@@ -47,13 +47,13 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -83,7 +83,7 @@ class HeldContentVirtualTest {
     ): QuicClientOptions =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())

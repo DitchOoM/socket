@@ -35,7 +35,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
@@ -43,8 +42,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.connectWebTransport
@@ -74,7 +73,7 @@ class WebTransportOwnerVirtualTest {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
@@ -175,10 +174,8 @@ class WebTransportOwnerVirtualTest {
                 val late = async { h3.withSession(WebTransportRequest(Authority("localhost"), "/late")) { } }
                 pair.runUntil(within = 30.seconds) { late.isCompleted }
                 assertEquals<Any>(
-                    WebTransportFailure.ConnectionGoingAway,
-                    assertIs<WebTransportRejected>(
-                        late.await().fold({ fail("a session on a connection that said goodbye") }, { it }),
-                    ).failure,
+                    SessionNotOpened.CannotWebTransport.ConnectionGoingAway,
+                    late.await().fold({ fail("a session on a connection that said goodbye") }, { it }),
                     "no new session on a connection that said goodbye",
                 )
                 releaseServer.complete(Unit)

@@ -8,7 +8,6 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEnded
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -16,6 +15,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -35,7 +35,7 @@ class QuicEndingsLedgerVirtualTests {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(2.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

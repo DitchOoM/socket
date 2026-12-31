@@ -11,12 +11,12 @@ import com.ditchoom.quic.QuicMultipath
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue
@@ -38,7 +38,7 @@ class CoreActiveMoveEchoTests {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test

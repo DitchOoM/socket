@@ -19,12 +19,12 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -61,7 +61,7 @@ class Http3DockerInteropTests {
 
     private val quicOptions =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
 // the local server uses a self-signed cert; we are testing QPACK, not PKI
             .withIdleTimeout((IdleTimeout.After.of(20.seconds) as IdleTimeout.After.Made.Ok).timeout)
             // A server that is not there never refuses a UDP client: the handshake runs to its bound. The running one

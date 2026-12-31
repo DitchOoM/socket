@@ -2,7 +2,7 @@ package com.ditchoom.quic
 
 /**
  * What the current platform actually does with a leaf-hash pin supplied via
- * [com.ditchoom.quic.trust.LeafPins] — three mutually exclusive states, so common code can reason
+ * [com.ditchoom.transport.tls.CertificateCheck.ShortLivedCertificate] — three mutually exclusive states, so common code can reason
  * exhaustively from a single sealed surface instead of re-deriving it from the target name. Read the
  * platform value via [serverCertificateConstraintSupport].
  *
@@ -29,7 +29,7 @@ sealed interface ServerCertificateConstraintSupport {
      * There is **no QUIC engine on this platform**, so no pin of any kind is enforced — not the leaf hash
      * and not the W3C constraints — because no connection can be established in the first place:
      * `connect()`/`bind()` throw [UnsupportedOperationException] from a platform with no QUIC before any
-     * certificate exists to check. [com.ditchoom.quic.trust.LeafPins] is inert here.
+     * certificate exists to check. [com.ditchoom.transport.tls.CertificateCheck.ShortLivedCertificate] is inert here.
      *
      * Producers: tvOS/watchOS (quiche has no Tier-3 Apple target) and JS/wasmJs (no quiche build for
      * JS/wasm; wasmJs additionally has no raw UDP, though Node's `dgram` does back `:udp`). On the web

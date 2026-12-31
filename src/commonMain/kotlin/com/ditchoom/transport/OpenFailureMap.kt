@@ -153,7 +153,7 @@ private fun tlsCase(
     when (why) {
         is TransportFailure.Tls.NoApplicationProtocol -> NoCommonProtocol(why.offered)
         is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(why.rejection))
-        is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(why.failure))
+        is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Hash(why.failure))
         is TransportFailure.Tls.KeyNotPinned -> Untrusted(TrustFailure.Key(why.onThePath, why.pinned))
         is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(why.rejection))
         is TransportFailure.Tls.IdentityUnusable -> NotOpened.BadSetup.TlsSetup(dialed, why)
@@ -193,6 +193,7 @@ private fun tlsFaultCase(
             )
         is TlsFault.SetupFailed,
         is TlsFault.TrustStoreNotLoaded,
+        is TlsFault.SystemRootsNotListed,
         is TlsFault.IdentityNotMade,
         is TlsFault.CertificateTooLarge,
         is TlsFault.ServerNameNotTaken,
@@ -213,6 +214,7 @@ private fun ioCase(
         is IoFault.BufferNotAddressable,
         is IoFault.InvalidAddress,
         is IoFault.ConnectionNotCreated,
+        is IoFault.NoSockets,
         is IoFault.ListenerNotConfigured,
         -> NotOpened.BadSetup.CallRejected(dialed, why)
         is IoFault.Unmapped, is IoFault.StreamFailed ->
@@ -287,6 +289,7 @@ fun NotBound(
                 is TransportFailure.Tls.IdentityUnusable,
                 is TlsFault.SetupFailed,
                 is TlsFault.TrustStoreNotLoaded,
+                is TlsFault.SystemRootsNotListed,
                 is TlsFault.IdentityNotMade,
                 is TlsFault.CertificateTooLarge,
                 is TlsFault.ServerNameNotTaken,
@@ -320,6 +323,7 @@ fun NotBound(
                 is IoFault.BufferNotAddressable,
                 is IoFault.InvalidAddress,
                 is IoFault.ConnectionNotCreated,
+                is IoFault.NoSockets,
                 is IoFault.ListenerNotConfigured,
                 -> NotBound.BadSetup.CallRejected(at, fault)
                 is IoFault.Unmapped, is IoFault.StreamFailed -> notBoundSaid(at, why)

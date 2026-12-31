@@ -24,7 +24,6 @@ import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
@@ -33,6 +32,7 @@ import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -226,7 +226,7 @@ class CoreConnectShapeTests {
         val options =
             QuicClientOptions.Default
                 .withCertificateCheck(
-                    QuicCertificateCheck.Skipped,
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

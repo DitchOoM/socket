@@ -1,6 +1,7 @@
 """A6 to A8 and A10 to A12 of migrate-alpha21.py: renames and call shapes that need only the text of the call.
 
-A6   trust: `QuicCertificateCheck` is `CertificateCheck`; `ClientTrust.System` is `TrustedRoots.System`
+A6   trust: `QuicCertificateCheck` is `CertificateCheck`; `ClientTrust.System` is `TrustedRoots.System`; `PinnedOnly.of(LeafPins.AnyOf.of(x))` is
+     `ShortLivedCertificate.of(x)`; `TrustFailure.Pin` is `TrustFailure.Hash`
 A7   trust: the verifier types (ServerCertVerifier, ServerCertVerdict, PeerCertificateChain) change package
 A8   `Http2Security.Tls(x)` is `x`, `Http2Security.Cleartext` is `ServerTls.Plaintext`
 A10  QUIC: `accept()` of a listener takes a deadline, `QuicAccept.Closed` is `StoppedAccepting` (a file is taken only when it names a QUIC listener)
@@ -33,13 +34,34 @@ def code_edits(text, path, pattern, replace):
 def import_line(text, old, new):
     """`import old` becomes `import new` (once, and not twice when the file has it already)."""
     if re.search(rf"^import {re.escape(new)}\s*$", text, re.M):
-        return re.sub(rf"^import {re.escape(old)}\s*\\n", "", text, flags=re.M)
+        return re.sub(rf"^import {re.escape(old)}\s*\n", "", text, flags=re.M)
     return re.sub(rf"^import {re.escape(old)}\s*$", f"import {new}", text, flags=re.M)
 
 
-def a6_trust_names(text, path, say):
-    if "QuicCertificateCheck" not in text and "ClientTrust.System" not in text:
+def pinned_only(text, path):
+    """`PinnedOnly.of(LeafPins.AnyOf.of(x))` is `ShortLivedCertificate.of(x)`: the same value. Pins made anywhere else are left to a person."""
+    s = k.view(text, path)
+    edits = []
+    for m in re.finditer(r"(?<![\w$])PinnedOnly\s*\.\s*of\s*\(\s*LeafPins\s*\.\s*AnyOf\s*\.\s*of\s*\(", s):
+        inner_open = m.end() - 1
+        inner_close = c.matching(s, inner_open)
+        outer_close = c.matching(s, s.index("(", m.start()))
+        if inner_close < 0 or outer_close < 0 or s[inner_close + 1 : outer_close].strip(" \t\n,"):
+            continue
+        edits.append((m.start(), outer_close + 1, "ShortLivedCertificate.of(" + text[inner_open + 1 : inner_close] + ")"))
+    if not edits:
         return text
+    text = k.apply(text, edits)
+    if path.endswith(".kt") and re.search(r"(?<![\w$])LeafPins(?![\w$])", re.sub(r"^import .*$", "", k.view(text, path), flags=re.M)) is None:
+        text = re.sub(rf"^import {re.escape(QUIC_TRUST)}LeafPins\s*\n", "", text, flags=re.M)
+    return text
+
+
+def a6_trust_names(text, path, say):
+    if not any(name in text for name in ("QuicCertificateCheck", "ClientTrust.System", "TrustFailure.Pin")):
+        return text
+    text = pinned_only(text, path)
+    text, _ = code_edits(text, path, r"(?<![\w$.])TrustFailure\.Pin(?![\w$])", lambda m: "TrustFailure.Hash")
     text, _ = code_edits(text, path, r"(?<![\w$.])QuicCertificateCheck(?![\w$])", lambda m: "CertificateCheck")
     text, _ = code_edits(text, path, r"(?<![\w$.])ClientTrust\.System(?![\w$])", lambda m: "TrustedRoots.System")
     if path.endswith(".kt"):
@@ -163,7 +185,7 @@ k.register("A2", None, False, "connectTcp, bindTcp (and TcpConnection.connect, T
 k.register("A3", None, False, "connectTcp, bindTcp with tls = (or tls by position) beside arguments by position: tls goes second, the others by name", group="tcp", builder=tcp_group)
 k.register("A4", None, False, "connectTcp, bindTcp: config (and the others) by position get their names", group="tcp", builder=tcp_group)
 k.register("A5", None, False, "TcpConnection.transport(to, config, tls, options): the same as A2, A3 and A4 together", group="transport", builder=transport_group)
-k.register("A6", a6_trust_names, False, "QuicCertificateCheck is CertificateCheck, ClientTrust.System is TrustedRoots.System")
+k.register("A6", a6_trust_names, False, "QuicCertificateCheck is CertificateCheck, ClientTrust.System is TrustedRoots.System, a PinnedOnly is a ShortLivedCertificate, TrustFailure.Pin is TrustFailure.Hash")
 k.register("A7", a7_verifier_package, False, "ServerCertVerifier, ServerCertVerdict, PeerCertificateChain: com.ditchoom.transport.tls")
 k.register("A8", a8_http2_security, False, "Http2Security.Tls(x) is x, Http2Security.Cleartext is ServerTls.Plaintext")
 k.register("A10", a10_accept, False, "QuicListener.accept() is accept(Deadline.UntilClosed), QuicAccept.Closed is StoppedAccepting (files naming a QUIC listener only)")

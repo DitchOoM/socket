@@ -29,9 +29,9 @@ import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -55,7 +55,7 @@ class QuicIdleTimeoutVirtualTests {
         configure: QuicClientOptions.() -> QuicClientOptions = { this },
     ) = QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(QuicCertificateCheck.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(idle) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withIncomingStreams(IncomingStreams.Accept())
@@ -145,7 +145,7 @@ class QuicIdleTimeoutVirtualTests {
     private val defaults =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
 

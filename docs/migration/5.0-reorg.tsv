@@ -242,7 +242,7 @@ facade	com.ditchoom.socket.quic.MissingNativeSkipKt	com.ditchoom.testsuite.quic.
 facade	com.ditchoom.socket.quic.PlatformActualsKt	com.ditchoom.testsuite.quic.PlatformActualsKt
 facade	com.ditchoom.socket.quic.StallDumpKt	com.ditchoom.testsuite.quic.StallDumpKt
 facade	com.ditchoom.socket.quic.TestHelpersKt	com.ditchoom.testsuite.quic.TestHelpersKt
-type	com.ditchoom.socket.quic.AppleTrustSource	(deleted: on Apple the system judges by default; a list of your own is QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem)))
+type	com.ditchoom.socket.quic.AppleTrustSource	(deleted: on Apple the system judges by default; a list of your own is CertificateCheck.Required.Default.withRoots(roots), roots of TrustedRoots.only(pem))
 type	com.ditchoom.socket.quic.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.quic.CongestionControl	com.ditchoom.quic.tuning.CongestionControl
 type	com.ditchoom.socket.quic.FlowControl	com.ditchoom.quic.tuning.FlowControl
@@ -250,7 +250,7 @@ type	com.ditchoom.socket.quic.HandshakePacing	com.ditchoom.quic.tuning.Handshake
 type	com.ditchoom.socket.quic.InitialCongestionWindow	com.ditchoom.quic.tuning.InitialCongestionWindow
 type	com.ditchoom.socket.quic.Pacing	com.ditchoom.quic.tuning.Pacing
 type	com.ditchoom.socket.quic.PeerCertificate	com.ditchoom.quic.trust.PeerCertificate
-type	com.ditchoom.socket.quic.PeerCertificateChain	com.ditchoom.quic.trust.PeerCertificateChain
+type	com.ditchoom.socket.quic.PeerCertificateChain	com.ditchoom.transport.tls.PeerCertificateChain
 type	com.ditchoom.socket.quic.PeerCertificateException	com.ditchoom.quic.trust.PeerCertificateException
 type	com.ditchoom.socket.quic.PeerCertificateFailure	com.ditchoom.quic.trust.PeerCertificateFailure
 type	com.ditchoom.socket.quic.PeerCertificateSupport	com.ditchoom.quic.trust.PeerCertificateSupport
@@ -269,8 +269,8 @@ type	com.ditchoom.socket.quic.QuicSessionTicket	com.ditchoom.quic.session.QuicSe
 type	com.ditchoom.socket.quic.QuicSessionTicketKeys	com.ditchoom.quic.session.QuicSessionTicketKeys
 type	com.ditchoom.socket.quic.QuicSessionTicketState	com.ditchoom.quic.session.QuicSessionTicketState
 type	com.ditchoom.socket.quic.RttPrior	com.ditchoom.quic.tuning.RttPrior
-type	com.ditchoom.socket.quic.ServerCertVerdict	com.ditchoom.quic.trust.ServerCertVerdict
-type	com.ditchoom.socket.quic.ServerCertVerifier	com.ditchoom.quic.trust.ServerCertVerifier
+type	com.ditchoom.socket.quic.ServerCertVerdict	com.ditchoom.transport.tls.ServerCertVerdict
+type	com.ditchoom.socket.quic.ServerCertVerifier	com.ditchoom.transport.tls.ServerCertVerifier
 type	com.ditchoom.socket.quic.UdpBatching	com.ditchoom.quic.tuning.UdpBatching
 member	com.ditchoom.socket.quic.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE	com.ditchoom.quic.trust.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE
 facade	com.ditchoom.socket.quic.PeerCertificateKt	com.ditchoom.quic.trust.PeerCertificateKt
@@ -328,7 +328,7 @@ type	com.ditchoom.socket.http3.codec.ReadBufferViewCodec	internal
 type	com.ditchoom.socket.http3.codec.VarIntCodec	internal
 type	com.ditchoom.socket.http3.codec.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.codec.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason) or End.WeClosed(code) from WebTransportSession.awaitEnd() and close(code, reason))
-type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
+type	com.ditchoom.socket.http3.codec.WebTransportFailure	com.ditchoom.webtransport.SessionNotOpened (alpha21)
 type	com.ditchoom.socket.http3.codec.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.codec.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.codec.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol
@@ -463,10 +463,10 @@ builder	com.ditchoom.socket.quic.QuicOptions(initialCongestionWindow = )	QuicCli
 builder	com.ditchoom.socket.quic.QuicOptions(migration = )	QuicClientOptions.Default.withMigration()
 builder	com.ditchoom.socket.quic.QuicOptions(networkMonitor = )	QuicClientOptions.Default.withNetworkMonitor()
 builder	com.ditchoom.socket.quic.QuicOptions(activeConnectionIdLimit = )	QuicClientOptions.Default.withActiveConnectionIdLimit()
-builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped) for false; true is the default
-builder	com.ditchoom.socket.quic.QuicOptions(trustedCaCertificatesPem = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem))); on a server QuicTlsConfig.withClientAuth
-builder	com.ditchoom.socket.quic.QuicOptions(serverCertificateHashes = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(pins)): the pins alone decide, as before
-builder	com.ditchoom.socket.quic.QuicOptions(certificateHashVerification = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(pins)) for RequireBoth; PinnedOnly.of(pins) for HashOnly
+builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped) for false; true is the default
+builder	com.ditchoom.socket.quic.QuicOptions(trustedCaCertificatesPem = )	QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Required.Default.withRoots(roots), roots of TrustedRoots.only(pem)); on a server QuicTlsConfig.withClientAuth
+builder	com.ditchoom.socket.quic.QuicOptions(serverCertificateHashes = )	QuicClientOptions.Default.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(hash)): the pins alone decide, as before
+builder	com.ditchoom.socket.quic.QuicOptions(certificateHashVerification = )	QuicClientOptions.Default.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(hash)) for HashOnly; RequireBoth is gone: a chain is pinned by a key, withPins(KeyPins.of(key))
 builder	com.ditchoom.socket.quic.QuicOptions(enablePmtuDiscovery = )	QuicClientOptions.Default.withPmtuDiscovery(PmtuDiscovery.Probing) for true; false is the default
 builder	com.ditchoom.socket.quic.QuicOptions(enableEarlyData = )	QuicServerOptions.Default.withEarlyData(ServerEarlyData.Accepted) for true; false is the default
 builder	com.ditchoom.socket.quic.QuicOptions(enableGrease = )	QuicClientOptions.Default.withGrease(Grease.Omitted) for false; true is the default
@@ -474,8 +474,8 @@ builder	com.ditchoom.socket.quic.QuicOptions(datagrams = )	QuicClientOptions.Def
 builder	com.ditchoom.socket.quic.QuicOptions(trace = )	QuicClientOptions.Default.withTrace()
 builder	com.ditchoom.socket.quic.QuicOptions(resumption = )	QuicClientOptions.Default.withResumption()
 builder	com.ditchoom.socket.quic.QuicOptions(standbyLink = )	QuicClientOptions.Default.withStandbyLink()
-builder	com.ditchoom.socket.quic.QuicOptions(serverCertVerifiers = )	QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withVerifiers(verifiers))
-builder	com.ditchoom.socket.quic.QuicOptions(appleTrustSource = )	gone: the system's own check is the default, `withRoots(ClientTrust.Anchors(pem))` takes a list of yours for BundledMozillaRoots; the system is the default
+builder	com.ditchoom.socket.quic.QuicOptions(serverCertVerifiers = )	QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Required.Default.withVerifiers(verifiers))
+builder	com.ditchoom.socket.quic.QuicOptions(appleTrustSource = )	gone: the system's own check is the default, `withRoots(roots), roots of TrustedRoots.only(pem)` takes a list of yours for BundledMozillaRoots; the system is the default
 builder	com.ditchoom.socket.quic.QuicOptions(handshakePacing = )	QuicClientOptions.Default.withHandshakePacing()
 builder	com.ditchoom.socket.quic.QuicOptions(handshakePolicy = )	QuicClientOptions.Default.withHandshakePolicy()
 builder	com.ditchoom.socket.quic.QuicOptions(udpBatching = )	QuicClientOptions.Default.withUdpBatching()
@@ -483,7 +483,7 @@ builder	com.ditchoom.socket.quic.QuicOptions(sessionStore = )	QuicClientOptions.
 builder	com.ditchoom.socket.quic.QuicOptions(incomingStreams = )	QuicClientOptions.Default.withIncomingStreams()
 builder	com.ditchoom.socket.quic.QuicOptions(abortCodes = )	QuicClientOptions.Default.withAbortCodes()
 report	.withPersistentStreams(	.withStreamReadPolicy(ReadPolicy.UntilClosed) (com.ditchoom.buffer.flow.ReadPolicy) for true
-report	.withVerifyPeer(	.withCertificateCheck(QuicCertificateCheck.Skipped) for false; true is the default
+report	.withVerifyPeer(	.withCertificateCheck(CertificateCheck.Skipped) for false; true is the default
 report	.withEnablePmtuDiscovery(	.withPmtuDiscovery(PmtuDiscovery.Probing) for true, PmtuDiscovery.Off for false
 report	.withEnableEarlyData(	.withEarlyData(ServerEarlyData.Accepted) for true, ServerEarlyData.Refused for false
 report	.withEnableGrease(	.withGrease(Grease.Omitted) for false, Grease.Sent for true
@@ -726,8 +726,8 @@ type	com.ditchoom.socket.http3.Http3TransportFailure	com.ditchoom.http.h3.Http3T
 type	com.ditchoom.socket.http3.WebTransportAppErrorCode	com.ditchoom.webtransport.WebTransportAppErrorCode
 type	com.ditchoom.socket.http3.WebTransportCloseInfo	(deleted in alpha17: End.PeerClosed(code, reason) or End.WeClosed(code) from WebTransportSession.awaitEnd() and close(code, reason))
 type	com.ditchoom.socket.http3.WebTransportConnect	(deleted in alpha17: connectWebTransport(engine, url) answers Outcome<WebTransportSession>)
-type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
-type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.webtransport.WebTransportFailure (alpha17: the failure of WebTransportRejected)
+type	com.ditchoom.socket.http3.WebTransportFailure	com.ditchoom.webtransport.SessionNotOpened (alpha21)
+type	com.ditchoom.socket.http3.WebTransportRefusal	com.ditchoom.webtransport.SessionNotOpened (alpha21)
 type	com.ditchoom.socket.http3.WebTransportRequirement	com.ditchoom.http.h3.webtransport.WebTransportRequirement
 type	com.ditchoom.socket.http3.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode
 type	com.ditchoom.socket.http3.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol
@@ -808,7 +808,7 @@ type	com.ditchoom.socket.nio.ByteBufferClientSocket	internal
 type	com.ditchoom.socket.nio.SelectorServerSocket	(deleted: ConnectionScope.bindTcp opens the listener)
 type	com.ditchoom.socket.quic.Alpn	com.ditchoom.quic.Alpn
 type	com.ditchoom.socket.quic.Bytes	com.ditchoom.quic.Bytes
-type	com.ditchoom.socket.quic.CertificateHashVerification	(deleted: the hash alone is QuicCertificateCheck.PinnedOnly.of(pins), chain and hash are QuicCertificateCheck.Required.Default.withPins(pins) (com.ditchoom.quic.trust))
+type	com.ditchoom.socket.quic.CertificateHashVerification	(deleted: the hash alone is CertificateCheck.ShortLivedCertificate.of(hash), a chain is pinned by a key: CertificateCheck.Required.Default.withPins(KeyPins.of(key)) (com.ditchoom.transport.tls))
 type	com.ditchoom.socket.quic.DatagramMaxAge	com.ditchoom.quic.DatagramMaxAge
 type	com.ditchoom.socket.quic.DatagramOptions	com.ditchoom.quic.DatagramOptions
 type	com.ditchoom.socket.quic.DatagramOverflow	com.ditchoom.quic.DatagramOverflow
@@ -985,16 +985,16 @@ type	com.ditchoom.socket.quic.trace.QuicConnectionCapture	com.ditchoom.quic.trac
 type	com.ditchoom.socket.quic.trace.QuicTraceCapture	com.ditchoom.quic.trace.QuicTraceCapture
 type	com.ditchoom.socket.quic.trace.TrafficSecretsLog	com.ditchoom.quic.trace.TrafficSecretsLog
 type	com.ditchoom.socket.quic.trace.tools.TraceDeobfuscator	com.ditchoom.quic.trace.tools.TraceDeobfuscator
-type	com.ditchoom.socket.quic.trust.AppleTrustSource	(deleted: on Apple the system judges by default; a list of your own is QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem)))
+type	com.ditchoom.socket.quic.trust.AppleTrustSource	(deleted: on Apple the system judges by default; a list of your own is CertificateCheck.Required.Default.withRoots(roots), roots of TrustedRoots.only(pem))
 type	com.ditchoom.socket.quic.trust.CertificateHash	com.ditchoom.transport.tls.CertificateHash (alpha17)
 type	com.ditchoom.socket.quic.trust.PeerCertificate	com.ditchoom.quic.trust.PeerCertificate
-type	com.ditchoom.socket.quic.trust.PeerCertificateChain	com.ditchoom.quic.trust.PeerCertificateChain
+type	com.ditchoom.socket.quic.trust.PeerCertificateChain	com.ditchoom.transport.tls.PeerCertificateChain
 type	com.ditchoom.socket.quic.trust.PeerCertificateException	com.ditchoom.quic.trust.PeerCertificateException
 type	com.ditchoom.socket.quic.trust.PeerCertificateFailure	com.ditchoom.quic.trust.PeerCertificateFailure
 type	com.ditchoom.socket.quic.trust.PeerCertificateSupport	com.ditchoom.quic.trust.PeerCertificateSupport
 type	com.ditchoom.socket.quic.trust.PeerCertificateValidity	com.ditchoom.quic.trust.PeerCertificateValidity
-type	com.ditchoom.socket.quic.trust.ServerCertVerdict	com.ditchoom.quic.trust.ServerCertVerdict
-type	com.ditchoom.socket.quic.trust.ServerCertVerifier	com.ditchoom.quic.trust.ServerCertVerifier
+type	com.ditchoom.socket.quic.trust.ServerCertVerdict	com.ditchoom.transport.tls.ServerCertVerdict
+type	com.ditchoom.socket.quic.trust.ServerCertVerifier	com.ditchoom.transport.tls.ServerCertVerifier
 type	com.ditchoom.socket.quic.tuning.CongestionControl	com.ditchoom.quic.tuning.CongestionControl
 type	com.ditchoom.socket.quic.tuning.FlowControl	com.ditchoom.quic.tuning.FlowControl
 type	com.ditchoom.socket.quic.tuning.HandshakePacing	com.ditchoom.quic.tuning.HandshakePacing
@@ -1270,8 +1270,8 @@ type	com.ditchoom.socket.webtransport.WebTransportCloseInfo	(deleted in alpha17:
 type	com.ditchoom.socket.webtransport.WebTransportCloseInfoJs	com.ditchoom.webtransport.WebTransportCloseInfoJs
 type	com.ditchoom.socket.webtransport.WebTransportDatagramDuplexStream	com.ditchoom.webtransport.WebTransportDatagramDuplexStream
 type	com.ditchoom.socket.webtransport.WebTransportException	(deleted in alpha17: connectWebTransport answers an Outcome, whose failure is WebTransportRejected(failure))
-type	com.ditchoom.socket.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure
-type	com.ditchoom.socket.webtransport.WebTransportFailure.SessionError	com.ditchoom.webtransport.WebTransportFailure.PlatformFailed (or the case that names the failure: ConnectionEnded, SessionEnded, SessionLimitReached, ...)
+type	com.ditchoom.socket.webtransport.WebTransportFailure	com.ditchoom.webtransport.SessionNotOpened (alpha21)
+type	com.ditchoom.socket.webtransport.WebTransportFailure.SessionError	com.ditchoom.webtransport.SessionNotOpened.NotKnown.PlatformFailed (or the case that names the failure: ConnectionEnded, SessionEnded, SessionLimitReached, ...)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.TlsHandshake	com.ditchoom.transport.TransportFailure (alpha17: a connection that was not made fails as every connect does)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAborted	(deleted in alpha10 A4: End.PeerReset(code) on the read or write)
 type	com.ditchoom.socket.webtransport.WebTransportFailure.StreamAbortedWithoutCode	(deleted in alpha10 A4: End.PeerReset(EndCode.None))
@@ -2083,7 +2083,7 @@ type	com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode	com.ditchoom.web
 type	com.ditchoom.http.h3.webtransport.WebTransportStreamCode	com.ditchoom.webtransport.WebTransportStreamCode (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
 type	com.ditchoom.http.h3.webtransport.WebTransportStreamDelivery	(deleted in alpha20: nothing made it; the answer of the write and of the finish says what arrived)
 type	com.ditchoom.http.h3.webtransport.WebTransportDatagramSendDelivery	com.ditchoom.webtransport.WebTransportDatagramSendDelivery (alpha10 A4, D11: session vocabulary naming no QUIC or HTTP/3 type lives in webtransport; the HTTP/3 mapping stays in http3)
-type	com.ditchoom.http.h3.webtransport.WebTransportFailure	com.ditchoom.webtransport.WebTransportFailure (alpha10 A4: http3's copy, used by nothing but its own test, is deleted; the neutral failure tree is the one)
+type	com.ditchoom.http.h3.webtransport.WebTransportFailure	com.ditchoom.webtransport.SessionNotOpened (alpha21)
 type	com.ditchoom.webtransport.WebTransportIn	com.ditchoom.webtransport.WebTransportReceiveStream (alpha10 A4: a StoppableReceiveStream<WebTransportAppErrorCode>; read { }, readEach { }, stop(code))
 type	com.ditchoom.webtransport.WebTransportOut	com.ditchoom.webtransport.WebTransportSendStream (alpha10 A4: a ResettableSendStream<WebTransportAppErrorCode>; write, closeWrite(), reset(code))
 type	com.ditchoom.webtransport.WebTransportBidi	com.ditchoom.webtransport.WebTransportStream (alpha10 A4: a BidiStream with send and receive; closeWrite() replaces finishWriting())
@@ -2389,8 +2389,8 @@ type	com.ditchoom.http.h1.WaitOutOfRange	com.ditchoom.http.WaitOutOfRange
 type	com.ditchoom.http.h2.WaitNotPositive	com.ditchoom.http.WaitOutOfRange
 type	com.ditchoom.sansio.call.SendStream	com.ditchoom.io.SendStream
 type	com.ditchoom.sansio.call.ReceiveStream	com.ditchoom.io.ReceiveStream
-type	com.ditchoom.socket.webtransport.WebTransportFailure.DatagramsNotEnabled	com.ditchoom.webtransport.WebTransportFailure.PeerDoesNotSupport (alpha17: a session that opened has datagrams)
-type	com.ditchoom.socket.http3.codec.WebTransportFailure.DatagramsNotEnabled	com.ditchoom.webtransport.WebTransportFailure.PeerDoesNotSupport (alpha17: a session that opened has datagrams)
+type	com.ditchoom.socket.webtransport.WebTransportFailure.DatagramsNotEnabled	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.PeerDoesNotSupport (alpha17: a session that opened has datagrams)
+type	com.ditchoom.socket.http3.codec.WebTransportFailure.DatagramsNotEnabled	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.PeerDoesNotSupport (alpha17: a session that opened has datagrams)
 type	com.ditchoom.http.h3.client.RequestBody	com.ditchoom.http.h3.client.Http3Content
 type	com.ditchoom.http.h3.webtransport.WebTransportSession	com.ditchoom.webtransport.WebTransportSession (alpha17)
 type	com.ditchoom.http.h3.webtransport.WebTransportSendStream	com.ditchoom.webtransport.WebTransportSendStream (alpha17)
@@ -2432,8 +2432,8 @@ type	com.ditchoom.quic.trust.PeerCertificateFailure.PemFilesFailed	(deleted in a
 member	com.ditchoom.quic.trust.PeerCertificate.withPemFiles	com.ditchoom.quic.trust.PeerCertificate.withIdentity (alpha17)
 member	com.ditchoom.quic.QuicTlsConfig.certChainPath	com.ditchoom.quic.QuicTlsConfig.identity (alpha17: a TlsIdentity)
 member	com.ditchoom.quic.QuicTlsConfig.privKeyPath	com.ditchoom.quic.QuicTlsConfig.identity (alpha17: a TlsIdentity)
-member	com.ditchoom.quic.QuicOptions.withPeerVerification	com.ditchoom.quic.QuicClientOptions.withCertificateCheck(QuicCertificateCheck) (alpha19)
-member	com.ditchoom.quic.QuicOptions.withTrustedCaCertificatesPem	com.ditchoom.quic.trust.QuicCertificateCheck.Required.withRoots(ClientTrust.Anchors(pem)) (alpha19); on a server QuicTlsConfig.withClientAuth
+member	com.ditchoom.quic.QuicOptions.withPeerVerification	com.ditchoom.quic.QuicClientOptions.withCertificateCheck(CertificateCheck) (alpha19)
+member	com.ditchoom.quic.QuicOptions.withTrustedCaCertificatesPem	com.ditchoom.transport.tls.CertificateCheck.Required.withRoots(roots), roots of TrustedRoots.only(pem) (alpha19); on a server QuicTlsConfig.withClientAuth
 member	com.ditchoom.quic.QuicOptions.withNetworkMonitor	com.ditchoom.transport.TransportConfig.withNetworkMonitor (alpha17)
 member	com.ditchoom.quic.QuicOptions.withStreamReadPolicy	com.ditchoom.transport.TransportConfig.withReadPolicy (alpha17)
 type	com.ditchoom.quic.trace.QlogEvent.QuicheRefused	com.ditchoom.quic.trace.QlogEvent.NotCreated (alpha17)
@@ -2538,9 +2538,9 @@ type	com.ditchoom.udp.UdpNotBound	com.ditchoom.transport.NotBound (alpha20: `err
 type	com.ditchoom.udp.NwRequiredInterface	TransportConfig.withNetworks(AllowedNetworks.only(InterfaceKind.Cellular)) on the config of openUdp (alpha20: for engines only, as UdpSocket.connect is)
 call	ByteOut.write(value, codec)	queue(value, codec) if this is a Codec and the caller flushes later or needs no answer (alpha20: write answers once the system has it, for a Codec too); leave it for an Encoder, or where the answer matters
 type	com.ditchoom.webtransport.WebTransportSubprotocol	com.ditchoom.webtransport.WebTransportProtocol
-type	com.ditchoom.webtransport.WebTransportFailure.SubprotocolMismatch	com.ditchoom.webtransport.WebTransportFailure.ProtocolMismatch
-type	com.ditchoom.webtransport.WebTransportFailure.SubprotocolUnencodable	com.ditchoom.webtransport.WebTransportFailure.ProtocolUnencodable
-type	com.ditchoom.webtransport.WebTransportFailure.Offer.SubprotocolNotOffered	com.ditchoom.webtransport.WebTransportFailure.Offer.ProtocolNotOffered
+type	com.ditchoom.webtransport.WebTransportFailure.SubprotocolMismatch	com.ditchoom.webtransport.SessionNotOpened.NotKnown.ProtocolMismatch
+type	com.ditchoom.webtransport.WebTransportFailure.SubprotocolUnencodable	com.ditchoom.webtransport.SessionNotOpened.BadSetup.ProtocolUnencodable
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.SubprotocolNotOffered	com.ditchoom.webtransport.OfferNotTaken.ProtocolNotOffered
 type	com.ditchoom.http.h3.ResetWhy.SubprotocolMismatch	com.ditchoom.http.h3.ResetWhy.ProtocolMismatch
 word	withSubprotocols	withProtocols (alpha20: WebTransportOptions, W3C's word)
 word	withSubprotocol	withProtocol (alpha20: WebTransportAnswer)
@@ -2574,3 +2574,40 @@ member	com.ditchoom.network.networkMonitorScript	com.ditchoom.testkit.networkMon
 report	.resetProcessDefaultForTesting(	com.ditchoom.testkit.forgetInstalledNetworkMonitor() (alpha19)
 report	.resetAndroidContextForTesting(	com.ditchoom.testkit.forgetAndroidContext() (alpha19)
 report	.androidOrNull(	openAndroid(): AndroidMonitorOpen.Opened(monitor) or NoApplicationContext (alpha19)
+type	com.ditchoom.webtransport.WebTransportRejected	(deleted in alpha21: connectWebTransport answers a com.ditchoom.webtransport.SessionNotOpened; the dial's own reason is NoConnection.why)
+type	com.ditchoom.webtransport.WebTransportFailure	com.ditchoom.webtransport.SessionNotOpened (alpha21; its Offer group is com.ditchoom.webtransport.OfferNotTaken)
+type	com.ditchoom.webtransport.WebTransportFailure.Offer	com.ditchoom.webtransport.OfferNotTaken
+type	com.ditchoom.webtransport.WebTransportFailure.NotEnabledLocally	com.ditchoom.webtransport.SessionNotOpened.BadSetup.NotEnabledLocally
+type	com.ditchoom.webtransport.WebTransportFailure.DialCheckNotPossible	com.ditchoom.webtransport.SessionNotOpened.BadSetup.DialCheckNotPossible
+type	com.ditchoom.webtransport.WebTransportFailure.PinsAfterTheHandshake	com.ditchoom.webtransport.SessionNotOpened.BadSetup.PinsAfterTheHandshake
+type	com.ditchoom.webtransport.WebTransportFailure.ProtocolUnencodable	com.ditchoom.webtransport.SessionNotOpened.BadSetup.ProtocolUnencodable
+type	com.ditchoom.webtransport.WebTransportFailure.PeerDoesNotSupport	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.PeerDoesNotSupport
+type	com.ditchoom.webtransport.WebTransportFailure.PeerSessionLimit	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.PeerSessionLimit
+type	com.ditchoom.webtransport.WebTransportFailure.SessionLimitReached	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.SessionLimitReached
+type	com.ditchoom.webtransport.WebTransportFailure.ConnectionGoingAway	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.ConnectionGoingAway
+type	com.ditchoom.webtransport.WebTransportFailure.SettingsDeadlinePassed	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed
+type	com.ditchoom.webtransport.WebTransportFailure.ConnectDeadlinePassed	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed
+type	com.ditchoom.webtransport.WebTransportFailure.ConnectRejected	com.ditchoom.webtransport.SessionNotOpened.Refused
+type	com.ditchoom.webtransport.WebTransportFailure.ConnectionEnded	com.ditchoom.webtransport.SessionNotOpened.Ended
+type	com.ditchoom.webtransport.WebTransportFailure.ConnectStreamReset	com.ditchoom.webtransport.SessionNotOpened.Ended (End.PeerReset with the HTTP/3 code)
+type	com.ditchoom.webtransport.WebTransportFailure.ProtocolMismatch	com.ditchoom.webtransport.SessionNotOpened.NotKnown.ProtocolMismatch
+type	com.ditchoom.webtransport.WebTransportFailure.MalformedConnectResponse	com.ditchoom.webtransport.SessionNotOpened.NotKnown.MalformedConnectResponse
+type	com.ditchoom.webtransport.WebTransportFailure.PlatformFailed	com.ditchoom.webtransport.SessionNotOpened.NotKnown.PlatformFailed
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.AlreadyAnswered	com.ditchoom.webtransport.OfferNotTaken.AlreadyAnswered
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.ProtocolNotOffered	com.ditchoom.webtransport.OfferNotTaken.ProtocolNotOffered
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.AnswerNotSendable	com.ditchoom.webtransport.OfferNotTaken.AnswerNotSendable
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.NotAnErrorStatus	com.ditchoom.webtransport.OfferNotTaken.NotAnErrorStatus
+type	com.ditchoom.webtransport.WebTransportFailure.Offer.ClientGone	com.ditchoom.webtransport.OfferNotTaken.ClientGone
+type	com.ditchoom.socket.http3.codec.WebTransportFailure.ConnectRejected	com.ditchoom.webtransport.SessionNotOpened.Refused
+type	com.ditchoom.socket.http3.codec.WebTransportFailure.NotEnabledLocally	com.ditchoom.webtransport.SessionNotOpened.BadSetup.NotEnabledLocally
+type	com.ditchoom.socket.http3.codec.WebTransportFailure.PeerDoesNotSupport	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.PeerDoesNotSupport
+type	com.ditchoom.socket.webtransport.WebTransportFailure.ConnectRejected	com.ditchoom.webtransport.SessionNotOpened.Refused
+type	com.ditchoom.socket.webtransport.WebTransportFailure.NotEnabledLocally	com.ditchoom.webtransport.SessionNotOpened.BadSetup.NotEnabledLocally
+type	com.ditchoom.socket.webtransport.WebTransportFailure.PeerDoesNotSupport	com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.PeerDoesNotSupport
+type	com.ditchoom.quic.trust.PeerCertificateChain	com.ditchoom.transport.tls.PeerCertificateChain (alpha21)
+type	com.ditchoom.quic.trust.ServerCertVerdict	com.ditchoom.transport.tls.ServerCertVerdict (alpha21)
+type	com.ditchoom.quic.trust.ServerCertVerifier	com.ditchoom.transport.tls.ServerCertVerifier (alpha21)
+type	com.ditchoom.quic.trust.QuicCertificateCheck	com.ditchoom.transport.tls.CertificateCheck (alpha21)
+type	com.ditchoom.quic.trust.ServerRoots	com.ditchoom.transport.tls.TrustedRoots (alpha21)
+type	com.ditchoom.quic.trust.LeafPins	(deleted in alpha21: a certificate by its hash is CertificateCheck.ShortLivedCertificate.of(hash), a key beside a chain is KeyPins)
+type	com.ditchoom.transport.tls.ClientTrust	(deleted in alpha21: TrustedRoots.System, or TrustedRoots.only(pem), which answers an Outcome)

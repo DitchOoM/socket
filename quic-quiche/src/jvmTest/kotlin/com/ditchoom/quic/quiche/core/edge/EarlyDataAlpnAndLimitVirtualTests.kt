@@ -41,13 +41,13 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -73,7 +73,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         bidirectional: Long = 100,
     ) = QuicClientOptions.Default
         .withApplicationProtocols(alpn)
-        .withCertificateCheck(QuicCertificateCheck.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withSessionStore(QuicSessionStore.NotKept)

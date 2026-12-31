@@ -54,11 +54,11 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.public
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -79,7 +79,7 @@ class Http3ServerContractTest {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(120.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())

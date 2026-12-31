@@ -53,10 +53,10 @@ import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.rehome
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -84,7 +84,7 @@ class UdpTunnelVirtualTest {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.minutes) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withDatagrams(DatagramSupport.Enabled())

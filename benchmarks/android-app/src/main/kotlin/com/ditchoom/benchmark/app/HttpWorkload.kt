@@ -51,7 +51,6 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.tcp.TcpConnection
@@ -61,6 +60,7 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -125,7 +125,7 @@ internal class HttpWorkload(
     }
 
     /** Without a check of their own: the client's `withTls` says it for every version. */
-    private val http3Options = quicOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)
+    private val http3Options = quicOptions.withCertificateCheck(CertificateCheck.Required.Default)
 
     private fun client(web: Web): HttpClient {
         val settings = HttpSettings.Default.withTls(TlsConfig.Insecure)

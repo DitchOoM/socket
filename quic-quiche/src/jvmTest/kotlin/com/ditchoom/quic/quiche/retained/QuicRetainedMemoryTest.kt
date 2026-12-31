@@ -26,13 +26,13 @@ import com.ditchoom.quic.quiche.core.edge.StreamInbox
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.retained.QuicRetainedPeer.SEVERAL
 import com.ditchoom.quic.quiche.serveQuic
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -371,7 +371,7 @@ class QuicRetainedMemoryTest {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(30.minutes) as IdleTimeout.After.Made.Ok).timeout)
                 .forServer()
                 .withAcceptQueue((AcceptQueueLength.of(WARM_UP + many) as AcceptQueueLength.Made.Ok).length)

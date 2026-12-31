@@ -51,7 +51,6 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.tcp.ClientTls
@@ -62,6 +61,7 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -453,7 +453,7 @@ class MainActivity : Activity() {
         val BENCH_ALPN = Alpn("bench")
         val OPTIONS =
             QuicClientOptions.Default
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout(
                     (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
                 ).withMigration(ClientMigration.Never)

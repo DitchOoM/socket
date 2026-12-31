@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.http.Status
+import com.ditchoom.http.h3.H3Code
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -46,13 +47,13 @@ import com.ditchoom.http.h3.webtransport.tell
 import com.ditchoom.http.tell
 import com.ditchoom.io.Begins
 import com.ditchoom.io.startOwed
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -83,13 +84,13 @@ internal sealed interface WebTransportClient {
     suspend fun connect(
         request: WebTransportRequest,
         scope: CoroutineScope,
-    ): Outcome<Http3WebTransportSession, Failure>
+    ): Outcome<Http3WebTransportSession, SessionNotOpened>
 
     data object Off : WebTransportClient {
         override suspend fun connect(
             request: WebTransportRequest,
             scope: CoroutineScope,
-        ): Outcome<Http3WebTransportSession, Failure> = Outcome.failed(WebTransportRejected(WebTransportFailure.NotEnabledLocally))
+        ): Outcome<Http3WebTransportSession, SessionNotOpened> = Outcome.failed(SessionNotOpened.BadSetup.NotEnabledLocally)
     }
 
     class On(
@@ -99,9 +100,9 @@ internal sealed interface WebTransportClient {
         override suspend fun connect(
             request: WebTransportRequest,
             scope: CoroutineScope,
-        ): Outcome<Http3WebTransportSession, Failure> =
+        ): Outcome<Http3WebTransportSession, SessionNotOpened> =
             when (val opened = establish(request)) {
-                is Establish.NotEstablished -> Outcome.failed(WebTransportRejected(opened.why))
+                is Establish.NotEstablished -> Outcome.failed(opened.why)
                 is Establish.Open -> {
                     val core = opened.session.core
                     scope.startOwed(
@@ -122,7 +123,7 @@ internal sealed interface WebTransportClient {
                 if (!answered.wasRequestRejected()) return answered
                 rejected++
                 if (rejected > MAX_REJECTED_RETRIES) {
-                    val limit = WebTransportFailure.PeerSessionLimit(rejected)
+                    val limit = SessionNotOpened.CannotWebTransport.PeerSessionLimit(rejected)
                     connection.link.watch.tell { SessionRejected(it, limit) }
                     return Establish.NotEstablished(limit)
                 }
@@ -138,10 +139,10 @@ internal sealed interface WebTransportClient {
             val settings =
                 when (val seen = connection.awaitPeerSettings()) {
                     is PeerSettingsSeen.Got -> seen.settings
-                    PeerSettingsSeen.DeadlinePassed -> return refuse(WebTransportFailure.SettingsDeadlinePassed)
+                    PeerSettingsSeen.DeadlinePassed -> return refuse(SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed)
                     PeerSettingsSeen.ConnectionEnded -> return refuse(ended())
                 }
-            if (connection.goingAway) return refuse(WebTransportFailure.ConnectionGoingAway)
+            if (connection.goingAway) return refuse(SessionNotOpened.CannotWebTransport.ConnectionGoingAway)
             val seen =
                 when (val seen = endpoint.peerTransport()) {
                     is PeerTransportSeen.Seen -> seen
@@ -151,7 +152,7 @@ internal sealed interface WebTransportClient {
                 when (val support = settings.webTransport(SettingsSender.Server, WebTransportEndpoint.LocalReliableReset, seen.transport)) {
                     is WebTransportPeerSupport.Supported -> support.version
                     is WebTransportPeerSupport.Lacking -> return refuse(
-                        WebTransportFailure
+                        SessionNotOpened.CannotWebTransport
                             .PeerDoesNotSupport(
                                 PlatformDetail.Text(
                                     support.missing.joinToString(
@@ -172,15 +173,17 @@ internal sealed interface WebTransportClient {
                 when (val datagrams = seen.datagrams) {
                     is LinkDatagrams.Negotiated -> datagrams
                     LinkDatagrams.NotNegotiated -> return refuse(
-                        WebTransportFailure.PeerDoesNotSupport(PlatformDetail.Text(WebTransportRequirement.TransportDatagrams.name)),
+                        SessionNotOpened.CannotWebTransport.PeerDoesNotSupport(
+                            PlatformDetail.Text(WebTransportRequirement.TransportDatagrams.name),
+                        ),
                     )
                 }
             val open = endpoint.sessions.size.toUInt()
-            if (open >= sessionLimit(settings)) return refuse(WebTransportFailure.SessionLimitReached(open))
+            if (open >= sessionLimit(settings)) return refuse(SessionNotOpened.CannotWebTransport.SessionLimitReached(open))
             val fields =
                 when (val built = requestFields(request, version)) {
                     is RequestFields.Built -> built.fields
-                    is RequestFields.Unencodable -> return refuse(WebTransportFailure.ProtocolUnencodable(built.name))
+                    is RequestFields.Unencodable -> return refuse(SessionNotOpened.BadSetup.ProtocolUnencodable(built.name))
                 }
             connection.checkRequestSendable(fields)
             val stream =
@@ -194,11 +197,11 @@ internal sealed interface WebTransportClient {
                     is SessionAdmit.Admitted -> admitted.session
                     SessionAdmit.OverLimit -> {
                         stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.OverSessionLimit)
-                        return refuse(WebTransportFailure.SessionLimitReached(endpoint.sessions.size.toUInt()))
+                        return refuse(SessionNotOpened.CannotWebTransport.SessionLimitReached(endpoint.sessions.size.toUInt()))
                     }
                     SessionAdmit.GoingAway -> {
                         stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                        return refuse(WebTransportFailure.ConnectionGoingAway)
+                        return refuse(SessionNotOpened.CannotWebTransport.ConnectionGoingAway)
                     }
                 }
             // Registered before the CONNECT goes out: a datagram the server sends on answering it is already routed.
@@ -235,8 +238,8 @@ internal sealed interface WebTransportClient {
                     return fail(
                         stream,
                         when (val violation = violated.violation) {
-                            is Http3Violation.StreamResetByPeer -> WebTransportFailure.ConnectStreamReset(violation.resetCode)
-                            else -> WebTransportFailure.MalformedConnectResponse(PlatformDetail.Text(violation.toString()))
+                            is Http3Violation.StreamResetByPeer -> SessionNotOpened.Ended(End.PeerReset(H3Code.decode(violation.resetCode)))
+                            else -> SessionNotOpened.NotKnown.MalformedConnectResponse(PlatformDetail.Text(violation.toString()))
                         },
                     )
                 } catch (gone: Http3TransportException) {
@@ -247,7 +250,7 @@ internal sealed interface WebTransportClient {
                     reader.release()
                     stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(request.answerWait.toDuration()))
                     core.notEstablished(stream)
-                    return fail(stream, WebTransportFailure.ConnectDeadlinePassed)
+                    return fail(stream, SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed)
                 } catch (cancelled: CancellationException) {
                     // Before the stream is reset, by who called this: the reader gives back what it holds of it.
                     reader.release()
@@ -259,7 +262,7 @@ internal sealed interface WebTransportClient {
                 core.notEstablished(stream)
                 return fail(
                     stream,
-                    WebTransportFailure.ConnectRejected(Status(head.status)),
+                    SessionNotOpened.Refused(Status(head.status)),
                 )
             }
             val protocol =
@@ -269,7 +272,7 @@ internal sealed interface WebTransportClient {
                         reader.release()
                         stream.resetQuietly(WebTransportWire.WT_ALPN_ERROR, ResetWhy.ProtocolMismatch)
                         core.notEstablished(stream)
-                        return fail(stream, WebTransportFailure.ProtocolMismatch(resolved.answered))
+                        return fail(stream, SessionNotOpened.NotKnown.ProtocolMismatch(resolved.answered))
                     }
                 }
             reader.release()
@@ -279,7 +282,7 @@ internal sealed interface WebTransportClient {
         }
 
         // Sends nothing for [refusal], and tells the observer first.
-        private fun refuse(refusal: WebTransportFailure): Establish {
+        private fun refuse(refusal: SessionNotOpened): Establish {
             connection.link.watch.tell { SessionNotSent(it, refusal) }
             return Establish.NotEstablished(refusal)
         }
@@ -287,7 +290,7 @@ internal sealed interface WebTransportClient {
         // The CONNECT on [stream] made no session, for [failure]; the observer is told first.
         private fun fail(
             stream: H3Stream,
-            failure: WebTransportFailure,
+            failure: SessionNotOpened,
         ): Establish {
             connection.link.watch.tell { SessionRejected(Where.Stream(it, stream.streamId.id), failure) }
             return Establish.NotEstablished(failure)
@@ -297,9 +300,9 @@ internal sealed interface WebTransportClient {
         private fun sessionLimit(settings: Http3Settings): UInt =
             minOf(endpoint.sessionLimit, settings.wtMaxSessions.coerceIn(1L, UInt.MAX_VALUE.toLong()).toUInt())
 
-        private suspend fun ended(): WebTransportFailure = connectionEnded(connection.link.awaitEnd())
+        private suspend fun ended(): SessionNotOpened = connectionEnded(connection.link.awaitEnd())
 
-        private suspend fun endedBy(failure: Http3TransportFailure): WebTransportFailure =
+        private suspend fun endedBy(failure: Http3TransportFailure): SessionNotOpened =
             when (failure) {
                 is Http3TransportFailure.Gone.ConnectionEnded -> connectionEnded(failure.end)
                 else -> ended()
@@ -308,13 +311,13 @@ internal sealed interface WebTransportClient {
         private suspend fun failureOf(
             failure: Http3TransportFailure,
             stream: H3Stream,
-        ): WebTransportFailure =
+        ): SessionNotOpened =
             when (failure) {
                 is Http3TransportFailure.Gone.ConnectionEnded -> connectionEnded(failure.end)
-                is Http3TransportFailure.Gone.PeerStopped -> WebTransportFailure.ConnectStreamReset(failure.code.value)
+                is Http3TransportFailure.Gone.PeerStopped -> SessionNotOpened.Ended(End.PeerReset(H3Code.decode(failure.code.value)))
                 is Http3TransportFailure.NotNow.ReadDeadlinePassed -> {
                     stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(failure.deadline))
-                    WebTransportFailure.ConnectDeadlinePassed
+                    SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed
                 }
                 else -> connectionEnded(connection.link.awaitEnd())
             }
@@ -327,14 +330,18 @@ private const val MAX_REJECTED_RETRIES = 3
 /** Whether the server reset this CONNECT with `H3_REQUEST_REJECTED`: it did not process it. */
 private fun Establish.wasRequestRejected(): Boolean {
     val failure = (this as? Establish.NotEstablished)?.why
-    return failure is WebTransportFailure.ConnectStreamReset && failure.code == Http3ErrorCode.REQUEST_REJECTED
+    if (failure !is SessionNotOpened.Ended) return false
+    val end = failure.end
+    if (end !is End.PeerReset) return false
+    val code = end.code
+    return code is WireCode && code.wire == Http3ErrorCode.REQUEST_REJECTED
 }
 
 /** What sending a CONNECT came to before the session runs. */
 private sealed interface Establish {
     /** No session came of it, for [why]. */
     class NotEstablished(
-        val why: WebTransportFailure,
+        val why: SessionNotOpened,
     ) : Establish
 
     /** The session is established on [stream], and is to be run on it. */
@@ -345,7 +352,7 @@ private sealed interface Establish {
 }
 
 /** The connection ended, as [end] says, with no session made. */
-private fun connectionEnded(end: QuicConnectionEnd): WebTransportFailure = WebTransportFailure.ConnectionEnded(end.asHttp3End())
+private fun connectionEnded(end: QuicConnectionEnd): SessionNotOpened = SessionNotOpened.Ended(end.asHttp3End())
 
 /** A CONNECT's fields, or the offered protocol that cannot be encoded. */
 internal sealed interface RequestFields {

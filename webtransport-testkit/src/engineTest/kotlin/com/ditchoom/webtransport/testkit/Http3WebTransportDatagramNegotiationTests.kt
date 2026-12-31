@@ -4,7 +4,7 @@ package com.ditchoom.webtransport.testkit
 
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -33,7 +33,7 @@ class Http3WebTransportDatagramNegotiationTests {
     @Test
     fun aPeerThatCarriesNoDatagramsIsRefusedBeforeAnySession() =
         runTest {
-            assertIs<WebTransportFailure.PeerDoesNotSupport>(rig().plainServerDial())
+            assertIs<SessionNotOpened.CannotWebTransport.PeerDoesNotSupport>(rig().plainServerDial())
         }
 
     @AfterTest

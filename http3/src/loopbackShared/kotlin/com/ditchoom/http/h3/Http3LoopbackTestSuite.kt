@@ -42,13 +42,13 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.FlowWindow
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -1075,7 +1075,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val rawOptions =
                             QuicClientOptions.Default
                                 .withCertificateCheck(
-                                    QuicCertificateCheck.Skipped,
+                                    CertificateCheck.Skipped,
                                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         val rawResult =
                             connectQuic(

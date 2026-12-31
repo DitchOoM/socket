@@ -10,6 +10,7 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -27,11 +28,12 @@ import com.ditchoom.transport.TlsLoss
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.cinterop.convert
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -73,7 +75,11 @@ class LinuxTlsOpenAlertTests {
     @Test
     fun aReadThatMeetsTheServersAlertIsToldByItsNumber() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val trust = ClientTrust.Anchors(BufferFactory.Default.wrap(LinuxTestIdentities.CLIENT_CERT_PEM.encodeToByteArray()))
+            val trust =
+                TrustedRoots
+                    .only(
+                        BufferFactory.Default.wrap(LinuxTestIdentities.CLIENT_CERT_PEM.encodeToByteArray()),
+                    ).getOrElse { fail("$it") }
             withTlsServer(LinuxTlsOpenAlertTests::class, testServerTls().withClientAuth(ClientAuth.Required(trust))) { port ->
                 val client =
                     EpollTcpClientConnection(

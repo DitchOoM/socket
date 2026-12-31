@@ -6,7 +6,6 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -79,15 +78,15 @@ interface WebTransportOffer {
 
     /**
      * Accepts the session with [answer] and runs [block] on it; the session is closed when [block] ends: after a return as
-     * [WebTransportSession.close] does it, once what [block] finished has arrived. Answers the block's value, or, as a [WebTransportRejected] with
-     * a [WebTransportFailure.Offer], why no session ran. What [block] throws ends the session at once and goes on to the caller. How the session
+     * [WebTransportSession.close] does it, once what [block] finished has arrived. Answers the block's value, or an [OfferNotTaken]:
+     * why no session ran. What [block] throws ends the session at once and goes on to the caller. How the session
      * ended is [WebTransportSession.awaitEnd]'s, or its `close`'s, to say in [block].
      */
     suspend fun <R> accept(
         answer: WebTransportAnswer = WebTransportAnswer.Default,
         block: @IoDsl suspend WebTransportServerSession.() -> R,
-    ): Outcome<R, Failure>
+    ): Outcome<R, OfferNotTaken>
 
-    /** Refuses the session with [status], a 4xx or 5xx: done, or, as a [WebTransportRejected] with a [WebTransportFailure.Offer], why the client was not told. */
-    suspend fun refuse(status: Status = Status.NotFound): Outcome<Unit, Failure>
+    /** Refuses the session with [status], a 4xx or 5xx: done, or an [OfferNotTaken]: why the client was not told. */
+    suspend fun refuse(status: Status = Status.NotFound): Outcome<Unit, OfferNotTaken>
 }

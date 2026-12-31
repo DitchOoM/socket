@@ -214,6 +214,14 @@ sealed interface IoFault : TransportFailure.Io {
         override fun toString(): String = "Failure/Socket/Io/ConnectionNotCreated"
     }
 
+    /** This platform gives an app no sockets: a browser, or WebAssembly. Nothing was resolved, dialled or bound. */
+    data object NoSockets : IoFault {
+        override val description: String get() = "This platform gives an app no sockets"
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun toString(): String = "Failure/Socket/Io/NoSockets"
+    }
+
     /** The platform returned no configured listener. */
     data object ListenerNotConfigured : IoFault {
         override val description: String get() = "Failed to configure the server listener"
@@ -428,6 +436,21 @@ sealed interface TlsFault : TransportFailure.Tls {
         override val kind: FailureKind get() = FailureKind.unexpected
 
         override fun toString(): String = "Failure/Socket/Tls/TrustStoreNotLoaded(tried=$tried)"
+    }
+
+    /**
+     * The process was started with [option], and Node does not say which roots that has it trust. The check needs to know them: it has a pin beside
+     * the system's roots, or roots of the app's own beside them, or the client's identity is a PKCS#12 store. Nothing was resolved or dialled.
+     */
+    @Value
+    class SystemRootsNotListed(
+        val option: String,
+    ) : TlsFault {
+        override val description: String
+            get() = "Node was started with $option and does not list the roots it trusts for that, which this certificate check has to know"
+        override val kind: FailureKind get() = FailureKind.wrongCall
+
+        override fun toString(): String = "Failure/Socket/Tls/SystemRootsNotListed(option=$option)"
     }
 
     /** The peer settled on [picked], which was not among the offered application protocols. */

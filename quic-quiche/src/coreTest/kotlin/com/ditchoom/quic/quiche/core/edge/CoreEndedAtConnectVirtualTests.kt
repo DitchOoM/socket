@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -22,10 +24,10 @@ import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -48,10 +50,10 @@ class CoreEndedAtConnectVirtualTests {
     private fun options(verifier: ServerCertVerifier) =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
-            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(verifier))
+            .withCertificateCheck(CertificateCheck.VerifiersOnly.of(verifier))
 
     /** Whether the peer's close is served before the caller's connect returns, or after. */
     private enum class Order { CloseFirst, ConnectFirst }

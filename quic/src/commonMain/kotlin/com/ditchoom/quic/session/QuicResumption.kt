@@ -35,7 +35,7 @@ import com.ditchoom.transport.tls.ApplicationProtocol
  * application protocol, and it is the ticket — never a caller-supplied string — that names the
  * protocol a [QuicResumption.ResumeWithEarlyData] connection offers.
  *
- * So does the server name and the [certificate check][com.ditchoom.quic.trust.QuicCertificateCheck] of the session's first, full
+ * So does the server name and the [certificate check][com.ditchoom.transport.tls.CertificateCheck] of the session's first, full
  * handshake, as a fingerprint: resuming skips the certificate, so a connection to another name or with another check does not offer the
  * ticket and makes a full handshake ([QuicFullHandshakeReason.TicketNotOffered]).
  *
@@ -218,7 +218,7 @@ sealed interface QuicResumption {
      * Resuming still skips the certificate exchange. The connection offers its connect's [com.ditchoom.quic.Alpn],
      * as any other connection does — nothing is written before the protocol is negotiated.
      *
-     * A connection to another server name, or with another [com.ditchoom.quic.trust.QuicCertificateCheck] than the one the ticket was won
+     * A connection to another server name, or with another [com.ditchoom.transport.tls.CertificateCheck] than the one the ticket was won
      * under, does not offer it: the handshake is full, the certificate is checked, and [QuicHandshakeFacts.resumption] says
      * [QuicFullHandshakeReason.TicketNotOffered].
      */

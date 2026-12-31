@@ -15,6 +15,221 @@ public final class com/ditchoom/webtransport/DialedWebTransport {
 	public final fun getSession ()Lcom/ditchoom/webtransport/WebTransportSession;
 }
 
+public abstract interface class com/ditchoom/webtransport/OfferNotTaken : com/ditchoom/outcome/Failure {
+}
+
+public final class com/ditchoom/webtransport/OfferNotTaken$AlreadyAnswered : com/ditchoom/webtransport/OfferNotTaken {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/OfferNotTaken$AlreadyAnswered;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/OfferNotTaken$AnswerNotSendable : com/ditchoom/webtransport/OfferNotTaken {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getViolation ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/OfferNotTaken$ClientGone : com/ditchoom/webtransport/OfferNotTaken {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/OfferNotTaken$NotAnErrorStatus : com/ditchoom/webtransport/OfferNotTaken {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/OfferNotTaken$ProtocolNotOffered : com/ditchoom/webtransport/OfferNotTaken {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/webtransport/SessionNotOpened : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/webtransport/SessionNotOpened$BadSetup : com/ditchoom/webtransport/SessionNotOpened {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$BadSetup$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/webtransport/SessionNotOpened$BadSetup;)Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$BadSetup$DialCheckNotPossible : com/ditchoom/webtransport/SessionNotOpened$BadSetup {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/SessionNotOpened$BadSetup$DialCheckNotPossible;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$BadSetup$NotEnabledLocally : com/ditchoom/webtransport/SessionNotOpened$BadSetup {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/SessionNotOpened$BadSetup$NotEnabledLocally;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$BadSetup$PinsAfterTheHandshake : com/ditchoom/webtransport/SessionNotOpened$BadSetup {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/SessionNotOpened$BadSetup$PinsAfterTheHandshake;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$BadSetup$ProtocolUnencodable : com/ditchoom/webtransport/SessionNotOpened$BadSetup {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport : com/ditchoom/webtransport/SessionNotOpened {
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$ConnectDeadlinePassed : com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$ConnectDeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$ConnectionGoingAway : com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$ConnectionGoingAway;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$PeerDoesNotSupport : com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getMissing ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$PeerSessionLimit : com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$SessionLimitReached : com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getOpen-pVg5ArA ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$SettingsDeadlinePassed : com/ditchoom/webtransport/SessionNotOpened$CannotWebTransport {
+	public static final field INSTANCE Lcom/ditchoom/webtransport/SessionNotOpened$CannotWebTransport$SettingsDeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$Ended : com/ditchoom/webtransport/SessionNotOpened {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$NoConnection : com/ditchoom/webtransport/SessionNotOpened {
+	public fun <init> (Lcom/ditchoom/transport/NotOpened;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/transport/NotOpened;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/webtransport/SessionNotOpened$NotKnown : com/ditchoom/webtransport/SessionNotOpened {
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$NotKnown$MalformedConnectResponse : com/ditchoom/webtransport/SessionNotOpened$NotKnown {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getViolation ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$NotKnown$PlatformFailed : com/ditchoom/webtransport/SessionNotOpened$NotKnown {
+	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$NotKnown$ProtocolMismatch : com/ditchoom/webtransport/SessionNotOpened$NotKnown {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswered ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$NotKnown$Unnamed : com/ditchoom/webtransport/SessionNotOpened$NotKnown {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionNotOpened$Refused : com/ditchoom/webtransport/SessionNotOpened {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/SessionReasonMapsKt {
+	public static final fun sessionNotOpened (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/webtransport/SessionNotOpened;
+}
+
 public final class com/ditchoom/webtransport/WebTransportAnswer {
 	public static final field Companion Lcom/ditchoom/webtransport/WebTransportAnswer$Companion;
 	public fun equals (Ljava/lang/Object;)Z
@@ -63,217 +278,6 @@ public final class com/ditchoom/webtransport/WebTransportErrorCodes {
 	public static final field BUFFERED_STREAM_REJECTED J
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportErrorCodes;
 	public static final field SESSION_GONE J
-}
-
-public abstract interface class com/ditchoom/webtransport/WebTransportFailure {
-	public abstract fun describe ()Ljava/lang/String;
-	public abstract fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ConnectDeadlinePassed : com/ditchoom/webtransport/WebTransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$ConnectDeadlinePassed;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ConnectRejected : com/ditchoom/webtransport/WebTransportFailure {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getStatus-kktcdmY ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ConnectStreamReset : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (J)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode ()J
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ConnectionEnded : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/outcome/End;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ConnectionGoingAway : com/ditchoom/webtransport/WebTransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$ConnectionGoingAway;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$DialCheckNotPossible : com/ditchoom/webtransport/WebTransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$DialCheckNotPossible;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$MalformedConnectResponse : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getViolation ()Lcom/ditchoom/transport/PlatformDetail;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$NotEnabledLocally : com/ditchoom/webtransport/WebTransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$NotEnabledLocally;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/webtransport/WebTransportFailure$Offer : com/ditchoom/webtransport/WebTransportFailure {
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$Offer$AlreadyAnswered : com/ditchoom/webtransport/WebTransportFailure$Offer {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$Offer$AlreadyAnswered;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$Offer$AnswerNotSendable : com/ditchoom/webtransport/WebTransportFailure$Offer {
-	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getViolation ()Lcom/ditchoom/transport/PlatformDetail;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$Offer$ClientGone : com/ditchoom/webtransport/WebTransportFailure$Offer {
-	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/outcome/End;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$Offer$NotAnErrorStatus : com/ditchoom/webtransport/WebTransportFailure$Offer {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getStatus-kktcdmY ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$Offer$ProtocolNotOffered : com/ditchoom/webtransport/WebTransportFailure$Offer {
-	public fun <init> (Ljava/lang/String;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$PeerDoesNotSupport : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getMissing ()Lcom/ditchoom/transport/PlatformDetail;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$PeerSessionLimit : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (I)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttempts ()I
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$PinsAfterTheHandshake : com/ditchoom/webtransport/WebTransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$PinsAfterTheHandshake;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$PlatformFailed : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDetail ()Lcom/ditchoom/transport/PlatformDetail;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ProtocolMismatch : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAnswered ()Ljava/lang/String;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$ProtocolUnencodable : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Ljava/lang/String;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$SessionLimitReached : com/ditchoom/webtransport/WebTransportFailure {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getOpen-pVg5ArA ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$SettingsDeadlinePassed : com/ditchoom/webtransport/WebTransportFailure {
-	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$SettingsDeadlinePassed;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportOffer {
@@ -349,13 +353,6 @@ public abstract interface class com/ditchoom/webtransport/WebTransportReceiveStr
 
 public final class com/ditchoom/webtransport/WebTransportReceiveStream$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/webtransport/WebTransportReceiveStream;)J
-}
-
-public final class com/ditchoom/webtransport/WebTransportRejected : com/ditchoom/outcome/Failure {
-	public fun <init> (Lcom/ditchoom/webtransport/WebTransportFailure;)V
-	public final fun getFailure ()Lcom/ditchoom/webtransport/WebTransportFailure;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportSendStream : com/ditchoom/io/ResettableSendStream {

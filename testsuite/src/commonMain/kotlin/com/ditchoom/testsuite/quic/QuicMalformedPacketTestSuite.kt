@@ -6,7 +6,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.openStream
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,7 +40,7 @@ abstract class QuicMalformedPacketTestSuite {
     private val options =
         QuicClientOptions.Default
             .withCertificateCheck(
-                QuicCertificateCheck.Skipped,
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // ---- tests -------------------------------------------------------------------------------------

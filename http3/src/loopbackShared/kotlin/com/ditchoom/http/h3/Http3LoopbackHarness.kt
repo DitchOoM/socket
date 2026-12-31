@@ -29,10 +29,10 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -97,7 +97,7 @@ abstract class Http3LoopbackHarness {
 
     internal val clientQuicOptions =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout(
                 (IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout,
             ).withReplay(QuicTraceCapture.sharing(diagnostics.clientSink))

@@ -1500,7 +1500,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public fun getAbortCodes ()Lcom/ditchoom/quic/QuicAbortCodes;
 	public fun getActiveConnectionIdLimit ()J
 	public fun getApplicationProtocols ()Ljava/util/List;
-	public final fun getCertificateCheck ()Lcom/ditchoom/quic/trust/QuicCertificateCheck;
+	public final fun getCertificateCheck ()Lcom/ditchoom/transport/tls/CertificateCheck;
 	public final fun getClientIdentity ()Lcom/ditchoom/quic/QuicClientIdentity;
 	public fun getCloseLinger ()Lcom/ditchoom/quic/QuicCloseLinger;
 	public fun getCongestionControl ()Lcom/ditchoom/quic/tuning/CongestionControl;
@@ -1519,6 +1519,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing;
 	public fun getPmtuDiscovery ()Lcom/ditchoom/quic/PmtuDiscovery;
 	public final fun getResumption ()Lcom/ditchoom/quic/session/QuicResumption;
+	public final fun getSessionHashes ()Ljava/util/List;
 	public final fun getSessionStore ()Lcom/ditchoom/quic/session/QuicSessionStore;
 	public final fun getStandbyLink ()Lcom/ditchoom/network/StandbyLink;
 	public fun getTrace ()Lcom/ditchoom/quic/Tracing;
@@ -1531,7 +1532,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public synthetic fun withActiveConnectionIdLimit (J)Lcom/ditchoom/quic/QuicOptions;
 	public fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/quic/QuicOptions;
-	public final fun withCertificateCheck (Lcom/ditchoom/quic/trust/QuicCertificateCheck;)Lcom/ditchoom/quic/QuicClientOptions;
+	public final fun withCertificateCheck (Lcom/ditchoom/transport/tls/CertificateCheck;)Lcom/ditchoom/quic/QuicClientOptions;
 	public final fun withClientIdentity (Lcom/ditchoom/transport/tls/TlsIdentity;)Lcom/ditchoom/quic/QuicClientOptions;
 	public fun withCloseLinger (Lcom/ditchoom/quic/QuicCloseLinger;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withCloseLinger (Lcom/ditchoom/quic/QuicCloseLinger;)Lcom/ditchoom/quic/QuicOptions;
@@ -1567,6 +1568,7 @@ public final class com/ditchoom/quic/QuicClientOptions : com/ditchoom/quic/QuicO
 	public fun withReplay (Lcom/ditchoom/quic/trace/QuicTraceCapture;)Lcom/ditchoom/quic/QuicClientOptions;
 	public synthetic fun withReplay (Lcom/ditchoom/quic/trace/QuicTraceCapture;)Lcom/ditchoom/quic/QuicOptions;
 	public final fun withResumption (Lcom/ditchoom/quic/session/QuicResumption;)Lcom/ditchoom/quic/QuicClientOptions;
+	public final fun withSessionHashes (Ljava/util/List;)Lcom/ditchoom/quic/QuicClientOptions;
 	public final fun withSessionStore (Lcom/ditchoom/quic/session/QuicSessionStore;)Lcom/ditchoom/quic/QuicClientOptions;
 	public final fun withStandbyLink (Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/QuicClientOptions;
 	public fun withUdpBatching (Lcom/ditchoom/quic/tuning/UdpBatching;)Lcom/ditchoom/quic/QuicClientOptions;
@@ -3114,8 +3116,15 @@ public final class com/ditchoom/quic/QuicRefusal$Option$NoApplicationProtocol : 
 public abstract interface class com/ditchoom/quic/QuicRefusal$Option$Trust : com/ditchoom/quic/QuicRefusal$Option {
 }
 
-public final class com/ditchoom/quic/QuicRefusal$Option$Trust$NoCertificate : com/ditchoom/quic/QuicRefusal$Option$Trust {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$Trust$NoCertificate;
+public final class com/ditchoom/quic/QuicRefusal$Option$Trust$NotBuiltYet : com/ditchoom/quic/QuicRefusal$Option$Trust {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$Trust$NotBuiltYet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicRefusal$Option$Trust$RootsNotRead : com/ditchoom/quic/QuicRefusal$Option$Trust {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$Trust$RootsNotRead;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -4959,7 +4968,7 @@ public final class com/ditchoom/quic/session/SessionTrust {
 }
 
 public final class com/ditchoom/quic/session/SessionTrust$Companion {
-	public final fun of (Lcom/ditchoom/address/Host;Lcom/ditchoom/quic/trust/QuicCertificateCheck;)Lcom/ditchoom/quic/session/SessionTrust;
+	public final fun of (Lcom/ditchoom/address/Host;Lcom/ditchoom/transport/tls/CertificateCheck;Ljava/util/List;)Lcom/ditchoom/quic/session/SessionTrust;
 }
 
 public abstract interface class com/ditchoom/quic/session/TicketOffer {
@@ -5456,48 +5465,6 @@ public final class com/ditchoom/quic/trace/TrafficSecretsLog$Off : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/quic/trust/LeafPins {
-}
-
-public final class com/ditchoom/quic/trust/LeafPins$AnyOf : com/ditchoom/quic/trust/LeafPins {
-	public static final field Companion Lcom/ditchoom/quic/trust/LeafPins$AnyOf$Companion;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getHashes ()Ljava/util/List;
-	public fun hashCode ()I
-	public final fun plus (Ljava/util/List;)Lcom/ditchoom/quic/trust/LeafPins$AnyOf;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/LeafPins$AnyOf$Companion {
-	public final fun of (Lcom/ditchoom/transport/tls/CertificateHash;[Lcom/ditchoom/transport/tls/CertificateHash;)Lcom/ditchoom/quic/trust/LeafPins$AnyOf;
-	public final fun of (Ljava/util/List;)Lcom/ditchoom/quic/trust/LeafPins$AnyOf$Made;
-}
-
-public abstract interface class com/ditchoom/quic/trust/LeafPins$AnyOf$Made {
-}
-
-public final class com/ditchoom/quic/trust/LeafPins$AnyOf$Made$Empty : com/ditchoom/quic/trust/LeafPins$AnyOf$Made {
-	public static final field INSTANCE Lcom/ditchoom/quic/trust/LeafPins$AnyOf$Made$Empty;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/LeafPins$AnyOf$Made$Ok : com/ditchoom/quic/trust/LeafPins$AnyOf$Made {
-	public fun <init> (Lcom/ditchoom/quic/trust/LeafPins$AnyOf;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPins ()Lcom/ditchoom/quic/trust/LeafPins$AnyOf;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/LeafPins$None : com/ditchoom/quic/trust/LeafPins {
-	public static final field INSTANCE Lcom/ditchoom/quic/trust/LeafPins$None;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/quic/trust/PeerCertificate : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun der ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -5508,14 +5475,6 @@ public final class com/ditchoom/quic/trust/PeerCertificate : java/lang/AutoClose
 	public final fun renewAt-LRDsOJo (J)Lkotlin/time/Instant;
 	public fun toString ()Ljava/lang/String;
 	public final fun withIdentity (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/quic/trust/PeerCertificateChain {
-	public fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlin/time/Instant;)V
-	public final fun getCertificates ()Ljava/util/List;
-	public final fun getLeaf ()Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun getNow ()Lkotlin/time/Instant;
-	public final fun getServerName ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/trust/PeerCertificateException : java/lang/Exception {
@@ -5632,98 +5591,6 @@ public final class com/ditchoom/quic/trust/PeerCertificateValidity$Result$Valid 
 	public fun <init> (Lcom/ditchoom/quic/trust/PeerCertificateValidity;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValidity ()Lcom/ditchoom/quic/trust/PeerCertificateValidity;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/trust/QuicCertificateCheck {
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$PinnedOnly : com/ditchoom/quic/trust/QuicCertificateCheck {
-	public static final field Companion Lcom/ditchoom/quic/trust/QuicCertificateCheck$PinnedOnly$Companion;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPins ()Lcom/ditchoom/quic/trust/LeafPins$AnyOf;
-	public final fun getVerifiers ()Ljava/util/List;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-	public final fun withVerifiers (Ljava/util/List;)Lcom/ditchoom/quic/trust/QuicCertificateCheck$PinnedOnly;
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$PinnedOnly$Companion {
-	public final fun of (Lcom/ditchoom/quic/trust/LeafPins$AnyOf;)Lcom/ditchoom/quic/trust/QuicCertificateCheck$PinnedOnly;
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$Required : com/ditchoom/quic/trust/QuicCertificateCheck {
-	public static final field Companion Lcom/ditchoom/quic/trust/QuicCertificateCheck$Required$Companion;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPins ()Lcom/ditchoom/quic/trust/LeafPins;
-	public final fun getRoots ()Lcom/ditchoom/quic/trust/ServerRoots;
-	public final fun getVerifiers ()Ljava/util/List;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-	public final fun withPins (Lcom/ditchoom/quic/trust/LeafPins;)Lcom/ditchoom/quic/trust/QuicCertificateCheck$Required;
-	public final fun withRoots (Lcom/ditchoom/transport/tls/ClientTrust;)Lcom/ditchoom/quic/trust/QuicCertificateCheck$Required;
-	public final fun withVerifiers (Ljava/util/List;)Lcom/ditchoom/quic/trust/QuicCertificateCheck$Required;
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$Required$Companion {
-	public final fun getDefault ()Lcom/ditchoom/quic/trust/QuicCertificateCheck$Required;
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$Skipped : com/ditchoom/quic/trust/QuicCertificateCheck {
-	public static final field INSTANCE Lcom/ditchoom/quic/trust/QuicCertificateCheck$Skipped;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$VerifiersOnly : com/ditchoom/quic/trust/QuicCertificateCheck {
-	public static final field Companion Lcom/ditchoom/quic/trust/QuicCertificateCheck$VerifiersOnly$Companion;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getVerifiers ()Ljava/util/List;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/QuicCertificateCheck$VerifiersOnly$Companion {
-	public final fun of (Lcom/ditchoom/quic/trust/ServerCertVerifier;[Lcom/ditchoom/quic/trust/ServerCertVerifier;)Lcom/ditchoom/quic/trust/QuicCertificateCheck$VerifiersOnly;
-}
-
-public abstract interface class com/ditchoom/quic/trust/ServerCertVerdict {
-}
-
-public final class com/ditchoom/quic/trust/ServerCertVerdict$Rejected : com/ditchoom/quic/trust/ServerCertVerdict {
-	public fun <init> (Ljava/lang/String;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/ServerCertVerdict$Trusted : com/ditchoom/quic/trust/ServerCertVerdict {
-	public static final field INSTANCE Lcom/ditchoom/quic/trust/ServerCertVerdict$Trusted;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/quic/trust/ServerCertVerifier {
-	public abstract fun verify (Lcom/ditchoom/quic/trust/PeerCertificateChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/quic/trust/ServerRoots {
-}
-
-public final class com/ditchoom/quic/trust/ServerRoots$Anchors : com/ditchoom/quic/trust/ServerRoots {
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCertificates ()Ljava/util/List;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/trust/ServerRoots$System : com/ditchoom/quic/trust/ServerRoots {
-	public static final field INSTANCE Lcom/ditchoom/quic/trust/ServerRoots$System;
-	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

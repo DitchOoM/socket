@@ -14,7 +14,7 @@ import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -54,7 +54,7 @@ abstract class QuicConcurrencySoakTestSuite {
 
     private val options =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
 // legitimately takes longer under load must not trip an idle timeout mid-transfer.
             .withIdleTimeout(

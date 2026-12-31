@@ -18,9 +18,9 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -33,7 +33,7 @@ public sealed interface Http3OriginCheck {
     /** As [check] says. */
     @Value
     public class By(
-        public val check: QuicCertificateCheck,
+        public val check: CertificateCheck,
     ) : Http3OriginCheck
 
     /** Not at all: what the client's settings ask of the origin's TLS cannot be done over QUIC, so it is not dialled, for [why]. */

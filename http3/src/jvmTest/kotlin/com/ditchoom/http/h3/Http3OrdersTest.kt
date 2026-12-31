@@ -37,7 +37,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.edge.StaleCopies
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -45,6 +44,7 @@ import com.ditchoom.sansio.testkit.orders.Effort
 import com.ditchoom.sansio.testkit.orders.OrdersRun
 import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.sansio.testkit.orders.everyOrder
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -118,7 +118,7 @@ class Http3OrdersTest {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(Http3Alpn))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(5.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())

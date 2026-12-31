@@ -29,7 +29,7 @@ class JvmQuicServerTestSuite : QuicServerTestSuite() {
 
     override fun localhostCertPem() = java.io.File(certPath("localhost.crt")).readText()
 
-    override fun unrelatedCaPem() = java.io.File(certPath("cert.crt")).readText()
+    override fun unrelatedCaPem() = java.io.File(certPath("client-a.crt")).readText()
 
     /** The source the kernel picks for a documentation-prefix destination, per family; `connect` sends nothing. */
     override fun hostInterfaceAddresses(): List<String> =

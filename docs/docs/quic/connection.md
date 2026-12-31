@@ -331,40 +331,40 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 
 ## Server Certificate Trust
 
-How a client checks its server is one value, `QuicCertificateCheck`, set with `QuicClientOptions.withCertificateCheck`:
+How a client checks its server is one value, `CertificateCheck`, set with `QuicClientOptions.withCertificateCheck`. TCP takes the same one:
 
 | Value | What decides |
 |---|---|
-| `QuicCertificateCheck.Required.Default` | the platform's own roots, and the certificate has to name the server; this is the default |
-| `.withRoots(ClientTrust.Anchors(pem))` | your roots, on every platform; nothing the system trusts counts beside them |
-| `.withPins(pins)` | the chain as above, **and** the leaf has to have one of the pinned SHA-256 hashes |
+| `CertificateCheck.Required.Default` | the platform's own roots, and the certificate has to name the server; this is the default |
+| `.withRoots(roots)` | with `TrustedRoots.only(pem)` your authorities, on every platform; nothing the system trusts counts beside them |
 | `.withVerifiers(verifiers)` | the chain as above, **and** your own rule accepts it |
-| `QuicCertificateCheck.PinnedOnly.of(pins)` | a pinned hash alone, as a browser's `serverCertificateHashes`: no root and no name is asked |
-| `QuicCertificateCheck.VerifiersOnly.of(verifier)` | your rule alone |
-| `QuicCertificateCheck.Skipped` | nothing: anybody may answer for the server. For tests on one machine; needs `@OptIn(InsecureTlsApi::class)` |
+| `CertificateCheck.ShortLivedCertificate.of(hash)` | the certificate's hash alone, as a browser's `serverCertificateHashes`: no root and no name is asked, and W3C's rules hold (valid now, for 14 days at most, a P-256 key) |
+| `CertificateCheck.VerifiersOnly.of(verifier)` | your rule alone; needs `@OptIn(InsecureTlsApi::class)` |
+| `CertificateCheck.Skipped` | nothing: anybody may answer for the server. For tests on one machine; needs `@OptIn(InsecureTlsApi::class)` |
+
+The name is one of the certificate's subject alternative names; a common name is not looked at.
+
+A PEM text is read when the roots are made, not at the connect: `TrustedRoots.only` answers with `NotRoots` for a text without a certificate, one that
+cannot be read, and one that is no authority.
 
 The platform's roots are the JVM trust store (`cacerts`) and the system CA bundle on Linux (which also loads what `SSL_CERT_FILE` and `SSL_CERT_DIR`
 name; the JVM and macOS do not read them).
 On **Android** the platform's own trust manager decides, with the server's name, so the app's network security configuration
 (`<trust-anchors>` and `<pin-set>`, also per domain) applies as it does over TCP; a refusal is `PeerCertificateRejection.ChainNotVerified`.
-Your own roots, or `PinnedOnly`, replace the platform's trust, its pins included.
+Your own roots, or `ShortLivedCertificate`, replace the platform's trust, its pins included.
 With Kotlin/Native on **macOS, iOS, tvOS and watchOS** the system's own trust decides,
 through Security.framework (an SSL policy for the server name), so
 roots installed by MDM or the user, on macOS the keychain with its trust settings, OS revocation and certificate-transparency policy all apply;
 a refusal is `PeerCertificateRejection.UntrustedBySystem`. The [TLS page](../core-concepts/tls-support-matrix.md#quic-on-apple) says what this means for
-time, network use and programs without a login session. A pin (`withPins`) is compared as well, so a server under a company's own
-authority that the system trusts can be pinned too.
+time, network use and programs without a login session.
 A host whose default store has no certificate in it refuses the connect with `QuicRefusal.Platform.NoSystemRoots`, which says where it looked.
 
-Pins are SHA-256 hashes of the leaf certificate:
+A certificate is named by its SHA-256:
 
 ```kotlin given="current: CertificateHash, next: CertificateHash"
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 
-val pins = LeafPins.AnyOf.of(current, next)
-val besideTheChain = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(pins))
-val alone = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(pins))
+val byHash = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(current, next))
 ```
 
 For a rule of your own, such as pinning the key of the server's certificate, use a `ServerCertVerifier`. Compare the **leaf's** key: the other
@@ -372,13 +372,12 @@ certificates are what the server sent, and need not be on the path that was vali
 handshake completes and before your block runs, and answers with a typed verdict:
 
 ```kotlin given="myPins: Set<String>"
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
-
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 val options =
     QuicClientOptions.Default.withCertificateCheck(
-        QuicCertificateCheck.Required.Default.withVerifiers(
+        CertificateCheck.Required.Default.withVerifiers(
             listOf(
                 ServerCertVerifier { chain ->
                     if (spkiOf(chain.leaf) in myPins) {
@@ -392,9 +391,9 @@ val options =
     )
 ```
 
-Verifiers are **additive**. With `QuicCertificateCheck.Required` (the default), they are consulted only for a chain the platform
-already accepted, so they can narrow trust but never widen it. The first rejection ends the
-connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
+Verifiers are **additive**. With `CertificateCheck.Required` (the default), they are consulted only for a chain the platform
+already accepted, so they can narrow trust but never widen it. A verifier that throws has rejected it too. The first rejection ends the
+connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Hash`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent.
 
 A resumed connection's trust was settled by the connection that issued its ticket, so a ticket carries the server name and the certificate check it was won under.
@@ -412,18 +411,17 @@ connections, so they may read a file or a key store. A connect waits 50 ms at mo
 By default a server asks for no certificate and a client has none to send. To require mutual TLS, give the server the
 authorities it trusts for clients and give each client its own identity and the authorities it trusts for the server.
 
-```kotlin given="server: TlsIdentity, client: TlsIdentity, clientRoots: ReadBuffer, serverRoots: ReadBuffer"
-import com.ditchoom.buffer.ReadBuffer
+```kotlin given="server: TlsIdentity, client: TlsIdentity, clientRoots: TrustedRoots, serverRoots: TrustedRoots"
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 
-val tls = QuicTlsConfig.of(server).withClientAuth(ClientAuth.Required(ClientTrust.Anchors(clientRoots)))
+val tls = QuicTlsConfig.of(server).withClientAuth(ClientAuth.Required(clientRoots))
 val options = QuicClientOptions.Default
-    .withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(serverRoots)))
+    .withCertificateCheck(CertificateCheck.Required.Default.withRoots(serverRoots))
     .withClientIdentity(client)
 ```
 
@@ -449,7 +447,7 @@ device's long-lived key before granting access. With `ClientAuth.None`, `peerLea
 Keep the client's PEM buffers or PKCS#12 store and password intact until all connects using them have returned, including
 failure or cancellation. You may then clear them. Each connect gets its own TLS configuration. A client identity requires
 server verification within TLS, before the certificate leaves the client. Use explicit anchors where the platform judges
-system trust after the handshake. A post-handshake pin or verifier with a client identity is refused.
+system trust after the handshake. A certificate named by its hash, or a verifier, with a client identity is refused.
 
 A client with an identity ignores automatic ticket storage and refuses an explicit ticket. A server requiring certificates
 neither issues nor accepts tickets and refuses shared ticket keys and early data. These connections always use a fresh

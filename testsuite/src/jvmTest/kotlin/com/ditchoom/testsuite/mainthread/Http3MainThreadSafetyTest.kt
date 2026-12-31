@@ -24,9 +24,9 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -37,7 +37,7 @@ class Http3MainThreadSafetyTest {
     private val options =
         QuicClientOptions.Default
             .withCertificateCheck(
-                QuicCertificateCheck.Skipped,
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 

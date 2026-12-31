@@ -11,8 +11,6 @@ import com.ditchoom.quic.quiche.SocketMemoryFailed
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
-import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -35,7 +33,7 @@ class ClientIdentityLoanTests {
     fun aBackendThatCanOnlyRequestACertificateRefusesRequiredMode() =
         recordedBlocking<Unit> {
             val tls = coreTlsConfig()
-            val anchors = ClientTrust.Anchors(assertIs<TlsIdentity.Pem>(tls.identity).chain)
+            val anchors = TestIdentity("client-a").anchors
             val api = StubQuicheApi()
             val options = coreTestOptions.forServer()
             val refused =

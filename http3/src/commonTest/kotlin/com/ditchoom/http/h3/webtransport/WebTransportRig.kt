@@ -37,8 +37,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -48,7 +47,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.fail
 
 // The rigs the WebTransport Layer 1 tests start from: a session table over a fake core connection, and an HTTP/3
@@ -249,7 +247,10 @@ internal fun assertTells(
 internal fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("answered $it") }, { it })
 
 /** The session a connect made. */
-internal fun Outcome<Http3WebTransportSession, Failure>.session(): Http3WebTransportSession = fold({ it }, { fail("no session: $it") })
+internal fun Outcome<Http3WebTransportSession, *>.session(): Http3WebTransportSession = fold({ it }, { fail("no session: $it") })
 
 /** Why a connect made no session. */
-internal fun Outcome<Http3WebTransportSession, Failure>.why(): WebTransportFailure = assertIs<WebTransportRejected>(failure()).failure
+internal fun Outcome<Http3WebTransportSession, SessionNotOpened>.why(): SessionNotOpened =
+    fold({
+        fail("no session was refused: $it")
+    }, { it })

@@ -143,7 +143,7 @@ class QuicSessionKey private constructor(
                 identity.certificateHost,
                 port.number,
                 options.applicationProtocols,
-                SessionTrust.of(identity, options.certificateCheck),
+                SessionTrust.of(identity, options.certificateCheck, options.sessionHashes),
             )
     }
 }

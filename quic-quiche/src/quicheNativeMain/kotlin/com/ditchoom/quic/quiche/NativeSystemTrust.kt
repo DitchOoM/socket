@@ -2,7 +2,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.quiche.core.edge.refuse
+import com.ditchoom.transport.tls.TrustedRoots
 
 /** What the system's trust is on a native platform: a list of roots, or a judge of a chain and a name. No platform has neither. */
 internal sealed interface NativeSystemTrust {
@@ -26,8 +28,9 @@ internal actual fun platformChainTrust(options: QuicClientOptions): PlatformChai
         RootsAsked.NoChain -> PlatformChainTrust.InHandshake
         is RootsAsked.Checked ->
             when (asked.roots) {
-                is ServerRoots.Anchors -> PlatformChainTrust.InHandshake
-                ServerRoots.System ->
+                is TrustedRoots.Only -> PlatformChainTrust.InHandshake
+                is TrustedRoots.SystemAnd -> refuse(QuicRefusal.Option.Trust.NotBuiltYet)
+                TrustedRoots.System ->
                     when (val trust = nativeSystemTrust) {
                         is NativeSystemTrust.Roots -> PlatformChainTrust.InHandshake
                         is NativeSystemTrust.Judge -> trust.check

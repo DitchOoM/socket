@@ -8,7 +8,7 @@ import com.ditchoom.outcome.Value
 /** Whether an HTTP/3 endpoint takes part in WebTransport, and within what bounds. */
 @ExperimentalHttpApi
 public sealed interface WebTransportUse {
-    /** Not advertised: a client's connect fails with [com.ditchoom.webtransport.WebTransportFailure.NotEnabledLocally]; a server answers Extended CONNECT 501. */
+    /** Not advertised: a client's connect fails with [com.ditchoom.webtransport.SessionNotOpened.BadSetup.NotEnabledLocally]; a server answers Extended CONNECT 501. */
     public data object Off : WebTransportUse
 
     /**

@@ -72,6 +72,7 @@ import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -317,7 +318,9 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         withSession(
                             WebTransportRequest(Authority("localhost"), "/wt"),
                         ) { }.fold({ fail("the interceptor let it through") }, { it })
-                    assertEquals(BusyKind.Queue, assertIs<Busy>(refused).what)
+                    // An open an interceptor of the app stopped is no connection, and the interceptor's own failure stands in it whole.
+                    val stopped = assertIs<Intercepted>(assertIs<SessionNotOpened.NoConnection>(refused).why)
+                    assertEquals(BusyKind.Queue, assertIs<Busy>(stopped.why).what)
                 }
             }
         }

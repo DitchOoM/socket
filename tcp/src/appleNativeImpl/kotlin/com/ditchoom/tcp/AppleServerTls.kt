@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.within
 import com.ditchoom.sansio.Clock
@@ -36,13 +37,13 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.alloc
@@ -150,8 +151,13 @@ internal class AppleServerTls private constructor(
                         )
                     is ClientAuth.Required ->
                         when (val trust = auth.trust) {
-                            ClientTrust.System -> null
-                            is ClientTrust.Anchors -> trust.pem.toNSData()
+                            TrustedRoots.System -> null
+                            is TrustedRoots.Only ->
+                                trust.certificates
+                                    .joinToString("")
+                                    .toReadBuffer()
+                                    .toNSData()
+                            is TrustedRoots.SystemAnd -> throw TransportException(TlsFault.NotBuiltYet)
                         }
                 }
             val identity =

@@ -42,14 +42,16 @@ internal suspend fun verifyServerAfterHandshake(
     closeWith: suspend (CheckClose) -> Unit,
 ) {
     try {
-        verifyServerCertificateHashes(
-            pinnedLeaves(options),
-            bufferFactory,
-            readPeerCertDer = { der, capacity -> readPeerCert(PeerCertPosition.Leaf, der, capacity) },
-            closeConnection = CLOSED_BELOW,
-            parseLeafFields = ::parsePinnedLeafFieldsHere,
-            now = budget.clocks.wall.now(),
-        )
+        for (named in certificatesNamed(options)) {
+            verifyServerCertificateHashes(
+                named,
+                bufferFactory,
+                readPeerCertDer = { der, capacity -> readPeerCert(PeerCertPosition.Leaf, der, capacity) },
+                closeConnection = CLOSED_BELOW,
+                parseLeafFields = ::parsePinnedLeafFieldsHere,
+                now = budget.clocks.wall.now(),
+            )
+        }
         verifyServerCertificateChain(
             serverName,
             resumption,
@@ -87,7 +89,7 @@ internal fun checkCloseOf(refused: Throwable): CheckClose =
         is ServerCheckOutlastedHandshake -> CheckClose.Overdue
         is TransportException ->
             when (val failure = refused.failure) {
-                is TransportFailure.Tls.CertificateHashPinning -> CheckClose.Refused(TrustFailure.Pin(failure.failure))
+                is TransportFailure.Tls.CertificateHashPinning -> CheckClose.Refused(TrustFailure.Hash(failure.failure))
                 is TransportFailure.Tls.ServerCertificateRejected -> CheckClose.Refused(TrustFailure.Chain(failure.rejection))
                 else -> CheckClose.Abandoned
             }

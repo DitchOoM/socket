@@ -49,7 +49,6 @@ import com.ditchoom.quic.quiche.bindQuic
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -63,7 +62,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -86,6 +86,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -120,7 +121,7 @@ abstract class QuicServerTestSuite {
 
     val testQuicOptions =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("server-suite")
 
@@ -230,7 +231,7 @@ abstract class QuicServerTestSuite {
                 val serverOptions =
                     QuicClientOptions.Default
                         .withCertificateCheck(
-                            QuicCertificateCheck.Skipped,
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 withListener(testTlsConfig(), serverOptions, alpn = Alpn(PROTO_A, listOf(PROTO_B))) { listener ->
                     val serving =
@@ -273,7 +274,7 @@ abstract class QuicServerTestSuite {
         val clientOptions =
             QuicClientOptions.Default
                 .withCertificateCheck(
-                    QuicCertificateCheck.Skipped,
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         return withConnection(host, port, clientOptions, timeout = 10.seconds, alpn = Alpn(alpn)) { connection ->
             pingOn(connection) to connection.handshake.applicationProtocol
@@ -326,7 +327,7 @@ abstract class QuicServerTestSuite {
                 val serverOptions =
                     QuicClientOptions.Default
                         .withCertificateCheck(
-                            QuicCertificateCheck.Skipped,
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 val ownerEnd = CompletableDeferred<Unit>()
                 val listenerHeld = CompletableDeferred<Unit>()
@@ -396,7 +397,7 @@ abstract class QuicServerTestSuite {
                 val options =
                     QuicClientOptions.Default
                         .withCertificateCheck(
-                            QuicCertificateCheck.Skipped,
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 withListener(testTlsConfig(), options, host = "127.0.0.1", alpn = Alpn("client-shared")) { listener ->
                     val serving = launch { listener.serve { acceptEachStream { replyTagged(this, "quic") } } }
@@ -847,7 +848,9 @@ abstract class QuicServerTestSuite {
                             .withIdleTimeout(
                                 (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
                             ).withCertificateCheck(
-                                QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(localhostCertPem().toReadBuffer())),
+                                CertificateCheck.Required.Default.withRoots(
+                                    TrustedRoots.only(localhostCertPem().toReadBuffer()).getOrElse { fail("$it") },
+                                ),
                             )
                     val echoed =
                         withConnection("localhost", port, clientOptions, timeout = 10.seconds) { connection ->
@@ -875,7 +878,9 @@ abstract class QuicServerTestSuite {
                             .withIdleTimeout(
                                 (IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout,
                             ).withCertificateCheck(
-                                QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(unrelatedCaPem().toReadBuffer())),
+                                CertificateCheck.Required.Default.withRoots(
+                                    TrustedRoots.only(unrelatedCaPem().toReadBuffer()).getOrElse { fail("$it") },
+                                ),
                             )
                     try {
                         var blockRan = false

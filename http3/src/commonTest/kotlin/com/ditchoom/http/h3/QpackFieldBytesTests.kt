@@ -10,6 +10,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.FieldList
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testshared.FixtureBuffers
@@ -161,6 +162,32 @@ class QpackFieldBytesTests {
     private fun refusal(fields: Fields): Http3Violation.Fields.FieldValueFault {
         val e = assertFailsWith<Http3StreamException> { Http3MessageRules.checkSendable(head, fields, request = true) }
         return (e.violation as Http3Violation.Fields.InvalidFieldValue).fault
+    }
+
+    /** RFC 9114 section 4.2: a peer refuses the whole message for one of them, so none is sent, in either form a section is made of. */
+    @Test
+    fun aFieldOfAnHttp11ConnectionIsRefusedBeforeItIsSent() {
+        val none = FieldList(BufferFactory.managed())
+        val refused =
+            listOf(
+                "connection" to "close",
+                "keep-alive" to "5",
+                "proxy-connection" to "close",
+                "transfer-encoding" to "chunked",
+                "upgrade" to "h2c",
+                "te" to "gzip",
+            )
+        for ((name, value) in refused) {
+            val asText =
+                assertFailsWith<Http3StreamException>(
+                    name,
+                ) { Http3MessageRules.checkSendable(head + QpackHeaderField(name, value), none, request = true) }
+            assertEquals(Http3Violation.Fields.ConnectionSpecificField(name), asText.violation)
+            val fields = FieldList(BufferFactory.managed()).also { it.add(FieldName(name), value) }
+            val asOctets = assertFailsWith<Http3StreamException>(name) { Http3MessageRules.checkSendable(head, fields, request = true) }
+            assertEquals(Http3Violation.Fields.ConnectionSpecificField(name), asOctets.violation)
+        }
+        Http3MessageRules.checkSendable(head + QpackHeaderField("te", "trailers"), none, request = true)
     }
 
     @Test

@@ -24,7 +24,6 @@ import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
@@ -34,6 +33,7 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +80,7 @@ class QuicStreamEnder(
 
 fun quicOptions(): QuicClientOptions =
     QuicClientOptions.Default
-        .withCertificateCheck(QuicCertificateCheck.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(8.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withMigration(ClientMigration.Never)
         .withFlowControl(

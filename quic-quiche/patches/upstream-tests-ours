@@ -73,6 +73,8 @@ path::tests::a_late_answer_does_not_prove_a_path_its_server_gave_up	0129-late-an
 path::tests::the_answers_a_path_waits_for_have_a_limit	0129-late-answer-counts.patch
 tests::identity_from_memory	0130-identity-from-memory.patch
 tests::unusable_identity_from_memory	0130-identity-from-memory.patch
+tls::socket_name_tests::a_common_name_alone_names_no_server	0135-common-name-is-no-server-name.patch
+tls::socket_name_tests::an_alternative_name_names_the_server_whatever_the_common_name	0135-common-name-is-no-server-name.patch
 socket_multipath::tests::s2_both_offer_it_and_it_holds	multipath/0201-multipath-negotiation.patch
 socket_multipath::tests::s2_one_end_alone_uses_none_of_it	multipath/0201-multipath-negotiation.patch
 socket_multipath::tests::s2_a_frame_of_it_without_an_agreement_is_of_an_unknown_type	multipath/0201-multipath-negotiation.patch

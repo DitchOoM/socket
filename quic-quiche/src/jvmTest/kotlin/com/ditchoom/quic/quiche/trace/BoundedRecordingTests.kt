@@ -481,6 +481,17 @@ class BoundedRecordingTests {
         assertEquals(event(0), heard.last())
     }
 
+    /** A thread that gets no turn on a busy machine holds up every garbage collection of the process, so none is made to wait behind others. */
+    @Test
+    fun aSinkIsCalledAtThePriorityItsThreadHas() {
+        val queue = Queue()
+        val own = Thread.currentThread().priority
+        val priorities = ArrayList<Int>()
+        queue.record(OffLoopTraceSink(TraceSink { priorities += Thread.currentThread().priority }, queue.queue), 1)
+        queue.letTheSinksRun()
+        assertEquals(listOf(own), priorities)
+    }
+
     /** One factory has the only turn: the next connection's waits, and nothing of it is left once that ends. The first is asked though its own did. */
     @Test
     fun aFactoryThatWaitsForItsTurnLeavesNothingBehind() {

@@ -151,6 +151,7 @@ import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -681,7 +682,7 @@ public class Http3Connection private constructor(
      * established. Waits for the server's SETTINGS first, within the connection's read deadline. The caller closes the session; it ends with
      * the connection at the latest.
      */
-    internal suspend fun connectWebTransport(request: WebTransportRequest): Outcome<Http3WebTransportSession, Failure> {
+    internal suspend fun connectWebTransport(request: WebTransportRequest): Outcome<Http3WebTransportSession, SessionNotOpened> {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return webTransportClient().connect(request, scope)
         return SessionOpen(config.releases) { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))

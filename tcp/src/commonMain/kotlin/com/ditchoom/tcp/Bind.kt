@@ -79,7 +79,13 @@ internal suspend fun ConnectionScope.bindOn(
 ): Outcome<TcpListener, NotBound> {
     refusal()?.let { return Outcome.failed(it) }
     config.transport.mayBind(at).fold({ }, { return Outcome.failed(it) })
-    val server = config.allocateServer(reach)
+    val server =
+        try {
+            config.allocateServer(reach)
+        } catch (e: TransportException) {
+            // A platform without sockets makes no listener that could be bound.
+            return Outcome.failed(NotBound(at, e.failure))
+        }
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }
         return Outcome.failed(NotBound(at, TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))

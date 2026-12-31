@@ -8,7 +8,7 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.core.edge.nullTerminated
 import com.ditchoom.quic.quiche.core.edge.refuse
-import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
@@ -38,8 +38,9 @@ internal actual fun loadTrustAnchors(
         RootsAsked.NoChain -> Unit
         is RootsAsked.Checked ->
             when (val roots = asked.roots) {
-                is ServerRoots.Anchors -> loadNamedAnchors(api, config, roots.certificates, bufferFactory)
-                ServerRoots.System ->
+                is TrustedRoots.Only -> loadNamedAnchors(api, config, roots.certificates, bufferFactory)
+                is TrustedRoots.SystemAnd -> refuse(QuicRefusal.Option.Trust.NotBuiltYet)
+                TrustedRoots.System ->
                     when (val trust = nativeSystemTrust) {
                         is NativeSystemTrust.Roots -> trust.load(api, config, bufferFactory)
                         is NativeSystemTrust.Judge -> Unit
@@ -50,7 +51,7 @@ internal actual fun loadTrustAnchors(
 
 /**
  * Through a temporary file, since quiche loads anchors only from one. A bundle quiche cannot
- * read is refused, as one with no certificate in it is. One that could not be written to a file leaves the store empty (a config starts
+ * read is refused. One that could not be written to a file leaves the store empty (a config starts
  * with no anchors), and the handshake then fails verification.
  */
 internal actual fun loadNamedAnchors(
@@ -59,10 +60,9 @@ internal actual fun loadNamedAnchors(
     pems: List<String>,
     bufferFactory: BufferFactory,
 ) {
-    if (pems.isEmpty()) refuse(QuicRefusal.Option.Trust.NoCertificate)
     when (loadPemBundle(api, config, pems.joinToString("\n"), bufferFactory)) {
         0, NOT_READ -> Unit
-        else -> refuse(QuicRefusal.Option.Trust.NoCertificate)
+        else -> refuse(QuicRefusal.Option.Trust.RootsNotRead)
     }
 }
 

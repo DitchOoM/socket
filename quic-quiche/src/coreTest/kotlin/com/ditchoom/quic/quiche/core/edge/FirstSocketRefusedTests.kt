@@ -38,7 +38,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.servedOrWhyNot
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.DeviceNetwork
@@ -48,6 +47,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
@@ -233,6 +233,6 @@ open class FirstSocketRefusedTests {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
     }
 }

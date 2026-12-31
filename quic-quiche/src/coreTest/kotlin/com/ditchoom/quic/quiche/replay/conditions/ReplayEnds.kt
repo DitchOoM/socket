@@ -117,13 +117,13 @@ import com.ditchoom.quic.quiche.trace.TraceMemory
 import com.ditchoom.quic.quiche.trace.letGo
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.network.IntoVpn
 import com.ditchoom.transport.network.Spread
 import com.ditchoom.transport.network.StandbySource
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
@@ -185,7 +185,7 @@ internal val REPLAY_DEADLINE = 1.hours
 internal fun replayOptions(conditions: Conditions): QuicClientOptions =
     QuicClientOptions.Default
         .withApplicationProtocols(listOf(ALPN))
-        .withCertificateCheck(QuicCertificateCheck.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(conditions.idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
         .withHandshakePacing(conditions.handshakePacing)
 

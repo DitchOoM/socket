@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -5,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.retry
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
@@ -21,19 +24,19 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.session.QuicSessionStore
-import com.ditchoom.quic.trust.PeerCertificateChain
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.PeerCertificateChain
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlin.test.Test
@@ -41,6 +44,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 import com.ditchoom.outcome.End as LinkEnd
@@ -72,10 +76,10 @@ class RefusedClientCertificateOrderTests {
     /** A client that asked for no check knows nobody: the alert is the peer's close in every order. */
     @Test
     fun withoutACheckTheAlertIsThePeersCloseInEveryOrder() {
-        val after = refused(QuicCertificateCheck.Skipped, AlertComes.AfterTheConnect)
+        val after = refused(CertificateCheck.Skipped, AlertComes.AfterTheConnect)
         assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(after.open)
         assertIs<LinkEnd.PeerClosed>(after.open.asEnd())
-        assertEquals(after, refused(QuicCertificateCheck.Skipped, AlertComes.BeforeTheConnectLooks))
+        assertEquals(after, refused(CertificateCheck.Skipped, AlertComes.BeforeTheConnectLooks))
     }
 
     /** The server's word on our certificate counts for nothing when we refuse the server: the connect fails for that. */
@@ -156,7 +160,7 @@ class RefusedClientCertificateOrderTests {
     }
 
     private fun refused(
-        check: QuicCertificateCheck,
+        check: CertificateCheck,
         comes: AlertComes,
     ): Told {
         var told: Told? = null
@@ -210,11 +214,11 @@ class RefusedClientCertificateOrderTests {
     }
 
     private fun clientWithAStrangersCertificate(
-        check: QuicCertificateCheck,
+        check: CertificateCheck,
         body: suspend CoroutineScope.(VirtualPair, QuicClientOptions) -> Unit,
     ) {
         val options = options(check)
-        val asking = ClientAuth.Optional(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+        val asking = ClientAuth.Optional(TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") })
         VirtualPair.with(
             options,
             tls = tls(asking),
@@ -223,7 +227,7 @@ class RefusedClientCertificateOrderTests {
         ) { pair -> body(pair, options) }
     }
 
-    private fun options(check: QuicCertificateCheck) =
+    private fun options(check: CertificateCheck) =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
             .withCertificateCheck(check)
@@ -248,8 +252,8 @@ class RefusedClientCertificateOrderTests {
             }
     }
 
-    private fun checkedBy(verdict: suspend () -> ServerCertVerdict): QuicCertificateCheck =
-        QuicCertificateCheck.VerifiersOnly.of(
+    private fun checkedBy(verdict: suspend () -> ServerCertVerdict): CertificateCheck =
+        CertificateCheck.VerifiersOnly.of(
             object : ServerCertVerifier {
                 override suspend fun verify(chain: PeerCertificateChain): ServerCertVerdict = verdict()
             },
@@ -284,7 +288,9 @@ class RefusedClientCertificateOrderTests {
         const val CRYPTO_ERROR = 0x100L
 
         /** The server's own certificate as the authority, which TLS itself checks on every platform. */
-        val NAMED_ROOTS: QuicCertificateCheck =
-            QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+        val NAMED_ROOTS: CertificateCheck =
+            CertificateCheck.Required.Default.withRoots(
+                TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") },
+            )
     }
 }

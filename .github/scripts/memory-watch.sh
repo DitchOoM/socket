@@ -42,7 +42,8 @@ while :; do
   look
   if [ "$available" -lt "$warn" ]; then
     echo "::warning::RUNNING OUT OF MEMORY: $available of $total MiB available, $swap_free MiB swap free. If the job ends here with exit 143 or 'The runner has received a shutdown signal', this is why. Largest processes (MiB):"
-    ps -A -o rss=,pid=,comm= 2>/dev/null | sort -nr | head -n 4 | awk '{ printf "  %d pid %s %s\n", $1 / 1024, $2, $3 }'
+    # In a shell of its own: SIGTERM while this one sets the pipes up left it with the end that `sort` writes to, each waiting for the other.
+    (ps -A -o rss=,pid=,comm= 2>/dev/null | sort -nr | head -n 4 | awk '{ printf "  %d pid %s %s\n", $1 / 1024, $2, $3 }')
     warn=$((available / 2))
   fi
   # In the background, so that SIGTERM ends the wait at once.

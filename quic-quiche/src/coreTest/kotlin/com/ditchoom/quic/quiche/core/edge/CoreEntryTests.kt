@@ -60,16 +60,15 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -177,7 +176,7 @@ class CoreEntryTests {
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
             // A server must name the authorities it trusts for client certificates.
-            val insisting = platformTlsConfig().withClientAuth(ClientAuth.Required(ClientTrust.System))
+            val insisting = platformTlsConfig().withClientAuth(ClientAuth.Required(TrustedRoots.System))
             val serve =
                 serveQuicOnCore(
                     BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
@@ -360,7 +359,7 @@ class CoreEntryTests {
                             port,
                             options =
                                 coreTestOptions.withCertificateCheck(
-                                    QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(served.hash)),
+                                    CertificateCheck.ShortLivedCertificate.of(served.hash),
                                 ),
                             loops = realClock.loops,
                         )
@@ -429,12 +428,12 @@ class CoreEntryTests {
                             assertIs<QuicConnect.Failed>(
                                 connect(
                                     port,
-                                    clientOptions.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(pinned.hash))),
+                                    clientOptions.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(pinned.hash)),
                                 ),
                             )
                         val refused = assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(failed.end, "the check refused the server")
                         assertIs<CertificateHashPinningFailure.HashMismatch>(
-                            assertIs<TrustFailure.Pin>(refused.refusal).failure,
+                            assertIs<TrustFailure.Hash>(refused.refusal).failure,
                         )
                         assertEquals<QuicError>(
                             QuicError.CryptoError(ALERT_BAD_CERTIFICATE),
@@ -567,7 +566,7 @@ class CoreEntryTests {
         val clientOptions =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         val serverOptions = clientOptions
     }

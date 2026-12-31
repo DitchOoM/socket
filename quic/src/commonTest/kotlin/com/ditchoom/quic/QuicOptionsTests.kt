@@ -4,16 +4,15 @@ import com.ditchoom.buffer.NegativeByteCountException
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +33,7 @@ class QuicOptionsTests {
             QuicClientOptions.Default
                 .withClientIdentity(key)
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Required.Default)
+                .withCertificateCheck(CertificateCheck.Required.Default)
                 .withMigration(ClientMigration.Never)
         assertSame(key, assertIs<QuicClientIdentity.Presents>(presenting.clientIdentity).identity)
         assertIs<QuicClientIdentity.None>(presenting.withoutClientIdentity().clientIdentity)
@@ -48,14 +47,11 @@ class QuicOptionsTests {
         val verifier = ServerCertVerifier { ServerCertVerdict.Rejected("test policy") }
         val pins = mutableListOf(pin)
         val verifiers = mutableListOf(verifier)
-        val leaves = assertIs<LeafPins.AnyOf.Made.Ok>(LeafPins.AnyOf.of(pins)).pins
-        val check =
-            QuicCertificateCheck.Required.Default
-                .withPins(leaves)
-                .withVerifiers(verifiers)
+        val check = CertificateCheck.Required.Default.withVerifiers(verifiers)
+        val options = QuicClientOptions.Default.withCertificateCheck(check).withSessionHashes(pins)
         pins.clear()
         verifiers.clear()
-        assertEquals(listOf(pin), assertIs<LeafPins.AnyOf>(check.pins).hashes)
+        assertEquals(listOf(pin), options.sessionHashes)
         assertEquals(listOf(verifier), check.verifiers)
     }
 
@@ -65,7 +61,7 @@ class QuicOptionsTests {
         kotlin.test.assertEquals(listOf(ApplicationProtocol("h3")), options.applicationProtocols)
         kotlin.test.assertEquals(10_485_760.bytes, options.flowControl.initialMaxData)
         kotlin.test.assertEquals(1452.bytes, options.maxUdpPayloadSize)
-        kotlin.test.assertEquals(QuicCertificateCheck.Required.Default, options.certificateCheck)
+        kotlin.test.assertEquals(CertificateCheck.Required.Default, options.certificateCheck)
     }
 
     @Test
@@ -278,12 +274,12 @@ class QuicOptionsTests {
                 .withFlowControl(FlowControl.Default.withInitialMaxData(5_000_000.bytes))
                 .withMaxUdpPayloadSize(1400.bytes)
                 .withMigration(ClientMigration.Never)
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
         val copy = original.withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
         kotlin.test.assertEquals(5_000_000.bytes, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400.bytes, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(ClientMigration.Never, copy.migration)
-        kotlin.test.assertEquals(QuicCertificateCheck.Skipped, copy.certificateCheck)
+        kotlin.test.assertEquals(CertificateCheck.Skipped, copy.certificateCheck)
         kotlin.test.assertEquals<IdleTimeout>((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout, copy.idleTimeout)
     }
 

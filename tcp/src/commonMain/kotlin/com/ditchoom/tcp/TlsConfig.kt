@@ -48,6 +48,9 @@ class TlsConfig private constructor(
      * A connect whose identity cannot be used answers [TransportFailure.Tls.IdentityUnusable][com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable] with the [TlsIdentityFault].
      *
      * On Node a client certificate is offered only over TLS 1.3: a connect with one to a server without TLS 1.3 fails, and nothing is presented.
+     * **On Node the certificate can go out too early:** Node finishes the handshake before a [ServerCertVerifier][com.ditchoom.transport.tls.ServerCertVerifier]
+     * that suspends has answered, so a server that such a verifier then refuses has seen the certificate and the name in it (never the private key
+     * or any data). The chain, the name, pins, hashes and a verifier that answers without suspending are all asked before.
      */
     fun withClientIdentity(identity: TlsIdentity): TlsConfig =
         TlsConfig(certificateCheck, applicationProtocols, ClientIdentityUse.Presents(identity))

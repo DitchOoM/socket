@@ -87,7 +87,7 @@ Nothing is dialled after it. The check itself is not interrupted: one that never
 | `Quiche.connectOver` | It takes a socket and an address of yours and no config, so no check is asked. |
 | A proxy | The check is asked about the address your code connects to. If that is a proxy, where the proxy connects is the proxy's to decide. |
 | Apple, TCP | With a check the library resolves the name itself and dials the address, instead of leaving both to Network.framework. TLS still sends and verifies the name. A system proxy or VPN that is chosen by domain name does not see the name and is bypassed. Without a check nothing changes. |
-| WebTransport in a browser | The browser does not say which address it dials. A connect with a check is refused (`WebTransportFailure.DialCheckNotPossible`), not let through. |
+| WebTransport in a browser | The browser does not say which address it dials. A connect with a check is refused (`SessionNotOpened.BadSetup.DialCheckNotPossible`), not let through. |
 | Your own services on public addresses | `PublicAddressesOnly` cannot know them. Its list of public-looking addresses that clouds answer internally is never complete either. |
 | Changes in the address registries | `IpKind` follows the IANA special-purpose registries of 2026-12-22. An address can change its kind with an update of this library. |
 

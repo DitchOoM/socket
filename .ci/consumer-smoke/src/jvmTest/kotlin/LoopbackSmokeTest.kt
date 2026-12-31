@@ -24,9 +24,9 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -56,7 +56,7 @@ class LoopbackSmokeTest {
     private val clientOpts =
         QuicClientOptions.Default
             .withCertificateCheck(
-                QuicCertificateCheck.Skipped,
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private val tls =

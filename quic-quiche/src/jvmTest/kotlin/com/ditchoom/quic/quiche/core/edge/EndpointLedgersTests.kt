@@ -12,10 +12,9 @@ import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -44,7 +43,7 @@ class EndpointLedgersTests {
                     val peer = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(port))), identity = "localhost")
                     val options =
                         coreTestOptions.withCertificateCheck(
-                            QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(certificate.hash)),
+                            CertificateCheck.ShortLivedCertificate.of(certificate.hash),
                         )
                     val connected =
                         withContext(mine) {

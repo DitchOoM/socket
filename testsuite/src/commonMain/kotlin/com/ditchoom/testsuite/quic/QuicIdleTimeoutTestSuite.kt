@@ -28,9 +28,9 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -70,7 +70,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     private fun options(idleTimeout: Duration) =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(idleTimeout) as IdleTimeout.After.Made.Ok).timeout)
             .withTraceRing("idle-timeout")
 

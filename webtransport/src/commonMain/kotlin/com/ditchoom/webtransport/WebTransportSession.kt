@@ -81,7 +81,7 @@ interface WebTransportSession :
      * plain QUIC connection can lack them). WebTransport over HTTP/3 requires them (draft section 4.4, with RFC 9297 section 2.1.1):
      * a session is established only when the QUIC peer's `max_datagram_frame_size` transport parameter is above 0 (RFC 9221 section 3),
      * the HTTP/3 SETTINGS_H3_DATAGRAM = 1 came from the peer, and a WebTransport setting names a version this end speaks. A connection
-     * whose peer lacks one refuses the CONNECT as [WebTransportFailure.PeerDoesNotSupport], so no session exists without datagrams (0-RTT
+     * whose peer lacks one refuses the CONNECT as [SessionNotOpened.CannotWebTransport.PeerDoesNotSupport], so no session exists without datagrams (0-RTT
      * included: there is no session before the CONNECT is answered). The browser backing answers its own datagram streams.
      *
      * Available on every platform with a WebTransport backing: JVM/Android, Linux, macOS and iOS (quiche carries datagrams and

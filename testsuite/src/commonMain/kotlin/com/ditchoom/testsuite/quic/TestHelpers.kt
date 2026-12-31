@@ -290,8 +290,8 @@ suspend fun awaitUntil(
  * watchosSimulatorArm64).
  *
  * Used by `QuicHarnessIntegrationTests` to select the Apple pinned-trust
- * configuration (certificateCheck = QuicCertificateCheck.Required.Default against the pinned harness CA) instead of the
- * certificateCheck = QuicCertificateCheck.Skipped the other targets use.
+ * configuration (certificateCheck = CertificateCheck.Required.Default against the pinned harness CA) instead of the
+ * certificateCheck = CertificateCheck.Skipped the other targets use.
  */
 expect fun isAppleKNative(): Boolean
 

@@ -8,8 +8,8 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.demux.echoStream
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +20,7 @@ class EchoAfterQuietVirtualTests {
     private val neverIdle =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout(IdleTimeout.Never)
             .withPmtuDiscovery(PmtuDiscovery.Off)
 

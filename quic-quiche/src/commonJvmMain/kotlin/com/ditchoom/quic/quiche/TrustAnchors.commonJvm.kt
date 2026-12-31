@@ -9,7 +9,7 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.core.edge.nullTerminated
 import com.ditchoom.quic.quiche.core.edge.refuse
-import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.transport.tls.TrustedRoots
 
 /**
  * The CA trust anchors a server is checked against: the caller's pinned PEM bundle if it gave one, else, when the chain is checked,
@@ -25,8 +25,9 @@ internal actual fun loadTrustAnchors(
         RootsAsked.NoChain -> Unit
         is RootsAsked.Checked ->
             when (val roots = asked.roots) {
-                is ServerRoots.Anchors -> loadNamedAnchors(api, config, roots.certificates, bufferFactory)
-                ServerRoots.System ->
+                is TrustedRoots.Only -> loadNamedAnchors(api, config, roots.certificates, bufferFactory)
+                is TrustedRoots.SystemAnd -> refuse(QuicRefusal.Option.Trust.NotBuiltYet)
+                TrustedRoots.System ->
                     when (val trust = systemTrust) {
                         is SystemTrust.Roots -> {
                             val rc = loadPems(api, config, trust.pem(), bufferFactory)
@@ -44,7 +45,7 @@ internal actual fun loadNamedAnchors(
     pems: List<String>,
     bufferFactory: BufferFactory,
 ) {
-    if (pems.isEmpty() || loadPems(api, config, pems, bufferFactory) != 0) refuse(QuicRefusal.Option.Trust.NoCertificate)
+    if (loadPems(api, config, pems, bufferFactory) != 0) refuse(QuicRefusal.Option.Trust.RootsNotRead)
 }
 
 /** A quiche config starts with no anchors and loads them only from a file, so [pems] go through a temporary one; quiche's return code. */

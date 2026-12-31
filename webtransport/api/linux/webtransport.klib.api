@@ -7,7 +7,7 @@
 
 // Library unique name: <com.ditchoom:webtransport>
 abstract interface com.ditchoom.webtransport/WebTransportEngine { // com.ditchoom.webtransport/WebTransportEngine|null[0]
-    abstract suspend fun dial(com.ditchoom.transport/ConnectionScope, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions, com.ditchoom.transport/TransportConfig, com.ditchoom.transport/OnThrow): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportEngine.dial|dial(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
+    abstract suspend fun dial(com.ditchoom.transport/ConnectionScope, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions, com.ditchoom.transport/TransportConfig, com.ditchoom.transport/OnThrow): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport, com.ditchoom.webtransport/SessionNotOpened> // com.ditchoom.webtransport/WebTransportEngine.dial|dial(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportOffer { // com.ditchoom.webtransport/WebTransportOffer|null[0]
@@ -22,8 +22,8 @@ abstract interface com.ditchoom.webtransport/WebTransportOffer { // com.ditchoom
     abstract val path // com.ditchoom.webtransport/WebTransportOffer.path|{}path[0]
         abstract fun <get-path>(): kotlin/String // com.ditchoom.webtransport/WebTransportOffer.path.<get-path>|<get-path>(){}[0]
 
-    abstract suspend fun <#A1: kotlin/Any?> accept(com.ditchoom.webtransport/WebTransportAnswer = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportServerSession, #A1>): com.ditchoom.outcome/Outcome<#A1, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportOffer.accept|accept(com.ditchoom.webtransport.WebTransportAnswer;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportServerSession,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun refuse(com.ditchoom.http/Status = ...): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportOffer.refuse|refuse(com.ditchoom.http.Status){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> accept(com.ditchoom.webtransport/WebTransportAnswer = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportServerSession, #A1>): com.ditchoom.outcome/Outcome<#A1, com.ditchoom.webtransport/OfferNotTaken> // com.ditchoom.webtransport/WebTransportOffer.accept|accept(com.ditchoom.webtransport.WebTransportAnswer;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportServerSession,0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun refuse(com.ditchoom.http/Status = ...): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.webtransport/OfferNotTaken> // com.ditchoom.webtransport/WebTransportOffer.refuse|refuse(com.ditchoom.http.Status){}[0]
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportReceiveStream : com.ditchoom.io/StoppableReceiveStream<com.ditchoom.webtransport/WebTransportAppErrorCode> // com.ditchoom.webtransport/WebTransportReceiveStream|null[0]
@@ -73,278 +73,263 @@ abstract interface com.ditchoom.webtransport/WebTransportStream : com.ditchoom.i
     open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.webtransport/WebTransportStream.closeWrite|closeWrite(){}[0]
 }
 
-sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure|null[0]
-    abstract val kind // com.ditchoom.webtransport/WebTransportFailure.kind|{}kind[0]
-        abstract fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.kind.<get-kind>|<get-kind>(){}[0]
+sealed interface com.ditchoom.webtransport/OfferNotTaken : com.ditchoom.outcome/Failure { // com.ditchoom.webtransport/OfferNotTaken|null[0]
+    final class AnswerNotSendable : com.ditchoom.webtransport/OfferNotTaken { // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable|null[0]
+        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
 
-    abstract fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.describe|describe(){}[0]
+        final val kind // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.kind.<get-kind>|<get-kind>(){}[0]
+        final val violation // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.violation|{}violation[0]
+            final fun <get-violation>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.violation.<get-violation>|<get-violation>(){}[0]
 
-    sealed interface Offer : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.Offer|null[0]
-        final class AnswerNotSendable : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable|null[0]
-            constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/OfferNotTaken.AnswerNotSendable.toString|toString(){}[0]
+    }
 
-            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.kind.<get-kind>|<get-kind>(){}[0]
-            final val violation // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.violation|{}violation[0]
-                final fun <get-violation>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.violation.<get-violation>|<get-violation>(){}[0]
+    final class ClientGone : com.ditchoom.webtransport/OfferNotTaken { // com.ditchoom.webtransport/OfferNotTaken.ClientGone|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.webtransport/OfferNotTaken.ClientGone.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
-            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.describe|describe(){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.AnswerNotSendable.toString|toString(){}[0]
+        final val end // com.ditchoom.webtransport/OfferNotTaken.ClientGone.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.webtransport/OfferNotTaken.ClientGone.end.<get-end>|<get-end>(){}[0]
+        final val kind // com.ditchoom.webtransport/OfferNotTaken.ClientGone.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/OfferNotTaken.ClientGone.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/OfferNotTaken.ClientGone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/OfferNotTaken.ClientGone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/OfferNotTaken.ClientGone.toString|toString(){}[0]
+    }
+
+    final class NotAnErrorStatus : com.ditchoom.webtransport/OfferNotTaken { // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus|null[0]
+        constructor <init>(com.ditchoom.http/Status) // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.<init>|<init>(com.ditchoom.http.Status){}[0]
+
+        final val kind // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.kind.<get-kind>|<get-kind>(){}[0]
+        final val status // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.status|{}status[0]
+            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.status.<get-status>|<get-status>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/OfferNotTaken.NotAnErrorStatus.toString|toString(){}[0]
+    }
+
+    final class ProtocolNotOffered : com.ditchoom.webtransport/OfferNotTaken { // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.<init>|<init>(kotlin.String){}[0]
+
+        final val kind // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.kind.<get-kind>|<get-kind>(){}[0]
+        final val name // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.name.<get-name>|<get-name>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/OfferNotTaken.ProtocolNotOffered.toString|toString(){}[0]
+    }
+
+    final object AlreadyAnswered : com.ditchoom.webtransport/OfferNotTaken { // com.ditchoom.webtransport/OfferNotTaken.AlreadyAnswered|null[0]
+        final val kind // com.ditchoom.webtransport/OfferNotTaken.AlreadyAnswered.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/OfferNotTaken.AlreadyAnswered.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/OfferNotTaken.AlreadyAnswered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/OfferNotTaken.AlreadyAnswered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/OfferNotTaken.AlreadyAnswered.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.webtransport/SessionNotOpened : com.ditchoom.outcome/Failure { // com.ditchoom.webtransport/SessionNotOpened|null[0]
+    sealed interface BadSetup : com.ditchoom.webtransport/SessionNotOpened { // com.ditchoom.webtransport/SessionNotOpened.BadSetup|null[0]
+        open val kind // com.ditchoom.webtransport/SessionNotOpened.BadSetup.kind|{}kind[0]
+            open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.BadSetup.kind.<get-kind>|<get-kind>(){}[0]
+
+        final class ProtocolUnencodable : com.ditchoom.webtransport/SessionNotOpened.BadSetup { // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable.<init>|<init>(kotlin.String){}[0]
+
+            final val name // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable.name|{}name[0]
+                final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable.name.<get-name>|<get-name>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.BadSetup.ProtocolUnencodable.toString|toString(){}[0]
         }
 
-        final class ClientGone : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone|null[0]
-            constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.<init>|<init>(com.ditchoom.outcome.End){}[0]
-
-            final val end // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.end|{}end[0]
-                final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.end.<get-end>|<get-end>(){}[0]
-            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.kind.<get-kind>|<get-kind>(){}[0]
-
-            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.describe|describe(){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ClientGone.toString|toString(){}[0]
+        final object DialCheckNotPossible : com.ditchoom.webtransport/SessionNotOpened.BadSetup { // com.ditchoom.webtransport/SessionNotOpened.BadSetup.DialCheckNotPossible|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.BadSetup.DialCheckNotPossible.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.BadSetup.DialCheckNotPossible.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.BadSetup.DialCheckNotPossible.toString|toString(){}[0]
         }
 
-        final class NotAnErrorStatus : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus|null[0]
-            constructor <init>(com.ditchoom.http/Status) // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.<init>|<init>(com.ditchoom.http.Status){}[0]
-
-            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.kind.<get-kind>|<get-kind>(){}[0]
-            final val status // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.status|{}status[0]
-                final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.status.<get-status>|<get-status>(){}[0]
-
-            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.describe|describe(){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.NotAnErrorStatus.toString|toString(){}[0]
+        final object NotEnabledLocally : com.ditchoom.webtransport/SessionNotOpened.BadSetup { // com.ditchoom.webtransport/SessionNotOpened.BadSetup.NotEnabledLocally|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.BadSetup.NotEnabledLocally.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.BadSetup.NotEnabledLocally.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.BadSetup.NotEnabledLocally.toString|toString(){}[0]
         }
 
-        final class ProtocolNotOffered : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered|null[0]
-            constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.<init>|<init>(kotlin.String){}[0]
-
-            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.kind.<get-kind>|<get-kind>(){}[0]
-            final val name // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.name|{}name[0]
-                final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.name.<get-name>|<get-name>(){}[0]
-
-            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.describe|describe(){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.ProtocolNotOffered.toString|toString(){}[0]
-        }
-
-        final object AlreadyAnswered : com.ditchoom.webtransport/WebTransportFailure.Offer { // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered|null[0]
-            final val kind // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered.kind|{}kind[0]
-                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered.kind.<get-kind>|<get-kind>(){}[0]
-
-            final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered.describe|describe(){}[0]
-            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered.equals|equals(kotlin.Any?){}[0]
-            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered.hashCode|hashCode(){}[0]
-            final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.Offer.AlreadyAnswered.toString|toString(){}[0]
+        final object PinsAfterTheHandshake : com.ditchoom.webtransport/SessionNotOpened.BadSetup { // com.ditchoom.webtransport/SessionNotOpened.BadSetup.PinsAfterTheHandshake|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.BadSetup.PinsAfterTheHandshake.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.BadSetup.PinsAfterTheHandshake.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.BadSetup.PinsAfterTheHandshake.toString|toString(){}[0]
         }
     }
 
-    final class ConnectRejected : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected|null[0]
-        constructor <init>(com.ditchoom.http/Status) // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.<init>|<init>(com.ditchoom.http.Status){}[0]
+    sealed interface CannotWebTransport : com.ditchoom.webtransport/SessionNotOpened { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport|null[0]
+        final class PeerDoesNotSupport : com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport|null[0]
+            constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
 
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.kind.<get-kind>|<get-kind>(){}[0]
-        final val status // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.status|{}status[0]
-            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.status.<get-status>|<get-status>(){}[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.kind.<get-kind>|<get-kind>(){}[0]
+            final val missing // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.missing|{}missing[0]
+                final fun <get-missing>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.missing.<get-missing>|<get-missing>(){}[0]
 
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.toString|toString(){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerDoesNotSupport.toString|toString(){}[0]
+        }
+
+        final class PeerSessionLimit : com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.<init>|<init>(kotlin.Int){}[0]
+
+            final val attempts // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.attempts|{}attempts[0]
+                final fun <get-attempts>(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.attempts.<get-attempts>|<get-attempts>(){}[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.PeerSessionLimit.toString|toString(){}[0]
+        }
+
+        final class SessionLimitReached : com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached|null[0]
+            constructor <init>(kotlin/UInt) // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.<init>|<init>(kotlin.UInt){}[0]
+
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.kind.<get-kind>|<get-kind>(){}[0]
+            final val open // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.open|{}open[0]
+                final fun <get-open>(): kotlin/UInt // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.open.<get-open>|<get-open>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SessionLimitReached.toString|toString(){}[0]
+        }
+
+        final object ConnectDeadlinePassed : com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed|null[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed.toString|toString(){}[0]
+        }
+
+        final object ConnectionGoingAway : com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectionGoingAway|null[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectionGoingAway.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectionGoingAway.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectionGoingAway.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectionGoingAway.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.ConnectionGoingAway.toString|toString(){}[0]
+        }
+
+        final object SettingsDeadlinePassed : com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport { // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed|null[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed.toString|toString(){}[0]
+        }
     }
 
-    final class ConnectStreamReset : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.<init>|<init>(kotlin.Long){}[0]
+    sealed interface NotKnown : com.ditchoom.webtransport/SessionNotOpened { // com.ditchoom.webtransport/SessionNotOpened.NotKnown|null[0]
+        final class MalformedConnectResponse : com.ditchoom.webtransport/SessionNotOpened.NotKnown { // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse|null[0]
+            constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
 
-        final val code // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.code.<get-code>|<get-code>(){}[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.kind.<get-kind>|<get-kind>(){}[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.kind.<get-kind>|<get-kind>(){}[0]
+            final val violation // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.violation|{}violation[0]
+                final fun <get-violation>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.violation.<get-violation>|<get-violation>(){}[0]
 
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectStreamReset.toString|toString(){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.NotKnown.MalformedConnectResponse.toString|toString(){}[0]
+        }
+
+        final class PlatformFailed : com.ditchoom.webtransport/SessionNotOpened.NotKnown { // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed|null[0]
+            constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val detail // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.detail|{}detail[0]
+                final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.detail.<get-detail>|<get-detail>(){}[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.NotKnown.PlatformFailed.toString|toString(){}[0]
+        }
+
+        final class ProtocolMismatch : com.ditchoom.webtransport/SessionNotOpened.NotKnown { // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch|null[0]
+            constructor <init>(kotlin/String) // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.<init>|<init>(kotlin.String){}[0]
+
+            final val answered // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.answered|{}answered[0]
+                final fun <get-answered>(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.answered.<get-answered>|<get-answered>(){}[0]
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.NotKnown.ProtocolMismatch.toString|toString(){}[0]
+        }
+
+        final class Unnamed : com.ditchoom.webtransport/SessionNotOpened.NotKnown { // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed|null[0]
+            constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+            final val kind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.kind.<get-kind>|<get-kind>(){}[0]
+            final val why // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.why.<get-why>|<get-why>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.NotKnown.Unnamed.toString|toString(){}[0]
+        }
     }
 
-    final class ConnectionEnded : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded|null[0]
-        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.<init>|<init>(com.ditchoom.outcome.End){}[0]
+    final class Ended : com.ditchoom.webtransport/SessionNotOpened { // com.ditchoom.webtransport/SessionNotOpened.Ended|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.webtransport/SessionNotOpened.Ended.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
-        final val end // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.kind.<get-kind>|<get-kind>(){}[0]
+        final val end // com.ditchoom.webtransport/SessionNotOpened.Ended.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.webtransport/SessionNotOpened.Ended.end.<get-end>|<get-end>(){}[0]
+        final val kind // com.ditchoom.webtransport/SessionNotOpened.Ended.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.Ended.kind.<get-kind>|<get-kind>(){}[0]
 
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectionEnded.toString|toString(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.Ended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.Ended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.Ended.toString|toString(){}[0]
     }
 
-    final class MalformedConnectResponse : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse|null[0]
-        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
+    final class NoConnection : com.ditchoom.webtransport/SessionNotOpened { // com.ditchoom.webtransport/SessionNotOpened.NoConnection|null[0]
+        constructor <init>(com.ditchoom.transport/NotOpened) // com.ditchoom.webtransport/SessionNotOpened.NoConnection.<init>|<init>(com.ditchoom.transport.NotOpened){}[0]
 
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.kind.<get-kind>|<get-kind>(){}[0]
-        final val violation // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.violation|{}violation[0]
-            final fun <get-violation>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.violation.<get-violation>|<get-violation>(){}[0]
+        final val kind // com.ditchoom.webtransport/SessionNotOpened.NoConnection.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.NoConnection.kind.<get-kind>|<get-kind>(){}[0]
+        final val why // com.ditchoom.webtransport/SessionNotOpened.NoConnection.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.transport/NotOpened // com.ditchoom.webtransport/SessionNotOpened.NoConnection.why.<get-why>|<get-why>(){}[0]
 
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.MalformedConnectResponse.toString|toString(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.NoConnection.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.NoConnection.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.NoConnection.toString|toString(){}[0]
     }
 
-    final class PeerDoesNotSupport : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport|null[0]
-        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
+    final class Refused : com.ditchoom.webtransport/SessionNotOpened { // com.ditchoom.webtransport/SessionNotOpened.Refused|null[0]
+        constructor <init>(com.ditchoom.http/Status) // com.ditchoom.webtransport/SessionNotOpened.Refused.<init>|<init>(com.ditchoom.http.Status){}[0]
 
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.kind.<get-kind>|<get-kind>(){}[0]
-        final val missing // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.missing|{}missing[0]
-            final fun <get-missing>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.missing.<get-missing>|<get-missing>(){}[0]
+        final val kind // com.ditchoom.webtransport/SessionNotOpened.Refused.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/SessionNotOpened.Refused.kind.<get-kind>|<get-kind>(){}[0]
+        final val status // com.ditchoom.webtransport/SessionNotOpened.Refused.status|{}status[0]
+            final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.webtransport/SessionNotOpened.Refused.status.<get-status>|<get-status>(){}[0]
 
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.toString|toString(){}[0]
-    }
-
-    final class PeerSessionLimit : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.<init>|<init>(kotlin.Int){}[0]
-
-        final val attempts // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.attempts|{}attempts[0]
-            final fun <get-attempts>(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.attempts.<get-attempts>|<get-attempts>(){}[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.toString|toString(){}[0]
-    }
-
-    final class PlatformFailed : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed|null[0]
-        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
-
-        final val detail // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.detail|{}detail[0]
-            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.detail.<get-detail>|<get-detail>(){}[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PlatformFailed.toString|toString(){}[0]
-    }
-
-    final class ProtocolMismatch : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.<init>|<init>(kotlin.String){}[0]
-
-        final val answered // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.answered|{}answered[0]
-            final fun <get-answered>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.answered.<get-answered>|<get-answered>(){}[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolMismatch.toString|toString(){}[0]
-    }
-
-    final class ProtocolUnencodable : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.<init>|<init>(kotlin.String){}[0]
-
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.kind.<get-kind>|<get-kind>(){}[0]
-        final val name // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.name|{}name[0]
-            final fun <get-name>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.name.<get-name>|<get-name>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ProtocolUnencodable.toString|toString(){}[0]
-    }
-
-    final class SessionLimitReached : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached|null[0]
-        constructor <init>(kotlin/UInt) // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.<init>|<init>(kotlin.UInt){}[0]
-
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.kind.<get-kind>|<get-kind>(){}[0]
-        final val open // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.open|{}open[0]
-            final fun <get-open>(): kotlin/UInt // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.open.<get-open>|<get-open>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionLimitReached.toString|toString(){}[0]
-    }
-
-    final object ConnectDeadlinePassed : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed|null[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectDeadlinePassed.toString|toString(){}[0]
-    }
-
-    final object ConnectionGoingAway : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway|null[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectionGoingAway.toString|toString(){}[0]
-    }
-
-    final object DialCheckNotPossible : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible|null[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DialCheckNotPossible.toString|toString(){}[0]
-    }
-
-    final object NotEnabledLocally : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally|null[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.toString|toString(){}[0]
-    }
-
-    final object PinsAfterTheHandshake : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake|null[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PinsAfterTheHandshake.toString|toString(){}[0]
-    }
-
-    final object SettingsDeadlinePassed : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed|null[0]
-        final val kind // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed.describe|describe(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SettingsDeadlinePassed.toString|toString(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/SessionNotOpened.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/SessionNotOpened.Refused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/SessionNotOpened.Refused.toString|toString(){}[0]
     }
 }
 
@@ -469,17 +454,6 @@ final class com.ditchoom.webtransport/WebTransportOptions { // com.ditchoom.webt
     }
 }
 
-final class com.ditchoom.webtransport/WebTransportRejected : com.ditchoom.outcome/Failure { // com.ditchoom.webtransport/WebTransportRejected|null[0]
-    constructor <init>(com.ditchoom.webtransport/WebTransportFailure) // com.ditchoom.webtransport/WebTransportRejected.<init>|<init>(com.ditchoom.webtransport.WebTransportFailure){}[0]
-
-    final val failure // com.ditchoom.webtransport/WebTransportRejected.failure|{}failure[0]
-        final fun <get-failure>(): com.ditchoom.webtransport/WebTransportFailure // com.ditchoom.webtransport/WebTransportRejected.failure.<get-failure>|<get-failure>(){}[0]
-    final val kind // com.ditchoom.webtransport/WebTransportRejected.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.webtransport/WebTransportRejected.kind.<get-kind>|<get-kind>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportRejected.toString|toString(){}[0]
-}
-
 final class com.ditchoom.webtransport/WebTransportSessionCut : com.ditchoom.sansio/Unfinished { // com.ditchoom.webtransport/WebTransportSessionCut|null[0]
     constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/UnfinishedWhy) // com.ditchoom.webtransport/WebTransportSessionCut.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.UnfinishedWhy){}[0]
 
@@ -524,10 +498,11 @@ final val com.ditchoom.webtransport/end // com.ditchoom.webtransport/end|@com.di
 
 final fun (com.ditchoom.webtransport/WebTransportSession).com.ditchoom.webtransport/streamTransport(com.ditchoom.sansio/Clock = ...): com.ditchoom.sansio/Transport // com.ditchoom.webtransport/streamTransport|streamTransport@com.ditchoom.webtransport.WebTransportSession(com.ditchoom.sansio.Clock){}[0]
 final fun com.ditchoom.webtransport/closeReasonOf(kotlin/String): kotlin/String // com.ditchoom.webtransport/closeReasonOf|closeReasonOf(kotlin.String){}[0]
-final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/WebTransportSession, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
-final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/holds(com.ditchoom.webtransport/WebTransportSession, com.ditchoom.transport/Owned, kotlin.coroutines/SuspendFunction1<kotlin.time/Duration, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<kotlin/Throwable, kotlin/Unit>): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/holds|holds@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportSession;com.ditchoom.transport.Owned;kotlin.coroutines.SuspendFunction1<kotlin.time.Duration,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<kotlin.Throwable,kotlin.Unit>){}[0]
-final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
+final fun com.ditchoom.webtransport/sessionNotOpened(com.ditchoom.outcome/Failure): com.ditchoom.webtransport/SessionNotOpened // com.ditchoom.webtransport/sessionNotOpened|sessionNotOpened(com.ditchoom.outcome.Failure){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/WebTransportSession, com.ditchoom.webtransport/SessionNotOpened> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/holds(com.ditchoom.webtransport/WebTransportSession, com.ditchoom.transport/Owned, kotlin.coroutines/SuspendFunction1<kotlin.time/Duration, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<kotlin/Throwable, kotlin/Unit>): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport, com.ditchoom.webtransport/SessionNotOpened> // com.ditchoom.webtransport/holds|holds@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportSession;com.ditchoom.transport.Owned;kotlin.coroutines.SuspendFunction1<kotlin.time.Duration,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<kotlin.Throwable,kotlin.Unit>){}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.webtransport/SessionNotOpened> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.webtransport/connectWebTransport(com.ditchoom.webtransport/WebTransportEngine, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.webtransport/SessionNotOpened> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport(com.ditchoom.webtransport.WebTransportEngine;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js, wasmJs]
 final enum class com.ditchoom.webtransport/BrowserPooling : kotlin/Enum<com.ditchoom.webtransport/BrowserPooling> { // com.ditchoom.webtransport/BrowserPooling|null[0]
@@ -551,7 +526,7 @@ final class com.ditchoom.webtransport/BrowserWebTransport : com.ditchoom.webtran
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/BrowserWebTransport.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/BrowserWebTransport.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.webtransport/BrowserWebTransport.toString|toString(){}[0]
-    final suspend fun dial(com.ditchoom.transport/ConnectionScope, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions, com.ditchoom.transport/TransportConfig, com.ditchoom.transport/OnThrow): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/BrowserWebTransport.dial|dial(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
+    final suspend fun dial(com.ditchoom.transport/ConnectionScope, com.ditchoom.http/Url.Https, com.ditchoom.webtransport/WebTransportOptions, com.ditchoom.transport/TransportConfig, com.ditchoom.transport/OnThrow): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/DialedWebTransport, com.ditchoom.webtransport/SessionNotOpened> // com.ditchoom.webtransport/BrowserWebTransport.dial|dial(com.ditchoom.transport.ConnectionScope;com.ditchoom.http.Url.Https;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 }
 
 // Targets: [js]

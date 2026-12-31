@@ -198,7 +198,7 @@ internal class TraceDeliveryQueue(
         object : OwedWork {
             override suspend fun work() {
                 while (true) {
-                    givingWay(::sortQueued)
+                    namedForTraces(::sortQueued)
                     if (freed()) return
                     clocks.monotonic.within(LINGER, elapsed = {}) { hurried.receive() }
                     if (ring.isEmpty && asked.isEmpty) return

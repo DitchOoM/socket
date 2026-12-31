@@ -7,7 +7,7 @@ import com.ditchoom.testsuite.quic.ServerCertVerifierTestSuite
 
 /**
  * Apple member of [ServerCertVerifierTestSuite]. Its third test also exercises the SecTrust path:
- * with verifyPeer on and the default [com.ditchoom.quic.trust.ServerRoots.System], the system's trust store refuses
+ * with verifyPeer on and the default [com.ditchoom.transport.tls.TrustedRoots.System], the system's trust store refuses
  * the self-signed chain before the verifier is asked.
  */
 class AppleServerCertVerifierTests : ServerCertVerifierTestSuite() {

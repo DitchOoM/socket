@@ -15,7 +15,6 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fixtures.pemIdentity
@@ -29,6 +28,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.AskAsConscrypt
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -240,7 +240,7 @@ class AndroidSystemTrustTests {
                                 Quiche,
                                 Dial(name, listener.port),
                                 ALPN,
-                                QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default),
+                                QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Required.Default),
                                 config,
                             ) { },
                         )

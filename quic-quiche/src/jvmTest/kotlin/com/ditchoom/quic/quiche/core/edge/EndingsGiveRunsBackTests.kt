@@ -59,7 +59,6 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -67,6 +66,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -668,7 +668,7 @@ class EndingsGiveRunsBackTests {
                         Quiche,
                         Dial(LOOPBACK, port),
                         ALPN,
-                        env.options { it.withCertificateCheck(QuicCertificateCheck.Required.Default) },
+                        env.options { it.withCertificateCheck(CertificateCheck.Required.Default) },
                         env.config("client"),
                     ).fold({ fail("connected past a failing check") }, { })
                 }

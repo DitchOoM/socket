@@ -2,9 +2,11 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
+import kotlin.test.fail
 
 /**
  * Two self-signed test authorities, made once with OpenSSL (P-256, valid for 100 years, `CA:TRUE`, the name `localhost`): each is its own root
@@ -16,7 +18,7 @@ internal object TestAuthorities {
         private val certificate: String,
         private val key: String,
     ) {
-        fun trusted(): ClientTrust = ClientTrust.Anchors(bytes(certificate))
+        fun trusted(): TrustedRoots = TrustedRoots.only(bytes(certificate)).getOrElse { fail("$it") }
 
         fun identity(): TlsIdentity = TlsIdentity.pem(bytes(certificate), bytes(key))
 

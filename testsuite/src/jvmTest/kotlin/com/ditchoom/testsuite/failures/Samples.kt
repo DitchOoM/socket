@@ -104,7 +104,6 @@ internal object Samples {
                     "one" to listOf(TlsAlert(46), TlsAlert(80)),
                     "none" to emptyList<TlsAlert>(),
                 ),
-            "ConnectRejected.status" to listOf(401, 403, 404, 429, 500, 503).map { "$it" to Status(it) },
             "AnsweredNo.status" to listOf(400, 401, 403, 404, 407, 500, 501, 511).map { "$it" to Status(it) },
             "Refused.status" to listOf(400, 401, 403, 404, 407, 500, 501, 511).map { "$it" to Status(it) },
             "AnsweredLater.status" to listOf(408, 425, 429, 502, 503, 504).map { "$it" to Status(it) },

@@ -1,8 +1,11 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
@@ -20,15 +23,16 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.session.SessionTrust
 import com.ditchoom.quic.session.TicketOffer
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CoroutineScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -91,7 +95,7 @@ class TicketCheckVirtualTests {
     fun aTicketOfAnotherServerNameIsNotOffered() =
         VirtualPair.with(options(SKIPPED)) { pair ->
             val session = sessionOf(ticketOf(pair, options(SKIPPED)))
-            val ticket = QuicSessionTicket.issued(session, PROTOCOL, SessionTrust.of(Host("other.test"), SKIPPED))
+            val ticket = QuicSessionTicket.issued(session, PROTOCOL, SessionTrust.of(Host("other.test"), SKIPPED, emptyList()))
             assertEquals(ANOTHER_CHECK, resumedWith(pair, SKIPPED, ticket))
         }
 
@@ -131,7 +135,7 @@ class TicketCheckVirtualTests {
     /** Connects [pair]'s next client with [check], offering [ticket], and answers what the handshake made of it. */
     private suspend fun CoroutineScope.resumedWith(
         pair: VirtualPair,
-        check: QuicCertificateCheck,
+        check: CertificateCheck,
         ticket: QuicSessionTicket,
     ): QuicResumptionOutcome = connected(pair, options(check).withResumption(QuicResumption.Resume(ticket)))
 
@@ -146,7 +150,7 @@ class TicketCheckVirtualTests {
         return client.connection.resumption
     }
 
-    private fun options(check: QuicCertificateCheck) =
+    private fun options(check: CertificateCheck) =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
             .withCertificateCheck(check)
@@ -175,7 +179,7 @@ class TicketCheckVirtualTests {
 
     /** The engine's own form of the session of [ticket], which was won under no check. */
     private fun sessionOf(ticket: QuicSessionTicket): ReadBuffer =
-        assertIs<TicketOffer.Session>(ticket.offerUnder(SessionTrust.of(Host("localhost"), SKIPPED))).serialized
+        assertIs<TicketOffer.Session>(ticket.offerUnder(SessionTrust.of(Host("localhost"), SKIPPED, emptyList()))).serialized
 
     private class OneTicket(
         private val ticket: QuicSessionTicket,
@@ -202,12 +206,14 @@ class TicketCheckVirtualTests {
         val UNREADABLE: QuicResumptionOutcome = QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.TicketNotOffered.Unreadable)
 
         /** Another check than none, which the pair's server passes. */
-        val TRUSTING: QuicCertificateCheck = QuicCertificateCheck.VerifiersOnly.of(RecordingVerifier(ServerCertVerdict.Trusted))
+        val TRUSTING: CertificateCheck = CertificateCheck.VerifiersOnly.of(RecordingVerifier(ServerCertVerdict.Trusted))
 
-        val SKIPPED: QuicCertificateCheck = QuicCertificateCheck.Skipped
+        val SKIPPED: CertificateCheck = CertificateCheck.Skipped
 
         /** An authority that did not sign the pair's server. */
-        val ROOTS: QuicCertificateCheck =
-            QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(TrustTestMaterial.NAMED_CERT.toReadBuffer()))
+        val ROOTS: CertificateCheck =
+            CertificateCheck.Required.Default.withRoots(
+                TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") },
+            )
     }
 }

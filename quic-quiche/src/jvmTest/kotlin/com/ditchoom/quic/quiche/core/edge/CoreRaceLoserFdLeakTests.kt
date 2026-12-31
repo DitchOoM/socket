@@ -18,12 +18,11 @@ import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
-import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -74,7 +73,7 @@ class CoreRaceLoserFdLeakTests {
     fun aPinnedPeerLosingARaceAlsoGivesItsSocketBack() =
         recordedBlocking {
             twoServersOneCertificate { certificate, ports ->
-                val pinned = quiet.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(certificate.hash)))
+                val pinned = quiet.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(certificate.hash))
                 measuringRaces(ports, pinned) { outcome ->
                     assertNothingLeft(outcome, "a losing candidate cancelled while verifying the peer's certificate")
                 }

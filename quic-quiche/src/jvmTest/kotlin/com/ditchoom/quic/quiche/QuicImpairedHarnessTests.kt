@@ -16,13 +16,13 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.harness.NetworkHarnessScope
 import com.ditchoom.testsuite.harness.withNetworkHarness
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,7 +80,7 @@ class QuicImpairedHarnessTests {
     private val quicOptions =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     /** One stream round trip — the assertion these tests are actually about. */

@@ -192,7 +192,7 @@ sealed interface TrustStoreUsed {
         override val description get() = "the system's trust settings"
     }
 
-    /** Only the certificates the application supplied (`ClientTrust.Anchors`); the host's own roots were not consulted. */
+    /** Only the certificates the application supplied (`TrustedRoots.only`); the host's own roots were not consulted. */
     data object SuppliedAnchors : TrustStoreUsed {
         override val description get() = "the anchors the application supplied"
     }

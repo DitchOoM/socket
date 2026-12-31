@@ -8,7 +8,6 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.HandshakePacing
@@ -17,6 +16,8 @@ import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.TlsIdentity
 
 /**
@@ -28,10 +29,15 @@ class QuicClientOptions
     private constructor(
         internal val shared: SharedQuicOptions,
         /**
-         * How this client checks that it talks to the right server: [QuicCertificateCheck.Required.Default] unless set, the system's roots and
+         * How this client checks that it talks to the right server: [CertificateCheck.Required.Default] unless set, the system's roots and
          * the server's name.
          */
-        val certificateCheck: QuicCertificateCheck,
+        val certificateCheck: CertificateCheck,
+        /**
+         * The certificates of which the server's own has to be one as well: those a WebTransport session names beside a [certificateCheck] of the
+         * app's own. Empty when it names none.
+         */
+        @InternalQuicApi val sessionHashes: List<CertificateHash>,
         /** Borrowed by a connect only. See [withClientIdentity]. */
         @InternalQuicApi val clientIdentity: QuicClientIdentity,
         /**
@@ -89,13 +95,15 @@ class QuicClientOptions
 
         private fun with(
             shared: SharedQuicOptions = this.shared,
-            certificateCheck: QuicCertificateCheck = this.certificateCheck,
+            certificateCheck: CertificateCheck = this.certificateCheck,
+            sessionHashes: List<CertificateHash> = this.sessionHashes,
             clientIdentity: QuicClientIdentity = this.clientIdentity,
             resumption: QuicResumption = this.resumption,
             sessionStore: QuicSessionStore = this.sessionStore,
             standbyLink: StandbyLink = this.standbyLink,
             migration: ClientMigration = this.migration,
-        ): QuicClientOptions = QuicClientOptions(shared, certificateCheck, clientIdentity, resumption, sessionStore, standbyLink, migration)
+        ): QuicClientOptions =
+            QuicClientOptions(shared, certificateCheck, sessionHashes, clientIdentity, resumption, sessionStore, standbyLink, migration)
 
         @InternalQuicApi
         override fun withApplicationProtocols(applicationProtocols: List<ApplicationProtocol>): QuicClientOptions =
@@ -149,7 +157,11 @@ class QuicClientOptions
         override fun withAbortCodes(abortCodes: QuicAbortCodes): QuicClientOptions = with(shared.copy(abortCodes = abortCodes))
 
         /** This value checking the server's certificate as [certificateCheck] says. */
-        fun withCertificateCheck(certificateCheck: QuicCertificateCheck): QuicClientOptions = with(certificateCheck = certificateCheck)
+        fun withCertificateCheck(certificateCheck: CertificateCheck): QuicClientOptions = with(certificateCheck = certificateCheck)
+
+        /** This value whose server's own certificate has to be one of [hashes] as well, with W3C's rules for it, whatever [certificateCheck] is. */
+        @InternalQuicApi
+        fun withSessionHashes(hashes: List<CertificateHash>): QuicClientOptions = with(sessionHashes = hashes.distinct())
 
         /**
          * Present [identity] if the server requests a certificate. The client must verify the server during TLS, before
@@ -182,14 +194,15 @@ class QuicClientOptions
         fun withMigration(migration: ClientMigration): QuicClientOptions = with(migration = migration)
 
         override fun toString(): String =
-            "QuicClientOptions($shared, certificateCheck=$certificateCheck, clientIdentity=$clientIdentity, resumption=$resumption, sessionStore=$sessionStore, standbyLink=$standbyLink, migration=$migration)"
+            "QuicClientOptions($shared, certificateCheck=$certificateCheck, sessionHashes=$sessionHashes, clientIdentity=$clientIdentity, resumption=$resumption, sessionStore=$sessionStore, standbyLink=$standbyLink, migration=$migration)"
 
         companion object {
             /** Every option at its default. */
             val Default: QuicClientOptions =
                 QuicClientOptions(
                     shared = SharedQuicOptions.Default,
-                    certificateCheck = QuicCertificateCheck.Required.Default,
+                    certificateCheck = CertificateCheck.Required.Default,
+                    sessionHashes = emptyList(),
                     clientIdentity = QuicClientIdentity.None,
                     resumption = QuicResumption.None,
                     sessionStore = QuicSessionStore.Default,

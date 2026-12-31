@@ -12,9 +12,9 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trySend
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +30,7 @@ class SendBoundVirtualTests {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
 
     private fun oneByte(): PlatformBuffer =
         BufferFactory.managed().allocate(1.bytes).also {

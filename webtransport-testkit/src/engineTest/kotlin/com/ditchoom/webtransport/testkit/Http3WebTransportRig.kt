@@ -41,17 +41,16 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportAppErrorCode
-import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportReceiveStream
-import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
@@ -89,7 +88,7 @@ internal class Http3WebTransportRig(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val owner = ConnectionScope(scope)
     private val tls = engineTestTlsConfig()
-    private val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+    private val options = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
 
     private val dials = HeardDials()
 
@@ -203,9 +202,9 @@ internal class Http3WebTransportRig(
      * `max_datagram_frame_size`. A WebTransport session is established only when the peer carries datagrams, so there is no session, and
      * so no `datagrams` answer, to ask: the dial itself is refused.
      */
-    suspend fun plainServerDial(): WebTransportFailure = withContext(Dispatchers.Default) { plainServerDialOnTheClock() }
+    suspend fun plainServerDial(): SessionNotOpened = withContext(Dispatchers.Default) { plainServerDialOnTheClock() }
 
-    private suspend fun plainServerDialOnTheClock(): WebTransportFailure {
+    private suspend fun plainServerDialOnTheClock(): SessionNotOpened {
         val port = CompletableDeferred<Int>()
         val stop = CompletableDeferred<Unit>()
         val serving =
@@ -233,7 +232,7 @@ internal class Http3WebTransportRig(
             owner
                 .connectWebTransport(engine, Url.Https("https://$loopbackText:$bound/wt"))
                 .getOrElse { failure ->
-                    return (failure as? WebTransportRejected)?.failure ?: fail("the dial failed another way: $failure")
+                    return failure as? SessionNotOpened ?: fail("the dial failed another way: $failure")
                 }
         clientClosing += { session.close() }
         fail("a plain HTTP/3 server was dialed for a session")

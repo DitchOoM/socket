@@ -33,7 +33,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.harness.QuicHarnessConfig
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipGate
@@ -45,7 +44,8 @@ import com.ditchoom.testsuite.quic.isAppleKNative
 import com.ditchoom.testsuite.quic.quicHarnessAvailability
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -55,6 +55,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -64,7 +65,7 @@ import kotlin.time.Duration.Companion.seconds
  * launched directly on the macos-latest runner (no Docker) for the Apple path.
  *
  * TLS trust is platform-specific (see the `applePinnedTrust` field). Non-Apple
- * targets connect with `certificateCheck = QuicCertificateCheck.Skipped` and accept the peer cert directly
+ * targets connect with `certificateCheck = CertificateCheck.Skipped` and accept the peer cert directly
  * — we're exercising the QUIC client API surface (handshake, stream open,
  * write+read, multi-stream IDs), not cert validation. The Apple path PINS the
  * harness CA via [QuicClientOptions.trust], so quiche's BoringSSL
@@ -79,15 +80,15 @@ import kotlin.time.Duration.Companion.seconds
 class QuicHarnessIntegrationTests {
     private val bufferFactory = BufferFactory.deterministic()
 
-    // Apple runs certificateCheck = QuicCertificateCheck.Required.Default and PINS the harness CA via
-    // ClientTrust.Anchors, so quiche validates the chain against ca.crt as
-    // the sole anchor. Other targets keep certificateCheck = QuicCertificateCheck.Skipped and accept the
+    // Apple runs certificateCheck = CertificateCheck.Required.Default and PINS the harness CA via
+    // TrustedRoots.Anchors, so quiche validates the chain against ca.crt as
+    // the sole anchor. Other targets keep certificateCheck = CertificateCheck.Skipped and accept the
     // self-signed peer cert directly. No platform forces the asymmetry; it is
     // kept because it exercises the pinning path on a real target.
-    private fun harnessTrust(): ClientTrust =
+    private fun harnessTrust(): TrustedRoots =
         when (val pem = QuicHarnessConfig.caCertPem.takeIf { applePinnedTrust }) {
-            null -> ClientTrust.System
-            else -> ClientTrust.Anchors(pem.toReadBuffer())
+            null -> TrustedRoots.System
+            else -> TrustedRoots.only(pem.toReadBuffer()).getOrElse { fail("$it") }
         }
 
     private val applePinnedTrust = isAppleKNative()
@@ -99,7 +100,7 @@ class QuicHarnessIntegrationTests {
             // Pin the harness CA on Apple. caCertPem is null when the cert matrix wasn't generated — then Apple falls back to default
             // trust and gracefully SKIPs below rather than failing the build.
             .withCertificateCheck(
-                if (applePinnedTrust) QuicCertificateCheck.Required.Default.withRoots(harnessTrust()) else QuicCertificateCheck.Skipped,
+                if (applePinnedTrust) CertificateCheck.Required.Default.withRoots(harnessTrust()) else CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     // Apple connects via the SAN-matching DNS name "localhost" (valid.crt has

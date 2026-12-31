@@ -8,7 +8,6 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
@@ -43,7 +42,7 @@ enum class BrowserPooling {
 /**
  * The page's own `WebTransport`, for [connectWebTransport]: the browser does HTTP/3 and decides by itself when its connect gives up, so
  * [TransportConfig.connectTimeout] bounds nothing here. It never says which address it is about to dial, so a config with a
- * [com.ditchoom.transport.DialCheck] dials nothing and answers [WebTransportFailure.DialCheckNotPossible], and one that may use only some networks answers that none can be chosen.
+ * [com.ditchoom.transport.DialCheck] dials nothing and answers [SessionNotOpened.BadSetup.DialCheckNotPossible], and one that may use only some networks answers that none can be chosen.
  */
 @ExperimentalIoApi
 @Value
@@ -58,14 +57,14 @@ class BrowserWebTransport(
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport, Failure> {
-        if (config.dialing is Dialing.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
+    ): Outcome<DialedWebTransport, SessionNotOpened> {
+        if (config.dialing is Dialing.Checked) return Outcome.failed(SessionNotOpened.BadSetup.DialCheckNotPossible)
         val around = config.aroundVpnOr(AroundVpn.Never)
         when (val route = config.networks.routeAmong(Dialed.Target(url.origin.dial), around) { NetworksHere.CannotChoose }) {
             is RouteAnswer.By -> Unit
-            is RouteAnswer.Refused -> return Outcome.failed(NotOpened(route.failure, route.failure.dialed))
+            is RouteAnswer.Refused -> return Outcome.failed(SessionNotOpened.NoConnection(NotOpened(route.failure, route.failure.dialed)))
         }
-        owner.refusal()?.let { return Outcome.failed(it) }
+        owner.refusal()?.let { return Outcome.failed(SessionNotOpened.NoConnection(it)) }
         val pooled = if (options.serverCertificateHashes.isEmpty()) pooling else BrowserPooling.Dedicated
         return openBrowserSession(url.toString(), options, pooled, config).fold(
             { session ->
@@ -82,13 +81,13 @@ class BrowserWebTransport(
     }
 }
 
-/** The platform's own `WebTransport` connected to [url], as the neutral session, or a [WebTransportRejected]; the leaf source set's. */
+/** The platform's own `WebTransport` connected to [url], as the neutral session, or a [SessionNotOpened]; the leaf source set's. */
 internal expect suspend fun openBrowserSession(
     url: String,
     options: WebTransportOptions,
     pooling: BrowserPooling,
     config: TransportConfig,
-): Outcome<BrowserWebTransportSession, Failure>
+): Outcome<BrowserWebTransportSession, SessionNotOpened>
 
 /** A browser session as its owner holds it: ending it closes the `WebTransport`. A page has no way to ask for a drain first. */
 internal class OwnedBrowserSession(

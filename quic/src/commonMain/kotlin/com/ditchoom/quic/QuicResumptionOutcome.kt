@@ -35,7 +35,7 @@ sealed interface QuicFullHandshakeReason {
      */
     sealed interface TicketNotOffered : QuicFullHandshakeReason {
         /**
-         * The ticket was won for another server name or under another [com.ditchoom.quic.trust.QuicCertificateCheck] than this connection's.
+         * The ticket was won for another server name or under another [com.ditchoom.transport.tls.CertificateCheck] than this connection's.
          * Also a ticket restored from its serialized form that was won under a check with
          * [ServerCertVerifier][com.ditchoom.quic.trust.ServerCertVerifier]s: code cannot be written, so nobody can say that they are the same.
          */

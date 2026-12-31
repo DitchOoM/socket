@@ -28,10 +28,10 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -164,7 +164,7 @@ class CoreConnectTimeoutTests {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(IDLE) as IdleTimeout.After.Made.Ok).timeout)
 
         /** Nothing but the connect's own timeout (or a bound a test adds) ends a handshake: no policy bound, an idle timer far off. */

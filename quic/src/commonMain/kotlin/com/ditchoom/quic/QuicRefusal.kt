@@ -46,13 +46,17 @@ sealed interface QuicRefusal {
             ) : MaxUdpPayload
         }
 
-        /** Roots that cannot be trusted. */
+        /** A certificate check that is not made. */
         sealed interface Trust : Option {
             /**
-             * [com.ditchoom.transport.tls.ClientTrust.Anchors] whose PEM has no `BEGIN CERTIFICATE` block, or one that is no certificate:
-             * nothing could be trusted.
+             * The engine cannot make this [CertificateCheck][com.ditchoom.transport.tls.CertificateCheck] yet: nothing was dialled. It exists only
+             * while the engine is being built; no release has it.
              */
-            data object NoCertificate : Trust
+            @InternalQuicApi
+            data object NotBuiltYet : Trust
+
+            /** The engine's TLS cannot read one of the authorities that were named, though it was one when the roots were made. */
+            data object RootsNotRead : Trust
         }
 
         /** A client certificate setting the QUIC engine cannot honour. */
@@ -63,7 +67,7 @@ sealed interface QuicRefusal {
              */
             data object RequiredNotEnforced : ClientAuth
 
-            /** [com.ditchoom.transport.tls.ClientTrust.System]: a client's certificate is checked against named anchors only. */
+            /** [com.ditchoom.transport.tls.TrustedRoots.System]: a client's certificate is checked against named anchors only. */
             data object SystemTrustNotUsed : ClientAuth
 
             /** A client identity requires server verification during TLS, before any client certificate is sent. */
@@ -159,9 +163,9 @@ sealed interface QuicRefusal {
         ) : Platform
 
         /**
-         * A client checks its server against the system's roots ([com.ditchoom.transport.tls.ClientTrust.System]) and this host has none: no
+         * A client checks its server against the system's roots ([com.ditchoom.transport.tls.TrustedRoots.System]) and this host has none: no
          * place of [searched] exists, can be read and holds a certificate. Install the host's CA certificates, or name the roots
-         * ([com.ditchoom.quic.trust.QuicCertificateCheck.Required.withRoots]).
+         * ([com.ditchoom.transport.tls.CertificateCheck.Required.withRoots]).
          */
         @Value
         class NoSystemRoots(

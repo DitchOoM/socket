@@ -40,7 +40,6 @@ import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -48,6 +47,7 @@ import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -170,7 +170,7 @@ class WebTransportReadAllocationTest {
                 val options =
                     QuicClientOptions.Default
                         .withCertificateCheck(
-                            QuicCertificateCheck.Skipped,
+                            CertificateCheck.Skipped,
                         ).withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
                 connectionScope {
                     val listener =

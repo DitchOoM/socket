@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalIoApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class, com.ditchoom.transport.InsecureTlsApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -49,9 +49,6 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
@@ -62,10 +59,12 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsLoss
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -82,33 +81,34 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
+/** An authority of the build's test certificates that is also the identity of one side: [stem]`.crt` and its key. */
+internal class TestIdentity(
+    stem: String,
+) {
+    val pem = testCertBytes("$stem.crt").decodeToString()
+    private val key = BufferFactory.Default.wrap(testCertBytes("$stem.key"))
+    val credentials = assertIs<TlsIdentity.Pem>(TlsIdentity.pem(pem.toReadBuffer(), key))
+    val anchors = TrustedRoots.only(pem.toReadBuffer()).getOrElse { fail("$it") }
+    val hash: CertificateHash by lazy {
+        val body = pem.substringAfter("-----BEGIN CERTIFICATE-----").substringBefore("-----END CERTIFICATE-----")
+        val der = BufferFactory.managed().wrap(Base64.Mime.decode(body))
+        val digest = BufferFactory.managed().allocate(SHA256_DIGEST_BYTES.bytes)
+        Sha256Digest().update(der).digestInto(digest)
+        digest.resetForRead()
+        CertificateHash.sha256(digest).getOrElse { fail("$it") }
+    }
+}
+
 /** Public QUIC calls, with separate client and server identities. A TLS client can finish before the server rejects its last flight. */
 class QuicMutualTlsTests {
     private val protocol = Alpn("mutual-tls")
     private val at = BindTo.loopback(LocalPort.Ephemeral)
 
-    private class Identity(
-        stem: String,
-    ) {
-        val pem = testCertBytes("$stem.crt").decodeToString()
-        private val key = BufferFactory.Default.wrap(testCertBytes("$stem.key"))
-        val credentials = assertIs<TlsIdentity.Pem>(TlsIdentity.pem(pem.toReadBuffer(), key))
-        val anchors = ClientTrust.Anchors(pem.toReadBuffer())
-        val hash: CertificateHash by lazy {
-            val body = pem.substringAfter("-----BEGIN CERTIFICATE-----").substringBefore("-----END CERTIFICATE-----")
-            val der = BufferFactory.managed().wrap(Base64.Mime.decode(body))
-            val digest = BufferFactory.managed().allocate(SHA256_DIGEST_BYTES.bytes)
-            Sha256Digest().update(der).digestInto(digest)
-            digest.resetForRead()
-            CertificateHash.sha256(digest).getOrElse { fail("$it") }
-        }
-    }
-
-    private val host = Identity("localhost")
-    private val first = Identity("client-a")
-    private val second = Identity("client-b")
+    private val host = TestIdentity("localhost")
+    private val first = TestIdentity("client-a")
+    private val second = TestIdentity("client-b")
     private val server = QuicTlsConfig.of(host.credentials)
-    private val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withRoots(host.anchors))
+    private val options = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Required.Default.withRoots(host.anchors))
 
     private fun secondStore(password: String): TlsIdentity {
         val store = testCertBytes("client-b.p12")
@@ -132,7 +132,7 @@ class QuicMutualTlsTests {
     @Test
     fun optionalModeIsolatesTwoIdentitiesAndAnAnonymousClientAtOneEndpoint() =
         recordedBlocking {
-            val both = ClientTrust.Anchors((first.pem + "\n" + second.pem).toReadBuffer())
+            val both = TrustedRoots.only((first.pem + "\n" + second.pem).toReadBuffer()).getOrElse { fail("$it") }
             val calls =
                 serving(ClientAuth.Optional(both)) { port ->
                     val presenting = options.withClientIdentity(first.credentials)
@@ -157,7 +157,7 @@ class QuicMutualTlsTests {
                     assertEquals(TlsIdentityFault.KeyDoesNotMatch, assertIs<QuicRefusal.Identity>(refusal).fault)
                     val badPassword = rejected(exchange(port, options.withClientIdentity(secondStore("wrong"))))
                     assertEquals(TlsIdentityFault.WrongPassword, assertIs<QuicRefusal.Identity>(badPassword).fault)
-                    val wrongRoots = QuicCertificateCheck.Required.Default.withRoots(first.anchors)
+                    val wrongRoots = CertificateCheck.Required.Default.withRoots(first.anchors)
                     exchange(port, options.withClientIdentity(first.credentials).withCertificateCheck(wrongRoots))
                         .fold({ fail("client trusted the wrong server") }, { assertIs<Untrusted>(it) })
                 }
@@ -227,18 +227,19 @@ class QuicMutualTlsTests {
         recordedBlocking<Unit> {
             val client = options.withClientIdentity(first.credentials)
             val verifier = ServerCertVerifier { fail("the client certificate must not be sent before a verifier runs") }
-            val pins = LeafPins.AnyOf.of(host.hash)
-            val checked = QuicCertificateCheck.Required.Default.withRoots(host.anchors)
+            val checked = CertificateCheck.Required.Default.withRoots(host.anchors)
             val lateChecks =
                 listOf(
-                    QuicCertificateCheck.Skipped,
-                    QuicCertificateCheck.PinnedOnly.of(pins),
-                    QuicCertificateCheck.VerifiersOnly.of(verifier),
-                    checked.withPins(pins),
+                    CertificateCheck.Skipped,
+                    CertificateCheck.ShortLivedCertificate.of(host.hash),
+                    CertificateCheck.VerifiersOnly.of(verifier),
                     checked.withVerifiers(listOf(verifier)),
                 )
-            for (check in lateChecks) {
-                val refused = rejected(exchange(9, client.withCertificateCheck(check)))
+            val late =
+                lateChecks.map { client.withCertificateCheck(it) } +
+                    client.withCertificateCheck(checked).withSessionHashes(listOf(host.hash))
+            for (options in late) {
+                val refused = rejected(exchange(9, options))
                 assertIs<QuicRefusal.Option.ClientAuth.ServerVerificationRequired>(refused)
             }
         }

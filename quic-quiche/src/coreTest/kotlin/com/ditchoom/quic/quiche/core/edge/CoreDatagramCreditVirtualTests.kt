@@ -33,8 +33,8 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.LEND_WINDOW
 import com.ditchoom.quic.quiche.core.conn.Receipt
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -68,7 +68,7 @@ class CoreDatagramCreditVirtualTests {
             ),
     ) = QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-        .withCertificateCheck(QuicCertificateCheck.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
         .withPmtuDiscovery(PmtuDiscovery.Off)
         .withDatagrams(datagrams)

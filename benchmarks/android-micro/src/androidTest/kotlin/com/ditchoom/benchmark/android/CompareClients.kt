@@ -41,10 +41,10 @@ import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.session.QuicSessionStore
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -73,7 +73,8 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -181,7 +182,9 @@ internal class OursH3Client(
                             Origin.Https(CompareTarget.NAME, target.port),
                             QuicClientOptions.Default
                                 .withCertificateCheck(
-                                    QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(anchorPem.toReadBuffer())),
+                                    CertificateCheck.Required.Default.withRoots(
+                                        TrustedRoots.only(anchorPem.toReadBuffer()).getOrElse { error("$it") },
+                                    ),
                                 ).withSessionStore(store),
                             TransportConfig.Default.withNameResolution(target.resolution()).withConnectTimeout(24.hours),
                         ) {

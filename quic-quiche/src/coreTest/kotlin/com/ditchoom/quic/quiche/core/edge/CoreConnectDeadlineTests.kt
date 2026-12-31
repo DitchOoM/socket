@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.BindTo
@@ -20,14 +22,14 @@ import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -60,7 +62,7 @@ class CoreConnectDeadlineTests {
             try {
                 val silent =
                     coreTestOptions.withCertificateCheck(
-                        QuicCertificateCheck.VerifiersOnly.of(ServerCertVerifier { awaitCancellation() }),
+                        CertificateCheck.VerifiersOnly.of(ServerCertVerifier { awaitCancellation() }),
                     )
                 val connect =
                     withTimeout(

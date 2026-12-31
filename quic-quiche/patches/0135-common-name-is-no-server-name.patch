@@ -1,0 +1,170 @@
+Patch:  common-name-is-no-server-name
+For:    A server's certificate names it by its subject alternative names alone; a common name that fits is not looked at.
+Proof:  cargo test -p quiche --lib: tls::socket_name_tests; CorePeerVerificationTests (aCommonNameIsNoServerName)
+Kind:   our need: every engine answers alike, and RFC 9525 section 2 leaves the common name out
+Order:  after 0009-host-name-for-ip-literal.patch, whose function it edits
+
+Details:
+
+  BoringSSL's name check takes the subject's common name for a certificate without a DNS subject alternative name, unless it is told not to.
+  `set_host_name` sets X509_CHECK_FLAG_NEVER_CHECK_SUBJECT on the connection's own parameters, beside the name. Chains that the platform judges
+  (Apple, Android with the system's roots) do not pass here.
+
+---
+diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
+--- a/quiche/src/tests.rs
++++ b/quiche/src/tests.rs
+@@ -16456,10 +16456,8 @@ fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
+     server.set_application_protos(&[b"proto1"]).unwrap();
+     let mut client = Config::new(PROTOCOL_VERSION).unwrap();
+     client.set_application_protos(&[b"proto1"]).unwrap();
+-    client
+-        .load_verify_locations_from_file("examples/rootca.crt")
+-        .unwrap();
+-    client.verify_peer(true);
++    // The example certificate has a common name and no other, so it names no server.
++    client.verify_peer(false);
+     let mut pipe = test_utils::Pipe::with_client_and_server_config(
+         &mut client,
+         &mut server,
+@@ -16470,8 +16468,8 @@ fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
+ }
+ 
+ #[test]
+-/// The certificate and key of a server need no file: a client that checks the
+-/// chain accepts it, and gets every certificate that was given.
++/// The certificate and key of a server need no file: a client gets every
++/// certificate that was given.
+ fn identity_from_memory() {
+     let chain = std::fs::read("examples/cert.crt").unwrap();
+     let root = std::fs::read("examples/rootca.crt").unwrap();
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -666,6 +666,9 @@ impl Handshake {
+ 
+         let param = unsafe { SSL_get0_param(self.as_mut_ptr()) };
+ 
++        // socket-common-name-is-no-name: only the subject alternative names name a server (RFC 9525 section 2).
++        unsafe { X509_VERIFY_PARAM_set_hostflags(param, X509_CHECK_FLAG_NEVER_CHECK_SUBJECT) };
++
+         map_result(unsafe {
+             X509_VERIFY_PARAM_set1_host(param, cstr.as_ptr(), name.len())
+         })
+@@ -1296,6 +1299,9 @@ fn log_ssl_error() {
+     );
+ }
+ 
++/// `x509v3.h`: the subject's common name is never taken for the name of the host.
++const X509_CHECK_FLAG_NEVER_CHECK_SUBJECT: c_uint = 0x20;
++
+ extern "C" {
+     // Note: some vendor-specific methods are implemented in the boringssl
+     // submodule.
+@@ -1471,6 +1477,9 @@ extern "C" {
+     fn X509_VERIFY_PARAM_set1_ip(
+         param: *mut X509_VERIFY_PARAM, ip: *const u8, iplen: usize,
+     ) -> c_int;
++    fn X509_VERIFY_PARAM_set_hostflags(
++        param: *mut X509_VERIFY_PARAM, flags: c_uint,
++    );
+     fn X509_VERIFY_PARAM_set1_host(
+         param: *mut X509_VERIFY_PARAM, name: *const c_char, namelen: usize,
+     ) -> c_int;
+@@ -1490,3 +1499,96 @@ extern "C" {
+ 
+ mod boringssl;
+ use boringssl::*;
++
++// socket-common-name-is-no-name
++#[cfg(all(test, feature = "boringssl-boring-crate"))]
++mod socket_name_tests {
++    use boring::asn1::Asn1Time;
++    use boring::bn::BigNum;
++    use boring::ec::EcGroup;
++    use boring::ec::EcKey;
++    use boring::hash::MessageDigest;
++    use boring::nid::Nid;
++    use boring::pkey::PKey;
++    use boring::pkey::Private;
++    use boring::ssl::SslContextBuilder;
++    use boring::ssl::SslMethod;
++    use boring::x509::extension::BasicConstraints;
++    use boring::x509::extension::SubjectAlternativeName;
++    use boring::x509::X509Name;
++    use boring::x509::X509;
++
++    use crate::test_utils::Pipe;
++    use crate::Config;
++    use crate::PROTOCOL_VERSION;
++
++    /// A self-signed authority for `common_name`, with `alternative` as its only subject alternative name.
++    fn identity(
++        common_name: &str, alternative: Option<&str>,
++    ) -> (X509, PKey<Private>) {
++        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
++        let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
++        let mut name = X509Name::builder().unwrap();
++        name.append_entry_by_text("CN", common_name).unwrap();
++        let name = name.build();
++        let serial = BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap();
++        let mut cert = X509::builder().unwrap();
++        cert.set_version(2).unwrap();
++        cert.set_serial_number(&serial).unwrap();
++        cert.set_subject_name(&name).unwrap();
++        cert.set_issuer_name(&name).unwrap();
++        cert.set_pubkey(&key).unwrap();
++        cert.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
++        cert.set_not_after(&Asn1Time::days_from_now(1).unwrap()).unwrap();
++        let ca = BasicConstraints::new().critical().ca().build().unwrap();
++        cert.append_extension(ca).unwrap();
++        if let Some(alternative) = alternative {
++            let mut names = SubjectAlternativeName::new();
++            names.dns(alternative);
++            let names = names.build(&cert.x509v3_context(None, None)).unwrap();
++            cert.append_extension(names).unwrap();
++        }
++        cert.sign(&key, MessageDigest::sha256()).unwrap();
++        (cert.build(), key)
++    }
++
++    fn config(tls: SslContextBuilder) -> Config {
++        let mut config =
++            Config::with_boring_ssl_ctx_builder(PROTOCOL_VERSION, tls).unwrap();
++        config.set_application_protos(&[b"proto1"]).unwrap();
++        config.set_initial_max_data(30);
++        config
++    }
++
++    /// A client that verifies `quic.tech`, the name `Pipe` dials, and trusts `identity` as an authority.
++    fn handshake_with(identity: (X509, PKey<Private>)) -> crate::Result<()> {
++        let (cert, key) = identity;
++        let mut server = SslContextBuilder::new(SslMethod::tls()).unwrap();
++        server.set_certificate(&cert).unwrap();
++        server.set_private_key(&key).unwrap();
++        let mut client = SslContextBuilder::new(SslMethod::tls()).unwrap();
++        client.cert_store_mut().add_cert(cert).unwrap();
++        let mut client = config(client);
++        client.verify_peer(true);
++        let mut server = config(server);
++        let mut pipe: Pipe =
++            Pipe::with_client_and_server_config(&mut client, &mut server)?;
++        pipe.handshake()
++    }
++
++    #[test]
++    fn a_common_name_alone_names_no_server() {
++        assert_eq!(
++            handshake_with(identity("quic.tech", None)),
++            Err(crate::Error::TlsFail)
++        );
++    }
++
++    #[test]
++    fn an_alternative_name_names_the_server_whatever_the_common_name() {
++        assert_eq!(
++            handshake_with(identity("other.test", Some("quic.tech"))),
++            Ok(())
++        );
++    }
++}

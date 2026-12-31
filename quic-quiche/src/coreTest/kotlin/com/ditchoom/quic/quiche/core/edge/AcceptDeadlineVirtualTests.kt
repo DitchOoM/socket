@@ -9,8 +9,8 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.session.QuicSessionStore
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -29,7 +29,7 @@ class AcceptDeadlineVirtualTests {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout(assertIs<IdleTimeout.After.Made.Ok>(IdleTimeout.After.of(30.seconds)).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withSessionStore(QuicSessionStore.NotKept)

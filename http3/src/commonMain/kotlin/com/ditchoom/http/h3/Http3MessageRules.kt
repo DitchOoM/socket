@@ -18,6 +18,7 @@ import com.ditchoom.http.PseudoSeen
 import com.ditchoom.http.PseudoVerdict
 import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.valueBytes
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.http.BodyBound as CoreBodyBound
 
@@ -196,14 +197,14 @@ internal object Http3MessageRules {
     }
 
     /**
-     * What a section may not carry to be sent (§4.2, §10.3): a field name that is not a lower-case token, or a value
-     * that could split a message behind an HTTP/1.1 hop. [request] adds the request's empty `:path` (§4.3.1).
+     * What a section may not carry to be sent (§4.2, §10.3): a field name that is not a lower-case token, a value
+     * that could split a message behind an HTTP/1.1 hop, or a field of an HTTP/1.1 connection. [request] adds the request's empty `:path` (§4.3.1).
      */
     fun checkSendable(
         fields: List<QpackHeaderField>,
         request: Boolean,
     ) {
-        for (field in fields) checkField(field.name, field.value)
+        for (field in fields) checkSendableField(field)
         if (request) checkPath(fields)
     }
 
@@ -216,13 +217,22 @@ internal object Http3MessageRules {
         fields: Fields,
         request: Boolean,
     ) {
-        for (i in head.indices) checkField(head[i].name, head[i].value)
+        for (i in head.indices) checkSendableField(head[i])
         for (i in 0 until fields.size) {
             val name = fields.name(i).text
             checkName(name)
             fields.valueBytes(i) { octets, from, to -> checkValue(name, octets, from, to) }
+            FieldRules.checkConnectionSpecific(fields, i).refuse(name)
         }
         if (request) checkPathOf(head, fields)
+    }
+
+    private fun checkSendableField(field: QpackHeaderField) {
+        checkField(field.name, field.value)
+        val id = FieldNames.idOf(FieldName(field.name))
+        // Of `te` HTTP/3 has the one value that is about trailers.
+        val specific = if (id == TE) !field.value.equals(TRAILERS, ignoreCase = true) else FieldRules.isConnectionSpecificName(id)
+        if (specific) FieldVerdict.ConnectionSpecific.refuse(field.name)
     }
 
     // The last :path and :scheme of [head] then [fields], as checkPath reads a list: an empty path of an http(s) request is refused.
@@ -417,6 +427,8 @@ internal object Http3MessageRules {
         return Length(declared)
     }
 
+    private val TE = FieldNames.idOf(FieldNames.Te)
+    private const val TRAILERS = "trailers"
     private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
     private fun textOf(

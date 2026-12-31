@@ -15,12 +15,14 @@ import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.SessionNotOpened
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -131,7 +133,7 @@ class WebTransportConnectRetryTests {
             r.peers.forEach { it.resetWith(rejected) }
 
             val answer = r.client.connectWebTransport(request("/a")).why()
-            assertEquals<Any>(WebTransportFailure.PeerSessionLimit(attempts = 4), answer)
+            assertEquals<Any>(SessionNotOpened.CannotWebTransport.PeerSessionLimit(attempts = 4), answer)
             assertEquals(listOf(1, 1, 1, 1, 0), r.peers.indices.map { r.connectsOn(it) }, "the first CONNECT and three sends again")
             assertEquals(0, r.rig.sessions.size)
             r.end()
@@ -145,7 +147,8 @@ class WebTransportConnectRetryTests {
             r.peers[1].send(ok)
 
             val answer = r.client.connectWebTransport(request("/a")).why()
-            assertEquals<Any>(WebTransportFailure.ConnectStreamReset(Http3ErrorCode.REQUEST_CANCELLED), answer)
+            val reset = assertIs<End.PeerReset>(assertIs<SessionNotOpened.Ended>(answer).end)
+            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, (reset.code as WireCode).wire)
             assertEquals(0, r.connectsOn(1))
             r.end()
         }
@@ -158,7 +161,7 @@ class WebTransportConnectRetryTests {
             r.peers[1].send(ok)
 
             val answer = r.client.connectWebTransport(request("/a")).why()
-            assertEquals(503, assertIs<WebTransportFailure.ConnectRejected>(answer).status.code)
+            assertEquals(503, assertIs<SessionNotOpened.Refused>(answer).status.code)
             assertEquals(0, r.connectsOn(1))
             r.end()
         }

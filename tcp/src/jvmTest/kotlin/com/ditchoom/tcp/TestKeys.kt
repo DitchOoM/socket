@@ -3,9 +3,10 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -13,6 +14,7 @@ import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import kotlin.test.fail
 
 /**
  * A key pair and self-signed certificate for `localhost` / `127.0.0.1`, made at test time by the JDK's own `keytool` in a
@@ -40,7 +42,7 @@ internal class TestKeys private constructor(
 
     /** A server asking for this key's certificate as its client's, and trusting only it. */
     fun trustedAsClient(required: Boolean): ClientAuth {
-        val trust = ClientTrust.Anchors(buffer(certificatePem.encodeToByteArray()))
+        val trust = TrustedRoots.only(buffer(certificatePem.encodeToByteArray())).getOrElse { fail("$it") }
         return if (required) ClientAuth.Required(trust) else ClientAuth.Optional(trust)
     }
 
@@ -65,7 +67,18 @@ internal class TestKeys private constructor(
                     buildList {
                         add(keytool)
                         addAll(listOf("-genkeypair", "-alias", alias, "-keyalg", "EC", "-groupname", "secp256r1"))
-                        addAll(listOf("-dname", "CN=localhost", "-ext", "san=$names", "-validity", validityDays.toString()))
+                        addAll(
+                            listOf(
+                                "-dname",
+                                "CN=localhost",
+                                "-ext",
+                                "san=$names",
+                                "-ext",
+                                "bc=ca:true",
+                                "-validity",
+                                validityDays.toString(),
+                            ),
+                        )
                         if (notBefore != null) addAll(listOf("-startdate", notBefore))
                         addAll(listOf("-keystore", file.path, "-storetype", "PKCS12", "-storepass", PASSWORD, "-keypass", PASSWORD))
                     }

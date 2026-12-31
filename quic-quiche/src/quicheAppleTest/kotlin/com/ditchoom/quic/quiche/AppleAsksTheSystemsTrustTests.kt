@@ -15,8 +15,6 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.pathOf
@@ -25,8 +23,9 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.transport.tls.appleSystemJudge
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
@@ -39,6 +38,7 @@ import platform.posix.unsetenv
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -53,9 +53,6 @@ import kotlin.time.Duration.Companion.seconds
  *  4. set it to "Never Trust": a new client is refused. Delete the root again.
  */
 class AppleAsksTheSystemsTrustTests {
-    /** The shape of an anchor: which side judges a chain is decided before its bytes are read. */
-    private val anchor = "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"
-
     private val hash = CertificateHash.sha256(BufferFactory.deterministic().fromHexString("00".repeat(32))).fold({ it }, { error("$it") })
 
     private fun assertAsksTheSystem(options: QuicClientOptions): Unit =
@@ -71,20 +68,21 @@ class AppleAsksTheSystemsTrustTests {
     fun rootsOfTheCallersOwnAreCheckedInTheHandshake() =
         assertCheckedInTheHandshake(
             QuicClientOptions.Default.withCertificateCheck(
-                QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(anchor.toReadBuffer())),
+                CertificateCheck.Required.Default.withRoots(
+                    TrustedRoots.only(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") },
+                ),
             ),
         )
 
     @Test
     fun aPinBesideTheChainLeavesTheChainToTheSystemAndAPinAloneAsksNobody() {
-        val pins = LeafPins.AnyOf.of(hash)
-        assertAsksTheSystem(QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(pins)))
-        assertCheckedInTheHandshake(QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(pins)))
+        assertAsksTheSystem(QuicClientOptions.Default.withSessionHashes(listOf(hash)))
+        assertCheckedInTheHandshake(QuicClientOptions.Default.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(hash)))
     }
 
     @Test
     fun noCheckAskedForIsNoQuestionForTheSystem() =
-        assertCheckedInTheHandshake(QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped))
+        assertCheckedInTheHandshake(QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped))
 
     /**
      * A server whose certificate a list of roots vouches for and the system does not: `SSL_CERT_FILE` names the file

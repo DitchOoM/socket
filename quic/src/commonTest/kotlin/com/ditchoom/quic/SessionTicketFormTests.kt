@@ -8,53 +8,81 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.SessionTrust
 import com.ditchoom.quic.session.TicketOffer
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.KeyPin
+import com.ditchoom.transport.tls.KeyPins
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.fail
 
 /** A ticket's serialized form carries the check it was won under, and the key of a store goes by the same one. */
 class SessionTicketFormTests {
     private val verifier = ServerCertVerifier { ServerCertVerdict.Trusted }
     private val host = Host("example.test")
 
-    /** One of each kind, and each part a check has changed once. */
-    private val checks: List<QuicCertificateCheck> =
-        QuicCertificateCheck.Required.Default.let { required ->
+    /** One of each kind, and each part a check has changed once: each pair asks for something else. */
+    private val checks: List<CertificateCheck> =
+        CertificateCheck.Required.Default.let { required ->
             listOf(
                 required,
-                required.withRoots(anchors("one")),
-                required.withRoots(anchors("two")),
-                required.withPins(pins(1)),
-                required.withPins(pins(2)),
-                required.withPins(pins(1, 2)),
+                required.withRoots(TwoAuthorities.one),
+                required.withRoots(TwoAuthorities.two),
+                required.withRoots(TwoAuthorities.besideOne),
+                required.withHostnameCheck(HostnameCheck.Skipped),
+                required.withPins(KeyPins.of(pin(1))),
+                required.withPins(KeyPins.of(pin(2))),
+                required.withPins(KeyPins.of(pin(1), pin(2))),
                 required.withVerifiers(listOf(verifier)),
-                QuicCertificateCheck.PinnedOnly.of(pins(1)),
-                QuicCertificateCheck.PinnedOnly.of(pins(2)),
-                QuicCertificateCheck.PinnedOnly.of(pins(1)).withVerifiers(listOf(verifier)),
-                QuicCertificateCheck.VerifiersOnly.of(verifier),
-                QuicCertificateCheck.VerifiersOnly.of(ServerCertVerifier { ServerCertVerdict.Rejected("no") }),
-                QuicCertificateCheck.Skipped,
+                CertificateCheck.PinnedKey.of(KeyPins.of(pin(1))),
+                CertificateCheck.PinnedKey.of(KeyPins.of(pin(2))),
+                CertificateCheck.PinnedKey.of(KeyPins.of(pin(1))).withVerifiers(listOf(verifier)),
+                CertificateCheck.ShortLivedCertificate.of(hash(1)),
+                CertificateCheck.ShortLivedCertificate.of(hash(2)),
+                CertificateCheck.ShortLivedCertificate.of(hash(1)).withVerifiers(listOf(verifier)),
+                CertificateCheck.VerifiersOnly.of(verifier),
+                CertificateCheck.VerifiersOnly.of(ServerCertVerifier { ServerCertVerdict.Rejected("no") }),
+                CertificateCheck.Skipped,
             )
         }
+
+    /** Beside each check, a WebTransport session's hashes ask for more. */
+    @Test
+    fun theHashesOfASessionArePartOfWhatATicketWasWonUnder() {
+        for (check in checks) {
+            val options = QuicClientOptions.Default.withCertificateCheck(check)
+            val named = listOf(emptyList(), listOf(hash(1)), listOf(hash(2)), listOf(hash(1), hash(2)))
+            val keys = named.map { QuicSessionKey.of(host, Port(443), options.withSessionHashes(it)) }
+            assertEquals(named.size, keys.toSet().size, "$check")
+        }
+    }
+
+    /** Pins are a set: the same two ask the same in either order. */
+    @Test
+    fun equalChecksHaveOneTrust() {
+        val pinned = CertificateCheck.PinnedKey.of(KeyPins.of(pin(1), pin(2)))
+        val turned = CertificateCheck.PinnedKey.of(KeyPins.of(pin(2), pin(1)))
+        assertEquals<CertificateCheck>(pinned, turned)
+        assertEquals(trust(pinned), trust(turned))
+    }
 
     @Test
     fun aTicketIsOfferedUnderItsOwnCheckAndNoOther() {
         for (won in checks) {
             val ticket = issued(won)
             for (now in checks) {
-                val offer = ticket.offerUnder(SessionTrust.of(host, now))
+                val offer = ticket.offerUnder(trust(now))
                 if (won ===
                     now
                 ) {
@@ -63,7 +91,7 @@ class SessionTicketFormTests {
                     assertEquals(ANOTHER, why(offer), "won under $won, offered under $now")
                 }
             }
-            assertEquals(ANOTHER, why(ticket.offerUnder(SessionTrust.of(Host("other.test"), won))), "another name")
+            assertEquals(ANOTHER, why(ticket.offerUnder(SessionTrust.of(Host("other.test"), won, emptyList()))), "another name")
         }
     }
 
@@ -71,7 +99,7 @@ class SessionTicketFormTests {
     fun aStoreKeepsTicketsApartByTheSameCheck() {
         val keys = checks.map { QuicSessionKey.of(host, Port(443), QuicClientOptions.Default.withCertificateCheck(it)) }
         for (i in keys.indices) for (j in keys.indices) if (i == j) assertEquals(keys[i], keys[j]) else assertNotEquals(keys[i], keys[j])
-        assertEquals(SessionTrust.of(host, checks.first()), keys.first().trust)
+        assertEquals(trust(checks.first()), keys.first().trust)
     }
 
     /** A stored ticket is the same one, but for verifiers: code cannot be written, so nobody can say that it was the same. */
@@ -79,8 +107,8 @@ class SessionTicketFormTests {
     fun aRestoredTicketIsOfferedAsBeforeUnlessVerifiersDecided() {
         for (won in checks) {
             val restored = issued(won).let { QuicSessionTicket.restore(it.serialized(), it.protocol) }
-            val offer = restored.offerUnder(SessionTrust.of(host, won))
-            if (SessionTrust.of(host, won) in withVerifiers()) {
+            val offer = restored.offerUnder(trust(won))
+            if (trust(won) in withVerifiers()) {
                 assertEquals(ANOTHER, why(offer), "$won")
             } else {
                 assertEquals(SESSION, textOf(offer), "$won")
@@ -92,8 +120,8 @@ class SessionTicketFormTests {
     /** What an earlier version stored, what was cut short anywhere, and what was never a ticket: each is a ticket that is not offered. */
     @Test
     fun aFormThatDoesNotSayItsCheckIsNotOffered() {
-        val trust = SessionTrust.of(host, QuicCertificateCheck.Skipped)
-        val whole = issued(QuicCertificateCheck.Skipped).serialized()
+        val trust = trust(CertificateCheck.Skipped)
+        val whole = issued(CertificateCheck.Skipped).serialized()
         val head = whole.remaining() - SESSION.length
         for (length in 0 until head) {
             whole.position(0)
@@ -112,39 +140,32 @@ class SessionTicketFormTests {
     @Test
     fun theFormIsTheSameEverywhere() {
         val pinned =
-            QuicCertificateCheck.Required.Default
-                .withRoots(anchors("one"))
-                .withPins(pins(1))
-        assertEquals(DEFAULT_FORM, hex(issued(QuicCertificateCheck.Required.Default).serialized()))
+            CertificateCheck.Required.Default
+                .withRoots(TwoAuthorities.one)
+                .withPins(KeyPins.of(pin(1)))
+        assertEquals(DEFAULT_FORM, hex(issued(CertificateCheck.Required.Default).serialized()))
         assertEquals(PINNED_FORM, hex(issued(pinned).serialized()))
     }
 
     private fun withVerifiers() =
         checks
             .filter {
-                "erifiers=[]" !in "$it" && it != QuicCertificateCheck.Skipped
-            }.map { SessionTrust.of(host, it) }
+                "erifiers=[]" !in "$it" && it != CertificateCheck.Skipped
+            }.map { trust(it) }
 
-    private fun issued(check: QuicCertificateCheck) =
-        QuicSessionTicket.issued(SESSION.toReadBuffer(), PROTOCOL, SessionTrust.of(host, check))
+    private fun issued(check: CertificateCheck) = QuicSessionTicket.issued(SESSION.toReadBuffer(), PROTOCOL, trust(check))
 
-    private fun anchors(name: String) =
-        ClientTrust.Anchors("-----BEGIN CERTIFICATE-----\n$name\n-----END CERTIFICATE-----\n".toReadBuffer())
+    private fun trust(check: CertificateCheck) = SessionTrust.of(host, check, emptyList())
 
-    private fun pins(vararg of: Int): LeafPins.AnyOf {
-        val hashes =
-            of.map { n ->
-                CertificateHash(
-                    BufferFactory
-                        .managed()
-                        .allocate(32.bytes)
-                        .also { b ->
-                            repeat(32) { b.writeByte(n.toByte()) }
-                        }.also { it.resetForRead() },
-                )
-            }
-        return assertIs<LeafPins.AnyOf.Made.Ok>(LeafPins.AnyOf.of(hashes)).pins
-    }
+    private fun digest(n: Int) =
+        BufferFactory.managed().allocate(32.bytes).also { b ->
+            repeat(32) { b.writeByte(n.toByte()) }
+            b.resetForRead()
+        }
+
+    private fun pin(n: Int) = KeyPin.ofDigest(digest(n))
+
+    private fun hash(n: Int) = CertificateHash.sha256(digest(n)).getOrElse { fail("$it") }
 
     private fun textOf(offer: TicketOffer): String {
         val session = assertIs<TicketOffer.Session>(offer).serialized
@@ -162,10 +183,10 @@ class SessionTicketFormTests {
         val ANOTHER: QuicFullHandshakeReason = QuicFullHandshakeReason.TicketNotOffered.WonUnderAnotherCheck
         val UNREADABLE: QuicFullHandshakeReason = QuicFullHandshakeReason.TicketNotOffered.Unreadable
         const val DEFAULT_FORM =
-            "5153540100a19f0d542578c6e9dd359089f0faae4a2523e8cc23392ebe9434fd41ad410e30" +
+            "5153540100107f535f8e6c6d720b6ce5c36b61dcf53ab93a61c5ef7246b91003559edca5e0" +
                 "74686520656e67696e6527732073657373696f6e"
         const val PINNED_FORM =
-            "51535401009842d86c60d48cd59cea62cfc24dda790c07d75d93c18ab428805370baeaf056" +
+            "5153540100079687bf091c52fb718ae725709ef46dfa5b10dcc2553506e4318be638eea051" +
                 "74686520656e67696e6527732073657373696f6e"
     }
 }

@@ -21,16 +21,13 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.RootsAsked
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
+import com.ditchoom.quic.quiche.isBuilt
 import com.ditchoom.quic.quiche.resolveVerifyPeer
-import com.ditchoom.quic.quiche.rootsAsked
-import com.ditchoom.quic.quiche.rootsOf
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.trace.QlogDeclaration
-import com.ditchoom.quic.trust.ServerRoots
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.Pacing
@@ -41,7 +38,7 @@ import com.ditchoom.transport.network.grants
 import com.ditchoom.transport.network.standbySourceOfThisDevice
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.TrustedRoots
 
 /** What the core does with a connect's or serve's options: honours all of them, or refuses the first it cannot honour. */
 internal sealed interface OptionVerdict {
@@ -98,8 +95,8 @@ internal fun clientAuthVerdict(
             }
         }
     return when (trust) {
-        is ClientTrust.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
-        is ClientTrust.Anchors -> rootsVerdict(rootsOf(trust))
+        is TrustedRoots.System, is TrustedRoots.SystemAnd -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+        is TrustedRoots.Only -> OptionVerdict.Honoured
     }
 }
 
@@ -113,20 +110,9 @@ private fun identityVerdict(options: QuicClientOptions): OptionVerdict {
     return OptionVerdict.Honoured
 }
 
-/** A check of a chain is made against roots there are. */
+/** The check is made whole, or the connect is refused. */
 private fun trustVerdict(options: QuicClientOptions): OptionVerdict =
-    when (val asked = rootsAsked(options)) {
-        is RootsAsked.NoChain -> OptionVerdict.Honoured
-        is RootsAsked.Checked -> rootsVerdict(asked.roots)
-    }
-
-/** Anchors with no certificate among them would trust nothing. */
-private fun rootsVerdict(roots: ServerRoots): OptionVerdict =
-    when (roots) {
-        is ServerRoots.System -> OptionVerdict.Honoured
-        is ServerRoots.Anchors ->
-            if (roots.certificates.isEmpty()) refused(QuicRefusal.Option.Trust.NoCertificate) else OptionVerdict.Honoured
-    }
+    if (isBuilt(options.certificateCheck)) OptionVerdict.Honoured else refused(QuicRefusal.Option.Trust.NotBuiltYet)
 
 /**
  * [verdictOn] for a client connect: a handshake it starts offers at least one application protocol (the connect sets it from its

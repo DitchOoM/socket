@@ -132,7 +132,7 @@ class BrowserSessionEndJsTest {
         onEventLoop {
             val failure =
                 connectWebTransport(BrowserWebTransport(), Url.Https("https://example.test/")) { }.fold({ error("connected") }, { it })
-            assertIs<WebTransportFailure.PlatformFailed>(assertIs<WebTransportRejected>(failure).failure)
+            assertIs<SessionNotOpened.NotKnown.PlatformFailed>(failure)
         }
 }
 

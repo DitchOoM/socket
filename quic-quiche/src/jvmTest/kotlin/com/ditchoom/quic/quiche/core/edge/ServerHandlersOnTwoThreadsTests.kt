@@ -9,9 +9,9 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -41,7 +41,7 @@ class ServerHandlersOnTwoThreadsTests {
             val arrivals = AtomicInteger()
             coroutineScope {
                 connectionScope {
-                    val options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Skipped)
+                    val options = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
                     val listener =
                         bindQuic(
                             Quiche,

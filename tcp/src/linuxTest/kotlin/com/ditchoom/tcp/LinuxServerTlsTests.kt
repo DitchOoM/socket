@@ -9,6 +9,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -28,10 +29,10 @@ import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlin.io.encoding.Base64
@@ -41,6 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -55,7 +57,7 @@ class LinuxServerTlsTests {
     private val clientP12 get() = TlsIdentity.pkcs12(der(LinuxTestIdentities.CLIENT_P12_BASE64), LinuxTestIdentities.PASSWORD.toCharArray())
 
     private fun requiring(required: Boolean = true): ClientAuth {
-        val trust = ClientTrust.Anchors(text(LinuxTestIdentities.CLIENT_CERT_PEM))
+        val trust = TrustedRoots.only(text(LinuxTestIdentities.CLIENT_CERT_PEM)).getOrElse { fail("$it") }
         return if (required) ClientAuth.Required(trust) else ClientAuth.Optional(trust)
     }
 

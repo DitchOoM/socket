@@ -1150,6 +1150,15 @@ public final class com/ditchoom/transport/IoFault$NoEphemeralPort : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/IoFault$NoSockets : com/ditchoom/transport/IoFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/IoFault$NoSockets;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/IoFault$PortUnavailable : com/ditchoom/transport/IoFault {
 	public synthetic fun <init> (ILcom/ditchoom/transport/PlatformDetail;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -3449,6 +3458,16 @@ public final class com/ditchoom/transport/TlsFault$SetupFailed : com/ditchoom/tr
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TlsFault$SystemRootsNotListed : com/ditchoom/transport/TlsFault {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getOption ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TlsFault$TrustStoreNotLoaded : com/ditchoom/transport/TlsFault {
 	public fun <init> (Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -4127,19 +4146,19 @@ public final class com/ditchoom/transport/TrustFailure$Chain : com/ditchoom/tran
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TrustFailure$Hash : com/ditchoom/transport/TrustFailure {
+	public fun <init> (Lcom/ditchoom/transport/CertificateHashPinningFailure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/transport/CertificateHashPinningFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TrustFailure$Key : com/ditchoom/transport/TrustFailure {
 	public fun <init> (Ljava/util/List;Ljava/util/Set;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOnThePath ()Ljava/util/List;
 	public final fun getPinned ()Ljava/util/Set;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/TrustFailure$Pin : com/ditchoom/transport/TrustFailure {
-	public fun <init> (Lcom/ditchoom/transport/CertificateHashPinningFailure;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFailure ()Lcom/ditchoom/transport/CertificateHashPinningFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -4407,35 +4426,17 @@ public final class com/ditchoom/transport/tls/ClientAuth$None : com/ditchoom/tra
 }
 
 public final class com/ditchoom/transport/tls/ClientAuth$Optional : com/ditchoom/transport/tls/ClientAuth {
-	public fun <init> (Lcom/ditchoom/transport/tls/ClientTrust;)V
+	public fun <init> (Lcom/ditchoom/transport/tls/TrustedRoots;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getTrust ()Lcom/ditchoom/transport/tls/ClientTrust;
+	public final fun getTrust ()Lcom/ditchoom/transport/tls/TrustedRoots;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/tls/ClientAuth$Required : com/ditchoom/transport/tls/ClientAuth {
-	public fun <init> (Lcom/ditchoom/transport/tls/ClientTrust;)V
+	public fun <init> (Lcom/ditchoom/transport/tls/TrustedRoots;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getTrust ()Lcom/ditchoom/transport/tls/ClientTrust;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/transport/tls/ClientTrust {
-}
-
-public final class com/ditchoom/transport/tls/ClientTrust$Anchors : com/ditchoom/transport/tls/ClientTrust {
-	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPem ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/tls/ClientTrust$System : com/ditchoom/transport/tls/ClientTrust {
-	public static final field INSTANCE Lcom/ditchoom/transport/tls/ClientTrust$System;
-	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTrust ()Lcom/ditchoom/transport/tls/TrustedRoots;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

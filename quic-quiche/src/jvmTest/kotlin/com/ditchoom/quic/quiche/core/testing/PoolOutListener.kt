@@ -21,9 +21,9 @@ import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.echoAcrossAMove
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.quic.quiche.withEchoListener
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -159,7 +159,7 @@ class PoolOutListener : TestExecutionListener {
         val options =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
         try {
             // The loops' own memory is measured first, on a pool that holds nothing else: no connection is there to take or give back a run.

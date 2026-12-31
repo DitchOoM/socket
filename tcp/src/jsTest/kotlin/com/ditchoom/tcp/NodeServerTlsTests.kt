@@ -12,6 +12,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -30,12 +31,12 @@ import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.MinimumTlsVersion
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -44,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /** Node's TLS server: client certificates, PKCS#12 identities, the minimum version, ALPN refusal, and what an unusable identity says. */
@@ -64,7 +66,7 @@ class NodeServerTlsTests {
     private fun clientIdentity() = TlsIdentity.pem(pem(NodeTlsFixtures.CLIENT_CERT_PEM), pem(NodeTlsFixtures.CLIENT_KEY_PEM))
 
     private fun trustingCa(required: Boolean): ClientAuth {
-        val trust = ClientTrust.Anchors(pem(NodeTlsFixtures.CA_PEM))
+        val trust = TrustedRoots.only(pem(NodeTlsFixtures.CA_PEM)).getOrElse { fail("$it") }
         return if (required) ClientAuth.Required(trust) else ClientAuth.Optional(trust)
     }
 

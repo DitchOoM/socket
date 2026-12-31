@@ -8,7 +8,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 
@@ -48,6 +47,6 @@ class WebTransportSurfaceSmokeTest {
             val failure =
                 connectWebTransport(BrowserWebTransport(), Url.Https("https://example.test/"), config = config) { }
                     .fold({ error("connected") }, { it })
-            assertSame(WebTransportFailure.DialCheckNotPossible, assertIs<WebTransportRejected>(failure).failure)
+            assertSame(SessionNotOpened.BadSetup.DialCheckNotPossible, failure)
         }
 }

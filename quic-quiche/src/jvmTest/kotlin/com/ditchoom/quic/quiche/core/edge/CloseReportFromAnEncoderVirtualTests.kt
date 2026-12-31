@@ -11,13 +11,13 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,7 +76,7 @@ class CloseReportFromAnEncoderVirtualTests {
         val OPTIONS =
             QuicClientOptions.Default
                 .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withFlowControl(FlowControl.Default.withInitialMaxStreamDataUni(WINDOW.bytes))
 
         fun bytes(size: Int) =

@@ -18,11 +18,11 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.transport.Intercepted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenAttempt
 import com.ditchoom.transport.Releases
-import com.ditchoom.webtransport.WebTransportFailure
-import com.ditchoom.webtransport.WebTransportRejected
+import com.ditchoom.webtransport.SessionNotOpened
 
 /**
  * An interceptor of the connection's config ([com.ditchoom.transport.TransportConfig.withInterceptor]) answered a request with
@@ -131,32 +131,55 @@ private fun Fields.has(name: FieldName): Boolean {
  */
 internal class SessionOpen(
     closing: Releases,
-    private val connect: suspend () -> Outcome<Http3WebTransportSession, Failure>,
-) : OpenAttempt<Outcome<Http3WebTransportSession, Failure>, Http3WebTransportSession>(closing) {
-    override suspend fun open(): Outcome<Http3WebTransportSession, Failure> = connect()
+    private val connect: suspend () -> Outcome<Http3WebTransportSession, SessionNotOpened>,
+) : OpenAttempt<Outcome<Http3WebTransportSession, SessionNotOpened>, Http3WebTransportSession>(closing) {
+    override suspend fun open(): Outcome<Http3WebTransportSession, SessionNotOpened> = connect()
 
-    override fun split(answer: Outcome<Http3WebTransportSession, Failure>): CallResult<Http3WebTransportSession> =
+    override fun split(answer: Outcome<Http3WebTransportSession, SessionNotOpened>): CallResult<Http3WebTransportSession> =
         answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
-    override fun join(value: Http3WebTransportSession): Outcome<Http3WebTransportSession, Failure> = Outcome.ok(value)
+    override fun join(value: Http3WebTransportSession): Outcome<Http3WebTransportSession, SessionNotOpened> = Outcome.ok(value)
 
     override suspend fun release(value: Http3WebTransportSession) = value.core.closeNow().let { }
 
-    override fun foreign(failure: Failure): Outcome<Http3WebTransportSession, Failure> = Outcome.failed(failure)
+    /** What an interceptor of the app ended the call with: a failure of ours stays as it is, the app's own is an open it stopped. */
+    override fun foreign(failure: Failure): Outcome<Http3WebTransportSession, SessionNotOpened> =
+        Outcome.failed(if (failure is SessionNotOpened) failure else SessionNotOpened.NoConnection(Intercepted(failure)))
 
     /** Nothing was sent for a limit or a settings wait that ran out: again. A CONNECT the server did not take is no session, so again if safe. */
-    override fun repeat(why: Failure): Repeat =
-        when ((why as? WebTransportRejected ?: return Repeat.Never).failure) {
-            is WebTransportFailure.SessionLimitReached, WebTransportFailure.SettingsDeadlinePassed -> Repeat.Always
-            is WebTransportFailure.ConnectRejected, is WebTransportFailure.ProtocolMismatch, is WebTransportFailure.ConnectStreamReset,
-            is WebTransportFailure.PeerSessionLimit, is WebTransportFailure.MalformedConnectResponse,
-            WebTransportFailure.ConnectDeadlinePassed,
-            -> Repeat.WhenSafe
+    override fun repeat(why: Failure): Repeat {
+        // What an interceptor of the app ended the call with was no CONNECT's answer: not again.
+        if (why !is SessionNotOpened) return Repeat.Never
+        return when (val reason: SessionNotOpened = why) {
+            is SessionNotOpened.CannotWebTransport -> repeatCannot(reason)
+            is SessionNotOpened.Refused -> Repeat.WhenSafe
+            // A connection's end is never a reset (QuicConnectionEnd.asEnd): a reset is the server's answer to this CONNECT's own stream.
+            is SessionNotOpened.Ended -> if (reason.end is End.PeerReset) Repeat.WhenSafe else Repeat.Never
             // Another try on this connection is told the same: it is over or going away, or the two ends do not agree.
-            WebTransportFailure.NotEnabledLocally, WebTransportFailure.DialCheckNotPossible, WebTransportFailure.PinsAfterTheHandshake,
-            is WebTransportFailure.PeerDoesNotSupport, WebTransportFailure.ConnectionGoingAway,
-            is WebTransportFailure.ProtocolUnencodable,
-            is WebTransportFailure.ConnectionEnded, is WebTransportFailure.PlatformFailed, is WebTransportFailure.Offer,
+            is SessionNotOpened.NoConnection, is SessionNotOpened.BadSetup -> Repeat.Never
+            is SessionNotOpened.NotKnown -> repeatNotKnown(reason)
+        }
+    }
+
+    private fun repeatCannot(reason: SessionNotOpened.CannotWebTransport): Repeat =
+        when (reason) {
+            is SessionNotOpened.CannotWebTransport.SessionLimitReached,
+            SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed,
+            -> Repeat.Always
+            is SessionNotOpened.CannotWebTransport.PeerSessionLimit,
+            SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed,
+            -> Repeat.WhenSafe
+            is SessionNotOpened.CannotWebTransport.PeerDoesNotSupport,
+            SessionNotOpened.CannotWebTransport.ConnectionGoingAway,
             -> Repeat.Never
+            // A case a later version adds is told the same as a peer that cannot: not again.
+            else -> Repeat.Never
+        }
+
+    private fun repeatNotKnown(reason: SessionNotOpened.NotKnown): Repeat =
+        when (reason) {
+            is SessionNotOpened.NotKnown.ProtocolMismatch, is SessionNotOpened.NotKnown.MalformedConnectResponse -> Repeat.WhenSafe
+            is SessionNotOpened.NotKnown.PlatformFailed, is SessionNotOpened.NotKnown.Unnamed -> Repeat.Never
+            else -> Repeat.Never
         }
 }

@@ -324,6 +324,7 @@ private fun allLeaves(): List<TransportFailure> {
             TlsFault.SetupFailed(TlsSetupStep.Context),
             TlsFault.SetupFailed(TlsSetupStep.HandshakeThread),
             TlsFault.TrustStoreNotLoaded(emptyList()),
+            TlsFault.SystemRootsNotListed("--use-openssl-ca"),
             TlsFault.ApplicationProtocolNotOffered("h2"),
             TlsFault.ApplicationProtocolUnrecognised,
             TlsFault.NotATlsVersion("x"),
@@ -340,6 +341,7 @@ private fun allLeaves(): List<TransportFailure> {
             IoFault.PortUnavailable(Port(1), DETAIL),
             IoFault.InvalidAddress("x"),
             IoFault.ConnectionNotCreated,
+            IoFault.NoSockets,
             IoFault.ListenerNotConfigured,
             IoFault.StreamFailed(End.PeerFinished),
         )
@@ -410,6 +412,7 @@ private fun leafName(leaf: TransportFailure): String =
         is TlsFault.HandshakeTimedOut -> "HandshakeTimedOut"
         is TlsFault.SetupFailed -> "SetupFailed"
         is TlsFault.TrustStoreNotLoaded -> "TrustStoreNotLoaded"
+        is TlsFault.SystemRootsNotListed -> "SystemRootsNotListed"
         is TlsFault.ApplicationProtocolNotOffered -> "ApplicationProtocolNotOffered"
         TlsFault.ApplicationProtocolUnrecognised -> "ApplicationProtocolUnrecognised"
         is TlsFault.NotATlsVersion -> "NotATlsVersion"
@@ -426,6 +429,7 @@ private fun leafName(leaf: TransportFailure): String =
         is IoFault.PortUnavailable -> "PortUnavailable"
         is IoFault.InvalidAddress -> "InvalidAddress"
         IoFault.ConnectionNotCreated -> "ConnectionNotCreated"
+        IoFault.NoSockets -> "NoSockets"
         IoFault.ListenerNotConfigured -> "ListenerNotConfigured"
         is IoFault.StreamFailed -> "StreamFailed"
     }

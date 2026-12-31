@@ -6,13 +6,13 @@ import com.ditchoom.quic.quiche.PlatformChainTrust
 import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
+import com.ditchoom.quic.quiche.certificatesNamed
 import com.ditchoom.quic.quiche.core.conn.ChainSource
 import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
-import com.ditchoom.quic.quiche.pinnedLeaves
 import com.ditchoom.quic.quiche.platformChainTrust
 import com.ditchoom.quic.quiche.verifiersOf
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.InsecureTlsApi
+import com.ditchoom.transport.tls.CertificateCheck
 
 /**
  * The calls a client config is built with from [options]: the shared option calls, with quiche's own chain check
@@ -32,7 +32,7 @@ internal fun applyClientOptions(
 
 /** Pins, app verifiers and some system stores require the chain after TLS. */
 internal fun QuicClientOptions.checksServerAfterHandshake(): Boolean =
-    pinnedLeaves(this).isNotEmpty() ||
+    certificatesNamed(this).isNotEmpty() ||
         verifiersOf(this).isNotEmpty() ||
         platformChainTrust(this) is PlatformChainTrust.AfterHandshake
 
@@ -49,9 +49,12 @@ internal fun serverCheckedBy(
     chain: ChainSource,
 ): ServerCheckedBy =
     when (options.certificateCheck) {
-        QuicCertificateCheck.Skipped -> ServerCheckedBy.Nobody
-        is QuicCertificateCheck.PinnedOnly, is QuicCertificateCheck.VerifiersOnly -> ServerCheckedBy.TheConnect
-        is QuicCertificateCheck.Required ->
+        CertificateCheck.Skipped -> if (options.sessionHashes.isEmpty()) ServerCheckedBy.Nobody else ServerCheckedBy.TheConnect
+        is CertificateCheck.PinnedKey,
+        is CertificateCheck.ShortLivedCertificate,
+        is CertificateCheck.VerifiersOnly,
+        -> ServerCheckedBy.TheConnect
+        is CertificateCheck.Required ->
             when (chain) {
                 is ChainSource.Copied -> ServerCheckedBy.TheConnect
                 is ChainSource.NotAsked -> ServerCheckedBy.Tls

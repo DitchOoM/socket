@@ -12,10 +12,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.toldItsEnd
-import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
@@ -45,21 +42,7 @@ interface WebTransportEngine {
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport, Failure>
-}
-
-/**
- * Why no session was made: [failure] says. The session is the owner's: a connect that failed holds nothing. A failure of the
- * connection itself (unreachable, an untrusted certificate, an owner that ended) is the connection's own `Failure`, not this.
- */
-@ExperimentalIoApi
-@OptIn(ProtocolAuthor::class)
-class WebTransportRejected(
-    val failure: WebTransportFailure,
-) : Failure {
-    override val kind: FailureKind get() = failure.kind
-
-    override fun toString(): String = "Failure/WebTransportRejected(failure=$failure)"
+    ): Outcome<DialedWebTransport, SessionNotOpened>
 }
 
 /**
@@ -76,7 +59,7 @@ class DialedWebTransport(
 )
 
 /**
- * Opens a WebTransport session to [url] (an `https` URL; its path is the WebTransport resource) with [engine] and answers it, or why there
+ * Opens a WebTransport session to [url] (an `https` URL; its path is the WebTransport resource) with [engine] and answers it, or a [SessionNotOpened]: why there
  * is none. The session belongs to this owner: its shutdown ends it (a graceful one lets the session be wound down first, where the engine
  * can ask for that, within its limit), and a session that ended by itself leaves the owner. [config] and [onThrow] are this connect's;
  * [TransportConfig.connectTimeout] bounds the connect where the engine makes the connection itself.
@@ -88,7 +71,7 @@ suspend fun ConnectionScope.connectWebTransport(
     options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<WebTransportSession, Failure> =
+): Outcome<WebTransportSession, SessionNotOpened> =
     engine.dial(this, url, options, config, onThrow).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
 
 /**
@@ -106,7 +89,7 @@ suspend fun <R> ConnectionScope.connectWebTransport(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R, Failure> = engine.dial(this, url, options, config, onThrow).ran(onThrow, block)
+): Outcome<R, SessionNotOpened> = engine.dial(this, url, options, config, onThrow).ran(onThrow, block)
 
 /** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
 @ExperimentalIoApi
@@ -117,16 +100,16 @@ suspend fun <R> connectWebTransport(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R, Failure> = connectionScope(config, onThrow) { connectWebTransport(engine, url, options, config, onThrow, block) }
+): Outcome<R, SessionNotOpened> = connectionScope(config, onThrow) { connectWebTransport(engine, url, options, config, onThrow, block) }
 
 /**
  * Runs [block] as the dialed session's block: when it ends the session finishes. A block that threw closed nothing: the
  * session is cut, as [onThrow] says, so the peer does not take what is missing for a clean end.
  */
-private suspend fun <R> Outcome<DialedWebTransport, Failure>.ran(
+private suspend fun <R> Outcome<DialedWebTransport, SessionNotOpened>.ran(
     onThrow: OnThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R, Failure> =
+): Outcome<R, SessionNotOpened> =
     fold(
         { dialed -> Outcome.ok(toldItsEnd({ dialed.over(it, onThrow) }) { dialed.session.block() }) },
         { Outcome.failed(it) },
@@ -149,8 +132,8 @@ suspend fun ConnectionScope.holds(
     owned: Owned,
     finish: suspend (Duration) -> Unit,
     cut: suspend (Throwable) -> Unit,
-): Outcome<DialedWebTransport, Failure> {
-    val place = admit(owned) ?: return Outcome.failed(refuse(owned))
+): Outcome<DialedWebTransport, SessionNotOpened> {
+    val place = admit(owned) ?: return Outcome.failed(SessionNotOpened.NoConnection(refuse(owned)))
     CoroutineScope(SupervisorJob() + ownWork).launch {
         val _ = session.awaitEnd()
         leave(place)

@@ -33,7 +33,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
@@ -42,6 +41,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.reflect.KClass
@@ -79,7 +79,7 @@ abstract class ForeignHttp3ServerTests(
     ): R =
         connectionScope(TransportConfig.Default.leaked().withConnectTimeout(10.seconds)) {
             val scope: ConnectionScope = this
-            val options = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+            val options = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
             val http = scope.httpClient(settings(versions).withConnector(Http3Connector(scope, Quiche, options)))
             try {
                 block(http)

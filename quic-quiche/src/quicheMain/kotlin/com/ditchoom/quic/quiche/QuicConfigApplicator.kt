@@ -17,12 +17,12 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.path.IdsAhead
 import com.ditchoom.quic.quiche.core.path.PATHS_AHEAD
 import com.ditchoom.quic.session.QuicResumption
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.SlowStart
 import com.ditchoom.transport.InsecureTlsApi
+import com.ditchoom.transport.tls.CertificateCheck
 
 /**
  * Platform-neutral bindings for quiche config calls.
@@ -97,15 +97,19 @@ internal interface QuicConfigCalls {
  * pinned none of their own (otherwise a `verify_peer = true` handshake has no trust store and
  * every real server is rejected with TLS `certificate_unknown` (alert 48)).
  *
- * ON exactly for [QuicCertificateCheck.Required]. A pin and the app's own verifiers are asked after the handshake, against
- * quiche_conn_peer_cert() and by the connect path, NOT by quiche's chain verifier: with [QuicCertificateCheck.PinnedOnly] or
- * [QuicCertificateCheck.VerifiersOnly] the handshake completes against a self-signed leaf with no CA, and what decides comes then.
+ * ON exactly for [CertificateCheck.Required]. A certificate named by its hash and the app's own verifiers are asked after the handshake, against
+ * quiche_conn_peer_cert() and by the connect path, NOT by quiche's chain verifier: with [CertificateCheck.ShortLivedCertificate] or
+ * [CertificateCheck.VerifiersOnly] the handshake completes against a self-signed leaf with no CA, and what decides comes then.
  */
 @OptIn(InsecureTlsApi::class)
 internal fun resolveVerifyPeer(options: QuicClientOptions): Boolean =
     when (options.certificateCheck) {
-        is QuicCertificateCheck.Required -> true
-        is QuicCertificateCheck.PinnedOnly, is QuicCertificateCheck.VerifiersOnly, QuicCertificateCheck.Skipped -> false
+        is CertificateCheck.Required -> true
+        is CertificateCheck.PinnedKey,
+        is CertificateCheck.ShortLivedCertificate,
+        is CertificateCheck.VerifiersOnly,
+        CertificateCheck.Skipped,
+        -> false
     }
 
 /**

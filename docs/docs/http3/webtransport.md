@@ -46,8 +46,20 @@ or have it answer that it has everything before the page closes.
 Arrived means that the peer's machine has acknowledged the bytes, not that its app has read them. A browser drops what its page has not read when it
 is told of the close. So when a server sends to a page, let the page close once it has read to the finish, or have it answer that it has everything.
 
-A failure of WebTransport's own is a `WebTransportRejected`, whose `failure` says which (`ConnectRejected(status)`, `PeerDoesNotSupport`,
-`SessionLimitReached`, ...). The others are the dial's: `NotOpened`, `Untrusted` and so on.
+`connectWebTransport` answers `Outcome<R, SessionNotOpened>`, and a `when` over it needs no `else`:
+
+```text
+SessionNotOpened
++-- NoConnection        why: NotOpened (the dial's own reason, whole: no network, untrusted, an owner that ended)
++-- Refused             status (the server answered the CONNECT with a status that is no 2xx: 401 is not 404)
++-- CannotWebTransport  PeerDoesNotSupport, PeerSessionLimit, SessionLimitReached, ConnectionGoingAway, SettingsDeadlinePassed, ConnectDeadlinePassed
++-- Ended               end (the connection, or the CONNECT's stream, ended before there was a session)
++-- BadSetup            NotEnabledLocally, DialCheckNotPossible, PinsAfterTheHandshake, ProtocolUnencodable
+\-- NotKnown           ProtocolMismatch, MalformedConnectResponse, PlatformFailed, Unnamed
+```
+
+Whether another try is any use is `kind.retry`; the case says what to change when it is not (`BadSetup`: your call; `Refused`: the server). The cases
+inside `CannotWebTransport`, `BadSetup` and `NotKnown` may grow, so a `when` that lists cases also names the group.
 
 On an owner, a session lives until a side ends it or the owner does:
 
@@ -75,6 +87,10 @@ answer (15 seconds by default). What every client can say is `WebTransportOption
 A server gets each session a client asks for as a `WebTransportOffer` and answers it: `accept { }` runs a block with the session, `refuse(status)`
 answers a 4xx or 5xx. The offer says the path, the `origin` of the page that asks and the protocols it offers.
 Check the origin when only your own pages may connect: a browser lets any page dial.
+
+`accept` and `refuse` answer `Outcome<…, OfferNotTaken>`: `AlreadyAnswered`, `ProtocolNotOffered(name)`, `AnswerNotSendable(violation)`, `NotAnErrorStatus(status)`
+(each of these four sent nothing, so the offer is still open and the call is the one to change) and `ClientGone(end)` (the client reset the request or its connection ended).
+The cases are closed: a `when` over the answer needs no `else`.
 
 `serveWebTransport` serves nothing else. It takes a QUIC listener and not a port, so it also serves a listener that has no
 port of its own, one a relay hands out:

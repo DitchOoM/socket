@@ -66,7 +66,6 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.forConnection
@@ -95,6 +94,7 @@ import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OptionRefused
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.network.withNetworks
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -586,7 +586,7 @@ object IosHandoffProbe {
         val emit = probe.emit
         val options =
             QuicClientOptions.Default
-                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                .withCertificateCheck(CertificateCheck.Skipped)
                 .withReplay(QuicTraceCapture.minting({
                             val connection = traceFiles.next(lane)
                             // The network the phone is already on, so a fixture cut from this connection

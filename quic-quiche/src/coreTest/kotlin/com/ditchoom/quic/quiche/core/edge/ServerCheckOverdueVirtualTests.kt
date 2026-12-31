@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.IdleTimeout
@@ -9,9 +11,9 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.quiche.HandshakeBudget
 import com.ditchoom.quic.session.QuicSessionStore
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -33,11 +35,11 @@ class ServerCheckOverdueVirtualTests {
     private val options =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(60.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withSessionStore(QuicSessionStore.NotKept)
-            .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(ServerCertVerifier { awaitCancellation() }))
+            .withCertificateCheck(CertificateCheck.VerifiersOnly.of(ServerCertVerifier { awaitCancellation() }))
 
     @Test
     fun aCheckThatOutlastsTheConnectOfAnOpenConnectionEndsItAsAHandshakePastItsDeadline() = assertOverdue(Server.StaysOpen)

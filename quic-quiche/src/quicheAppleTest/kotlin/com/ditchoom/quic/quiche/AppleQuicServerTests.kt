@@ -32,7 +32,7 @@ class AppleQuicServerTests : QuicServerTestSuite() {
 
     override fun localhostCertPem() = AppleTestCerts.readText(AppleTestCerts.requireGenerated("localhost.crt"))
 
-    override fun unrelatedCaPem() = AppleTestCerts.readText(AppleTestCerts.path("cert.crt"))
+    override fun unrelatedCaPem() = AppleTestCerts.readText(AppleTestCerts.path("client-a.crt"))
 
     override fun hostInterfaceAddresses() = appleHostInterfaceAddresses()
 

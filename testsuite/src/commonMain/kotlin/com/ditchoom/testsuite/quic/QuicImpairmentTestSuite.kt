@@ -10,7 +10,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.openStream
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -57,7 +57,7 @@ abstract class QuicImpairmentTestSuite {
 
     private val impairOptions =
         QuicClientOptions.Default
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
 // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
             .withIdleTimeout((IdleTimeout.After.of(30.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)

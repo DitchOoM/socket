@@ -26,6 +26,11 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.tls.ApplicationProtocol
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.khronos.webgl.Uint8Array
 import kotlin.coroutines.resume
@@ -63,6 +68,8 @@ internal suspend fun connect(
 ): Socket {
     var netSocket: Socket? = null
     var throwable: Throwable? = null
+    // The app's verifiers run under it: cancelled with the connect that waits for them, which does not wait for the cancel to be heard.
+    val asking = Job()
     try {
         suspendCancellableCoroutine<Unit> { cont ->
             var timeoutHandle: dynamic = null
@@ -70,6 +77,36 @@ internal suspend fun connect(
             fun opened() {
                 if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                 if (!cont.isCompleted) cont.resume(Unit)
+            }
+
+            fun failed(
+                socket: Socket,
+                why: TransportFailure,
+            ) {
+                if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
+                socket.destroy()
+                if (!cont.isCompleted) cont.resumeWithException(TransportException(why))
+            }
+
+            // The app has nothing of the connection yet, and none of its bytes is on the way: Node keeps what the server sends until it is read.
+            fun judge(
+                secure: Socket,
+                by: NodeServerCheck,
+            ) {
+                fun end(verdict: NodeVerdict.Last) =
+                    when (verdict) {
+                        NodeVerdict.Accepted -> opened()
+                        is NodeVerdict.Refused -> failed(secure, verdict.failure)
+                    }
+                when (val verdict = by.judge(secure)) {
+                    is NodeVerdict.Last -> end(verdict)
+                    is NodeVerdict.UpToTheApp -> {
+                        // A server that goes away meanwhile ends the wait: an error does so below, and this is an end without one.
+                        secure.on("close") { _ -> failed(secure, TransportFailure.Closed.EndOfStream) }
+                        // From this turn on, so that a verifier that does not suspend refuses before this side's last flight is written.
+                        CoroutineScope(asking + Dispatchers.Default).launch(start = CoroutineStart.UNDISPATCHED) { end(verdict.ask()) }
+                    }
+                }
             }
 
             val socket =
@@ -80,7 +117,7 @@ internal suspend fun connect(
                         // and `tls.connect` then runs the handshake over it with the same options and this socket.
                         val transport = nodeNet().connect(tcpOptions) {}
                         val secure = nodeTls().connect(wire.server.dial(tcpOptions, transport))
-                        secure.on("secureConnect") { opened() }
+                        secure.on("secureConnect") { judge(secure, wire.server) }
                         secure.asDynamic()[TRANSPORT] = transport
                         secure
                     }
@@ -120,7 +157,7 @@ internal suspend fun connect(
                             e is TransportException -> e
                             errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT ->
                                 TransportException(TransportFailure.Tls.NoApplicationProtocol(offered))
-                            else -> wrapNodeError(e, WhileDialing.To(dialed))
+                            else -> wrapNodeError(e, WhileDialing.To(dialed), trustStore = wire.trustStore)
                         },
                     )
                 }
@@ -141,9 +178,18 @@ internal suspend fun connect(
         } else {
             throw t
         }
+    } finally {
+        asking.cancel()
     }
     return netSocket!!
 }
+
+private val NodeWire.trustStore: TrustStoreUsed
+    get() =
+        when (this) {
+            NodeWire.Tcp -> TrustStoreUsed.NotReported
+            is NodeWire.Tls -> server.trustStore
+        }
 
 internal suspend fun Socket.write(buffer: Uint8Array) {
     suspendCancellableCoroutine {
@@ -169,6 +215,8 @@ internal fun wrapNodeError(
     /** What is known of the peer of an open connection. */
     peer: PeerProof = PeerProof.None,
     host: NodeHost = NodeHost.running,
+    /** The roots a dialled server's chain was held to. */
+    trustStore: TrustStoreUsed = TrustStoreUsed.NotReported,
 ): TransportException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
@@ -283,19 +331,19 @@ internal fun wrapNodeError(
         // as ERR_TLS_CERT_ALTNAME_INVALID. At a dial they are the system's verdict on the server's chain, worded as every other platform words it: a
         // ServerCertificateRejected with the portable ChainFault, never the answer of the app's own verifier. The error message for these doesn't always
         // contain "ERR_TLS" or "SSL", so the catch-all below would miss them and they would leak as unmapped.
-        (code in tlsCertErrorCodes || code == ERR_TLS_CERT_ALTNAME_INVALID) && context is WhileDialing.To ->
+        code != null && isNodeChainCode(code) && context is WhileDialing.To ->
             TransportException(
                 TransportFailure.Tls.ServerCertificateRejected(
                     PeerCertificateRejection.ChainNotVerified(
                         context.dialed.dial.identity.certificateHost,
-                        ChainVerdict(nodeChainFault(code.orEmpty()), nodeVerifyError(code.orEmpty(), errorStr)),
-                        TrustStoreUsed.NotReported,
+                        ChainVerdict(nodeChainFault(code), nodeVerifyError(code, errorStr)),
+                        trustStore,
                         PresentedChain.NotReported,
                     ),
                 ),
             )
         // On an open connection (a renegotiation), no dial's chain is meant: the TLS stack's word for it.
-        code in tlsCertErrorCodes || code == ERR_TLS_CERT_ALTNAME_INVALID ->
+        code != null && isNodeChainCode(code) ->
             TransportException(TlsFault.CertificateInvalid(detail))
         // OpenSSL's reason for bytes that are no TLS record: a login page or a proxy that answers in plain HTTP, say. It presented no certificate,
         // so it is not the server.
@@ -400,6 +448,18 @@ private val nodeChainFaults: Map<String, ChainFault> =
         "PATH_LENGTH_EXCEEDED" to ChainFault.Other,
         "INVALID_PURPOSE" to ChainFault.Other,
         "CERT_REJECTED" to ChainFault.Other,
+        "CERT_CHAIN_TOO_LONG" to ChainFault.Other,
+        "CRL_SIGNATURE_FAILURE" to ChainFault.Other,
+        "UNABLE_TO_GET_CRL" to ChainFault.Other,
+        "UNABLE_TO_DECRYPT_CERT_SIGNATURE" to ChainFault.Other,
+        "UNABLE_TO_DECRYPT_CRL_SIGNATURE" to ChainFault.Other,
+        "UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY" to ChainFault.Other,
+        "ERROR_IN_CERT_NOT_BEFORE_FIELD" to ChainFault.Other,
+        "ERROR_IN_CERT_NOT_AFTER_FIELD" to ChainFault.Other,
+        "ERROR_IN_CRL_LAST_UPDATE_FIELD" to ChainFault.Other,
+        "ERROR_IN_CRL_NEXT_UPDATE_FIELD" to ChainFault.Other,
+        // Every rule of OpenSSL's that Node has no name for (`X509Pointer::ErrorCode`).
+        "UNSPECIFIED" to ChainFault.Other,
     )
 
 /** Whether [code] is one of Node's verdicts on a certificate chain. The one table of the client's dial and of the server's look at a client's chain. */
@@ -424,28 +484,6 @@ internal fun nodeVerifyError(
             else -> 0
         },
         text.ifEmpty { code },
-    )
-
-/**
- * OpenSSL X.509 error codes that Node.js surfaces verbatim via `error.code`
- * when cert chain validation fails (Node `tls.connect` with
- * `rejectUnauthorized: true`). The values come from openssl/x509.h —
- * canonical list at https://nodejs.org/api/tls.html#x509-certificate-error-codes.
- */
-private val tlsCertErrorCodes =
-    setOf(
-        "DEPTH_ZERO_SELF_SIGNED_CERT",
-        "SELF_SIGNED_CERT_IN_CHAIN",
-        "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-        "UNABLE_TO_GET_ISSUER_CERT",
-        "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-        "CERT_HAS_EXPIRED",
-        "CERT_NOT_YET_VALID",
-        "CERT_UNTRUSTED",
-        "CERT_REJECTED",
-        "INVALID_CA",
-        "INVALID_PURPOSE",
-        "PATH_LENGTH_EXCEEDED",
     )
 
 /** Whether libuv cancelled the call because its socket was closed under it: [error] says nothing of why it was closed. */

@@ -61,7 +61,6 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TlsConfig
@@ -97,7 +96,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
     private val trusting = HttpSettings.Default.withTls(TlsConfig.Insecure)
 
     /** [clientQuicOptions] for such a client, whose settings say how the server is checked. */
-    private val tunedOptions = clientQuicOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)
+    private val tunedOptions = clientQuicOptions.withCertificateCheck(CertificateCheck.Required.Default)
 
     /** What one call heard, whole: its status, its body text, and how it ended. */
     private class Heard : CallEvents {
@@ -440,7 +439,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
             val rest = HttpSettings.Default.withTls(TlsConfig.Insecure).withHttp3(Quiche)
 
             fun limitedTo(authority: TestAuthorities.Authority) =
-                rest.withHttp3Check(origin, QuicCertificateCheck.Required.Default.withRoots(authority.trusted()))
+                rest.withHttp3Check(origin, CertificateCheck.Required.Default.withRoots(authority.trusted()))
             val own = http(limitedTo(TestAuthorities.other))
             // The second call goes on the connection of the first, which a call after it dialled.
             repeat(2) { assertEquals(200, statusOf(own.get(Url.Https(origin), Bodies.Discard))) }
@@ -457,7 +456,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
     /** Two words on how a server is checked cannot be said: the options that would be the second are refused where the settings are built. */
     @Test
     fun optionsWithACheckOfTheirOwnAreRefusedWhereTheSettingsAreBuilt() {
-        val checking = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+        val checking = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
         assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3(Quiche, checking) }
         assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3Only(Quiche, checking) }
     }

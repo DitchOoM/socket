@@ -113,7 +113,13 @@ private suspend fun dial(
     to: Dial,
     config: TcpConfig,
     reach: Reach,
-): Outcome<TcpConnection, NotOpened> = config.dialed(reach, to) { dialEnd(it, Dialed.Target(to)) }
+): Outcome<TcpConnection, NotOpened> =
+    try {
+        config.dialed(reach, to) { dialEnd(it, Dialed.Target(to)) }
+    } catch (e: TransportException) {
+        // A platform without sockets makes no connection that could be opened.
+        Outcome.failed(dialEnd(e, Dialed.Target(to)))
+    }
 
 /**
  * This socket opened to [to], or [why] it is not, closed again. The one place where what a connect threw becomes its answer: only the

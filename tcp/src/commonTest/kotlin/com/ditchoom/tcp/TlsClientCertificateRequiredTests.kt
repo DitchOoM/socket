@@ -10,6 +10,7 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.HeardAlert
@@ -18,12 +19,13 @@ import com.ditchoom.transport.TlsLoss
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -66,5 +68,5 @@ private suspend fun firstReadIsRefused(
 /** This library's own server requiring a client certificate that its anchor, the test certificate, would trust. */
 internal fun serverRequiringAClientCertificate(identity: TlsIdentity = testServerIdentity()): TlsServerConfig {
     val anchor = BufferFactory.Default.wrap(AlpnTestCertificate.CERT_PEM.encodeToByteArray())
-    return TlsServerConfig.of(identity).withClientAuth(ClientAuth.Required(ClientTrust.Anchors(anchor)))
+    return TlsServerConfig.of(identity).withClientAuth(ClientAuth.Required(TrustedRoots.only(anchor).getOrElse { fail("$it") }))
 }

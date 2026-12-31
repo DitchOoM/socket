@@ -2379,6 +2379,15 @@ val allocationGateClass = "com.ditchoom.quic.quiche.core.edge.CoreAllocationGate
 // build whose stamp did not move recompiles nothing. An empty stamp means git had no answer; the
 // binary reports that as `build=unknown(NotStamped)` rather than leaving the field out.
 val scopedIoModel = rootProject.layout.projectDirectory.dir("src/scopedIoModel/kotlin")
+
+// The table of server checks that every engine answers alike, and its certificates, which :tcp's build makes.
+val trustTable = rootProject.layout.projectDirectory.dir("test-shared/trust-table/kotlin")
+val trustTableCertificates =
+    tasks.register<Sync>("trustTableCertificates") {
+        dependsOn(":tcp:generateTrustTableCertificates")
+        from(project(":tcp").layout.buildDirectory.dir("generated/trustTableCertificates/kotlin"))
+        into(layout.buildDirectory.dir("generated/trustTableCertificates/kotlin"))
+    }
 val buildStampDir = layout.buildDirectory.dir("generated/buildStamp")
 val generateBuildStamp =
     tasks.register("generateBuildStamp") {
@@ -3689,6 +3698,8 @@ kotlin {
                 // The suites of src/coreTest (see jvmTest below), and the byte verbs' random model.
                 kotlin.srcDir("src/coreTest/kotlin")
                 kotlin.srcDir(scopedIoModel)
+                kotlin.srcDir(trustTable)
+                kotlin.srcDir(trustTableCertificates)
                 // The core's allocation gates, counted by this source set's platformAllocationGate (the collector's heap
                 // account), and the counting itself, shared with http3's gates: Rig and Spread, and each
                 // platform's counter.
@@ -3774,6 +3785,8 @@ kotlin {
         val coreDeviceTest by creating {
             dependsOn(commonJvmTest)
             kotlin.srcDir("src/coreTest/kotlin")
+            kotlin.srcDir(trustTable)
+            kotlin.srcDir(trustTableCertificates)
             // The byte verbs' random model, which the root's tests run on TCP's reads.
             kotlin.srcDir(scopedIoModel)
         }
@@ -4116,6 +4129,8 @@ val localhostIdentities =
         LocalhostIdentity("ip-san", "san=ip:127.0.0.1,ip:0:0:0:0:0:0:0:1"),
         // A name and no address: a client that connects to an IP address must refuse it.
         LocalhostIdentity("dns-only", "san=dns:localhost"),
+        // A common name and no subject alternative name at all (the extension given is another): it names no server (RFC 9525 section 2).
+        LocalhostIdentity("common-name", "ku=digitalSignature,keyCertSign"),
         // Distinct issuers for the mutual TLS test that switches client identities on a single listener.
         LocalhostIdentity("client-a", "san=dns:client-a", "client-a", "clientAuth"),
         LocalhostIdentity("client-b", "san=dns:client-b", "client-b", "clientAuth"),

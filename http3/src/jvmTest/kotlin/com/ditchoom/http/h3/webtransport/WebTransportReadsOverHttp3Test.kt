@@ -20,11 +20,11 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -47,7 +47,7 @@ class WebTransportReadsOverHttp3Test {
     }
 
     private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
-    private val client = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+    private val client = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
     private val sessions = SessionOwner()
 
     @AfterTest

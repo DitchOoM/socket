@@ -143,20 +143,20 @@ class BrowserWebTransportInteropTest {
         inThePage {
             val hash = BrowserInteropConfig.CERT_SHA256_HEX
             val wrong = (if (hash.first() == '0') "1" else "0") + hash.drop(1)
-            assertIs<WebTransportFailure.PlatformFailed>(refused(InteropAsk.Echo, pinned(wrong)))
+            assertIs<SessionNotOpened.NotKnown.PlatformFailed>(refused(InteropAsk.Echo, pinned(wrong)))
             session(InteropAsk.Echo) { assertEquals("echo:right", echoed("right")) }
         }
 
     @Test
     fun aCertificateNoHashNamesIsRefused() =
         inThePage {
-            assertIs<WebTransportFailure.PlatformFailed>(refused(InteropAsk.Echo, WebTransportOptions.Default))
+            assertIs<SessionNotOpened.NotKnown.PlatformFailed>(refused(InteropAsk.Echo, WebTransportOptions.Default))
         }
 
     @Test
     fun aSessionTheServerRefusesIsAFailure() =
         inThePage {
-            assertIs<WebTransportFailure.PlatformFailed>(refused(InteropAsk.Refuse, pinned()))
+            assertIs<SessionNotOpened.NotKnown.PlatformFailed>(refused(InteropAsk.Refuse, pinned()))
         }
 
     /**
@@ -291,9 +291,9 @@ class BrowserWebTransportInteropTest {
     private suspend fun refused(
         ask: InteropAsk,
         options: WebTransportOptions,
-    ): WebTransportFailure {
+    ): SessionNotOpened {
         val why = connectWebTransport(BrowserWebTransport(), urlOf(ask), options) { }.fold({ fail("a session was made") }, { it })
-        return assertIs<WebTransportRejected>(why).failure.also { println("refused ${ask.path}: ${it.describe()}") }
+        return why.also { println("refused ${ask.path}: $it") }
     }
 
     private fun urlOf(ask: InteropAsk) = Url.Https(BrowserInteropConfig.URL + ask.path)

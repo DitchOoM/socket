@@ -28,6 +28,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworkMonitor
 import com.ditchoom.transport.network.withNetworks
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.connectWebTransport
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -53,7 +54,9 @@ class AllowedNetworksHttp3Test {
 
     private fun whyNot(outcome: Outcome<*, *>): NetworkRefusal {
         val failure = outcome.fold({ error("connected") }, { it })
-        return assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(failure).why
+        // A session that was not opened says it as the dial's own reason, whole.
+        val dial = if (failure is SessionNotOpened.NoConnection) failure.why else failure
+        return assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(dial).why
     }
 
     @Test

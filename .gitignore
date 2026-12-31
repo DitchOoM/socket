@@ -48,11 +48,17 @@ quic/hs_err_pid*.log
 quic-quiche/testcerts/localhost.crt
 quic-quiche/testcerts/localhost.key
 quic-quiche/testcerts/client-[ab].crt
+quic-quiche/testcerts/common-name.crt
 quic-quiche/testcerts/client-[ab].key
+quic-quiche/testcerts/common-name.key
 quic-quiche/src/jvmTest/resources/certs/client-[ab].crt
+quic-quiche/src/jvmTest/resources/certs/common-name.crt
 quic-quiche/src/jvmTest/resources/certs/client-[ab].key
+quic-quiche/src/jvmTest/resources/certs/common-name.key
 quic-quiche/src/androidInstrumentedTest/resources/certs/client-[ab].crt
+quic-quiche/src/androidInstrumentedTest/resources/certs/common-name.crt
 quic-quiche/src/androidInstrumentedTest/resources/certs/client-[ab].key
+quic-quiche/src/androidInstrumentedTest/resources/certs/common-name.key
 quic-quiche/testcerts/client-b.p12
 quic-quiche/src/jvmTest/resources/certs/client-b.p12
 quic-quiche/src/androidInstrumentedTest/resources/certs/client-b.p12

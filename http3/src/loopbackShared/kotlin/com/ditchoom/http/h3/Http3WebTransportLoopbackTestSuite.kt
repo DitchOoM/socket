@@ -68,19 +68,18 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportAppErrorCode
-import com.ditchoom.webtransport.WebTransportFailure
 import com.ditchoom.webtransport.WebTransportOffer
 import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportReceiveStream
-import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportSendStream
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportStream
@@ -147,8 +146,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     private fun <T> Outcome<T, Failure>.session(): T = fold({ it }, { fail("no session: $it") })
 
     /** Why no session was made. */
-    private fun Outcome<*, *>.why(): WebTransportFailure =
-        assertIs<WebTransportRejected>(fold({ fail("a session was made") }, { it })).failure
+    private fun Outcome<*, *>.why(): SessionNotOpened = assertIs<SessionNotOpened>(fold({ fail("a session was made") }, { it }))
 
     private suspend fun WebTransportSendStream.writeText(text: String) {
         val buffer = textBuffer(text)
@@ -262,7 +260,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         // Identical input answers an equal typed failure, every time, on the same connection.
                         repeat(2) {
                             val answer = withSession(request) { fail("a rejected CONNECT runs no block") }
-                            assertEquals<WebTransportFailure>(WebTransportFailure.ConnectRejected(Status(status)), answer.why())
+                            assertEquals<SessionNotOpened>(SessionNotOpened.Refused(Status(status)), answer.why())
                         }
                     }
                 }
@@ -274,7 +272,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 viaWebTransport(onWebTransport = { }) {
-                    assertEquals<WebTransportFailure>(WebTransportFailure.ConnectRejected(Status(404)), withSession(request) { }.why())
+                    assertEquals<SessionNotOpened>(SessionNotOpened.Refused(Status(404)), withSession(request) { }.why())
                 }
             }
         }
@@ -285,7 +283,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 // The server runs plain HTTP/3: no WebTransport setting, no datagrams.
                 viaWebTransport(serverUse = WebTransportUse.Off, onWebTransport = { fail("the server advertises no WebTransport") }) {
-                    val lacks = assertIs<WebTransportFailure.PeerDoesNotSupport>(withSession(request) { }.why())
+                    val lacks = assertIs<SessionNotOpened.CannotWebTransport.PeerDoesNotSupport>(withSession(request) { }.why())
                     assertEquals(
                         setOf("ExtendedConnect", "HttpDatagrams", "WebTransportSetting", "TransportDatagrams"),
                         lacks.missing
@@ -310,7 +308,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 viaWebTransport(clientUse = WebTransportUse.Off, onWebTransport = { fail("a client that is off sends no CONNECT") }) {
-                    assertSame(WebTransportFailure.NotEnabledLocally, withSession(request) { }.why())
+                    assertSame(SessionNotOpened.BadSetup.NotEnabledLocally, withSession(request) { }.why())
                 }
             }
         }
@@ -349,7 +347,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val one = WebTransportUse.On(WebTransportLimits.Default.withSessions(1u))
                 viaWebTransport(clientUse = one, onWebTransport = { offer -> offer.accept { awaitEnd() } }) {
                     withSession(request) {
-                        assertEquals<WebTransportFailure>(WebTransportFailure.SessionLimitReached(1u), withSession(request) { }.why())
+                        assertEquals<SessionNotOpened>(
+                            SessionNotOpened.CannotWebTransport.SessionLimitReached(1u),
+                            withSession(request) { }.why(),
+                        )
                     }.session()
                 }
             }
@@ -758,7 +759,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
 
                         val rawOptions =
                             QuicClientOptions.Default
-                                .withCertificateCheck(QuicCertificateCheck.Skipped)
+                                .withCertificateCheck(CertificateCheck.Skipped)
                                 .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
                         val raw =
                             connectQuic(

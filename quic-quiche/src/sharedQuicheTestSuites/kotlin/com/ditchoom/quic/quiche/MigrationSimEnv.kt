@@ -9,8 +9,8 @@ import com.ditchoom.quic.ClientMigration
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.SocketAddressCodec
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -49,7 +49,7 @@ internal fun migrationSimOptions(
 ): QuicClientOptions =
     QuicClientOptions.Default
         .withApplicationProtocols(listOf(ApplicationProtocol("migsim")))
-        .withCertificateCheck(QuicCertificateCheck.Skipped)
+        .withCertificateCheck(CertificateCheck.Skipped)
         .withIdleTimeout(idleTimeout)
         .withMigration(migration)
         .withKeepAlive(keepAlive)

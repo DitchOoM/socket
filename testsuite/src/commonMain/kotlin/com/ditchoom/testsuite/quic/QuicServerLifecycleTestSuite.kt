@@ -11,7 +11,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -38,7 +38,7 @@ abstract class QuicServerLifecycleTestSuite {
     protected val testQuicOptions =
         QuicClientOptions.Default
             .withCertificateCheck(
-                QuicCertificateCheck.Skipped,
+                CertificateCheck.Skipped,
             ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
 
     @Test
@@ -89,7 +89,7 @@ abstract class QuicServerLifecycleTestSuite {
             wrapTestBody {
                 val opts =
                     QuicClientOptions.Default
-                        .withCertificateCheck(QuicCertificateCheck.Skipped)
+                        .withCertificateCheck(CertificateCheck.Skipped)
                         .withIdleTimeout((IdleTimeout.After.of(3.seconds) as IdleTimeout.After.Made.Ok).timeout)
                         .withIncomingStreams(IncomingStreams.Accept())
                 withListener(testTlsConfig(), opts) { listener ->

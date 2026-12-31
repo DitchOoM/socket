@@ -75,16 +75,16 @@ import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.http.quic.withHttp3Check
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TrustedRoots
 
 fun settings(
     internal: Origin.Https,
-    ourAuthority: ClientTrust.Anchors,
+    ourAuthority: TrustedRoots.Only,
 ): HttpSettings =
     HttpSettings.Default
         .withHttp3(Quiche)
-        .withHttp3Check(internal, QuicCertificateCheck.Required.Default.withRoots(ourAuthority))
+        .withHttp3Check(internal, CertificateCheck.Required.Default.withRoots(ourAuthority))
 ```
 
 `withTls` and `withHttp3Check` are two ways to say one thing: for every origin and for each, the last word is the only one.

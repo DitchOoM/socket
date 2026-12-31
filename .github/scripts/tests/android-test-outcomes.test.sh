@@ -90,28 +90,29 @@ check "a lane that is not sharded runs every module" "$modules" "$(modules_of_sh
 check "an unknown shard is refused" "2" "$(modules_of_shard sideways <<<"$modules" 2>/dev/null; echo $?)"
 check "the rest shard's tasks leave the quiche module's out" \
   "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" "$(shard_gradle_tasks rest)"
-# `rest` as three shards: every module of `rest` in exactly one, none lost, none twice, and the root and a new module included.
-more=$'.\nhttp\nhttp-core\nhttp-tunnel-testkit\nhttp1\nhttp2-testkit\nhttp3\nio\nquic-quiche\ntcp\nwebtransport\nhttp4'
+# `rest` as four shards: every module of `rest` in exactly one, none lost, none twice, and the root and a new module included.
+more=$'.\nhttp\nhttp-core\nhttp-tunnel-testkit\nhttp1\nhttp2-testkit\nhttp3\nio\nquic-quiche\ntcp\nwebsocket\nwebtransport\nhttp4'
 union=$(for s in $ANDROID_REST_SHARDS; do modules_of_shard "$s" <<<"$more"; done | sort)
-check "the three thirds of rest are every module of rest, each once" "$(modules_of_shard rest <<<"$more" | sort)" "$union"
+check "the parts of rest are every module of rest, each once" "$(modules_of_shard rest <<<"$more" | sort)" "$union"
 check "rest-http is the application-layer HTTP modules" "http http-core http-tunnel-testkit" "$(modules_of_shard rest-http <<<"$more" | tr '\n' ' ' | sed 's/ $//')"
 check "rest-wire is the wire-format HTTP modules" "http1 http2-testkit http3" "$(modules_of_shard rest-wire <<<"$more" | tr '\n' ' ' | sed 's/ $//')"
+check "rest-websocket is the WebSocket module alone" "websocket" "$(modules_of_shard rest-websocket <<<"$more" | tr '\n' ' ' | sed 's/ $//')"
 check "rest-other is every other module, the root and a new one included" ". http4 io tcp webtransport" "$(modules_of_shard rest-other <<<"$more" | sort | tr '\n' ' ' | sed 's/ $//')"
-check "an unknown third of rest is refused" "2" "$(modules_of_shard rest-sideways <<<"$more" 2>/dev/null; echo $?)"
+check "an unknown part of rest is refused" "2" "$(modules_of_shard rest-sideways <<<"$more" 2>/dev/null; echo $?)"
 check "rest-http runs the connected task of each of its modules" \
   ":http:connectedAndroidTest :http-core:connectedAndroidTest :http-json:connectedAndroidTest :http-quic:connectedAndroidTest :http-testkit:connectedAndroidTest :http-tunnel:connectedAndroidTest :http-tunnel-testkit:connectedAndroidTest" \
   "$(shard_gradle_tasks rest-http | tr '\n' ' ' | sed 's/ $//')"
 other_tasks=" $(shard_gradle_tasks rest-other | tr '\n' ' ') "
-check "rest-other is the aggregate task less the quiche module's and the other two thirds'" "1" \
+check "rest-other is the aggregate task less the quiche module's and the other parts'" "1" \
   "$(case "$other_tasks" in " connectedAndroidTest -x :quic-quiche:connectedAndroidTest "*) echo 1 ;; *) echo 0 ;; esac)"
 every_other_left_out=1
-for m in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES; do
+for m in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES $ANDROID_REST_WEBSOCKET_MODULES; do
   case "$other_tasks" in *" -x :$m:connectedAndroidTest -x :$m:connectedDebugAndroidTest "*) ;; *) every_other_left_out=0 ;; esac
 done
-check "rest-other leaves out every module of the other two thirds" "1" "$every_other_left_out"
-# Every module a third names is a module of the tree: a rename that left the old name here would run nothing of it.
+check "rest-other leaves out every module of the other parts" "1" "$every_other_left_out"
+# Every module a part names is a module of the tree: a rename that left the old name here would run nothing of it.
 named_missing=""
-for m in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES; do
+for m in $ANDROID_REST_HTTP_MODULES $ANDROID_REST_WIRE_MODULES $ANDROID_REST_WEBSOCKET_MODULES; do
   [ -f "$here/../../../$m/build.gradle.kts" ] || named_missing="$named_missing $m"
 done
 check "every module the thirds name exists" "" "$named_missing"

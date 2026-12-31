@@ -37,7 +37,7 @@ class AndroidQuicServerTests : QuicServerTestSuite() {
 
     override fun localhostCertPem() = File(AndroidTestCerts.path("localhost.crt")).readText()
 
-    override fun unrelatedCaPem() = File(AndroidTestCerts.path("cert.crt")).readText()
+    override fun unrelatedCaPem() = File(AndroidTestCerts.path("client-a.crt")).readText()
 
     override suspend fun wrapTestBody(block: suspend () -> Unit) = skipOnMissingNativeLib(AndroidQuicServerTests::class, block)
 }

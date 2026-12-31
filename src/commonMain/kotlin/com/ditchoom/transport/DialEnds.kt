@@ -26,7 +26,7 @@ fun dialEnd(
         when (val failure = e.failure) {
             // A certificate that is not trusted is its own leaf: it ends the one dial, and a session looks again, slowly.
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
-            is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
+            is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Hash(failure.failure))
             is TransportFailure.Tls.KeyNotPinned -> Untrusted(TrustFailure.Key(failure.onThePath, failure.pinned))
             // The refusal of OUR (the dialing client's) certificate: its typed rejection, as it was said (its words are about the client's chain).
             is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
@@ -55,7 +55,7 @@ fun acceptEnd(e: Throwable): Failure =
     } else {
         when (val failure = e.failure) {
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
-            is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
+            is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Hash(failure.failure))
             is TransportFailure.Tls.KeyNotPinned -> Untrusted(TrustFailure.Key(failure.onThePath, failure.pinned))
             // The refusal of a CLIENT's, by this server, certificate: its typed rejection, as it was said (its words are about the client's chain).
             is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
@@ -111,6 +111,7 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TlsFault.HandshakeTimedOut,
         is TlsFault.SetupFailed,
         is TlsFault.TrustStoreNotLoaded,
+        is TlsFault.SystemRootsNotListed,
         is TlsFault.ApplicationProtocolNotOffered,
         TlsFault.ApplicationProtocolUnrecognised,
         is TlsFault.NotATlsVersion,

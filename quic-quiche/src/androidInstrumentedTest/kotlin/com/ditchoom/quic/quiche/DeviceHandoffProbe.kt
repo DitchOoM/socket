@@ -77,7 +77,6 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.trySend
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -108,6 +107,7 @@ import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -395,7 +395,7 @@ class DeviceHandoffProbe {
             val options =
                 QuicClientOptions.Default
                     .withApplicationProtocols(listOf(ApplicationProtocol("test")))
-                    .withCertificateCheck(QuicCertificateCheck.Skipped)
+                    .withCertificateCheck(CertificateCheck.Skipped)
                     .withReplay(
                         QuicTraceCapture.minting({
                             val connection = traceFiles.next(lane)

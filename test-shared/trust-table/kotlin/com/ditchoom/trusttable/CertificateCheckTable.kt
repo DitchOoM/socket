@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.trusttable
 
 import com.ditchoom.buffer.BufferFactory
@@ -86,7 +88,7 @@ enum class TableAnswer {
             when (why) {
                 is TrustFailure.Chain -> Chain
                 is TrustFailure.Key -> Key
-                is TrustFailure.Pin -> Hash
+                is TrustFailure.Hash -> Hash
                 is TrustFailure.Alerted -> fail("the table asks for the reason, and the engine knows only $why")
             }
     }

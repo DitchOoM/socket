@@ -1,12 +1,27 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
+@file:OptIn(kotlin.time.ExperimentalTime::class, com.ditchoom.transport.InsecureTlsApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePeerClose
+import com.ditchoom.quic.quiche.candidatesDial
+import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
@@ -15,18 +30,21 @@ import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.platformPeerCertificates
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.trust.LeafPins
+import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -74,7 +92,7 @@ class CorePeerVerificationTests {
                         }
                     withMintedCoreServer(realClock, served, api = serverApi, onConnection = { awaitCancellation() }) { port ->
                         val failure =
-                            assertIs<TrustFailure.Pin>(
+                            assertIs<TrustFailure.Hash>(
                                 refusedBy {
                                     connectCore(
                                         realClock,
@@ -82,7 +100,7 @@ class CorePeerVerificationTests {
                                         loops = loops,
                                         options =
                                             coreTestOptions.withCertificateCheck(
-                                                QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(pinned.hash)),
+                                                CertificateCheck.ShortLivedCertificate.of(pinned.hash),
                                             ),
                                     )
                                 },
@@ -112,7 +130,7 @@ class CorePeerVerificationTests {
                             loops = loops,
                             options =
                                 coreTestOptions.withCertificateCheck(
-                                    QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(served.hash)),
+                                    CertificateCheck.ShortLivedCertificate.of(served.hash),
                                 ),
                         )
                     assertIs<EdgeEnd.Open>(client.connection.end(), "a matching pin hands over an open connection")
@@ -141,7 +159,7 @@ class CorePeerVerificationTests {
                                     realClock,
                                     port,
                                     loops = loops,
-                                    options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(rejecting)),
+                                    options = coreTestOptions.withCertificateCheck(CertificateCheck.VerifiersOnly.of(rejecting)),
                                 )
                             },
                         )
@@ -173,11 +191,69 @@ class CorePeerVerificationTests {
                             realClock,
                             port,
                             loops = loops,
-                            options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(trusting)),
+                            options = coreTestOptions.withCertificateCheck(CertificateCheck.VerifiersOnly.of(trusting)),
                         )
                     assertEquals(1, consulted, "the verifier is consulted once, before the connect returns")
                     client.connection.close(QuicError.NoError)
                 }
+            }
+        }
+
+    /** The certificates a check names and those a WebTransport session names beside it: the server's own has to be one of both. */
+    @Test
+    fun aSessionsHashesNeverWidenTheChecksOwn() =
+        recordedBlocking {
+            mint().use { served ->
+                mint().use { other ->
+                    withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
+                        suspend fun connect(
+                            check: CertificateHash,
+                            session: CertificateHash,
+                        ) = connectCore(
+                            realClock,
+                            port,
+                            loops = loops,
+                            options =
+                                coreTestOptions
+                                    .withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(check))
+                                    .withSessionHashes(listOf(session)),
+                        )
+                        assertIs<TrustFailure.Hash>(refusedBy { connect(check = served.hash, session = other.hash) })
+                        assertIs<TrustFailure.Hash>(refusedBy { connect(check = other.hash, session = served.hash) })
+                        connect(check = served.hash, session = served.hash).connection.close(QuicError.NoError)
+                    }
+                }
+            }
+        }
+
+    /** The names of a server are its subject alternative names (RFC 9525 section 2): a common name that fits is not one. */
+    @Test
+    fun aCommonNameIsNoServerName() =
+        recordedBlocking {
+            val served = TestIdentity("common-name")
+            val listener =
+                assertIs<QuicServe.Serving<QuicListener<QuicConnection>>>(
+                    serveQuicOnCore(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        QuicTlsConfig.of(served.credentials),
+                        coreTestOptions.forServer(),
+                        memory = leakedMemory(),
+                    ),
+                ).value
+            val serving = launch { listener.serve { awaitEnd() } }
+            try {
+                suspend fun connect(name: String): QuicConnect<Unit> =
+                    connectQuicOnCore(
+                        candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(listener.port.number))), name),
+                        coreTestOptions.withCertificateCheck(CertificateCheck.Required.Default.withRoots(served.anchors)),
+                        TransportConfig.Default.leaked(),
+                        10.seconds,
+                    ) { }
+                val refused = assertIs<QuicConnect.Failed>(connect("localhost"), "the common name alone was taken for the server's name")
+                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.App(QuicError.CryptoError(BAD_CERTIFICATE)), refused.end)
+            } finally {
+                serving.cancel()
+                listener.closeAll()
             }
         }
 
@@ -188,7 +264,8 @@ class CorePeerVerificationTests {
                 withMintedCoreServer(realClock, served, onConnection = { awaitCancellation() }) { port ->
                     val requireBoth =
                         coreTestOptions
-                            .withCertificateCheck(QuicCertificateCheck.Required.Default.withPins(LeafPins.AnyOf.of(served.hash)))
+                            .withCertificateCheck(CertificateCheck.Required.Default)
+                            .withSessionHashes(listOf(served.hash))
                     val outcome = runCatching { connectCore(realClock, port, loops = loops, options = requireBoth) }
                     outcome.onSuccess {
                         it.connection.close(QuicError.NoError)

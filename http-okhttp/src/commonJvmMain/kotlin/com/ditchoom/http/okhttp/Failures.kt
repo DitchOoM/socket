@@ -184,7 +184,7 @@ private fun trust(
     own: HttpCallFailure,
 ): IOException =
     when (why) {
-        is TrustFailure.Pin, is TrustFailure.Key -> SSLPeerUnverifiedException(why.toString()).apply { initCause(own) }
+        is TrustFailure.Hash, is TrustFailure.Key -> SSLPeerUnverifiedException(why.toString()).apply { initCause(own) }
         is TrustFailure.Chain ->
             if (namesWrongHost(why.rejection)) {
                 unverified(why.rejection.description, own)

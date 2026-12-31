@@ -42,7 +42,6 @@ import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.CopiedReceive
@@ -51,6 +50,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
@@ -150,7 +150,7 @@ class ListenerGivesBuffersBackTests {
         }
     }
 
-    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Skipped)
+    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
 
     private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener<QuicConnection>) -> R): R =
         coroutineScope {

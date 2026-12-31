@@ -19,7 +19,7 @@ internal class WebTransportRequest(
     val headers: Fields = Fields.Empty,
     /**
      * How long the server's answer to the CONNECT may take once it was sent, in all, whatever interim heads or parts of a head come meanwhile: past
-     * it the stream is reset and the connect is [com.ditchoom.webtransport.WebTransportFailure.ConnectDeadlinePassed]. Fifteen seconds by default, as the openers of HTTP
+     * it the stream is reset and the connect is [com.ditchoom.webtransport.SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed]. Fifteen seconds by default, as the openers of HTTP
      * tunnels have. A wait of its own: it follows neither the connect limit nor the read policy of the `TransportConfig`.
      * [Deadline.UntilClosed] waits for as long as the connection is open.
      */

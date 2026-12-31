@@ -10,6 +10,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -31,10 +32,10 @@ import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -50,6 +51,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -78,8 +80,9 @@ class AppleServerTlsTests {
 
     private fun derOf(pem: String): List<Byte> = Base64.decode(pem.lines().filterNot { it.startsWith("-----") }.joinToString("")).toList()
 
-    private fun mutual(auth: ClientAuth = ClientAuth.Required(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))) =
-        testServerTls().withClientAuth(auth)
+    private fun mutual(
+        auth: ClientAuth = ClientAuth.Required(TrustedRoots.only(buffer(MtlsTestMaterial.CA_CERT)).getOrElse { fail("$it") }),
+    ) = testServerTls().withClientAuth(auth)
 
     private fun client(identity: TlsIdentity?) =
         TcpConfig.client(
@@ -178,7 +181,7 @@ class AppleServerTlsTests {
                 TcpListener.bindLoopback(
                     0,
                     TransportConfig.Default.leaked(),
-                    tls = mutual(ClientAuth.Optional(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))),
+                    tls = mutual(ClientAuth.Optional(TrustedRoots.only(buffer(MtlsTestMaterial.CA_CERT)).getOrElse { fail("$it") })),
                 )
             val why = assertIs<NotBound.BadSetup.TlsSetup>(bound.fold({ null }, { it })).fault
             assertEquals(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported), why)

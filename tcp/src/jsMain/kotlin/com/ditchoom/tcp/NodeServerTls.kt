@@ -4,7 +4,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
@@ -17,15 +16,14 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlin.time.Duration
 
 /** What a Node `tls.Server` needs from a [TlsServerConfig], and what it reports about a connection that finished or failed its handshake. */
@@ -45,7 +43,7 @@ internal object NodeServerTls {
         val roots = trustRoots(config.clientAuth)
         // The identity is found unusable here, at bind, not at the first connection.
         // tls.Server builds its own context from these options (it takes no `secureContext`): checked once by a context made here.
-        NodeIdentity.context(config.identity, roots)
+        NodeIdentity.context(config.identity) { if (roots != null) it.ca = roots }
         NodeIdentity.applyTo(config.identity, options)
         if (roots != null) options.ca = roots
         stateMinimumTlsVersion(options, config.minimumVersion)
@@ -71,7 +69,7 @@ internal object NodeServerTls {
         return options
     }
 
-    /** The CAs a client's certificate is checked against: only the anchors the config names, or this process's roots for [ClientTrust.System]. */
+    /** The CAs a client's certificate is checked against: the authorities the config names, this process's, or both. */
     private fun trustRoots(auth: ClientAuth): Array<String>? =
         when (auth) {
             ClientAuth.None -> null
@@ -79,17 +77,12 @@ internal object NodeServerTls {
             is ClientAuth.Required -> trustRoots(auth.trust)
         }
 
-    private fun trustRoots(trust: ClientTrust): Array<String>? =
+    private fun trustRoots(trust: TrustedRoots): Array<String>? =
         when (trust) {
-            ClientTrust.System -> systemCaCertificates
-            is ClientTrust.Anchors -> arrayOf(pemText(trust.pem))
+            TrustedRoots.System -> systemCaCertificates
+            is TrustedRoots.Only -> trust.certificates.toTypedArray()
+            is TrustedRoots.SystemAnd -> (systemCaCertificates ?: tlsRootCertificates()) + trust.certificates
         }
-
-    /** The PEM text in [pem], from its position to its limit; the position does not move. */
-    private fun pemText(pem: ReadBuffer): String {
-        val view = pem.asUint8Array(pem.position(), pem.remaining())
-        return nodeModule("buffer").Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString("latin1") as String
-    }
 
     /**
      * The judgement of a connection whose handshake completed with `rejectUnauthorized` false (an [ClientAuth.Optional] server):
@@ -172,7 +165,11 @@ internal object NodeServerTls {
                 is ClientAuth.Optional -> auth.trust
                 is ClientAuth.Required -> auth.trust
             }
-        return if (trust is ClientTrust.Anchors) TrustStoreUsed.SuppliedAnchors else TrustStoreUsed.NotReported
+        return when (trust) {
+            is TrustedRoots.Only -> TrustStoreUsed.SuppliedAnchors
+            is TrustedRoots.SystemAnd -> TrustStoreUsed.SystemAndSupplied
+            TrustedRoots.System, null -> TrustStoreUsed.NotReported
+        }
     }
 
     /** What the handshake of [socket] settled, with the client's chain when it was asked for one. */

@@ -48,7 +48,7 @@ val negotiated = connectTcp(Dial("example.com", 443), tlsConfig) {
 |--------|---------|-------------|
 | `certificateCheck` | `CertificateCheck.Required.Default` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
-| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. It goes only to a server whose certificate passed `certificateCheck`. On Node.js it is offered only over TLS 1.3 (see [Node.js](#nodejs)). An identity that cannot be used answers `TransportFailure.Tls.IdentityUnusable`. On Apple both forms are built in process memory (PKCS#12 with `SecPKCS12Import` and `kSecImportToMemoryOnly`; PEM, an RSA or EC key, with `SecKeyCreateWithData` and `SecIdentityCreate`): no keychain is read or written |
+| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. It goes only to a server whose certificate passed `certificateCheck`; on Node.js a verifier that suspends is the exception, and it is offered only over TLS 1.3 (see [Node.js](#nodejs)). An identity that cannot be used answers `TransportFailure.Tls.IdentityUnusable`. On Apple both forms are built in process memory (PKCS#12 with `SecPKCS12Import` and `kSecImportToMemoryOnly`; PEM, an RSA or EC key, with `SecKeyCreateWithData` and `SecIdentityCreate`): no keychain is read or written |
 
 ```kotlin
 // Chain checked, name not
@@ -82,7 +82,7 @@ val custom = connectTcp(Dial("example.com", 443), TlsConfig.Default) { }
 ### `@InsecureTlsApi`
 
 What switches a check off, wholly or for the name, needs an opt-in, or the code does not compile: `TlsConfig.Insecure`, `CertificateCheck.Skipped`,
-`HostnameCheck.Skipped` and QUIC's `QuicCertificateCheck.Skipped`. Tests against a server of your own opt in once, in the build file:
+`CertificateCheck.VerifiersOnly` and `HostnameCheck.Skipped`, for TCP and QUIC alike. Tests against a server of your own opt in once, in the build file:
 
 ```kotlin skip="Gradle build script"
 kotlin {
@@ -95,7 +95,7 @@ kotlin {
 In a project for one platform it is `kotlin { compilerOptions { … } }` of the test compilation, or `@OptIn(InsecureTlsApi::class)` on the function.
 
 The marker is the Kotlin compiler's. Java code sees nothing of it, and a library between can opt in itself and hand an insecure value to an app that
-never did. `QuicCertificateCheck.VerifiersOnly` has no marker: your verifiers decide there, and one that accepts everything is as open as `Skipped`.
+never did. `VerifiersOnly` has the marker because your verifiers alone decide there, and one that accepts everything is as open as `Skipped`.
 
 ## Platform Implementation Details
 
@@ -142,7 +142,7 @@ certificate chain, as it does for TCP:
   (`TransportConfig.withConnectTimeout`); past it the connect fails as one that timed out, and a later answer is dropped.
 - **Programs without a login session** (started over ssh, by `launchd`): the system is asked the same way. A root *user's* daemon sees the system
   keychain and the administrator's trust settings, not what a user added for themselves.
-- **Your own roots or pins.** `QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(pem))` and `PinnedOnly` do not ask the
+- **Your own roots or pins.** `CertificateCheck.Required.Default.withRoots(roots)` with `TrustedRoots.only(pem)`, and `ShortLivedCertificate`, do not ask the
   system: BoringSSL checks the chain in the handshake.
 
 On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
@@ -151,9 +151,11 @@ On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
 
 - **Implementation**: Node.js `tls` module
 - **Trust Store**: System CA store or bundled Mozilla CA bundle
-- **Certificate Validation**: Configurable via `rejectUnauthorized` option
+- **Certificate Validation**: Every `CertificateCheck`. Node judges the chain; the name, the pins, the hashes and the verifiers are the library's. A pin beside a chain counts only on the path the library walks itself, signature by signature, to a root of the check
+- **Roots**: `TrustedRoots.only` with an authority that another one signed needs Node 20.18 or 22.9; on older Node such a server is refused. A process started with `--use-openssl-ca` (or with `--use-system-ca` on a Node without `tls.getCACertificates`), on a host without a CA bundle the library knows, trusts roots that Node does not list: a check that has to know them (a pin beside the system's roots, `TrustedRoots.systemAnd`, a PKCS#12 client identity) answers `TlsFault.SystemRootsNotListed` before anything is dialled
 - **Hostname Verification**: The library's own check, on every full handshake, in place of `tls.checkServerIdentity` (see [The server's name](./tls#the-servers-name))
-- **Client certificate**: Offered only over TLS 1.3, and only to a server whose chain and name passed the check. A connect with `withClientIdentity` therefore speaks TLS 1.3 only, whatever `certificateCheck` says and whether or not the server asks for the certificate: a server that has no TLS 1.3 refuses it before any certificate is shown, usually with `TlsFault.RefusedByPeer(TlsAlert.ProtocolVersion, ...)`. Without a client certificate a connect speaks TLS 1.2 too
+- **Client certificate and the check**: Node finishes the handshake before anybody can judge the server. All parts of a check but a verifier that suspends are asked before Node writes the client's last flight, so a server they refuse does not see the client's certificate (measured on Node 18.20 to 26.15, TLS 1.3). **While a verifier is suspended that flight goes out: a server it refuses afterwards has seen the client's certificate, and so the name in it.** It never sees the private key or a byte of the app's
+- **Client certificate**: Offered only over TLS 1.3. A connect with `withClientIdentity` therefore speaks TLS 1.3 only, whatever `certificateCheck` says and whether or not the server asks for the certificate: a server that has no TLS 1.3 refuses it before any certificate is shown, usually with `TlsFault.RefusedByPeer(TlsAlert.ProtocolVersion, ...)`. Without a client certificate a connect speaks TLS 1.2 too
 - **SNI**: Configurable via `servername` option
 
 ### Browser
@@ -164,7 +166,7 @@ Browser environments only support WebSocket connections. Direct TCP/TLS sockets 
 
 ### Certificate Validation Caveats
 
-1. **Self-signed and expired certificates** require `CertificateCheck.Skipped`
+1. **Self-signed and expired certificates** are refused by `CertificateCheck.Required`; `CertificateCheck.PinnedKey` takes one by its key
 2. **Hostname mismatch** requires `CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)`; the chain is still checked
 
 ### Platform-Specific Behaviors

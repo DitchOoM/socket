@@ -33,7 +33,6 @@ import com.ditchoom.quic.forServer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -45,6 +44,7 @@ import com.ditchoom.testkit.strictNoManagedCopies
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -195,7 +195,7 @@ class ManagedFactoryTests {
         val options =
             QuicClientOptions.Default
                 .withCertificateCheck(
-                    QuicCertificateCheck.Skipped,
+                    CertificateCheck.Skipped,
                 ).withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
     }
 }

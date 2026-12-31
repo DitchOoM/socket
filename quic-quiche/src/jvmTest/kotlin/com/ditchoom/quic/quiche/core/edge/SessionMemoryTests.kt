@@ -17,9 +17,9 @@ import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -132,10 +132,10 @@ class SessionMemoryTests {
             QuicSessionKey.of(Host("example.test"), Port(443), options.withApplicationProtocols(listOf(ApplicationProtocol("h3")))),
         )
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
-        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(QuicCertificateCheck.Skipped)))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(CertificateCheck.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
         memory.keepNow(
-            QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(QuicCertificateCheck.Skipped)),
+            QuicSessionKey.of(Host("example.test"), Port(443), options.withCertificateCheck(CertificateCheck.Skipped)),
             ticket(1),
         )
         assertEquals(QuicSessionTicketState.NotIssued, memory.takeNow(key))

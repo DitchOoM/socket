@@ -16,16 +16,18 @@ import com.ditchoom.quic.quiche.core.edge.Until
 import com.ditchoom.quic.quiche.core.edge.boundedOn
 import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.left
-import com.ditchoom.quic.trust.PeerCertificateChain
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
 import com.ditchoom.transport.tls.ChainJudge
+import com.ditchoom.transport.tls.PeerCertificateChain
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.SystemTrustVerdict
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -150,7 +152,7 @@ private suspend fun judge(
                 }
         }
         for (verifier in verifiers) {
-            when (val verdict = verifier.verify(PeerCertificateChain(serverName, chain.map { it.managedCopy() }, now))) {
+            when (val verdict = asked(verifier, PeerCertificateChain(serverName, chain.map { it.managedCopy() }, now))) {
                 ServerCertVerdict.Trusted -> Unit
                 is ServerCertVerdict.Rejected ->
                     throw TransportException(
@@ -160,6 +162,19 @@ private suspend fun judge(
         }
     }
 }
+
+/** What [verifier] says of [chain]; one that throws has not said that it trusts the server. */
+private suspend fun asked(
+    verifier: ServerCertVerifier,
+    chain: PeerCertificateChain,
+): ServerCertVerdict =
+    try {
+        verifier.verify(chain)
+    } catch (e: Throwable) {
+        // A caller that left, or the handshake's bound, is no word of the verifier's.
+        currentCoroutineContext().ensureActive()
+        ServerCertVerdict.Rejected("the verifier threw $e")
+    }
 
 /** Read every certificate of the chain into [into], each positioned for reading. */
 private suspend fun readChain(

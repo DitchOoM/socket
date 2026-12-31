@@ -47,6 +47,7 @@ import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.notPut
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
@@ -81,7 +82,7 @@ private fun fsReadFileSync(
 ): String = nodeModule("fs").readFileSync(path, encoding) as String
 
 @Suppress("UNCHECKED_CAST")
-private fun tlsRootCertificates(): Array<String> = nodeModule("tls").rootCertificates as Array<String>
+internal fun tlsRootCertificates(): Array<String> = nodeModule("tls").rootCertificates as Array<String>
 
 /**
  * Lazily loads system CA certificates combined with Node's built-in root certificates.
@@ -148,7 +149,7 @@ private fun pemCertificates(content: String): List<String> =
         .map { it.substringFrom("-----BEGIN CERTIFICATE-----") + "\n-----END CERTIFICATE-----" }
 
 /** The certificates of the file `NODE_EXTRA_CA_CERTS` names; none when it is unset or unreadable (Node itself only warns then). */
-private fun extraCaFromEnvironment(): Set<String> {
+internal fun extraCaFromEnvironment(): Set<String> {
     val raw: dynamic = js("process.env.NODE_EXTRA_CA_CERTS")
     if (jsTypeOf(raw) != "string") return emptySet()
     val path = raw as String
@@ -643,9 +644,15 @@ internal class NodeTcpConnection internal constructor(
     /** The socket the dial won, its TLS handshake over. */
     private suspend fun dialled(to: Dial): Socket {
         val tls = config.tls
-        if (tls != null) requireBuilt(tls.certificateCheck)
-        val wire = if (tls == null) NodeWire.Tcp else NodeWire.Tls(NodeServerCheck(tls.certificateCheck, to.identity))
-        val rejectUnauthorized = tls == null || checksTheChain(tls.certificateCheck)
+        val check = tls?.certificateCheck
+        // Node ends a connection whose chain it refuses only where a chain is asked for; every other check is ours alone.
+        val chainIsNodes = check == null || check is CertificateCheck.Required
+        val given =
+            if (tls != null && check is CertificateCheck.Required) {
+                trust.rootsFor(check.roots, walked = requiresAWalk(check, tls.clientIdentity))
+            } else {
+                RootsGiven.None
+            }
         // A name is resolved here, by the same resolver and in the same RFC 8305 section 4 order as on every platform (Node's
         // `dns.lookup(host, { all: true, verbatim: true })`, see NodeHostResolver), so every attempt below dials one literal address.
         val endpoints = config.transport.endpointsOf(to).map { NodeEndpoint(it) }
@@ -653,7 +660,7 @@ internal class NodeTcpConnection internal constructor(
         val identityContext =
             when (val presented = tls?.clientIdentity) {
                 is ClientIdentityUse.Presents ->
-                    NodeIdentity.context(presented.identity, if (rejectUnauthorized) trust.rootsOrNull() else null)
+                    NodeIdentity.context(presented.identity) { if (given is RootsGiven.These) given.roots.applyTo(it) }
                 ClientIdentityUse.None, null -> null
             }
         val netSocket =
@@ -671,7 +678,7 @@ internal class NodeTcpConnection internal constructor(
                         port = endpoint.port,
                         host = endpoint.host,
                         onread = null,
-                        rejectUnauthorized = rejectUnauthorized,
+                        rejectUnauthorized = chainIsNodes,
                         servername =
                             when (val sni = to.identity.sni) {
                                 is Sni.Name -> sni.name.ascii
@@ -693,11 +700,18 @@ internal class NodeTcpConnection internal constructor(
                 stateMinimumTlsVersion(options, clientMinimumTlsVersion)
                 if (identityContext != null) {
                     options.asDynamic().secureContext = identityContext
-                } else if (tls != null && rejectUnauthorized) {
-                    trust.checkWith(options)
+                } else if (given is RootsGiven.These) {
+                    options.asDynamic().secureContext = given.roots.context
                 }
-                // Read with no suspension before the connect: both then see one trust.
-                val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(to.identity, to.primaryPort, it)) }
+                val calendar = config.clocks.wall
+                val sessions =
+                    tls?.let { NodeSessions(trust.sessions(it.certificateCheck), TlsPeer.of(to.identity, to.primaryPort, it), calendar) }
+                val wire =
+                    if (sessions == null) {
+                        NodeWire.Tcp
+                    } else {
+                        NodeWire.Tls(NodeServerCheck(tls.certificateCheck, to.identity, given, sessions, calendar))
+                    }
                 sessions?.offerOn(options)
                 connect(
                     wire,
@@ -742,6 +756,8 @@ internal class NodeTcpConnection internal constructor(
             val buffer = PlatformBuffer.wrapNodeBuffer(data)
             received(netSocket, buffer, buffer.remaining())
         }
+        // Node tells the end of a socket with nothing left to read once, and a verifier may have taken longer than that.
+        if (netSocket.asDynamic().readableEnded == true) endIncoming(TransportException(TransportFailure.Closed.EndOfStream))
         // The peer's end: reads drain what came before it, then end; this side may still write.
         netSocket.on("end") { _ -> endIncoming(TransportException(TransportFailure.Closed.EndOfStream)) }
         netSocket.on("error") { e ->

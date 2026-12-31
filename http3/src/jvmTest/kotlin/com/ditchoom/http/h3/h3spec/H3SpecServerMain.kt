@@ -21,10 +21,10 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.awaitCancellation
 import java.io.File
 
@@ -91,7 +91,7 @@ private suspend fun warmUp(port: Int) {
             Quiche,
             Origin.Https("localhost", port),
             // The server presents the self-signed test certificate, which h3spec does not check either (`-n`).
-            QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped),
+            QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped),
         ) {
             val response = request(Http3Request(Method.Get, Authority("localhost"), RequestTarget("/")))
             try {

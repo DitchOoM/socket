@@ -59,7 +59,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|N|1|(
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Lane.kt|N|1|(b) the lane's close returns once the connection is closed (its own bound), and the end it then notes is already decided: the connection's awaitEnd answers at once
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Connection.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|N|1|(b) resetQuietly then notEstablished: a reset and a local state change, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -676,14 +676,13 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/HandlerStart.js.kt|Z:nullable|1|burn-down
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeGatherSink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeIdentity.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeIdentity.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerTls.kt|Z:nullable|12|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt|Z:nullable|7|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketExtensions.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTcpListener.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-tcp/src/jsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeTrust.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.js.kt|RT|1|real integration or CPU proof: Node drops a really reset socket; no clock can stand in for the kernel
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeAbortTests.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/jsTest/kotlin/com/ditchoom/tcp/NodeAbortTests.kt|TC|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
@@ -816,7 +815,6 @@ tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/DescriptorExhaustionNativeTests.
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/RawClosePeer.kt|RT|2|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/posixNativeTest/kotlin/com/ditchoom/tcp/RawPeerGoneTests.kt|RT|3|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/wasmJsMain/kotlin/com/ditchoom/tcp/HandlerStart.wasmJs.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-tcp/src/wasmJsMain/kotlin/com/ditchoom/tcp/Socket.kt|Z:bare-exception|2|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 tcp/src/wasmJsTest/kotlin/com/ditchoom/tcp/CloseWriteAfterReset.wasmJs.kt|RT|1|real integration or CPU proof: Node drops a really reset socket; no clock can stand in for the kernel
 tcp/src/wasmJsTest/kotlin/com/ditchoom/tcp/TestActuals.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/LastWriteDeliveryTests.kt|RT|4|real integration or CPU proof: real loopback sockets on every engine (the contract is that a real connection delivers; the FakeNetwork variants run on virtual time)
@@ -1593,3 +1591,6 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/NotBuiltYetTests.kt|RT|1|real integra
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ProcessWideNameCheckTests.kt|TC|2|burn-down: moved from the QUIC module as it was; predates the rule
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCertificateTableTests.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerCheckTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
+tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeCertificates.kt|Z:boolean-property|1|the property `ca` of Node's own X509Certificate
+tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeCertificateTableTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
+tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeServerCheckTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked

@@ -15,12 +15,11 @@ import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.quiche.verifyServerAfterHandshake
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
@@ -39,22 +38,20 @@ class PinReadsTheLeafTests {
         QuicClientOptions.Default
             .withApplicationProtocols(
                 listOf(ApplicationProtocol("test")),
-            ).withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(zeroHash())))
+            ).withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(zeroHash()))
 
     @Test
     fun aMatchingPinPassesAChainTooLongThatNoCheckReads() {
         val leaf = pinnedLeaf()
         val options =
             pinned.withCertificateCheck(
-                QuicCertificateCheck.PinnedOnly.of(
-                    LeafPins.AnyOf.of(
-                        CertificateHash
-                            .sha256(
-                                certificate(sha256(leaf)),
-                            ).fold({
-                                it
-                            }, { error("$it") }),
-                    ),
+                CertificateCheck.ShortLivedCertificate.of(
+                    CertificateHash
+                        .sha256(
+                            certificate(sha256(leaf)),
+                        ).fold({
+                            it
+                        }, { error("$it") }),
                 ),
             )
         val chain = kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(leaf))))
@@ -69,7 +66,7 @@ class PinReadsTheLeafTests {
     @Test
     fun aWrongPinOnAChainTooLongIsRefusedAsTheHashMismatchItIs() {
         val refusal =
-            assertIs<TrustFailure.Pin>(
+            assertIs<TrustFailure.Hash>(
                 refusalOf(kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(byteArrayOf(1, 2, 3)))))),
             )
         assertIs<CertificateHashPinningFailure.HashMismatch>(refusal.failure, "the pin read the leaf: ${refusal.failure}")
@@ -79,7 +76,7 @@ class PinReadsTheLeafTests {
     fun aLeafOverTheLimitIsRefusedAsThePinsCertificateTooLarge() {
         val length = MAX_CERT_CAPACITY + 1
         val refusal =
-            assertIs<TrustFailure.Pin>(
+            assertIs<TrustFailure.Hash>(
                 refusalOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(length), LeafPart.TooLarge(length)))),
             )
         assertEquals<CertificateHashPinningFailure>(
@@ -90,7 +87,7 @@ class PinReadsTheLeafTests {
 
     @Test
     fun aServerThatPresentedNoLeafIsRefusedAsThePinsNoPeerCertificate() {
-        val refusal = assertIs<TrustFailure.Pin>(refusalOf(kept(PeerChain.Copied(emptyList()))))
+        val refusal = assertIs<TrustFailure.Hash>(refusalOf(kept(PeerChain.Copied(emptyList()))))
         assertEquals<CertificateHashPinningFailure>(CertificateHashPinningFailure.NoPeerCertificate, refusal.failure)
     }
 

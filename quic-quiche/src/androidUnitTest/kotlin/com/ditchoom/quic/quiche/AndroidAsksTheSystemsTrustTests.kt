@@ -1,11 +1,13 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlin.test.Test
 import kotlin.test.assertIs
+import kotlin.test.fail
 
 /** The shape of an anchor: which side judges a chain is decided before its bytes are read. */
 private const val ANCHOR = "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"
@@ -23,7 +25,7 @@ class AndroidAsksTheSystemsTrustTests {
         assertIs<PlatformChainTrust.InHandshake>(
             platformChainTrust(
                 QuicClientOptions.Default.withCertificateCheck(
-                    QuicCertificateCheck.Required.Default.withRoots(ClientTrust.Anchors(ANCHOR.toReadBuffer())),
+                    CertificateCheck.Required.Default.withRoots(TrustedRoots.only(ANCHOR.toReadBuffer()).getOrElse { fail("$it") }),
                 ),
             ),
         )

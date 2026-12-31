@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.KeyPins
+import com.ditchoom.transport.tls.TrustedRoots
 import java.lang.reflect.Modifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,11 +11,13 @@ import kotlin.test.assertEquals
 class SessionTrustPartsTests {
     @Test
     fun noPartOfACheckIsLeftOut() {
-        assertEquals(setOf("roots", "pins", "verifiers"), partsOf(QuicCertificateCheck.Required::class.java))
-        assertEquals(setOf("pins", "verifiers"), partsOf(QuicCertificateCheck.PinnedOnly::class.java))
-        assertEquals(setOf("verifiers"), partsOf(QuicCertificateCheck.VerifiersOnly::class.java))
-        assertEquals(setOf("certificates"), partsOf(ServerRoots.Anchors::class.java))
-        assertEquals(setOf("hashes"), partsOf(LeafPins.AnyOf::class.java))
+        assertEquals(setOf("roots", "hostname", "pins", "verifiers"), partsOf(CertificateCheck.Required::class.java))
+        assertEquals(setOf("hashes", "verifiers"), partsOf(CertificateCheck.ShortLivedCertificate::class.java))
+        assertEquals(setOf("verifiers"), partsOf(CertificateCheck.VerifiersOnly::class.java))
+        assertEquals(setOf("pins", "verifiers"), partsOf(CertificateCheck.PinnedKey::class.java))
+        assertEquals(setOf("certificates"), partsOf(TrustedRoots.Only::class.java))
+        assertEquals(setOf("certificates"), partsOf(TrustedRoots.SystemAnd::class.java))
+        assertEquals(setOf("pins"), partsOf(KeyPins.AnyOf::class.java))
     }
 
     private fun partsOf(type: Class<*>): Set<String> =

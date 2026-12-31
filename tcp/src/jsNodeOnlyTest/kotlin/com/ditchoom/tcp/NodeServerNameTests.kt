@@ -67,7 +67,7 @@ class NodeServerNameTests {
             assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed), List(2) { trust.dial("other.test", port, chainOnly) })
             repeat(2) { assertContains(trust.refusalOf("other.test", port, required), "not for other.test") }
             var kept = 0
-            trust.sessions(checking = true).take(TlsPeer.of(Host("other.test"), Port(port), required)) { kept++ }
+            trust.sessions(CertificateCheck.Required.Default).take(TlsPeer.of(Host("other.test"), Port(port), required)) { kept++ }
             assertEquals(0, kept, "a session of a refused server was kept")
         }
 

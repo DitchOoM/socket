@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.BindTo
@@ -21,16 +23,15 @@ import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
-import com.ditchoom.quic.trust.LeafPins
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,8 +46,8 @@ class CoreServerCertificateRefusalTests {
     @Test
     fun aWrongPinIsAnsweredAsTheHashMismatchItWas() =
         recordedBlocking {
-            val refusal = refusalOf(coreTestOptions.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(zeroHash()))))
-            val pin = assertIs<TrustFailure.Pin>(refusal)
+            val refusal = refusalOf(coreTestOptions.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(zeroHash())))
+            val pin = assertIs<TrustFailure.Hash>(refusal)
             assertIs<CertificateHashPinningFailure.HashMismatch>(pin.failure, "the pin's own reason: ${pin.failure}")
             Unit
         }
@@ -56,7 +57,7 @@ class CoreServerCertificateRefusalTests {
         recordedBlocking {
             val rejecting =
                 coreTestOptions.withCertificateCheck(
-                    QuicCertificateCheck.VerifiersOnly.of(
+                    CertificateCheck.VerifiersOnly.of(
                         ServerCertVerifier {
                             ServerCertVerdict.Rejected("not our key")
                         },

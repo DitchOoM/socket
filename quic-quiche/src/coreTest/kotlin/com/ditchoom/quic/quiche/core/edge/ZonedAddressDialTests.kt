@@ -23,11 +23,11 @@ import com.ditchoom.quic.quiche.isSameEnd
 import com.ditchoom.quic.quiche.peerKeyAt
 import com.ditchoom.quic.quiche.toIpAddress
 import com.ditchoom.quic.quiche.withPort
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +43,7 @@ import kotlin.test.fail
  */
 class ZonedAddressDialTests {
     private val alpn = Alpn("test")
-    private val options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Skipped)
+    private val options = coreTestOptions.withCertificateCheck(CertificateCheck.Skipped)
 
     /** A link-local address of this host that it reaches itself on: Darwin's loopback has one; elsewhere an interface's own. */
     private suspend fun linkLocal(): Pair<IpAddress.V6, NetworkInterfaceInfo>? =

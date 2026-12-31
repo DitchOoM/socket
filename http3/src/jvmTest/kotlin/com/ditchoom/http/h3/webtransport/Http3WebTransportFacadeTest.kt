@@ -10,6 +10,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.FieldList
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.connectHttp3
@@ -30,19 +31,21 @@ import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.trust.QuicCertificateCheck
+import com.ditchoom.sansio.FieldName
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.webtransport.OfferNotTaken
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportAppErrorCode
-import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.WebTransportOffer
 import com.ditchoom.webtransport.WebTransportOptions
 import com.ditchoom.webtransport.WebTransportOrigin
 import com.ditchoom.webtransport.WebTransportProtocol
-import com.ditchoom.webtransport.WebTransportRejected
 import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.connectWebTransport
@@ -68,7 +71,7 @@ class Http3WebTransportFacadeTest {
     }
 
     private val tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath("cert.crt")), pathOf(certPath("cert.key"))))
-    private val client = QuicClientOptions.Default.withCertificateCheck(QuicCertificateCheck.Skipped)
+    private val client = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
     private val engine = Http3WebTransport(Quiche, Http3WebTransportOptions.Default.withQuic(client))
     private val sessions = SessionOwner()
 
@@ -212,6 +215,64 @@ class Http3WebTransportFacadeTest {
             }
         }
 
+    /**
+     * A server whose every offer is answered by [handler], over real QUIC: what it answers is told to the test, and the client sees what the
+     * server then did (every handler here ends by refusing with 403, so the client's connect ends).
+     */
+    private suspend fun offerServed(handler: suspend (WebTransportOffer) -> Unit) {
+        bindHttp3(
+            Quiche,
+            tls = tls,
+            at = BindTo.Ephemeral,
+            quicOptions = QuicServerOptions.Default,
+            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+            onWebTransport = { offer ->
+                handler(offer)
+                offer.refuse(Status.Forbidden)
+            },
+            onRequest = { respond(h3Head(Status.NotFound)) },
+        ) {
+            val refused = sessions.owner.connectWebTransport(engine, Url.Https("https://localhost:${port.number}/wt"))
+            assertEquals(SessionNotOpened.Refused(Status.Forbidden), refused.fold({ fail("a session was made") }, { it }))
+        }.getOrElse { fail("server not serving: $it") }
+    }
+
+    /** A status that refuses nothing is not an answer: it is told, nothing is sent, and the offer is still there to be answered. */
+    @Test
+    fun anOfferRefusedWithAStatusThatRefusesNothingIsNotTakenAndStaysOpen() =
+        recordedBlocking {
+            val told = CompletableDeferred<OfferNotTaken>()
+            offerServed { offer -> told.complete(offer.refuse(Status.Ok).fold({ fail("a 200 refused") }, { it })) }
+            assertEquals(OfferNotTaken.NotAnErrorStatus(Status.Ok), told.await())
+        }
+
+    /** A field name that HTTP/3 forbids in a response (it must be lower case) is told as one that cannot be sent, and the offer is still open. */
+    @Test
+    fun anAnswerWithAFieldThatCannotBeSentIsNotTakenAndTheOfferStaysOpen() =
+        recordedBlocking {
+            val told = CompletableDeferred<OfferNotTaken>()
+            offerServed { offer -> told.complete(offer.answeredWith("X-Not-Lowercase", "x")) }
+            assertIs<OfferNotTaken.AnswerNotSendable>(told.await()).let { }
+        }
+
+    /** So is a field of an HTTP/1.1 connection: the client would refuse the whole answer for it (RFC 9114 section 4.2). */
+    @Test
+    fun anAnswerWithAFieldOfAnHttp11ConnectionIsNotTaken() =
+        recordedBlocking {
+            val told = CompletableDeferred<OfferNotTaken>()
+            offerServed { offer -> told.complete(offer.answeredWith("transfer-encoding", "chunked")) }
+            val why = assertIs<OfferNotTaken.AnswerNotSendable>(told.await())
+            assertTrue("transfer-encoding" in why.violation.toString(), "$why")
+        }
+
+    private suspend fun WebTransportOffer.answeredWith(
+        name: String,
+        value: String,
+    ): OfferNotTaken {
+        val fields = FieldList(BufferFactory.managed()).also { it.add(FieldName(name), value) }
+        return accept(WebTransportAnswer.Default.withHeaders(fields)) { }.fold({ fail("an unsendable answer") }, { it })
+    }
+
     private suspend fun WebTransportSession.echo(word: String): String {
         val stream = openBidiStream()
         val out = text(word)
@@ -226,7 +287,7 @@ class Http3WebTransportFacadeTest {
             echoServer(accepting = false) { port ->
                 val failed = sessions.owner.connectWebTransport(engine, Url.Https("https://localhost:$port/wt"))
                 val why = failed.fold({ fail("a rejected CONNECT made a session") }, { it })
-                assertEquals(WebTransportFailure.ConnectRejected(Status.Forbidden), assertIs<WebTransportRejected>(why).failure)
+                assertEquals(SessionNotOpened.Refused(Status.Forbidden), why)
             }
         }
 
@@ -245,7 +306,7 @@ class Http3WebTransportFacadeTest {
                             listOf(CertificateHash.sha256(text("x".repeat(32))).getOrElse { fail("$it") }),
                         )
                     val refused = connectWebTransport(held, url, pinned) { }.fold({ fail("a pin that nothing checks was taken") }, { it })
-                    assertEquals(WebTransportFailure.PinsAfterTheHandshake, assertIs<WebTransportRejected>(refused).failure)
+                    assertEquals(SessionNotOpened.BadSetup.PinsAfterTheHandshake, refused)
                 }.getOrElse { fail("no connection: $it") }
             }
         }
@@ -254,7 +315,7 @@ class Http3WebTransportFacadeTest {
     fun theProtocolTheServerChoseIsToldToBothSides() =
         recordedBlocking {
             val chosen = CompletableDeferred<WebTransportProtocol>()
-            val failures = CompletableDeferred<WebTransportFailure>()
+            val failures = CompletableDeferred<OfferNotTaken>()
             bindHttp3(
                 Quiche,
                 tls = tls,
@@ -264,13 +325,13 @@ class Http3WebTransportFacadeTest {
                     assertEquals(listOf("a", "b"), offer.offeredProtocols)
                     assertEquals(WebTransportOrigin.Absent, offer.origin)
                     val other = offer.accept(WebTransportAnswer.Default.withProtocol("c")) { }.fold({ fail("not offered") }, { it })
-                    failures.complete(assertIs<WebTransportRejected>(other).failure)
+                    failures.complete(other)
                     offer.accept(WebTransportAnswer.Default.withProtocol("b")) {
                         chosen.complete(protocol)
                         awaitEnd()
                     }
                     val again = offer.refuse().fold({ fail("answered twice") }, { it })
-                    assertEquals(WebTransportFailure.Offer.AlreadyAnswered, assertIs<WebTransportRejected>(again).failure)
+                    assertEquals(OfferNotTaken.AlreadyAnswered, again)
                 },
                 onRequest = { respond(h3Head(Status.NotFound)) },
             ) {
@@ -278,7 +339,7 @@ class Http3WebTransportFacadeTest {
                 val ours = connectWebTransport(engine, Url.Https("https://localhost:$port/wt"), options) { protocol }.value()
                 assertEquals<WebTransportProtocol>(WebTransportProtocol.Chosen("b"), ours)
                 assertEquals(ours, chosen.await())
-                assertEquals<WebTransportFailure>(WebTransportFailure.Offer.ProtocolNotOffered("c"), failures.await())
+                assertEquals<OfferNotTaken>(OfferNotTaken.ProtocolNotOffered("c"), failures.await())
             }.getOrElse { fail("server not serving: $it") }
         }
 

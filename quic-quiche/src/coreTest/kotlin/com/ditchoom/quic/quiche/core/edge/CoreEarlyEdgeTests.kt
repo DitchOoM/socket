@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.use
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
@@ -51,11 +50,10 @@ import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
-import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +93,7 @@ class CoreEarlyEdgeTests {
     private val clientOptions =
         QuicClientOptions.Default
             .withApplicationProtocols(listOf(PROTOCOL))
-            .withCertificateCheck(QuicCertificateCheck.Skipped)
+            .withCertificateCheck(CertificateCheck.Skipped)
             .withIdleTimeout((IdleTimeout.After.of(10.seconds) as IdleTimeout.After.Made.Ok).timeout)
             .withMigration(ClientMigration.Never)
             .withDatagrams(DatagramSupport.Enabled())
@@ -160,45 +158,42 @@ class CoreEarlyEdgeTests {
     fun aServerThatVerifiesItsClientsHandsAResumedConnectionOverAt0RttWithTheLeafItsClientPresented() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                mint().use { certificate ->
-                    certificate.withIdentity { clientIs ->
-                        val asks = ClientAuth.Optional(ClientTrust.Anchors(assertIs<TlsIdentity.Pem>(clientIs).chain))
-                        withHeldServer(serverOptions, platformTlsConfig().withClientAuth(asks)) { server, hold ->
-                            val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
-                            val serving =
-                                serve(server) {
-                                    started.send(state.value to settledPublic().handshake.peerLeaf)
-                                    awaitCancellation()
-                                }
-                            try {
-                                val presenting = PresentingApi(platformQuicheApi(), clientIs)
-                                // The client stays open until its server's handler saw it, so the handler reads it Established.
-                                val (ticket, handedOver) = openedUntil(server.port, presenting) { withTimeout(STEP) { started.receive() } }
-                                val (fullState, fullLeaf) = handedOver
-                                assertIs<ConnectionPhase.Established>(fullState)
-                                val full = assertIs<QuicPeerLeaf.Presented>(fullLeaf, "a full handshake reads the client's leaf")
-                                assertEquals(certificate.hash, full.sha256)
-                                hold.holdHandshakes()
-                                val client = earlyConnect(server.port, ticket, presenting) { openEarlyStream() }
-                                try {
-                                    assertEquals(
-                                        QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
-                                        client.connection.resumption,
-                                        "0-RTT must be accepted",
-                                    )
-                                    val (state, leaf) = withTimeout(STEP) { started.receive() }
-                                    assertEquals(ConnectionPhase.Handshaking, state, "handed over at 0-RTT")
-                                    assertTrue(hold.holding)
-                                    val early = assertIs<QuicPeerLeaf.Presented>(leaf, "the resumed session carries the client's leaf")
-                                    assertEquals(full.sha256, early.sha256, "the same leaf as the full handshake read")
-                                    hold.release()
-                                } finally {
-                                    client.connection.close(QuicError.NoError)
-                                }
-                            } finally {
-                                serving.cancel()
-                            }
+                val clientIs = TestIdentity("client-a")
+                val asks = ClientAuth.Optional(clientIs.anchors)
+                withHeldServer(serverOptions, platformTlsConfig().withClientAuth(asks)) { server, hold ->
+                    val started = Channel<Pair<ConnectionPhase, QuicPeerLeaf>>(Channel.UNLIMITED)
+                    val serving =
+                        serve(server) {
+                            started.send(state.value to settledPublic().handshake.peerLeaf)
+                            awaitCancellation()
                         }
+                    try {
+                        val presenting = PresentingApi(platformQuicheApi(), clientIs.credentials)
+                        // The client stays open until its server's handler saw it, so the handler reads it Established.
+                        val (ticket, handedOver) = openedUntil(server.port, presenting) { withTimeout(STEP) { started.receive() } }
+                        val (fullState, fullLeaf) = handedOver
+                        assertIs<ConnectionPhase.Established>(fullState)
+                        val full = assertIs<QuicPeerLeaf.Presented>(fullLeaf, "a full handshake reads the client's leaf")
+                        assertEquals(clientIs.hash, full.sha256)
+                        hold.holdHandshakes()
+                        val client = earlyConnect(server.port, ticket, presenting) { openEarlyStream() }
+                        try {
+                            assertEquals(
+                                QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                                client.connection.resumption,
+                                "0-RTT must be accepted",
+                            )
+                            val (state, leaf) = withTimeout(STEP) { started.receive() }
+                            assertEquals(ConnectionPhase.Handshaking, state, "handed over at 0-RTT")
+                            assertTrue(hold.holding)
+                            val early = assertIs<QuicPeerLeaf.Presented>(leaf, "the resumed session carries the client's leaf")
+                            assertEquals(full.sha256, early.sha256, "the same leaf as the full handshake read")
+                            hold.release()
+                        } finally {
+                            client.connection.close(QuicError.NoError)
+                        }
+                    } finally {
+                        serving.cancel()
                     }
                 }
             }

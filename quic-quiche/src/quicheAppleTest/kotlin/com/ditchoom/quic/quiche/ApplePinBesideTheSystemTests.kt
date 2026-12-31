@@ -13,12 +13,11 @@ import com.ditchoom.quic.quiche.core.edge.applyClientOptions
 import com.ditchoom.quic.quiche.core.edge.bytesOf
 import com.ditchoom.quic.quiche.core.edge.mint
 import com.ditchoom.quic.quiche.core.testing.HandClock
-import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
-import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.SystemTrustFailure
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -27,17 +26,14 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * [QuicCertificateCheck.Required] with the system's roots and a pin: the system judges the chain, whatever vouches for it there (a company's
+ * [CertificateCheck.Required] with the system's roots and a pin: the system judges the chain, whatever vouches for it there (a company's
  * authority too), and the pin is compared with the same chain's leaf. Both have to accept. The system's answer is given here: no
  * keychain and no trust setting is touched.
  */
 class ApplePinBesideTheSystemTests {
     private val refused = SystemTrustVerdict.Untrusted(SystemTrustFailure.RefusedWithoutError)
 
-    private fun besidePinOf(certificate: PeerCertificate) =
-        QuicClientOptions.Default.withCertificateCheck(
-            QuicCertificateCheck.Required.Default.withPins(LeafPins.AnyOf.of(certificate.hash)),
-        )
+    private fun besidePinOf(certificate: PeerCertificate) = QuicClientOptions.Default.withSessionHashes(listOf(certificate.hash))
 
     /** How the check of a server that showed [served] came out, and the leaves the system was asked about. */
     private class Checked(
@@ -107,7 +103,7 @@ class ApplePinBesideTheSystemTests {
             mint().use { served ->
                 mint().use { other ->
                     val close = checked(served, besidePinOf(other), SystemTrustVerdict.Trusted { emptyList() }).close.single()
-                    assertIs<TrustFailure.Pin>(assertIs<CheckClose.Refused>(close).refusal).let { }
+                    assertIs<TrustFailure.Hash>(assertIs<CheckClose.Refused>(close).refusal).let { }
                 }
             }
         }

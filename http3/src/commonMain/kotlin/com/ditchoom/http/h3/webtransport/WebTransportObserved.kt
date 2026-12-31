@@ -4,13 +4,13 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.h3.H3Role
-import com.ditchoom.http.h3.putCode
 import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -23,7 +23,7 @@ import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
-import com.ditchoom.webtransport.WebTransportFailure
+import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportProtocol
 import kotlin.time.Duration
 
@@ -67,7 +67,7 @@ public class SessionOpened internal constructor(
 @Value
 public class SessionNotSent internal constructor(
     override val at: Where.Link,
-    public val refusal: WebTransportFailure,
+    public val refusal: SessionNotOpened,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
@@ -80,7 +80,7 @@ public class SessionNotSent internal constructor(
 @Value
 public class SessionRejected internal constructor(
     override val at: Where,
-    public val failure: WebTransportFailure,
+    public val failure: SessionNotOpened,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
@@ -231,37 +231,78 @@ internal inline fun WebTransportSessionCore.tell(crossinline make: Disclosure.(W
 /** Code 0, what a close says that has nothing to say. */
 private fun EndCode.isClean(): Boolean = this is RawCode && wire == 0L
 
-// What a failure carries that the peer wrote, or that quotes it, is foreign text.
+// What a failure carries that the peer wrote, or that quotes it, is foreign text. One exhaustive read of the type, and one of each group.
 private fun FactWriter.put(
     name: String,
-    failure: WebTransportFailure,
+    failure: SessionNotOpened,
 ) {
     when (failure) {
-        WebTransportFailure.NotEnabledLocally -> put(name, Shown("NotEnabledLocally"))
-        WebTransportFailure.DialCheckNotPossible -> put(name, Shown("DialCheckNotPossible"))
-        WebTransportFailure.PinsAfterTheHandshake -> put(name, Shown("PinsAfterTheHandshake"))
-        is WebTransportFailure.PeerDoesNotSupport ->
+        is SessionNotOpened.NoConnection ->
+            group(name, Shown("NoConnection")) {
+                put("reason", Shown(failure.why::class.simpleName ?: "?"))
+                val why = failure.why
+                if (why is Described) why.describe(this)
+            }
+        is SessionNotOpened.Refused -> group(name, Shown("ConnectRejected")) { put("status", failure.status.code) }
+        is SessionNotOpened.CannotWebTransport -> putCannot(name, failure)
+        is SessionNotOpened.Ended -> group(name, Shown("Ended")) { put("end", failure.end) }
+        is SessionNotOpened.BadSetup -> putBadSetup(name, failure)
+        is SessionNotOpened.NotKnown -> putNotKnown(name, failure)
+    }
+}
+
+private fun FactWriter.putCannot(
+    name: String,
+    failure: SessionNotOpened.CannotWebTransport,
+) {
+    when (failure) {
+        is SessionNotOpened.CannotWebTransport.PeerDoesNotSupport ->
+            group(name, Shown("PeerDoesNotSupport")) { put("missing", Shown(failure.missing.textOr("?"))) }
+        is SessionNotOpened.CannotWebTransport.PeerSessionLimit ->
             group(
                 name,
-                Shown("PeerDoesNotSupport"),
-            ) { put("missing", Shown(failure.missing.textOr("?"))) }
-        is WebTransportFailure.ConnectRejected -> group(name, Shown("ConnectRejected")) { put("status", failure.status.code) }
-        is WebTransportFailure.PeerSessionLimit -> group(name, Shown("PeerSessionLimit")) { put("attempts", failure.attempts) }
-        is WebTransportFailure.SessionLimitReached -> group(name, Shown("SessionLimitReached")) { put("open", failure.open.toLong()) }
-        WebTransportFailure.ConnectionGoingAway -> put(name, Shown("ConnectionGoingAway"))
-        WebTransportFailure.SettingsDeadlinePassed -> put(name, Shown("SettingsDeadlinePassed"))
-        is WebTransportFailure.ProtocolUnencodable -> group(name, Shown("ProtocolUnencodable")) { put("name", Foreign(failure.name)) }
-        is WebTransportFailure.ProtocolMismatch ->
+                Shown("PeerSessionLimit"),
+            ) { put("attempts", failure.attempts) }
+        is SessionNotOpened.CannotWebTransport.SessionLimitReached ->
+            group(name, Shown("SessionLimitReached")) { put("open", failure.open.toLong()) }
+        SessionNotOpened.CannotWebTransport.ConnectionGoingAway -> put(name, Shown("ConnectionGoingAway"))
+        SessionNotOpened.CannotWebTransport.SettingsDeadlinePassed -> put(name, Shown("SettingsDeadlinePassed"))
+        SessionNotOpened.CannotWebTransport.ConnectDeadlinePassed -> put(name, Shown("ConnectDeadlinePassed"))
+        // A case a later version adds to the group is told by its class name.
+        else -> put(name, Shown(failure::class.simpleName ?: "?"))
+    }
+}
+
+private fun FactWriter.putBadSetup(
+    name: String,
+    failure: SessionNotOpened.BadSetup,
+) {
+    when (failure) {
+        SessionNotOpened.BadSetup.NotEnabledLocally -> put(name, Shown("NotEnabledLocally"))
+        SessionNotOpened.BadSetup.DialCheckNotPossible -> put(name, Shown("DialCheckNotPossible"))
+        SessionNotOpened.BadSetup.PinsAfterTheHandshake -> put(name, Shown("PinsAfterTheHandshake"))
+        is SessionNotOpened.BadSetup.ProtocolUnencodable -> group(name, Shown("ProtocolUnencodable")) { put("name", Foreign(failure.name)) }
+        // A case a later version adds to the group is told by its class name.
+        else -> put(name, Shown(failure::class.simpleName ?: "?"))
+    }
+}
+
+private fun FactWriter.putNotKnown(
+    name: String,
+    failure: SessionNotOpened.NotKnown,
+) {
+    when (failure) {
+        is SessionNotOpened.NotKnown.ProtocolMismatch ->
             group(
                 name,
                 Shown("ProtocolMismatch"),
             ) { put("answered", Foreign(failure.answered)) }
-        is WebTransportFailure.ConnectStreamReset -> group(name, Shown("ConnectStreamReset")) { putCode("code", failure.code) }
-        is WebTransportFailure.MalformedConnectResponse ->
+        is SessionNotOpened.NotKnown.MalformedConnectResponse ->
             group(name, Shown("MalformedConnectResponse")) { put("violation", Foreign(failure.violation.textOr("?"))) }
-        WebTransportFailure.ConnectDeadlinePassed -> put(name, Shown("ConnectDeadlinePassed"))
-        is WebTransportFailure.ConnectionEnded -> group(name, Shown("ConnectionEnded")) { put("end", failure.end) }
-        is WebTransportFailure.PlatformFailed -> group(name, Shown("PlatformFailed")) { put("detail", Foreign(failure.detail.textOr("?"))) }
-        is WebTransportFailure.Offer -> put(name, Shown("Offer"))
+        is SessionNotOpened.NotKnown.PlatformFailed ->
+            group(name, Shown("PlatformFailed")) { put("detail", Foreign(failure.detail.textOr("?"))) }
+        is SessionNotOpened.NotKnown.Unnamed -> group(name, Shown("Unnamed")) { put("reason", Shown(failure.why::class.simpleName ?: "?")) }
+        // A case a later version adds to the group is told by its class name.
+        else -> put(name, Shown(failure::class.simpleName ?: "?"))
     }
 }

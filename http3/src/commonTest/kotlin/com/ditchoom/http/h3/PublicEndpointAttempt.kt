@@ -5,13 +5,13 @@ import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.Resolution
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -79,9 +79,10 @@ internal class PublicEndpointAttempt private constructor(
             .withReplay(QuicTraceCapture.sharing(TraceSink { event -> observe(event) }))
             .withCertificateCheck(
                 when (val check = base.certificateCheck) {
-                    is QuicCertificateCheck.Required -> check.withVerifiers(check.verifiers + chainAccepted)
-                    is QuicCertificateCheck.PinnedOnly -> check.withVerifiers(check.verifiers + chainAccepted)
-                    is QuicCertificateCheck.VerifiersOnly, QuicCertificateCheck.Skipped ->
+                    is CertificateCheck.Required -> check.withVerifiers(check.verifiers + chainAccepted)
+                    is CertificateCheck.PinnedKey -> check.withVerifiers(check.verifiers + chainAccepted)
+                    is CertificateCheck.ShortLivedCertificate -> check.withVerifiers(check.verifiers + chainAccepted)
+                    is CertificateCheck.VerifiersOnly, CertificateCheck.Skipped ->
                         error(
                             "a public endpoint's chain is checked, not $check",
                         )

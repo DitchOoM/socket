@@ -191,22 +191,43 @@ fun reproduceText(
 
 // ── 3. the no-progress watchdog ─────────────────────────────────────────────────────────────────────────────────────────
 
-fun isTestProcess(info: ProcessHandle.Info): Boolean {
-    val line = info.commandLine().orElse(info.command().orElse(""))
+val javaCommandLines = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+/**
+ * The command line of [process]. Windows tells Java none of any process, so a JVM is asked for its own there: without it the watchdog found
+ * no test process on Windows and wrote no stacks. One that did not answer is asked again the next time.
+ */
+fun commandLineOf(process: ProcessHandle): String {
+    val info = process.info()
+    val told = info.commandLine().orElse("")
+    if (told.isNotEmpty()) return told
+    val command = info.command().orElse("")
+    if (File(command).name.lowercase() !in setOf("java", "java.exe")) return command
+    javaCommandLines[process.pid()]?.let { return it }
+    val jcmd = File(command).parentFile.resolve(if (command.endsWith(".exe", ignoreCase = true)) "jcmd.exe" else "jcmd")
+    if (!jcmd.exists()) return command
+    val answer = commandOutput(jcmd.path, "${process.pid()}", "VM.command_line", seconds = 60)
+    if (!answer.contains("java_command:")) return command
+    return answer.also { javaCommandLines[process.pid()] = it }
+}
+
+fun isTestProcess(process: ProcessHandle): Boolean {
+    val line = commandLineOf(process)
     return line.contains("Gradle Test Executor") || line.contains(".kexe") || line.contains("/node ") || line.endsWith("/node")
 }
 
 fun isNode(info: ProcessHandle.Info): Boolean = File(info.command().orElse("")).name == "node"
 
 /**
- * Whether [info]'s process runs [task]'s tests: a JVM worker's command line names the task's working directory (`<module>/build/tmp/<task>/work`),
+ * Whether [process] runs [task]'s tests: a JVM worker's command line names the task's working directory (`<module>/build/tmp/<task>/work`),
  * a Kotlin/Native one the test binary and a Node one the compiled test module, both inside the module's or the root's build directory.
  */
 fun runsTestsOf(
     task: AbstractTestTask,
-    info: ProcessHandle.Info,
+    process: ProcessHandle,
 ): Boolean {
-    val line = info.commandLine().orElse("").replace('\\', '/')
+    val info = process.info()
+    val line = commandLineOf(process).replace('\\', '/')
     val module = task.project.layout.buildDirectory.get().asFile.path.replace('\\', '/')
     return when {
         line.contains("Gradle Test Executor") -> line.contains("$module/tmp/${task.name}/work")
@@ -224,17 +245,18 @@ fun nodeModuleOf(task: AbstractTestTask): String {
 
 fun writeStacks(
     task: AbstractTestTask,
-    pid: Long,
-    info: ProcessHandle.Info,
+    process: ProcessHandle,
     out: File,
     stem: String,
 ) {
-    val line = info.commandLine().orElse(info.command().orElse(""))
+    val pid = process.pid()
+    val info = process.info()
+    val line = commandLineOf(process)
     if (isNode(info)) {
         // The report lands in --report-directory (this directory), named by Node with the pid in it.
         val note = File(out, "$stem.threads.txt")
         // Only a test process of this task was started with --report-on-signal; SIGUSR2 would end any other Node (npm, another tool).
-        if (!runsTestsOf(task, info)) {
+        if (!runsTestsOf(task, process)) {
             note.writeText("pid $pid: a Node process that does not run ${task.path}'s tests; no report was asked for\n")
             return
         }
@@ -258,7 +280,7 @@ fun writeStacks(
     val command: List<String>? =
         when {
             line.contains("Gradle Test Executor") ->
-                info.command().orElse(null)?.let { File(it).parentFile.resolve("jcmd") }?.takeIf { it.exists() }?.let { listOf(it.path, "$pid", "Thread.print", "-l") }
+                info.command().orElse(null)?.let { File(it).parentFile }?.let { bin -> listOf("jcmd", "jcmd.exe").map(bin::resolve).firstOrNull { it.exists() } }?.let { listOf(it.path, "$pid", "Thread.print", "-l") }
             os.contains("mac") -> listOf("sample", "$pid", "3", "-file", File(out, "$stem.sample.txt").path)
             os.contains("linux") && commandOutput("sh", "-c", "command -v gdb") .isNotEmpty() ->
                 listOf("gdb", "-p", "$pid", "-batch", "-ex", "thread apply all bt")
@@ -281,7 +303,7 @@ fun endHungProcesses(
     quietSeconds: Long,
 ) {
     val bornBefore = Instant.now().minusSeconds(quietSeconds)
-    val own = ProcessHandle.current().descendants().filter { isTestProcess(it.info()) && runsTestsOf(task, it.info()) }.toList()
+    val own = ProcessHandle.current().descendants().filter { isTestProcess(it) && runsTestsOf(task, it) }.toList()
     val hung = own.filter { it.info().startInstant().map { born -> !born.isAfter(bornBefore.plusSeconds(30)) }.orElse(false) }
     val said =
         if (hung.isEmpty()) {
@@ -308,8 +330,8 @@ fun dumpTestProcesses(
     File(out, "${task.name}.hang.txt").appendText(
         "round $round: no test started, ended or printed for $quietSeconds s in ${task.path}; running now: ${running.ifEmpty { listOf("(no test began)") }.joinToString(", ")}\n",
     )
-    ProcessHandle.current().descendants().filter { isTestProcess(it.info()) }.forEach { process ->
-        writeStacks(task, process.pid(), process.info(), out, "${task.name}-$round-${process.pid()}")
+    ProcessHandle.current().descendants().filter { isTestProcess(it) }.forEach { process ->
+        writeStacks(task, process, out, "${task.name}-$round-${process.pid()}")
     }
     File(flight, "REPRODUCE.${task.name}.txt").writeText(reproduceText(task, facts, flight))
     task.logger.lifecycle("NO-PROGRESS WATCHDOG: ${task.path} quiet for $quietSeconds s; stacks of its test processes are in ${out.relativeTo(rootCheckout).path}")

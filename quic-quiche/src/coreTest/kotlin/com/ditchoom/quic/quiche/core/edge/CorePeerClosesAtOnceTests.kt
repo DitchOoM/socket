@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, com.ditchoom.transport.InsecureTlsApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -21,15 +21,14 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.platformChainTrust
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionTicket
-import com.ditchoom.quic.trust.LeafPins
 import com.ditchoom.quic.trust.PeerCertificate
-import com.ditchoom.quic.trust.QuicCertificateCheck
-import com.ditchoom.quic.trust.ServerCertVerdict
-import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.ServerCertVerdict
+import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
@@ -67,7 +66,7 @@ class CorePeerClosesAtOnceTests {
         recordedBlocking {
             mint().use { served ->
                 withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                    val pinned = coreTestOptions.withCertificateCheck(QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(served.hash)))
+                    val pinned = coreTestOptions.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(served.hash))
                     val connection = connectCore(realClock, port, loops = loops, options = pinned).connection
                     withTimeout(10.seconds) { connection.state.first { it is ConnectionPhase.Closed } }
                     val opened = assertFailsWith<QuicCloseException> { connection.openStream() }
@@ -92,7 +91,7 @@ class CorePeerClosesAtOnceTests {
                                 realClock,
                                 port,
                                 loops = loops,
-                                options = coreTestOptions.withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(refusing)),
+                                options = coreTestOptions.withCertificateCheck(CertificateCheck.VerifiersOnly.of(refusing)),
                             )
                         },
                     )
@@ -106,7 +105,7 @@ class CorePeerClosesAtOnceTests {
             mint().use { pinned ->
                 mint().use { served ->
                     withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                        assertIs<TrustFailure.Pin>(
+                        assertIs<TrustFailure.Hash>(
                             refusedBy {
                                 connectCore(
                                     realClock,
@@ -114,7 +113,7 @@ class CorePeerClosesAtOnceTests {
                                     loops = loops,
                                     options =
                                         coreTestOptions.withCertificateCheck(
-                                            QuicCertificateCheck.PinnedOnly.of(LeafPins.AnyOf.of(pinned.hash)),
+                                            CertificateCheck.ShortLivedCertificate.of(pinned.hash),
                                         ),
                                 )
                             },
@@ -139,7 +138,7 @@ class CorePeerClosesAtOnceTests {
                     val options =
                         coreTestOptions
                             .withCertificateCheck(
-                                QuicCertificateCheck.VerifiersOnly.of(waiting),
+                                CertificateCheck.VerifiersOnly.of(waiting),
                             ).withReplay(seen.capture)
                     withMintedCoreServer(realClock, served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                         when (verdict) {
@@ -175,7 +174,7 @@ class CorePeerClosesAtOnceTests {
                     )
                 val options =
                     coreTestOptions
-                        .withCertificateCheck(QuicCertificateCheck.VerifiersOnly.of(refusing))
+                        .withCertificateCheck(CertificateCheck.VerifiersOnly.of(refusing))
                         .withResumption(
                             QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
@@ -202,7 +201,7 @@ class CorePeerClosesAtOnceTests {
     @Test
     fun aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce() =
         recordedBlocking {
-            val storeChecks = coreTestOptions.withCertificateCheck(QuicCertificateCheck.Required.Default)
+            val storeChecks = coreTestOptions.withCertificateCheck(CertificateCheck.Required.Default)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
                     // Only where the platform's store checks after the handshake (Apple's SecTrust, Android's trust manager).

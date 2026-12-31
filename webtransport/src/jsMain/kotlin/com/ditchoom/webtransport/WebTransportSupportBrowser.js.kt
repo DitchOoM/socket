@@ -1,7 +1,6 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.asUint8Array
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportConfig
@@ -16,7 +15,7 @@ internal actual suspend fun openBrowserSession(
     options: WebTransportOptions,
     pooling: BrowserPooling,
     config: TransportConfig,
-): Outcome<BrowserWebTransportSession, Failure> {
+): Outcome<BrowserWebTransportSession, SessionNotOpened> {
     val init: dynamic = js("({})")
     init.allowPooling = pooling == BrowserPooling.Shared
     if (options.protocols.isNotEmpty()) init.protocols = options.protocols.toTypedArray()
@@ -48,7 +47,7 @@ internal actual suspend fun openBrowserSession(
         throw c
     } catch (t: Throwable) {
         val said = PlatformDetail.Text("connect to $url failed: ${t.message}")
-        Outcome.failed(WebTransportRejected(WebTransportFailure.PlatformFailed(said)))
+        Outcome.failed(SessionNotOpened.NotKnown.PlatformFailed(said))
     }
 }
 

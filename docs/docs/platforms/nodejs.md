@@ -16,7 +16,7 @@ The JavaScript target wraps Node.js `net.Socket`:
 
 ## Browser
 
-The browser target throws `UnsupportedOperationException` for socket operations, as browsers do not provide raw TCP socket access.
+A browser gives a page no TCP sockets. There `connectTcp` answers `NotOpened.BadSetup.CallRejected` and `bindTcp` answers `NotBound.BadSetup.CallRejected`, both with `IoFault.NoSockets`; so they do on wasmJs.
 
 ## Requirements
 
