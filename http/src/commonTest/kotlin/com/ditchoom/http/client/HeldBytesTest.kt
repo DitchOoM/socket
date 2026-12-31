@@ -12,6 +12,7 @@ import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.ConnectionScope
@@ -45,7 +46,7 @@ class HeldBytesTest {
         net.host("files.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(port)), net.config()) {
+                    .bindTcp(BindTo.anyAddress(Port(port)), ServerTls.Plaintext, config = net.config()) {
                         serve {
                             var isFirst = true
                             readEach {

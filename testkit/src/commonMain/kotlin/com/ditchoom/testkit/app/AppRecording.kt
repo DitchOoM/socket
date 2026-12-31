@@ -50,6 +50,6 @@ class AppRecording internal constructor(
             val was = dialed.load()
             if (address in was || dialed.compareAndSet(was, was + address)) break
         }
-        return TcpConnection.transport(to, config, tls, options, reach)
+        return TcpConnection.transport(to, tls, options, config, reach)
     }
 }

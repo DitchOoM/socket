@@ -160,9 +160,14 @@ class ListenAddressContractTests {
                                 connection.close()
                             }
                         }
-                    val attempt = TcpConnection.connect(Dial(lan, port), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                    val attempt =
+                        TcpConnection.connect(
+                            Dial(lan, port),
+                            ClientTls.Plaintext,
+                            config = TransportConfig.Default.leaked().withConnectTimeout(2.seconds),
+                        )
                     val notReached = attempt.fold({ connectedTo(lan, it) }, ::notReached)
-                    val own = TcpConnection.connect(Dial("127.0.0.1", port), TransportConfig.Default.leaked())
+                    val own = TcpConnection.connect(Dial("127.0.0.1", port), ClientTls.Plaintext, config = TransportConfig.Default.leaked())
                     val connection = own.getOrElse { fail("no connection to 127.0.0.1: $it") }
                     try {
                         assertEquals(

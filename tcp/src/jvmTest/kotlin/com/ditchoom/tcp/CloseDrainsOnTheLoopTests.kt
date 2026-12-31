@@ -45,7 +45,12 @@ class CloseDrainsOnTheLoopTests {
                 // The backlog holds the connections, so every client is connected before any peer accepts.
                 val clients =
                     (0 until CONNECTIONS).map {
-                        TcpConnection.connect(Dial("127.0.0.1", listener.localPort), config).fold({ c -> c }, { why -> error("$why") })
+                        TcpConnection
+                            .connect(
+                                Dial("127.0.0.1", listener.localPort),
+                                ClientTls.Plaintext,
+                                config = config,
+                            ).fold({ c -> c }, { why -> error("$why") })
                     }
                 val accepted = withContext(Dispatchers.IO) { (0 until CONNECTIONS).map { listener.accept() } }
                 val channels = clients.map { (it as SeatTcpConnection).nioChannel }

@@ -16,6 +16,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.testkit.RecordingSource
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.app.AppFiles
 import com.ditchoom.testkit.app.AppRecorded
 import com.ditchoom.testkit.app.AppReplay
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private fun AppReplay.shop(): Shop {
     val owner = ConnectionScope(backgroundScope, config)
-    val http: HttpOrigin = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = HttpSettings.Default)
+    val http: HttpOrigin = owner.http(transport(ShopOrigin.dial, ClientTls.Plaintext), ShopOrigin, settings = HttpSettings.Default)
     return Shop(http)
 }
 
@@ -114,7 +115,7 @@ class AnswerEndsTests {
             val saved =
                 recordAppOn(cannedNetwork(Streamed), pathOf("streamed.rec"), HttpPeer.Default, files = files, where = RunsWhere.Local) {
                     val owner = ConnectionScope(backgroundScope, config)
-                    val http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings)
+                    val http = owner.http(transport(ShopOrigin.dial, ClientTls.Plaintext), ShopOrigin, settings = httpSettings)
                     Shop(http).place("{}").text()
                 }
             assertIs<AppRecorded.Saved>(saved)

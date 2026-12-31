@@ -13,6 +13,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Origin
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.testkit.RecordingSource
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ConnectAnswer
 import com.ditchoom.tcp.ConnectionEnd
 import com.ditchoom.tcp.TcpConnection
@@ -76,7 +77,7 @@ internal class TcpTrip(
                 Origin.Unknown -> Dial(HOST, PORT)
             }
         val socket =
-            net.connect(dial, config).fold({ it }, {
+            net.connect(dial, ClientTls.Plaintext, config = config).fold({ it }, {
                 differences += "connection $number is not made: $it"
                 return
             })

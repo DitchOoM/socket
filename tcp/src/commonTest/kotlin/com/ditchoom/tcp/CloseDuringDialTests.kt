@@ -67,9 +67,9 @@ class CloseDuringDialTests {
     private fun NeverAnswers.transport() =
         TcpConnection.transport(
             Dial("peer.test", 7000),
-            TransportConfig.Default,
             ClientTls.Plaintext,
             TcpOptions.Default,
+            TransportConfig.Default,
             Reach.Through(this),
         )
 

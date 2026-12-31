@@ -14,7 +14,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
-import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CancellationException
@@ -23,13 +22,13 @@ import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 
 // TCP (and TLS) opens on an owner (`ConnectionScope`): `connectTcp` and `bindTcp`, each in three forms. The plain form answers the
-// connection or the server, which ends with the owner (or at once through its own `close(how)` / `stopAccepting()`); the block
+// connection or the server, which ends with the owner (or at once through its own `close(within)` / `stopAccepting()`); the block
 // form on the owner runs a block on it and ends it with the block; the block form with no owner makes one for the block. There
 // is no plain form without an owner: it would be open for ever. TLS and the TCP options are typed parameters (`tls`, `options`), not part of the config.
 
 /**
- * Connects to [to] with [config] (TLS when [tls] is a [TlsConfig]) and answers the connection, which belongs to
- * this owner: it ends with the owner's shutdown, or earlier through [close] with a [Shutdown], and a connection that ended by
+ * Connects to [to] with [tls] (clear text only as [ClientTls.Plaintext], written out) and [config], and answers the connection, which belongs to
+ * this owner: it ends with the owner's shutdown, or earlier through `close(within)`, and a connection that ended by
  * itself (the peer closed it, an error) leaves the owner too. Or answers why there is none: [com.ditchoom.transport.NotOpened]
  * (refused, no route, no such name, no answer within [TransportConfig.connectTimeout], a handshake that failed),
  * [com.ditchoom.transport.Untrusted] (the certificate), [com.ditchoom.transport.NoCommonProtocol] (the server took none of the
@@ -39,41 +38,41 @@ import kotlin.contracts.contract
  *
  * ```kotlin
  * connectionScope {
- *     val connection = connectTcp(Dial("example.com", 7000)).orReturn { return@connectionScope println(it) }
+ *     val connection = connectTcp(Dial("example.com", 7000), TlsConfig.Default).orReturn { return@connectionScope println(it) }
  * }
  * ```
  */
 suspend fun ConnectionScope.connectTcp(
     to: Dial,
+    tls: ClientTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-    tls: ClientTls = ClientTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection, NotOpened> = connectTcp(to, config, onThrow, tls, options, Reach.Os)
+): Outcome<TcpConnection, NotOpened> = connectTcp(to, tls, options, config, onThrow, Reach.Os)
 
 /**
  * [connectTcp] on this owner, then [block] with the connection as its receiver. When [block] ends the connection ends: gracefully
- * in the background after a return or a cancellation (this answers at once; call `close(Shutdown.Graceful())` as the block's last line to wait for
+ * in the background after a return or a cancellation (this answers at once; call `close(within)` as the block's last line to wait for
  * the goodbye and read its report), and as [onThrow] says after a throw (which goes on to the caller): a reset with no
  * close_notify for [OnThrow.Cut], a graceful close for [OnThrow.Finish]. The failure is only the connect's; [block] did not run
  * then. What [block] answers is its own value, never flattened into the result.
  *
  * ```kotlin
  * connectionScope {
- *     connectTcp(Dial("example.com", 7000)) { write { writeText("HELLO\n") } }.orReturn { return@connectionScope println(it) }
+ *     connectTcp(Dial("example.com", 7000), TlsConfig.Default) { write { writeText("HELLO\n") } }.orReturn { return@connectionScope println(it) }
  * }
  * ```
  */
 suspend fun <R> ConnectionScope.connectTcp(
     to: Dial,
+    tls: ClientTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-    tls: ClientTls = ClientTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R, NotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectTcp(to, config, onThrow, tls, options, Reach.Os, block)
+    return connectTcp(to, tls, options, config, onThrow, Reach.Os, block)
 }
 
 /**
@@ -83,14 +82,14 @@ suspend fun <R> ConnectionScope.connectTcp(
  */
 suspend fun <R> connectTcp(
     to: Dial,
+    tls: ClientTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
-    tls: ClientTls = ClientTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R, NotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return standalone.connectTcp(to, config, onThrow, tls, options, block)
+    return standalone.connectTcp(to, tls, options, config, onThrow, block)
 }
 
 /** How a connection's block ended. */
@@ -140,19 +139,19 @@ private fun TcpConnection.throwEnded(thrown: Throwable) {
  *
  * ```kotlin
  * connectionScope {
- *     val server = bindTcp(BindTo.Ephemeral).orReturn { return@connectionScope println(it) }
+ *     val server = bindTcp(BindTo.Ephemeral, ServerTls.Plaintext).orReturn { return@connectionScope println(it) }
  *     server.serve { readEach { write(this) } }
  * }
  * ```
  */
 suspend fun ConnectionScope.bindTcp(
     at: BindTo,
-    config: TransportConfig = this.config,
-    backlog: Backlog = Backlog.OsDefault,
-    onThrow: OnThrow = this.onThrow,
-    tls: ServerTls = ServerTls.Plaintext,
+    tls: ServerTls,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener, NotBound> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os)
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    backlog: Backlog = Backlog.OsDefault,
+): Outcome<TcpListener, NotBound> = bindTcp(at, tls, options, config, onThrow, backlog, Reach.Os)
 
 /**
  * [bindTcp] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. Answers
@@ -160,33 +159,33 @@ suspend fun ConnectionScope.bindTcp(
  *
  * ```kotlin
  * connectionScope {
- *     bindTcp(BindTo.anyAddress(Port(7000))) { serve { readEach { write(this) } } }
+ *     bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext) { serve { readEach { write(this) } } }
  * }
  * ```
  */
 suspend fun <R> ConnectionScope.bindTcp(
     at: BindTo,
-    config: TransportConfig = this.config,
-    backlog: Backlog = Backlog.OsDefault,
-    onThrow: OnThrow = this.onThrow,
-    tls: ServerTls = ServerTls.Plaintext,
+    tls: ServerTls,
     options: TcpOptions = TcpOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    backlog: Backlog = Backlog.OsDefault,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os, block)
+    return bindTcp(at, tls, options, config, onThrow, backlog, Reach.Os, block)
 }
 
 /** [bindTcp] with an owner of its own for [block]: the server and its connections end when [block] does. */
 suspend fun <R> bindTcp(
     at: BindTo,
-    config: TransportConfig = TransportConfig.Default,
-    backlog: Backlog = Backlog.OsDefault,
-    onThrow: OnThrow = OnThrow.Cut,
-    tls: ServerTls = ServerTls.Plaintext,
+    tls: ServerTls,
     options: TcpOptions = TcpOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    backlog: Backlog = Backlog.OsDefault,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, tls, options, block) }
+    return connectionScope(config, onThrow) { bindTcp(at, tls, options, config, onThrow, backlog, block) }
 }

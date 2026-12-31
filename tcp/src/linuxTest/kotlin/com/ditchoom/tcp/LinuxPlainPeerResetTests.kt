@@ -43,7 +43,8 @@ class LinuxPlainPeerResetTests {
                     val accepting = async { listener.accept() }
                     connectTcp(
                         Dial("127.0.0.1", listener.port),
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                     ) {
                         val connection = this
                         val peer = withTimeout(RAW_HANG_GUARD) { accepting.await() }
@@ -75,7 +76,8 @@ class LinuxPlainPeerResetTests {
                     val accepting = async { listener.accept() }
                     connectTcp(
                         Dial("127.0.0.1", listener.port),
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                     ) {
                         withTimeout(RAW_HANG_GUARD) { accepting.await() }.close()
                         val socket = socketConnectedTo(listener.port)

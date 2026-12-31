@@ -90,7 +90,7 @@ class TcpObserveTests {
             val serving = launch { server.serve { echoUntilEnd() } }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port), config)) }
+            val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port), ClientTls.Plaintext, config = config)) }
             session.send(frames, body(secretBody))
             withTimeout(20.seconds) { frames.received.receive() }
             session.finish(frames)
@@ -241,7 +241,12 @@ class TcpObserveTests {
                 val serving = launch { server.serve { echoUntilEnd() } }
                 val frames = Frames()
                 val session = Session(frames, Limits.Default, Reconnect.Never)
-                val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port), TransportConfig.Default)) }
+                val closed =
+                    async {
+                        session.runOn(
+                            net.transport(Dial(FAKE_SERVER, server.port), ClientTls.Plaintext, config = TransportConfig.Default),
+                        )
+                    }
                 session.send(frames, body(secretBody))
                 withTimeout(20.seconds) { frames.received.receive() }
                 session.finish(frames)
@@ -271,8 +276,11 @@ class TcpObserveTests {
                     val serving = launch { server.serve { echoUntilEnd() } }
                     val socket =
                         net
-                            .connect(Dial(FAKE_SERVER, server.port), TransportConfig.Default.observe(Tcp.Info, recorder))
-                            .orReturn { fail("not connected: $it") }
+                            .connect(
+                                Dial(FAKE_SERVER, server.port),
+                                ClientTls.Plaintext,
+                                config = TransportConfig.Default.observe(Tcp.Info, recorder),
+                            ).orReturn { fail("not connected: $it") }
                     if (abort) socket.abort() else socket.close()
                     val kept = recorder.recording().of(Tcp).map { it.fact }
                     val asked = kept.filterIsInstance<SocketCloseAsked>().single()

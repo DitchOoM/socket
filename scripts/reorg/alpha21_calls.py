@@ -1,4 +1,4 @@
-"""A2 to A5 of migrate-alpha21.py: the TLS argument of connectTcp, bindTcp and TcpConnection.transport moves to the second place and is always said.
+"""A2 to A5 of migrate-alpha21.py: the TLS argument of connectTcp, bindTcp (and `TcpConnection.connect`, `TcpListener.bind` under them) and TcpConnection.transport moves to the second place and is always said.
 
 Every switch takes the calls it is given (connectTcp and bindTcp, or TcpConnection.transport). The calls are read by their brackets in the masked view (strings and comments cannot confuse them). One reading serves the
 three switches, because they act on the same call:
@@ -14,11 +14,18 @@ import re
 
 import kotlin_alpha21 as k
 
+NETWORKS = r"net|network|recording"
+RECEIVER_CLIENT = rf"(?:TcpConnection|{NETWORKS})\s*\.\s*(?:Companion\s*\.\s*)?"
+RECEIVER_SERVER = rf"(?:TcpListener|{NETWORKS})\s*\.\s*(?:Companion\s*\.\s*)?"
+
 # name: (old order, new order, the TLS type, receiver pattern)
 CALLS = {
     "connectTcp": (["to", "config", "onThrow", "tls", "options"], ["to", "tls", "options", "config", "onThrow"], "ClientTls", r""),
     "bindTcp": (["at", "config", "backlog", "onThrow", "tls", "options"], ["at", "tls", "options", "config", "onThrow", "backlog"], "ServerTls", r""),
-    "transport": (["to", "config", "tls", "options"], ["to", "tls", "options", "config"], "ClientTls", r"TcpConnection\.(?:Companion\.)?"),
+    "transport": (["to", "config", "tls", "options"], ["to", "tls", "options", "config"], "ClientTls", RECEIVER_CLIENT),
+    # the opens under them, named by their receiver: the type, or the fake or recording network of a test
+    "connect": (["to", "config", "tls", "options"], ["to", "tls", "options", "config"], "ClientTls", RECEIVER_CLIENT),
+    "bind": (["at", "config", "backlog", "tls", "options"], ["at", "tls", "options", "config", "backlog"], "ServerTls", RECEIVER_SERVER),
 }
 TLS_IMPORT = "com.ditchoom.tcp."
 TEST_PATH = re.compile(r"(^|/)(src/[^/]*[Tt]est[^/]*|[^/]*testkit[^/]*|testsuite|benchmarks?|docs|tools)/|\.md$")
@@ -79,7 +86,11 @@ def argument(text, a, b):
 
 
 TLS_VALUE = re.compile(r"^(?:[\w.]*\.)?(?:ClientTls|ServerTls|TlsConfig|TlsServerConfig|Plaintext)\b|^[\w.]*[tT]ls\w*(?:\(.*\))?$")
-CONFIG_VALUE = re.compile(r"TransportConfig|^\w*[cC]onfig\w*$|^[\w.]*\.\w*[cC]onfig\w*$|^cfg$")
+CONFIG_VALUE = re.compile(
+    r"TransportConfig|^\w*[cC]onfig\w*$|^[\w.]*\.\w*[cC]onfig\w*$|^cfg$"
+    r"|^[\w.]*\b(?:[cC]onfig\w*|client|server|within\w+|bounded\w*)\b(?:\(.*\))?$"  # config(), net.config(x), client(x), boundedConfig()
+    r"|\.(?:observe|leaked|with[A-Z]\w*)\(.*\)$"  # a TransportConfig builder at the end of a chain
+)
 
 
 def classify(value):
@@ -92,6 +103,36 @@ def classify(value):
     return None
 
 
+# A name's declaration: `val x`, `fun x`, a parameter or property `x: Type`. It is a TcpConfig when its type, or what it is set to, says so.
+DECLARATION = re.compile(r"\b(?:val|var)\s+(\w+)\b|\bfun\s+(?:[\w.<>]+\.)?(\w+)\b|\b(\w+)\s*:\s*[A-Z]")
+TCP_CONFIG_AFTER = re.compile(r"\s*(?:\((?:[^()]|\([^()]*\))*\))?\s*(?::\s*TcpConfig\b|=\s*(?:if\s*\([^)]*\)\s*\{\s*)?TcpConfig\b)")
+TCP_CONFIG_PARAM = re.compile(r"\s*:\s*TcpConfig\b")
+
+
+def tcp_config_at(s, value, at):
+    """True when `value` (a name, or a call of one) at offset `at` is the name of a TcpConfig: its nearest declaration before
+    `at` (else the nearest after) is one. The tests' own verbs take one in the place of the config, the TLS and the options."""
+    head = re.match(r"(\w+)", value)
+    if not head:
+        return False
+    if head.group(1) == "TcpConfig":
+        return True  # TcpConfig.client(...), TcpConfig.server(...)
+    name, found = head.group(1), []
+    for m in DECLARATION.finditer(s):
+        for g in (1, 2, 3):
+            if m.group(g) == name:
+                is_tcp = TCP_CONFIG_PARAM.match(s, m.end(g)) is not None if g == 3 else TCP_CONFIG_AFTER.match(s, m.end(g)) is not None
+                found.append((m.start(g), is_tcp))
+    before = [f for f in found if f[0] < at]
+    chosen = before[-1] if before else (found[0] if found else None)
+    return bool(chosen and chosen[1])
+
+
+def network_in_scope(text, name):
+    """The `connect`, `bind` and `transport` of a test's net are TCP's when the file sees them (imported, or in the package of :tcp)."""
+    return re.search(rf"^import com\.ditchoom\.(?:tcp|testkit\.net)\.(?:{name}|\*)\s*$|^package com\.ditchoom\.tcp\s*$", text, re.M) is not None
+
+
 def tcp_calls(names, on_a2, on_a3, on_a4):
     def rewrite(text, path, say):
         if not any(n in text for n in names):
@@ -101,6 +142,8 @@ def tcp_calls(names, on_a2, on_a3, on_a4):
         for name, (old, new, tls_type, receiver) in ((n, CALLS[n]) for n in names):
             for m in re.finditer(rf"(?<![\w$]){receiver}{name}\s*\(", s):
                 if is_declaration(s, m.start()):
+                    continue
+                if name in ("connect", "bind", "transport") and re.match(rf"\s*(?:{NETWORKS})\b", s[m.start() : m.end()]) and not network_in_scope(text, name):
                     continue
                 open_at = m.end() - 1
                 close = matching(s, open_at)
@@ -112,6 +155,11 @@ def tcp_calls(names, on_a2, on_a3, on_a4):
                     say(m.start(), f"{name}: a comment inside the call: put the TLS argument second and name the others by hand")
                     continue
                 values, order, positional, second = {}, [], 0, ""
+                firsts = [argument(text, x, y) for x, y in parts if argument(text, x, y)[0] is None]
+                if len(firsts) >= 2 and tcp_config_at(s, firsts[1][1], m.start()):
+                    continue  # a TcpConfig (the TLS and the options in it) in the place of the config: the tests' own verb over a TcpConfig
+                if len(firsts) >= 2 and classify(firsts[1][1]) == "tls":
+                    continue  # already the new shape (also where more is given by position than the old shape had)
                 for x, y in parts:
                     n, v = argument(text, x, y)
                     was_positional = n is None
@@ -128,8 +176,14 @@ def tcp_calls(names, on_a2, on_a3, on_a4):
                 if values is None:
                     say(m.start(), f"{name}: more arguments by position than the call has parameters")
                     continue
+                other = [n for n in values if n not in new and n not in old and n != "block"]
+                if other:
+                    say(m.start(), f"{name}: the argument {other[0]} is not one the script knows: put the TLS argument second and name the others by hand")
+                    continue
                 if positional >= 2:
-                    kind = classify(second)
+                    named = {n for n, was_positional in order if not was_positional}
+                    # `tls =` given by name: the second one is the config; `config =` given by name: it is the TLS setting
+                    kind = "config" if "tls" in named else "tls" if "config" in named else classify(second)
                     if kind == "tls":
                         continue  # already the new shape
                     if kind is None:
@@ -146,7 +200,7 @@ def tcp_calls(names, on_a2, on_a3, on_a4):
                 if put_tls is not None:
                     # the new order: the first argument, then tls, then the rest by name
                     texts = []
-                    for p in new:
+                    for p in [*new, "block"]:  # `block =` by name goes last, as the declarations have it
                         v = put_tls if p == "tls" else values.get(p)
                         if v is None:
                             continue
@@ -172,8 +226,9 @@ def tcp_calls(names, on_a2, on_a3, on_a4):
             return text
         text = k.apply(text, edits)
         if path.endswith(".kt"):
+            code = k.strip(text)  # an import is needed by code, not by the sample of a KDoc (the module may not even see :tcp)
             for t in ("ClientTls", "ServerTls"):
-                if f"{t}.Plaintext" in text:
+                if f"{t}.Plaintext" in code:
                     text = k.with_import(text, TLS_IMPORT + t)
         return text
 

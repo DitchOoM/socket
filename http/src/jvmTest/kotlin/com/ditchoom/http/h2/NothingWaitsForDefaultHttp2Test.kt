@@ -26,6 +26,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -60,7 +61,12 @@ class NothingWaitsForDefaultHttp2Test {
                             ) {
                                 respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) { write { writeText("here") }.let { } }
                             }.value()
-                        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+                        val transport =
+                            TcpConnection.transport(
+                                Dial("127.0.0.1", server.port),
+                                ClientTls.Plaintext,
+                                config = TransportConfig.Default,
+                            )
                         val client = connectHttp2(transport, Origin.Http("127.0.0.1", server.port)).value()
                         val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
                         val response =

@@ -116,7 +116,7 @@ class SessionLinkFactsTests {
                     val serving = launch { server.serve { readEach { } } }
                     val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
                     val session = Session(quiet, Limits.Default, Reconnect.Never)
-                    launch { session.runOn(net.transport(Dial(LOOPBACK, server.port), config)) }
+                    launch { session.runOn(net.transport(Dial(LOOPBACK, server.port), ClientTls.Plaintext, config = config)) }
                     val told = ArrayList<Observed>()
                     withTimeout(5.seconds) {
                         while (told.none { it is Connected }) told += events.receive()

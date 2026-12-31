@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.Reach
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -74,7 +75,7 @@ class AllowedNetworksHttpTest {
         net.host("plain.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                         serve {
                             readEach {
                                 skip()
@@ -197,7 +198,7 @@ class AllowedNetworksHttpTest {
             net.host("h2.test") {
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                        .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                             serve {
                                 ConnectionScope(backgroundScope, net.config())
                                     .serveHttp2(

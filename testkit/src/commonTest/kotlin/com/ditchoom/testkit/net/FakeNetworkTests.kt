@@ -18,6 +18,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
@@ -45,7 +47,7 @@ private class ChatServer(
     val seen = mutableListOf<String>()
 
     suspend fun serve(port: Int) {
-        net.bindTcp(BindTo.anyAddress(Port(port)), config) {
+        net.bindTcp(BindTo.anyAddress(Port(port)), ServerTls.Plaintext, config = config) {
             serve {
                 var partial = ""
                 readEach {
@@ -77,7 +79,7 @@ private class ChatClient(
     suspend fun run() {
         while (true) {
             monitor.state.first { it is NetworkState.Up }
-            net.connectTcp(Dial(host, port), config) {
+            net.connectTcp(Dial(host, port), ClientTls.Plaintext, config = config) {
                 coroutineScope {
                     val sender =
                         launch {
@@ -133,7 +135,7 @@ class FakeNetworkTests {
             val bound = CompletableDeferred<Unit>()
             net.host("fixed.test") {
                 launch {
-                    net.bindTcp(BindTo.anyAddress(Port(9000)), config) {
+                    net.bindTcp(BindTo.anyAddress(Port(9000)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -149,7 +151,7 @@ class FakeNetworkTests {
             bound.await()
             val answer =
                 net
-                    .connectTcp(Dial("fixed.test", 9000), config) {
+                    .connectTcp(Dial("fixed.test", 9000), ClientTls.Plaintext, config = config) {
                         val ping = BufferFactory.Default.allocate(8.bytes)
                         ping.writeText("ping")
                         ping.resetForRead()
@@ -173,26 +175,30 @@ class FakeNetworkTests {
             fun why(outcome: Outcome<Unit, Failure>) = outcome.fold({ error("connected") }, { it })
 
             net.refuse("chat.test", 7000)
-            assertIs<NotOpened.TurnedAway.PortClosed>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
+            assertIs<NotOpened.TurnedAway.PortClosed>(
+                why(net.connectTcp(Dial("chat.test", 7000), ClientTls.Plaintext, config = config) { }),
+            )
             net.restore("chat.test")
 
-            assertIs<NotOpened.TurnedAway.PortClosed>(why(net.connectTcp(Dial("quiet.test", 1), config) { }))
+            assertIs<NotOpened.TurnedAway.PortClosed>(why(net.connectTcp(Dial("quiet.test", 1), ClientTls.Plaintext, config = config) { }))
 
             net.unknown("typo.test")
-            assertIs<NotOpened.NameNotFound>(why(net.connectTcp(Dial("typo.test", 7000), config) { }))
+            assertIs<NotOpened.NameNotFound>(why(net.connectTcp(Dial("typo.test", 7000), ClientTls.Plaintext, config = config) { }))
 
             net.untrusted("chat.test")
-            assertIs<Untrusted>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
+            assertIs<Untrusted>(why(net.connectTcp(Dial("chat.test", 7000), ClientTls.Plaintext, config = config) { }))
             net.restore("chat.test")
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
-            assertIs<NotOpened.NoAnswer.Silent>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
+            assertIs<NotOpened.NoAnswer.Silent>(why(net.connectTcp(Dial("chat.test", 7000), ClientTls.Plaintext, config = config) { }))
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
 
             net.offline()
-            assertIs<NotOpened.NoNetwork.NetworkUnreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
+            assertIs<NotOpened.NoNetwork.NetworkUnreachable>(
+                why(net.connectTcp(Dial("chat.test", 7000), ClientTls.Plaintext, config = config) { }),
+            )
         }
 
     @Test
@@ -242,10 +248,23 @@ class FakeNetworkTests {
             val config = TransportConfig.Default
             val ended = CompletableDeferred<End>()
             net.host("chat.test") {
-                launch { net.bindTcp(BindTo.anyAddress(Port(7000)), config) { serve { ended.complete(readEach { }) } } }
+                launch {
+                    net.bindTcp(
+                        BindTo.anyAddress(Port(7000)),
+                        ServerTls.Plaintext,
+                        config = config,
+                    ) { serve { ended.complete(readEach { }) } }
+                }
             }
             val before = net.monitor.state.value.networkId
-            val client = backgroundScope.launch { net.connectTcp(Dial("chat.test", 7000), config) { readEach { } } }
+            val client =
+                backgroundScope.launch {
+                    net.connectTcp(
+                        Dial("chat.test", 7000),
+                        ClientTls.Plaintext,
+                        config = config,
+                    ) { readEach { } }
+                }
             advanceTimeBy(1.seconds)
             net.changeNetwork()
             val end = assertIs<End.Lost>(ended.await())

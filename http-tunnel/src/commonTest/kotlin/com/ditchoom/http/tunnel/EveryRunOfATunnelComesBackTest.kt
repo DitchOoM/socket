@@ -28,6 +28,8 @@ import com.ditchoom.leakkit.everyRunComesBack
 import com.ditchoom.leakkit.everyRunTest
 import com.ditchoom.leakkit.mayThrow
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
@@ -58,7 +60,7 @@ class EveryRunOfATunnelComesBackTest {
     private fun upgrade(port: Port) =
         TunnelRequest.Upgrade(Authority("127.0.0.1:${port.number}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
 
-    private fun link(port: Port) = TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default)
+    private fun link(port: Port) = TcpConnection.transport(Dial("127.0.0.1", port), ClientTls.Plaintext, config = TransportConfig.Default)
 
     /** Opens a tunnel by [opener] to [port] twice, reads it as [r], and ends it at once. */
     private suspend fun tunnels(
@@ -102,7 +104,7 @@ class EveryRunOfATunnelComesBackTest {
         everyRunTest {
             for (r in Reader.entries) {
                 everyRunComesBack("h1 tunnel $r") { owner ->
-                    val listener = owner.bindTcp(loopback).fold({ it }, { error("$it") })
+                    val listener = owner.bindTcp(loopback, ServerTls.Plaintext).fold({ it }, { error("$it") })
                     CoroutineScope(Dispatchers.Default).launch {
                         listener.serve {
                             var asked = ""

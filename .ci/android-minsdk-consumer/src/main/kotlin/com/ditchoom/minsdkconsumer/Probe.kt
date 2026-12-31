@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
@@ -33,7 +34,7 @@ fun probe(
     host: String,
 ): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    scope.launch { connectTcp(Dial(host, port)) { toString() } }
+    scope.launch { connectTcp(Dial(host, port), ClientTls.Plaintext) { toString() } }
     scope.launch { bindUdp { toString() } }
     scope.launch {
         connectQuic(Quiche, Dial(host, port), Alpn(ApplicationProtocol("h3")), QuicClientOptions.Default) {

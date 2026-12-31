@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ```kotlin
  * val config = TransportConfig.Default.withConnectTimeout(5.seconds)
- * connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default) { write { writeText("hi") } }
+ * connectTcp(Dial("example.com", 443), TlsConfig.Default, config = config) { write { writeText("hi") } }
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default; see [withBufferFactory] before you pass one).
@@ -445,7 +445,7 @@ class TransportConfig private constructor(
      * that finds the limit below 4096 tells the observer a [DescriptorLimitLow].
      *
      * ```kotlin
-     * bindTcp(BindTo.anyAddress(Port(7000)), TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs)) { serve { readEach { write(this) } } }
+     * bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext, config = TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs)) { serve { readEach { write(this) } } }
      * ```
      */
     fun withDescriptorLimit(policy: DescriptorLimitPolicy): TransportConfig = with(descriptorLimit = policy)

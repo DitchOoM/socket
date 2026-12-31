@@ -33,89 +33,89 @@ import com.ditchoom.transport.TransportConfig
 /** [connectTcp] on this network, with no owner to name. */
 suspend fun <R> FakeNetwork.connectTcp(
     to: Dial,
+    tls: ClientTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
-    tls: ClientTls = ClientTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R, NotOpened> = connectTcp(to, config, onThrow, tls, options, Reach.Through(this), block)
+): Outcome<R, NotOpened> = connectTcp(to, tls, options, config, onThrow, Reach.Through(this), block)
 
 /** [connectTcp] on this network, held by [owner]. */
 suspend fun FakeNetwork.connectTcp(
     owner: ConnectionScope,
     to: Dial,
+    tls: ClientTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = owner.config,
     onThrow: OnThrow = owner.onThrow,
-    tls: ClientTls = ClientTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection, NotOpened> = owner.connectTcp(to, config, onThrow, tls, options, Reach.Through(this))
+): Outcome<TcpConnection, NotOpened> = owner.connectTcp(to, tls, options, config, onThrow, Reach.Through(this))
 
 /** [connectTcp] on this network, held by [owner], then [block] on the connection. */
 suspend fun <R> FakeNetwork.connectTcp(
     owner: ConnectionScope,
     to: Dial,
+    tls: ClientTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = owner.config,
     onThrow: OnThrow = owner.onThrow,
-    tls: ClientTls = ClientTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R, NotOpened> = owner.connectTcp(to, config, onThrow, tls, options, Reach.Through(this), block)
+): Outcome<R, NotOpened> = owner.connectTcp(to, tls, options, config, onThrow, Reach.Through(this), block)
 
 /** [bindTcp] on this network, with an owner of its own for [block]. */
 suspend fun <R> FakeNetwork.bindTcp(
     at: BindTo,
-    config: TransportConfig = TransportConfig.Default,
-    backlog: Backlog = Backlog.OsDefault,
-    onThrow: OnThrow = OnThrow.Cut,
-    tls: ServerTls = ServerTls.Plaintext,
+    tls: ServerTls,
     options: TcpOptions = TcpOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    backlog: Backlog = Backlog.OsDefault,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R, NotBound> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Through(this), block)
+): Outcome<R, NotBound> = bindTcp(at, tls, options, config, onThrow, backlog, Reach.Through(this), block)
 
 /** [bindTcp] on this network, held by [owner]. */
 suspend fun FakeNetwork.bindTcp(
     owner: ConnectionScope,
     at: BindTo,
-    config: TransportConfig = owner.config,
-    backlog: Backlog = Backlog.OsDefault,
-    onThrow: OnThrow = owner.onThrow,
-    tls: ServerTls = ServerTls.Plaintext,
+    tls: ServerTls,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener, NotBound> = owner.bindTcp(at, config, backlog, onThrow, tls, options, Reach.Through(this))
+    config: TransportConfig = owner.config,
+    onThrow: OnThrow = owner.onThrow,
+    backlog: Backlog = Backlog.OsDefault,
+): Outcome<TcpListener, NotBound> = owner.bindTcp(at, tls, options, config, onThrow, backlog, Reach.Through(this))
 
 /** [bindTcp] on this network, held by [owner], then [block] on the server. */
 suspend fun <R> FakeNetwork.bindTcp(
     owner: ConnectionScope,
     at: BindTo,
-    config: TransportConfig = owner.config,
-    backlog: Backlog = Backlog.OsDefault,
-    onThrow: OnThrow = owner.onThrow,
-    tls: ServerTls = ServerTls.Plaintext,
+    tls: ServerTls,
     options: TcpOptions = TcpOptions.Default,
+    config: TransportConfig = owner.config,
+    onThrow: OnThrow = owner.onThrow,
+    backlog: Backlog = Backlog.OsDefault,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R, NotBound> = owner.bindTcp(at, config, backlog, onThrow, tls, options, Reach.Through(this), block)
+): Outcome<R, NotBound> = owner.bindTcp(at, tls, options, config, onThrow, backlog, Reach.Through(this), block)
 
 /** [TcpConnection.connect] on this network. */
 suspend fun FakeNetwork.connect(
     to: Dial,
-    config: TransportConfig = TransportConfig.Default,
-    tls: ClientTls = ClientTls.Plaintext,
+    tls: ClientTls,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection, NotOpened> = TcpConnection.connect(to, config, tls, options, Reach.Through(this))
+    config: TransportConfig = TransportConfig.Default,
+): Outcome<TcpConnection, NotOpened> = TcpConnection.connect(to, tls, options, config, Reach.Through(this))
 
 /** [TcpListener.bind] on this network. */
 suspend fun FakeNetwork.bind(
     at: BindTo,
+    tls: ServerTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     backlog: Backlog = Backlog.OsDefault,
-    tls: ServerTls = ServerTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener, NotBound> = TcpListener.bind(at, config, backlog, tls, options, Reach.Through(this))
+): Outcome<TcpListener, NotBound> = TcpListener.bind(at, tls, options, config, backlog, Reach.Through(this))
 
 /** [TcpConnection.transport] on this network. */
 fun FakeNetwork.transport(
     to: Dial,
-    config: TransportConfig,
-    tls: ClientTls = ClientTls.Plaintext,
+    tls: ClientTls,
     options: TcpOptions = TcpOptions.Default,
-): Transport = TcpConnection.transport(to, config, tls, options, Reach.Through(this))
+    config: TransportConfig,
+): Transport = TcpConnection.transport(to, tls, options, config, Reach.Through(this))

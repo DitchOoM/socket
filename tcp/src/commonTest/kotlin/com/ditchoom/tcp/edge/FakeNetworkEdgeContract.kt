@@ -9,6 +9,8 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.testkit.edge.HostSystem
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.NetworkEdge.ClientsPastTheAcceptQueue.Does
@@ -50,7 +52,7 @@ internal abstract class FakeNetworkEdgeContract(
             val net = FakeNetwork(this, system)
             net.host(SERVER) {
                 launch {
-                    net.bind(BindTo.anyAddress(Port(PORT))).fold({
+                    net.bind(BindTo.anyAddress(Port(PORT)), ServerTls.Plaintext).fold({
                         accept.await()
                         it.serve { }
                     }, { error("not bound: $it") })
@@ -72,7 +74,16 @@ internal abstract class FakeNetworkEdgeContract(
         ): List<Dialled> {
             val net = FakeNetwork(test, system)
             val asked = (Backlog.AtMost.of(queue) as Backlog.AtMost.Made.Ok).backlog
-            net.host(SERVER) { launch { net.bind(BindTo.anyAddress(Port(PORT)), backlog = asked).fold({ }, { error("not bound: $it") }) } }
+            net.host(SERVER) {
+                launch {
+                    net
+                        .bind(
+                            BindTo.anyAddress(Port(PORT)),
+                            ServerTls.Plaintext,
+                            backlog = asked,
+                        ).fold({ }, { error("not bound: $it") })
+                }
+            }
             return net.dialAll(test, clients).toList()
         }
     }
@@ -98,7 +109,7 @@ private fun FakeNetwork.dialAll(
     val dialled = Array(clients) { Dialled.Waiting }
     repeat(clients) { n ->
         test.backgroundScope.launch {
-            val came: Outcome<TcpConnection, Failure> = connect(Dial("server.test", 7000))
+            val came: Outcome<TcpConnection, Failure> = connect(Dial("server.test", 7000), ClientTls.Plaintext)
             dialled[n] = Dialled.of(came)
         }
     }

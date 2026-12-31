@@ -109,10 +109,10 @@ class TcpEndingsLedgerTests {
                 if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
             }
             if (net != null) {
-                net.connectTcp(Dial(FAKE_SERVER, server.port), net.config(client), block = handler)
+                net.connectTcp(Dial(FAKE_SERVER, server.port), ClientTls.Plaintext, config = net.config(client), block = handler)
             } else {
                 val clientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
-                connectTcp(Dial("127.0.0.1", server.port), client, tls = clientTls, block = handler)
+                connectTcp(Dial("127.0.0.1", server.port), clientTls, config = client, block = handler)
             }.orReturn { fail("$ending tls=$tls: no connection: $it") }
             val seen = ArrayList<Observed>()
             withTimeout(10.seconds) {

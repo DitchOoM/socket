@@ -11,6 +11,8 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.transport.Intercepted
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -27,7 +29,7 @@ import kotlin.test.assertSame
 class FakeNetworkInterceptedDialTests {
     private fun TestScope.serving(): FakeNetwork {
         val net = FakeNetwork(this)
-        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { awaitCancellation() } } } }
+        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext) { serve { awaitCancellation() } } } }
         return net
     }
 
@@ -42,7 +44,7 @@ class FakeNetworkInterceptedDialTests {
             val net = serving()
             val config = net.through(DialsTwice)
             net
-                .connectTcp(to, config) {
+                .connectTcp(to, ClientTls.Plaintext, config = config) {
                     runCurrent()
                     assertEquals(2, net.dials("server"))
                     assertEquals(1, net.liveLinks)
@@ -53,7 +55,7 @@ class FakeNetworkInterceptedDialTests {
     fun aDialAnsweredAsAFailureLeavesNoSocketUp() =
         runTest {
             val net = serving()
-            val refused = net.connectTcp(to, net.through(Refuses)) { }
+            val refused = net.connectTcp(to, ClientTls.Plaintext, config = net.through(Refuses)) { }
             runCurrent()
             refused.fold({ error("connected") }, { assertSame<Any>(End.PeerFinished, assertIs<Intercepted>(it).why) })
             assertEquals(1, net.dials("server"))
@@ -64,7 +66,7 @@ class FakeNetworkInterceptedDialTests {
     fun aCallerCancelledInTheInterceptorLeavesNoSocketUp() =
         runTest {
             val net = serving()
-            val dialing = launch { net.connectTcp(to, net.through(Waits)) { }.fold({ }, { }) }
+            val dialing = launch { net.connectTcp(to, ClientTls.Plaintext, config = net.through(Waits)) { }.fold({ }, { }) }
             runCurrent()
             assertEquals(1, net.liveLinks)
             dialing.cancel()

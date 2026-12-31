@@ -190,7 +190,7 @@ class ServerTlsTests {
                 config = TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 // Bytes that are not a ClientHello.
-                val plain = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
+                val plain = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
                 plain.write { writeText("GET / HTTP/1.0\r\n\r\n") }.orThrow()
                 val refused = events.next<HandshakeRefused>()
                 assertIs<TransportFailure.Tls>(assertIs<TransportException>(refused.failure).failure)
@@ -207,7 +207,7 @@ class ServerTlsTests {
     fun aClientThatConnectsAndSaysNothingHoldsUpNoOneElse() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(ServerTlsTests::class) { port ->
-                val silent = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
+                val silent = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
                 connectTcp(Dial(LOOPBACK, port), client()) {
                     write { writeText("served") }.orThrow()
                     assertEquals("served", readString(deadline = 5.seconds))
@@ -229,7 +229,7 @@ class ServerTlsTests {
                         .withConnectTimeout(1.seconds)
                         .observe(AllLayers.Info, events.observer),
             ) { port ->
-                val silent = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
+                val silent = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
                 assertIs<TransportFailure.Tls>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
                 silent.close()
             }

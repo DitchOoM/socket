@@ -47,7 +47,7 @@ interface AppRun : CoroutineScope {
     /** A transport to [to]: what the app's client is built on. In a replay it is the test's network; in a recording the real one. */
     fun transport(
         to: Dial,
-        tls: ClientTls = ClientTls.Plaintext,
+        tls: ClientTls,
         options: TcpOptions = TcpOptions.Default,
     ): Transport
 }

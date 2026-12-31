@@ -30,6 +30,7 @@ import com.ditchoom.io.copy
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
@@ -121,7 +122,7 @@ internal class CopySocket(
         times: Times,
     ) = withContext(Dispatchers.Default) {
         val peer = peer(shape)
-        val socket = owner.connectTcp(Dial("127.0.0.1", peer.pointed.port)).orStop()
+        val socket = owner.connectTcp(Dial("127.0.0.1", peer.pointed.port), ClientTls.Plaintext).orStop()
         val file = path("$dir/${fileName(1, 0)}")
         val size = shape.chunk.bytes
         val one = filled(1)
@@ -176,7 +177,7 @@ internal class StoreSocket(
         times: Times,
     ) = withContext(Dispatchers.Default) {
         val peer = peer(shape)
-        val socket = owner.connectTcp(Dial("127.0.0.1", peer.pointed.port)).orStop()
+        val socket = owner.connectTcp(Dial("127.0.0.1", peer.pointed.port), ClientTls.Plaintext).orStop()
         val one = filled(1)
         val buffers = List(inFlight + 1) { filled(chunk) }
         FileSystem.System

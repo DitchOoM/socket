@@ -211,7 +211,7 @@ class AndroidSystemTrustTests {
                 runCatching { (listening.accept() as SSLSocket).use { it.startHandshake().also { _ -> it.inputStream.read() } } }
             }
         try {
-            return verdictOf(connectTcp(Dial(name, listening.localPort), config, tls = TlsConfig.Default) { })
+            return verdictOf(connectTcp(Dial(name, listening.localPort), TlsConfig.Default, config = config) { })
         } finally {
             listening.close()
             serving.join()

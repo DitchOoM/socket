@@ -268,7 +268,7 @@ class AppleTlsCloseTests {
                     }
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", listener.port), TransportConfig.Default.leaked(), tls = TlsConfig.Insecure)
+                        .connect(Dial("127.0.0.1", listener.port), TlsConfig.Insecure, config = TransportConfig.Default.leaked())
                         .orReturn { error("no connection: $it") }
                 withTimeout(30.seconds) { awaitHeld(before + 2) }
                 writerCanGo.complete(Unit)
@@ -310,7 +310,7 @@ class AppleTlsCloseTests {
         config: TransportConfig,
     ): TcpConnection =
         ConnectionScope(CoroutineScope(SupervisorJob()), config)
-            .connectTcp(Dial("127.0.0.1", port), config, tls = TlsConfig.Insecure)
+            .connectTcp(Dial("127.0.0.1", port), TlsConfig.Insecure, config = config)
             .orReturn { error("no connection: $it") }
 
     /** A client whose peer takes nothing more, with a write far larger than every buffer between them under way, on a clock at rest. */
@@ -359,7 +359,7 @@ class AppleTlsCloseTests {
     @Test
     fun aCloseThatIsWaitedForSaysThatItWasCut() =
         stuck(Deadline.UntilClosed) { client, clock, _ ->
-            val report = async { client.close(Shutdown.Graceful(3.seconds)) }
+            val report = async { client.close(within = 3.seconds) }
             // The clock is at rest at 0, so this instant is the close's limit and no other wait's.
             while (withTimeout(30.seconds) { clock.sleeps.receive() } != Nanos(3.seconds.inWholeNanoseconds)) Unit
             clock.advance(3.seconds)
@@ -373,7 +373,7 @@ class AppleTlsCloseTests {
             withTlsServer(AppleTlsCloseTests::class, handler = { received.complete(countToTheEnd()) }) { port ->
                 val client = owned(port, TransportConfig.Default.leaked())
                 client.writeSevens(LARGE)
-                assertEquals(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
+                assertEquals(ShutdownReport.Clean, client.close(within = Shutdown.DEFAULT_WITHIN))
                 assertEquals(LARGE.toLong(), received.await())
             }
         }
@@ -385,7 +385,7 @@ class AppleTlsCloseTests {
             withTlsServer(AppleTlsCloseTests::class, config = HandClock().config().leaked(), handler = { writeSevens(5) }) { port ->
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", port), TransportConfig.Default.leaked(), tls = TlsConfig.Insecure)
+                        .connect(Dial("127.0.0.1", port), TlsConfig.Insecure, config = TransportConfig.Default.leaked())
                         .orReturn { error("no connection: $it") }
                 assertEquals(5L, client.countToTheEnd())
                 client.close()

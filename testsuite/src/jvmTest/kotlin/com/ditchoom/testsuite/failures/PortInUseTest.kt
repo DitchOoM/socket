@@ -11,6 +11,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testsuite.mainthread.QuicFixtures
@@ -28,9 +29,9 @@ class PortInUseTest {
     @Test
     fun aHeldPortIsTheSameAnswerForTcpQuicAndUdp() =
         recordedTest {
-            bindTcp(BindTo.loopback(LocalPort.Ephemeral)) {
+            bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext) {
                 val held = LocalPort.At(port)
-                inUse(held, refusal("bindTcp", bindTcp(BindTo.loopback(held)) { }))
+                inUse(held, refusal("bindTcp", bindTcp(BindTo.loopback(held), ServerTls.Plaintext) { }))
             }.getOrElse { fail("no port to hold: $it") }
             bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {
                 val port = LocalPort.At(localAddress.port)

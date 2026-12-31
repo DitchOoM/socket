@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   // 1. plaintext connect, send, receive to the end as an async iterator
   const echo = net.createServer((s) => { s.on('data', (d) => { s.write(d); s.end(); }); });
   const echoPort = await listen(echo);
-  const r = await connect('127.0.0.1', echoPort);
+  const r = await connect('127.0.0.1', echoPort, { tls: false });
   if (r.kind === 'connected') {
     const sent = await r.connection.send(new TextEncoder().encode('hello slice'));
     check('send returns no failure', sent === null);
@@ -50,7 +50,7 @@ async function main(): Promise<void> {
 
   // 2. failure as a discriminated union: nothing listens on the port
   const dead = net.createServer(); const deadPort = await listen(dead); await new Promise((res) => dead.close(res));
-  const f = await connect('127.0.0.1', deadPort);
+  const f = await connect('127.0.0.1', deadPort, { tls: false });
   if (f.kind === 'failed') {
     check('refused connect is a typed failure', f.failure.kind === 'unreachable', `${f.failure.kind} (${describeKind(f.failure.kind)}) ${f.failure.message}`);
   } else check('refused connect is a typed failure', false);
@@ -66,7 +66,7 @@ async function main(): Promise<void> {
 
   // 4. cancel through AbortSignal: a server that never answers; abort the pending receive
   const mute = net.createServer(() => {}); const mutePort = await listen(mute);
-  const m = await connect('127.0.0.1', mutePort);
+  const m = await connect('127.0.0.1', mutePort, { tls: false });
   if (m.kind === 'connected') {
     const ac = new AbortController();
     const pending = m.connection.next(ac.signal);
@@ -76,7 +76,7 @@ async function main(): Promise<void> {
     check('abort rejects the pending receive with AbortError', name === 'AbortError', name);
     const pre = new AbortController(); pre.abort();
     let name2 = 'resolved';
-    try { await connect('127.0.0.1', mutePort, { signal: pre.signal }); } catch (e) { name2 = (e as Error).name; }
+    try { await connect('127.0.0.1', mutePort, { tls: false, signal: pre.signal }); } catch (e) { name2 = (e as Error).name; }
     check('an already-aborted signal rejects connect', name2 === 'AbortError', name2);
     // the connection is still usable after a cancelled receive
     const again = m.connection.next();
@@ -96,7 +96,7 @@ async function main(): Promise<void> {
   // 5b. zero copy and its lease: the Chunk view is the link's own memory, valid until the next receive
   const two = net.createServer((s) => { s.write('AAAAAAAA'); setTimeout(() => { s.write('BBBBBBBB'); s.end(); }, 150); });
   const twoPort = await listen(two);
-  const z = await connect('127.0.0.1', twoPort);
+  const z = await connect('127.0.0.1', twoPort, { tls: false });
   if (z.kind === 'connected') {
     const a = await z.connection.next();
     if (a.kind === 'chunk') {

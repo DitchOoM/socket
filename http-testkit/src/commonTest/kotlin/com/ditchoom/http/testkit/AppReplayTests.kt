@@ -8,6 +8,7 @@ import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.app.AppProblem
 import com.ditchoom.testkit.app.AppReplay
 import com.ditchoom.testkit.app.AppReplayFailed
@@ -33,7 +34,7 @@ private val canned =
 /** The app of every test: its client built the way an app does, on the transport the replay gives. */
 private fun AppReplay.shop(settings: HttpSettings = HttpSettings.Default): Shop {
     val owner = ConnectionScope(backgroundScope, config)
-    val http: HttpOrigin = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = settings)
+    val http: HttpOrigin = owner.http(transport(ShopOrigin.dial, ClientTls.Plaintext), ShopOrigin, settings = settings)
     return Shop(http)
 }
 

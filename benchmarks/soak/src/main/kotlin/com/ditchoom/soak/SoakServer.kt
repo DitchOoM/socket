@@ -150,10 +150,10 @@ object SoakServer {
                     val bound =
                         tcpOwner.bindTcp(
                             BindTo.loopback(Port(port)),
-                            cfg,
-                            backlog = (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
-                            tls = serverTls,
+                            serverTls,
                             options = options,
+                            config = cfg,
+                            backlog = (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                         )
                     var server: TcpListener? = null
                     bound.fold({ server = it }, { Stats.add("bounce.rebind.retries") })

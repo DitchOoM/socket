@@ -23,12 +23,17 @@ class EveryAddressListenerTests {
     fun aListenerOnEveryAddressTakesAnIpv4Client() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = TcpListener.bind(BindTo.Ephemeral).orReturn { fail("not bound on every address: $it") }
+            val server = TcpListener.bind(BindTo.Ephemeral, ServerTls.Plaintext).orReturn { fail("not bound on every address: $it") }
             try {
                 val accepted = CompletableDeferred<Unit>()
                 val serving = launch { server.serve { accepted.complete(Unit) } }
                 try {
-                    val client = TcpConnection.connect(Dial("127.0.0.1", server.port.number)).orReturn { fail("no connection: $it") }
+                    val client =
+                        TcpConnection
+                            .connect(
+                                Dial("127.0.0.1", server.port.number),
+                                ClientTls.Plaintext,
+                            ).orReturn { fail("no connection: $it") }
                     try {
                         withTimeout(10.seconds) { accepted.await() }
                     } finally {

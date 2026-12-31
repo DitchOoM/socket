@@ -37,6 +37,7 @@ import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.overwriteIn
 import com.ditchoom.sansio.testkit.RecordingSource
 import com.ditchoom.sansio.toReadBack
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.app.AppFileRefused
 import com.ditchoom.testkit.app.PeerScrub
 import com.ditchoom.testkit.app.RealBytes
@@ -218,7 +219,8 @@ internal class HttpScrub(
                         val owner = ConnectionScope(backgroundScope, config)
                         val http =
                             owner.http(
-                                transport(origin.dial),
+                                // The replay's peer speaks no TLS: the recording holds the bytes as they were.
+                                transport(origin.dial, ClientTls.Plaintext),
                                 origin,
                                 settings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep),
                             )

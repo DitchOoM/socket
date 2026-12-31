@@ -76,7 +76,7 @@ class TunnelOverTlsTests {
                 val scope = CoroutineScope(Job() + Dispatchers.Default)
                 withTimeout(30.seconds) {
                     val port = listener.port.number
-                    val link = TcpConnection.transport(Dial("127.0.0.1", port), config, TlsConfig.Insecure)
+                    val link = TcpConnection.transport(Dial("127.0.0.1", port), TlsConfig.Insecure, config = config)
                     val tunnels = Http1Tunnels(link, scope)
                     val request = TunnelRequest.Upgrade(Authority("localhost:$port"), RequestTarget("/echo"), ProtocolName.WebSocket)
                     val stream = assertIs<TunnelOpen.Opened>(tunnels.open(request)).stream

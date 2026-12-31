@@ -70,7 +70,7 @@ fun main() {
             val port = listening.await()
             try {
                 var heard = ""
-                connectTcp(Dial("localhost", port), TransportConfig.Default, tls = TlsConfig.Default) {
+                connectTcp(Dial("localhost", port), TlsConfig.Default, config = TransportConfig.Default) {
                     write { writeText("hello") }
                     read { readString() }.fold({ heard = it }, { error("no echo: $it") })
                 }.fold({ }, { error("no connection: $it") })

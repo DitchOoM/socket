@@ -8,7 +8,9 @@ import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
@@ -40,14 +42,15 @@ class LoopbackTcpPairs :
 
     // Made on real time: a contract runs under `runTest`, whose virtual clock runs a dial's connect timeout out while the
     // platform's callback is still on its way.
-    override suspend fun create(): TcpPair = withContext(Dispatchers.Default) { open { TcpConnection.connect(it) } }
+    override suspend fun create(): TcpPair = withContext(Dispatchers.Default) { open { TcpConnection.connect(it, ClientTls.Plaintext) } }
 
     /** A pair whose client end was dialled through [network]: what a recording of the engine's connection holds. */
-    override suspend fun create(network: RecordingNetwork): TcpPair = withContext(Dispatchers.Default) { open { network.connect(it) } }
+    override suspend fun create(network: RecordingNetwork): TcpPair =
+        withContext(Dispatchers.Default) { open { network.connect(it, ClientTls.Plaintext) } }
 
     private suspend fun open(dial: suspend (Dial) -> Outcome<TcpConnection, Failure>): TcpPair {
         val listener =
-            TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
+            TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { fail("not bound: $it") }
         listeners += listener
 
         @Suppress("UNDELIVERED_ELEMENT") // Its handler has it, and ends it with the test.

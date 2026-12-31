@@ -53,7 +53,10 @@ interface TcpConnection : BidiStream {
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ChunkedSends
 
-    /** Ends the connection gracefully (see [TcpConnection]). Idempotent. */
+    /**
+     * Returns at once: the connection ends gracefully in the background (see [TcpConnection]), and nothing says when it is over; to wait for
+     * the goodbye and read what did not arrive, call `close(within)`, and to cut it, [abort]. Idempotent.
+     */
     suspend fun close()
 
     /** The local port this connection is bound to. */
@@ -66,8 +69,8 @@ interface TcpConnection : BidiStream {
     val tls: Tls
 
     /**
-     * Ends the connection now with a reset: what is unsent is dropped (the peer sees the connection reset, not an end of
-     * stream), a [close] still draining in the background ends, and every resource is freed. Reads and writes parked on the
+     * Cuts the connection now with a reset, where `close(within)` delivers. What is unsent is dropped (the peer sees the connection reset, not an end
+     * of stream), a [close] still draining in the background ends, and every resource is freed. Reads and writes parked on the
      * socket fail with the closed error a [close] gives them. Never suspends and is safe from any thread, so a cancelled or
      * failing caller can call it; calling it again, or after [close], is harmless. Costs a read or a write nothing: it only
      * works when it is called. On a transport that runs on a loop the reset is a command the loop runs on its next turn.

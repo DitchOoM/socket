@@ -42,6 +42,7 @@ import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.transport
@@ -82,7 +83,7 @@ class Http2ServerContractTest {
                         BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                         onRequest = { onRequest() },
                     ).fold({ it }, { fail("bind failed: $it") })
-            val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+            val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = TransportConfig.Default)
             val connection =
                 owner
                     .connectHttp2(

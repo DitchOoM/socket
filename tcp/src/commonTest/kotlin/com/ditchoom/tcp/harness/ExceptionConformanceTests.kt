@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -94,7 +95,8 @@ class ExceptionConformanceTests {
                     TcpConnection
                         .connect(
                             Dial(harnessHost(), HarnessConfig.toxiproxyEchoPort),
-                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                            ClientTls.Plaintext,
+                            config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                         ).orReturn {
                             error("no connection: $it")
                         }
@@ -159,7 +161,8 @@ class ExceptionConformanceTests {
                     TcpConnection
                         .connect(
                             Dial(harnessHost(), HarnessConfig.toxiproxyEchoPort),
-                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                            ClientTls.Plaintext,
+                            config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                         ).orReturn {
                             error("no connection: $it")
                         }
@@ -240,7 +243,8 @@ class ExceptionConformanceTests {
                 TcpConnection
                     .connect(
                         Dial(harnessHost(), HarnessConfig.rstPort),
-                        TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")
                     }

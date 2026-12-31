@@ -49,14 +49,14 @@ class ConnectShapeAllocationTest {
                 val port = server.port.number
 
                 suspend fun block() {
-                    connectTcp(Dial(LOOPBACK, port)) {
+                    connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                         write { writeText("ping") }.orThrow()
                         readString(deadline = 5.seconds)
                     }.orReturn { fail("no connection: $it") }
                 }
 
                 suspend fun longLived() {
-                    val socket = standalone.connectTcp(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
+                    val socket = standalone.connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { fail("no connection: $it") }
                     socket.write { writeText("ping") }.orThrow()
                     socket.readString(deadline = 5.seconds)
                     socket.close()

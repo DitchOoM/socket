@@ -14,6 +14,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
@@ -64,9 +66,9 @@ open class TcpBurst {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { drain(this) } }
-            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
         }
         messages =
             Array(WRITERS * PER_WRITER) {

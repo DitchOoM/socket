@@ -28,6 +28,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.transport
@@ -76,7 +78,7 @@ class Http2ServerStopAcceptingTest {
         val bound = CompletableDeferred<Http2Server>()
         net.host("server.test") {
             launch {
-                val listener = net.bindTcp(owner, BindTo.anyAddress(Port(80))).fold({ it }, { fail("not bound: $it") })
+                val listener = net.bindTcp(owner, BindTo.anyAddress(Port(80)), ServerTls.Plaintext).fold({ it }, { fail("not bound: $it") })
                 val server =
                     ServedServer(
                         listener,
@@ -100,7 +102,7 @@ class Http2ServerStopAcceptingTest {
         val client =
             ConnectionScope(backgroundScope, config)
                 .connectHttp2(
-                    net.transport(Dial("server.test", 80), config),
+                    net.transport(Dial("server.test", 80), ClientTls.Plaintext, config = config),
                     Origin.Http("server.test"),
                     Http2Options.Default.withDispatcher(thread),
                 ).fold({ it }, { fail("no connection: $it") })

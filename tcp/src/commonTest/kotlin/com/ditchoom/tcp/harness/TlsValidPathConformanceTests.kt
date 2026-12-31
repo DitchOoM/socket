@@ -70,12 +70,12 @@ class TlsValidPathConformanceTests {
             val response =
                 connectTcp(
                     Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                    (
+                    TlsConfig.Default,
+                    config = (
                         TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(5.seconds)
                     ),
-                    tls = TlsConfig.Default,
                 ) {
                     val socket = this
                     socket
@@ -115,12 +115,12 @@ class TlsValidPathConformanceTests {
             if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 socket
@@ -158,12 +158,12 @@ class TlsValidPathConformanceTests {
             val response1 =
                 connectTcp(
                     Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                    (
+                    TlsConfig.Default,
+                    config = (
                         TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(5.seconds)
                     ),
-                    tls = TlsConfig.Default,
                 ) {
                     val socket = this
                     socket.write { writeText(request) }.orThrow()
@@ -174,12 +174,12 @@ class TlsValidPathConformanceTests {
             val response2 =
                 connectTcp(
                     Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                    (
+                    TlsConfig.Default,
+                    config = (
                         TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(5.seconds)
                     ),
-                    tls = TlsConfig.Default,
                 ) {
                     val socket = this
                     socket.write { writeText(request) }.orThrow()
@@ -218,12 +218,12 @@ class TlsValidPathConformanceTests {
             if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 socket
@@ -272,12 +272,12 @@ class TlsValidPathConformanceTests {
             if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsTls13Port),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 socket
@@ -308,12 +308,12 @@ class TlsValidPathConformanceTests {
                         async {
                             connectTcp(
                                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                                (
+                                TlsConfig.Default,
+                                config = (
                                     TransportConfig.Default.leaked().withConnectTimeout(
                                         5.seconds,
                                     )
                                 ),
-                                tls = TlsConfig.Default,
                             ) {
                                 val socket = this
                                 socket
@@ -356,12 +356,12 @@ class TlsValidPathConformanceTests {
             if (!requireHarness(TlsValidPathConformanceTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 socket
@@ -430,12 +430,12 @@ class TlsValidPathConformanceTests {
 
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "first connection should be open")
@@ -446,12 +446,12 @@ class TlsValidPathConformanceTests {
 
             connectTcp(
                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "reconnection should be open")

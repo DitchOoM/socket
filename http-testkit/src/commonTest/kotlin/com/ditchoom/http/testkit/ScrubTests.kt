@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.testkit.RecordingSource
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.app.AppFiles
 import com.ditchoom.testkit.app.AppRecorded
 import com.ditchoom.testkit.app.AppRun
@@ -96,7 +97,7 @@ private suspend fun AppRun.shop(
     bearer: String = BEARER,
 ) {
     val owner = ConnectionScope(backgroundScope, config)
-    val http = owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings)
+    val http = owner.http(transport(ShopOrigin.dial, ClientTls.Plaintext), ShopOrigin, settings = httpSettings)
     val _ =
         http
             .call(Route(Method.Get, ReplaySafety.Safe)) {

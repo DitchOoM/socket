@@ -41,7 +41,7 @@ The simplest use: connect, write, read, close. The block scope handles cleanup:
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val response: Outcome<String, Failure> =
-    connectTcp(Dial("api.example.com", 443), tls = tlsConfig) {
+    connectTcp(Dial("api.example.com", 443), tlsConfig) {
         write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
@@ -62,7 +62,7 @@ For connections that stay open (event streams, pub/sub, log tailing), use `readE
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
+    connectTcp(Dial("broker.example.com", 8883), tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -78,7 +78,7 @@ Wrap the connection in a cold Flow. The socket opens when collection starts and 
 fun streamEvents(host: String): Flow<String> =
     flow {
         val tlsConfig = TlsConfig.Default
-        connectTcp(Dial(host, 8883), tls = tlsConfig) {
+        connectTcp(Dial(host, 8883), tlsConfig) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -122,7 +122,7 @@ Read and write simultaneously using coroutines. A write may be called from many 
 
 ```kotlin given="host: String, port: Int, commands: ReceiveChannel<String>"
 val tlsConfig = TlsConfig.Default
-connectTcp(Dial(host, port), tls = tlsConfig) {
+connectTcp(Dial(host, port), tlsConfig) {
     coroutineScope {
         // Writer: send commands
         launch {
@@ -221,7 +221,7 @@ unpack with a `StreamingDecompressor`, which hands you the text piece by piece, 
 Process millions of records with backpressure. While a read block runs, nothing more is read, so a slow consumer slows the sender instead of filling memory:
 
 ```kotlin given="host: String, port: Int"
-connectTcp(Dial(host, port)) {
+connectTcp(Dial(host, port), TlsConfig.Default) {
     readEach { process(readString()) }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -233,7 +233,7 @@ Your protocol runs over datagrams, or you carry the bytes yourself? See [Writing
 The same APIs work for servers:
 
 ```kotlin
-bindTcp(BindTo.anyAddress(Port(9000))) {
+bindTcp(BindTo.anyAddress(Port(9000)), ServerTls.Plaintext) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }
@@ -248,7 +248,7 @@ The key value of this stack is what you **don't** have to write:
 |---------|---------------------|---------------------|
 | **Platform I/O** | Separate implementations for NIO, NWConnection, epoll, net.Socket | One `connectTcp()` call |
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `connectQuic()` call — quiche everywhere |
-| **TLS** | Configure SSLEngine, SecureTransport, BoringSSL, and Node tls module separately | `connectTcp(dial, tls = TlsConfig.Default)` |
+| **TLS** | Configure SSLEngine, SecureTransport, BoringSSL, and Node tls module separately | `connectTcp(dial, TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
 | **Memory** | Manual pool management or GC pressure | `BufferPool.io`, lent to every read |
 | **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |

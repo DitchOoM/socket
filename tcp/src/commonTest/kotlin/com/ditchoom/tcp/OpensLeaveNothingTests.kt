@@ -53,7 +53,7 @@ class OpensLeaveNothingTests {
     ): Int =
         cancelledAtEveryStep { on ->
             val net = FakeNetwork(this, dispatcher = on)
-            net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { readEach { } } } } }
+            net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext) { serve { readEach { } } } } }
             net.path(oneWay = GAP)
             object : OpenCase<Outcome<TcpConnection, Failure>> {
                 override suspend fun open() = net.dial(Dial("server", 80), config.withEndWork(on))
@@ -72,21 +72,21 @@ class OpensLeaveNothingTests {
     @Test
     fun aSocket() =
         runTest {
-            val steps = steps(TransportConfig.Default) { to, config -> connect(to, config) }
+            val steps = steps(TransportConfig.Default) { to, config -> connect(to, ClientTls.Plaintext, config = config) }
             assertTrue(steps > 1, "$steps steps")
         }
 
     @Test
     fun aSocketOfAnObservedDial() =
         runTest {
-            val steps = steps(observed) { to, config -> connect(to, config) }
+            val steps = steps(observed) { to, config -> connect(to, ClientTls.Plaintext, config = config) }
             assertTrue(steps > 1, "$steps steps")
         }
 
     @Test
     fun aSocketThroughAnInterceptorThatDialsAgain() =
         runTest {
-            val steps = steps(intercepted) { to, config -> connect(to, config) }
+            val steps = steps(intercepted) { to, config -> connect(to, ClientTls.Plaintext, config = config) }
             assertTrue(steps > 4, "$steps steps")
         }
 
@@ -95,7 +95,7 @@ class OpensLeaveNothingTests {
         runTest {
             val steps =
                 steps(observed.withInterceptor(DialsAgain)) { to, config ->
-                    connectTcp(ConnectionScope(CoroutineScope(SupervisorJob())), to, config)
+                    connectTcp(ConnectionScope(CoroutineScope(SupervisorJob())), to, ClientTls.Plaintext, config = config)
                 }
             assertTrue(steps > 4, "$steps steps")
         }

@@ -135,7 +135,14 @@ class CloseWriteAfterWaitingWritesTests {
     ): TcpConnection {
         val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
         val dial = Dial(LOOPBACK_V4, port)
-        val made = if (tls == null) TcpConnection.connect(dial, config) else TcpConnection.connect(dial, config, tls = tls)
+        val made =
+            if (tls ==
+                null
+            ) {
+                TcpConnection.connect(dial, ClientTls.Plaintext, config = config)
+            } else {
+                TcpConnection.connect(dial, tls, config = config)
+            }
         return made.orReturn { error("no connection: $it") }
     }
 

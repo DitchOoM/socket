@@ -24,6 +24,7 @@ import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.testkit.view
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.TransportConfig
@@ -51,7 +52,7 @@ internal class H2TestServer(
     private val bound = CompletableDeferred<Int>()
     private val serving: Job =
         scope.launch {
-            bindTcp(BindTo.Ephemeral) {
+            bindTcp(BindTo.Ephemeral, ServerTls.Plaintext) {
                 bound.complete(port.number)
                 serve {
                     val session = Session(Echo(settings), replaying)

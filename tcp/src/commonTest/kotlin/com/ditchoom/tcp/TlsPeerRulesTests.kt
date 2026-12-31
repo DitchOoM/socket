@@ -60,8 +60,8 @@ class TlsPeerRulesTests {
                         TcpConnection
                             .connect(
                                 Dial(host, port),
-                                config,
-                                tls = TlsConfig.Insecure,
+                                TlsConfig.Insecure,
+                                config = config,
                             ).orReturn { error("no connection: $it") }
                     try {
                         assertEquals<Any?>(End.PeerFinished, client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { it }))
@@ -90,8 +90,8 @@ class TlsPeerRulesTests {
                         TcpConnection
                             .connect(
                                 Dial("127.0.0.1", port),
-                                config,
-                                tls = TlsConfig.Insecure,
+                                TlsConfig.Insecure,
+                                config = config,
                             ).orReturn { error("no connection: $it") }
                     client.writeAll(BufferFactory.Default.wrap("hi".encodeToByteArray()))
                     val read = client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { "ended" })
@@ -121,7 +121,7 @@ class TlsPeerRulesTests {
                 val dialing =
                     launch(
                         Dispatchers.Default,
-                    ) { TcpConnection.connect(Dial("127.0.0.1", listener.port.number), config, tls = TlsConfig.Insecure) }
+                    ) { TcpConnection.connect(Dial("127.0.0.1", listener.port.number), TlsConfig.Insecure, config = config) }
                 val offered = versionsOf(heard.await())
                 dialing.join()
                 serving.cancelAndJoin()
@@ -162,7 +162,13 @@ class TlsPeerRulesTests {
             launch(Dispatchers.Default) {
                 listener.serve {
                     val front = this
-                    val back = TcpConnection.connect(Dial("127.0.0.1", upstream), config).orReturn { error("no server: $it") }
+                    val back =
+                        TcpConnection
+                            .connect(
+                                Dial("127.0.0.1", upstream),
+                                ClientTls.Plaintext,
+                                config = config,
+                            ).orReturn { error("no server: $it") }
                     var all = ByteArray(0)
                     try {
                         coroutineScope {

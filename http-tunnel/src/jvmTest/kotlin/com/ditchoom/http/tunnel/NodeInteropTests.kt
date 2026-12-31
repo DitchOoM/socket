@@ -11,6 +11,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.TransportConfig
@@ -61,7 +62,8 @@ class NodeInteropTests {
         server?.waitFor(10, TimeUnit.SECONDS)
     }
 
-    private fun transport(port: Int) = TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.leaked())
+    private fun transport(port: Int) =
+        TcpConnection.transport(Dial("127.0.0.1", port), ClientTls.Plaintext, config = TransportConfig.Default.leaked())
 
     @Test
     fun anHttp1UpgradeAgainstNodeOpensATunnelThatEchoes() =

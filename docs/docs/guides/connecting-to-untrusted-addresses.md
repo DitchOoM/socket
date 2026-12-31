@@ -10,7 +10,7 @@ dial check decides about the address that is really dialled, right before the di
 
 ```kotlin
 val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
-connectTcp(Dial("169.254.169.254", 80), config) { }.fold(
+connectTcp(Dial("169.254.169.254", 80), ClientTls.Plaintext, config = config) { }.fold(
     { println("connected") },
     { why -> println(why) }, // NotOpened.NotAllowed.DialRefused, with DialRefusal.NotPublic(LinkLocal)
 )

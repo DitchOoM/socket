@@ -98,7 +98,7 @@ class SimpleSocketTests {
                 }
             repeat(clientCount) { index ->
                 net
-                    .connectTcp(Dial(FAKE_SERVER, server.port())) {
+                    .connectTcp(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext) {
                         val clientToServer = this
                         clientToServer.write { writeText(index.toString()) }.orThrow()
                         val read = clientToServer.readString()

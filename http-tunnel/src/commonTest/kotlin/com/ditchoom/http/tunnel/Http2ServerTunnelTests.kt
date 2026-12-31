@@ -45,6 +45,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -118,7 +119,12 @@ class Http2ServerTunnelTests {
                     onRequest = handler,
                 ).fold({ it }, { fail("bind failed: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default.leaked())
+        val transport =
+            TcpConnection.transport(
+                Dial("127.0.0.1", server.port),
+                ClientTls.Plaintext,
+                config = TransportConfig.Default.leaked(),
+            )
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
         return Rig(owner, server, Http2Tunnels(transport, scope, client), scope, request)
@@ -340,7 +346,12 @@ class Http2ServerTunnelTests {
                     acceptTunnel().fold({ fail("accepted a plain request") }, { why.complete(it) })
                     respond(ResponseHead(Status.NoContent, HttpVersion.Http2, Fields.Empty))
                 }
-            val transport = TcpConnection.transport(Dial("127.0.0.1", rig.server.port), TransportConfig.Default.leaked())
+            val transport =
+                TcpConnection.transport(
+                    Dial("127.0.0.1", rig.server.port),
+                    ClientTls.Plaintext,
+                    config = TransportConfig.Default.leaked(),
+                )
             val client = rig.owner.connectHttp2(transport, Origin.Http("127.0.0.1", rig.server.port)).fold({ it }, { fail("$it") })
             val head = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
             val response =

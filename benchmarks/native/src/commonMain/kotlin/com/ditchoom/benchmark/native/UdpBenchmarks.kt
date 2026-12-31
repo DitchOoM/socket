@@ -2,6 +2,8 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.address.BindTo
@@ -118,9 +120,9 @@ internal class TcpUdpMixed(
     private val udp = UdpPair(size, host)
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.at(IpAddress(host), LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp(Dial(host, server.port)).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial(host, server.port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()

@@ -31,6 +31,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -82,7 +83,7 @@ class Http2ServerLoopbackTest {
             owner
                 .bindHttp2(Http2Security.Cleartext, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), onRequest = onRequest)
                 .value()
-        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = TransportConfig.Default)
         val client = owner.connectHttp2(transport, Origin.Http("127.0.0.1", server.port)).value()
         return Rig(owner, server, client)
     }

@@ -44,6 +44,7 @@ import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.tcp.Reach
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
@@ -96,7 +97,7 @@ internal sealed interface ScriptNet {
             answer: suspend TcpConnection.() -> Unit,
         ): Origin.Http {
             net.host("script.test") {
-                launch { net.bindTcp(BindTo.anyAddress(Port(8080)), config) { serve { answer() } }.let { } }
+                launch { net.bindTcp(BindTo.anyAddress(Port(8080)), ServerTls.Plaintext, config = config) { serve { answer() } }.let { } }
             }
             return Origin.Http("script.test", 8080)
         }
@@ -114,7 +115,7 @@ internal sealed interface ScriptNet {
         ): Origin.Http {
             val listener =
                 owner
-                    .bindTcp(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config = owner.config)
+                    .bindTcp(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ServerTls.Plaintext, config = owner.config)
                     .fold({ it }, { error("no server: $it") })
             scope.launch { listener.serve { answer() } }
             return Origin.Http("127.0.0.1", listener.port.number)

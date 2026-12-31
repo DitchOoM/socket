@@ -19,6 +19,8 @@ import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -58,7 +60,7 @@ class Http2ServerBoundsContractTest {
             net.host("server.test") {
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(80)), config) {
+                        .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = config) {
                             serve {
                                 ConnectionScope(test.backgroundScope, config)
                                     .serveHttp2(transport(config), served) { onRequest() }
@@ -72,8 +74,11 @@ class Http2ServerBoundsContractTest {
                 Http2Options.Default.withDispatcher(pump).withSettings(H2Settings.Default.withStreamWindow(64.KiB))
             val connection =
                 owner
-                    .connectHttp2(net.transport(Dial("server.test", 80), config), Origin.Http("server.test"), options)
-                    .fold({ it }, { fail("connect failed: $it") })
+                    .connectHttp2(
+                        net.transport(Dial("server.test", 80), ClientTls.Plaintext, config = config),
+                        Origin.Http("server.test"),
+                        options,
+                    ).fold({ it }, { fail("connect failed: $it") })
             return Http2ServerContractTest.Client(connection).block()
         }
     }

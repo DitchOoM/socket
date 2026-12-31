@@ -21,6 +21,7 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -62,7 +63,7 @@ class GeneratedResultTest {
 
     private fun client(settings: HttpSettings) =
         owner.http(
-            TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
+            TcpConnection.transport(Dial("127.0.0.1", server.address.port), ClientTls.Plaintext, config = TransportConfig.Default),
             Origin.Http("127.0.0.1", server.address.port),
             BufferFactory.managed(),
             settings,

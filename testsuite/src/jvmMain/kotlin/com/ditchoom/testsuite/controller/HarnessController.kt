@@ -8,6 +8,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testsuite.harness.readText
@@ -107,7 +108,7 @@ object HarnessController {
         port: Int,
     ) {
         val manifest = manifestJson()
-        bindTcp(BindTo.at(IpAddress(bindHost), LocalPort.At(Port(port)))) {
+        bindTcp(BindTo.at(IpAddress(bindHost), LocalPort.At(Port(port))), ServerTls.Plaintext) {
             println("[HarnessController] listening on $bindHost:${this.port}")
             // A connection's failure (client hangup, malformed request, read timeout) ends only that connection.
             serve { handle(this, manifest) }

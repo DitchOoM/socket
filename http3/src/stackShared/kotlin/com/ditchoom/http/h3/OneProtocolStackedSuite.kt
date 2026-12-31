@@ -38,6 +38,8 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
@@ -68,11 +70,18 @@ abstract class OneProtocolStackedSuite : Http3LoopbackHarness() {
     fun overTcp() =
         speaks { protocol ->
             val server =
-                TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
-                    fail("not bound: $it")
-                }
+                TcpListener
+                    .bind(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        ServerTls.Plaintext,
+                        config = TransportConfig.Default,
+                    ).orReturn {
+                        fail("not bound: $it")
+                    }
             val serving = launch { server.serve { sums(protocol.served) } }
-            protocol.on(TcpConnection.transport(Dial("127.0.0.1", server.port.number), TransportConfig.Default))
+            protocol.on(
+                TcpConnection.transport(Dial("127.0.0.1", server.port.number), ClientTls.Plaintext, config = TransportConfig.Default),
+            )
             server.stopAccepting()
             serving.cancelAndJoin()
         }

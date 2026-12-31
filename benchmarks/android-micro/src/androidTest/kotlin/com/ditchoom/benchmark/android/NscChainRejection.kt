@@ -64,9 +64,9 @@ class NscChainRejection {
         runBlocking {
             connectTcp(
                 Dial(CompareTarget.NAME, target!!.port),
-                target.config(),
-                tls = target.tlsFor(ApplicationProtocol("http/1.1")),
+                target.tlsFor(ApplicationProtocol("http/1.1")),
                 options = target.options,
+                config = target.config(),
             ) {
             }.orReturn {
                 error("no connection: $it")
@@ -82,9 +82,9 @@ class NscChainRejection {
             runBlocking {
                 connectTcp(
                     Dial(CompareTarget.NAME, target!!.port),
-                    target.config(),
-                    tls = target.tlsFor(ApplicationProtocol("http/1.1")),
+                    target.tlsFor(ApplicationProtocol("http/1.1")),
                     options = target.options,
+                    config = target.config(),
                 ) {
                 }.fold({ null }, { it })
             }
@@ -104,9 +104,9 @@ class NscChainRejection {
             owner.http(
                 TcpConnection.transport(
                     Dial(CompareTarget.NAME, target!!.port),
-                    target.config(),
-                    tls = target.tlsFor(ApplicationProtocol("http/1.1")),
+                    target.tlsFor(ApplicationProtocol("http/1.1")),
                     options = target.options,
+                    config = target.config(),
                 ),
                 Origin.Http(CompareTarget.NAME, target.port),
                 BufferFactory.Default,

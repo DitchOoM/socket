@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.runTestNoTimeSkipping
@@ -67,7 +68,10 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
+            val client =
+                TcpConnection.connect(Dial("localhost", peer.port), ClientTls.Plaintext, config = boundedConfig()).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 val outcome = client.readOutcome(deadline, watchdog)
                 assertTrue(
@@ -94,7 +98,10 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
+            val client =
+                TcpConnection.connect(Dial("localhost", peer.port), ClientTls.Plaintext, config = boundedConfig()).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 // First read times out (peer is silent).
                 val first = client.readOutcome(deadline, watchdog)
@@ -137,10 +144,12 @@ class ReadTimeoutContractTests {
                 TcpConnection
                     .connect(
                         Dial("localhost", peer.port),
-                        TransportConfig.Default
-                            .leaked()
-                            .withReadPolicy(Deadline.UntilClosed)
-                            .withConnectTimeout(5.seconds),
+                        ClientTls.Plaintext,
+                        config =
+                            TransportConfig.Default
+                                .leaked()
+                                .withReadPolicy(Deadline.UntilClosed)
+                                .withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")
                     }
@@ -169,7 +178,10 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
+            val client =
+                TcpConnection.connect(Dial("localhost", peer.port), ClientTls.Plaintext, config = boundedConfig()).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 val enclosing =
                     runCatching {
@@ -200,7 +212,10 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
+            val client =
+                TcpConnection.connect(Dial("localhost", peer.port), ClientTls.Plaintext, config = boundedConfig()).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 val first = client.readOutcome(deadline, watchdog)
                 assertTrue(first is ReadOutcome.Threw, "precondition: first read should time out; got $first")

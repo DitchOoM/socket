@@ -13,6 +13,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
@@ -46,11 +48,16 @@ class AndroidTcpLoopback(
     val clients: List<TcpConnection>
 
     init {
-        server = runBlocking { tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") } }
+        server =
+            runBlocking { tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") } }
         serverScope.launch { server.serve { serve(this) } }
         val port = server.port.number
         this.clients =
-            runBlocking { List(clients) { tcpOwner.connectTcp(Dial("127.0.0.1", port)).orReturn { error("no connection: $it") } } }
+            runBlocking {
+                List(
+                    clients,
+                ) { tcpOwner.connectTcp(Dial("127.0.0.1", port), ClientTls.Plaintext).orReturn { error("no connection: $it") } }
+            }
     }
 
     private suspend fun serve(peer: TcpConnection) {

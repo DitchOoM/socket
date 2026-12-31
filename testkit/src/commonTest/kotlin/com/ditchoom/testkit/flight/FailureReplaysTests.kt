@@ -12,6 +12,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -33,7 +35,7 @@ class FailureReplaysTests {
         val bound = CompletableDeferred<Unit>()
         net.host("replay.test") {
             launch {
-                net.bindTcp(BindTo.anyAddress(Port(9100)), config) {
+                net.bindTcp(BindTo.anyAddress(Port(9100)), ServerTls.Plaintext, config = config) {
                     bound.complete(Unit)
                     serve {
                         readEach {
@@ -47,7 +49,7 @@ class FailureReplaysTests {
             }
         }
         bound.await()
-        net.connectTcp(Dial("replay.test", 9100), config) {
+        net.connectTcp(Dial("replay.test", 9100), ClientTls.Plaintext, config = config) {
             val ping = BufferFactory.Default.allocate(8.bytes)
             ping.writeText("ping")
             ping.resetForRead()
@@ -111,7 +113,7 @@ class FailureReplaysTests {
                 val accepted = CompletableDeferred<String?>()
                 net.host("types.test") {
                     launch {
-                        net.bindTcp(BindTo.anyAddress(Port(9101)), config) {
+                        net.bindTcp(BindTo.anyAddress(Port(9101)), ServerTls.Plaintext, config = config) {
                             bound.complete(Unit)
                             serve {
                                 accepted.complete(this::class.simpleName)
@@ -121,7 +123,7 @@ class FailureReplaysTests {
                     }
                 }
                 bound.await()
-                net.connectTcp(Dial("types.test", 9101), config) {
+                net.connectTcp(Dial("types.test", 9101), ClientTls.Plaintext, config = config) {
                     seen += this::class.simpleName
                     assertTrue(this is FakeTcpConnection, "the dialled connection is the testkit's own")
                     val one = BufferFactory.Default.allocate(1.bytes)

@@ -129,8 +129,8 @@ class TlsWritesAfterThePeersCloseTests {
                     TcpConnection
                         .connect(
                             dial,
-                            TransportConfig.Default,
                             TlsConfig.Insecure,
+                            config = TransportConfig.Default,
                         ).orReturn { error("$version: $it") }
                 try {
                     val read = connection.read(Deadline.UntilClosed) { error("the server sends nothing") }

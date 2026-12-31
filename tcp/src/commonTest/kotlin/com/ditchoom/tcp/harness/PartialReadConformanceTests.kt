@@ -6,6 +6,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.requireHarness
@@ -69,7 +70,8 @@ class PartialReadConformanceTests {
                 val accumulated = ByteArray(sentBytes.size)
                 connectTcp(
                     Dial(harnessHost(), HarnessConfig.toxiproxyEchoPort),
-                    TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                    ClientTls.Plaintext,
+                    config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                 ) {
                     val socket = this
                     socket.write(Deadline.Within(2.seconds)) { writeText(sent) }.orThrow()

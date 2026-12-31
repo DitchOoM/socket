@@ -19,6 +19,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
@@ -112,7 +114,7 @@ internal class UnreadUploads(
         net.host("server.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), config) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = config) {
                         serve {
                             ConnectionScope(test.backgroundScope, config)
                                 .serveHttp2(transport(config), options) { answers() }
@@ -122,7 +124,13 @@ internal class UnreadUploads(
             }
         }
         test.runCurrent()
-        val client = net.connect(Dial("server.test", 80), net.config()).fold({ it }, { throw AssertionError("$it") })
+        val client =
+            net
+                .connect(
+                    Dial("server.test", 80),
+                    ClientTls.Plaintext,
+                    config = net.config(),
+                ).fold({ it }, { throw AssertionError("$it") })
         test.backgroundScope.launch { client.readEach { while (remaining > 0) said.next(readByte().toInt() and 0xFF) }.let { } }
         client.sends(PREFACE.encodeToByteArray() + frame(Http2Peer.SETTINGS, 0) + frame(Http2Peer.SETTINGS, Http2Peer.ACK))
         before.complete(memory.heldBytes)

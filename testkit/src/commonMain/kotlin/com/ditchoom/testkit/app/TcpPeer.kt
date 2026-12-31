@@ -16,6 +16,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.tcp.ConnectAnswer
 import com.ditchoom.tcp.ConnectionEnd
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
@@ -158,7 +159,7 @@ class TcpPeer private constructor(
         run.net.host(host) {
             launch {
                 val _ =
-                    run.net.bindTcp(BindTo.anyAddress(Port(port)), run.config) {
+                    run.net.bindTcp(BindTo.anyAddress(Port(port)), ServerTls.Plaintext, config = run.config) {
                         serve {
                             val number = taken.value + 1
                             taken.value = number

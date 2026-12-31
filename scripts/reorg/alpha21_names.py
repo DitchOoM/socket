@@ -152,14 +152,14 @@ def a12_with_replay(text, path, say):
 
 
 def tcp_group(names):
-    return c.tcp_calls(("connectTcp", "bindTcp"), "A2" in names, "A3" in names, "A4" in names)
+    return c.tcp_calls(("connectTcp", "bindTcp", "connect", "bind"), "A2" in names, "A3" in names, "A4" in names)
 
 
 def transport_group(names):
     return c.tcp_calls(("transport",), True, True, True)
 
 
-k.register("A2", None, False, "connectTcp, bindTcp without TLS: ClientTls.Plaintext / ServerTls.Plaintext written out, second; the others by name", group="tcp", builder=tcp_group)
+k.register("A2", None, False, "connectTcp, bindTcp (and TcpConnection.connect, TcpListener.bind) without TLS: ClientTls.Plaintext / ServerTls.Plaintext written out, second; the others by name", group="tcp", builder=tcp_group)
 k.register("A3", None, False, "connectTcp, bindTcp with tls = (or tls by position) beside arguments by position: tls goes second, the others by name", group="tcp", builder=tcp_group)
 k.register("A4", None, False, "connectTcp, bindTcp: config (and the others) by position get their names", group="tcp", builder=tcp_group)
 k.register("A5", None, False, "TcpConnection.transport(to, config, tls, options): the same as A2, A3 and A4 together", group="transport", builder=transport_group)

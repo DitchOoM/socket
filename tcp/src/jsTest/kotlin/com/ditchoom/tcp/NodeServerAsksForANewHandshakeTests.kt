@@ -53,8 +53,8 @@ class NodeServerAsksForANewHandshakeTests {
                         TcpConnection
                             .connect(
                                 Dial("127.0.0.1", port),
-                                TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
-                                tls = TlsConfig.Insecure,
+                                TlsConfig.Insecure,
+                                config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                             ).orReturn { error("no connection: $it") }
                     var text = ""
                     val end: Any =

@@ -209,7 +209,13 @@ class RetainedMemoryTest {
 
             suspend fun open(count: Int) {
                 repeat(count) {
-                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config, clientTls).orReturn { fail("no connection: $it") }
+                    val socket =
+                        TcpConnection
+                            .connect(
+                                Dial("127.0.0.1", port),
+                                clientTls,
+                                config = config,
+                            ).orReturn { fail("no connection: $it") }
                     socket.write { writeText("x") }.orThrow()
                     assertEquals("x", socket.readString(deadline = 30.seconds))
                     held += socket
@@ -220,7 +226,13 @@ class RetainedMemoryTest {
                 // The first connections pay for loops, pools and class loading; they are closed before the baseline.
                 val warm = ArrayList<TcpConnection>()
                 repeat(WARM_UP) {
-                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config, clientTls).orReturn { fail("no connection: $it") }
+                    val socket =
+                        TcpConnection
+                            .connect(
+                                Dial("127.0.0.1", port),
+                                clientTls,
+                                config = config,
+                            ).orReturn { fail("no connection: $it") }
                     socket.write { writeText("x") }.orThrow()
                     socket.readString(deadline = 30.seconds)
                     warm += socket
@@ -264,7 +276,7 @@ class RetainedMemoryTest {
                         running +=
                             scope.launch {
                                 val session = Session(machines, Limits.Default, Reconnect.Never)
-                                val ended = session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), config, clientTls))
+                                val ended = session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), clientTls, config = config))
                                 machines.came.send(Came.Ended(ended.toString()))
                             }
                     }
@@ -320,9 +332,9 @@ class RetainedMemoryTest {
             TcpListener
                 .bind(
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                    config,
-                    (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                     serverTls,
+                    config = config,
+                    backlog = (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                 ).orReturn {
                     fail("not bound: $it")
                 }

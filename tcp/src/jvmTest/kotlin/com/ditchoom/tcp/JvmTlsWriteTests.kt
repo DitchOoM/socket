@@ -174,9 +174,10 @@ open class JvmTlsWriteTests {
         suspend fun connectClient(writes: suspend (TcpConnection) -> Unit) =
             connectTcp(
                 Dial(LOOPBACK, port),
-                TransportConfig.Default
-                    .leaked(),
-                tls = TlsConfig.Insecure,
+                TlsConfig.Insecure,
+                config =
+                    TransportConfig.Default
+                        .leaked(),
             ) {
                 val socket = this
                 writes(socket)

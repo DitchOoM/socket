@@ -34,8 +34,8 @@ class SniStrictHarnessTests {
             if (!requireHarness(SniStrictHarnessTests::class)) return@runTestNoTimeSkipping
             connectTcp(
                 Dial("localhost", HarnessConfig.tlsSniStrictPort),
-                TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
-                tls = TlsConfig.Default,
+                TlsConfig.Default,
+                config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
             ) {
                 write { writeText("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n") }.orThrow()
                 val text = readBuffer(5.seconds).let { it.readText(it.remaining()) }

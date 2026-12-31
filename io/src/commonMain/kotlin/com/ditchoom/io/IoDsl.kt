@@ -6,8 +6,8 @@ package com.ditchoom.io
  * not reachable without a label, so a call never lands on the wrong file or socket by accident.
  *
  * ```kotlin
- * connectTcp(Dial("a.example", 7000)) a@{
- *     connectTcp(Dial("b.example", 7000)) {
+ * connectTcp(Dial("a.example", 7000), TlsConfig.Default) a@{
+ *     connectTcp(Dial("b.example", 7000), TlsConfig.Default) {
  *         close()          // b, the innermost
  *         this@a.close()   // a, named on purpose
  *     }

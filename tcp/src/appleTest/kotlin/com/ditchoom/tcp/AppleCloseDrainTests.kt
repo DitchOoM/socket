@@ -99,7 +99,7 @@ class AppleCloseDrainTests {
         val accepting = async { listener.accept() }
         val client =
             TcpConnection
-                .connect(Dial("127.0.0.1", listener.port), config)
+                .connect(Dial("127.0.0.1", listener.port), ClientTls.Plaintext, config = config)
                 .orReturn { error("no connection: $it") }
         return client to withTimeout(HANG_GUARD) { accepting.await() }
     }
@@ -224,7 +224,7 @@ class AppleCloseDrainTests {
                 val clients =
                     List(CONNECTIONS) {
                         TcpConnection
-                            .connect(Dial("127.0.0.1", listener.port), steppedConfig(clock))
+                            .connect(Dial("127.0.0.1", listener.port), ClientTls.Plaintext, config = steppedConfig(clock))
                             .orReturn { error("no connection: $it") }
                     }
                 val peers = List(CONNECTIONS) { listener.accept() }
@@ -257,7 +257,7 @@ class AppleCloseDrainTests {
                 val clients =
                     List(SLOW_CONNECTIONS) {
                         TcpConnection
-                            .connect(Dial("127.0.0.1", listener.port), config)
+                            .connect(Dial("127.0.0.1", listener.port), ClientTls.Plaintext, config = config)
                             .orReturn { error("no connection: $it") }
                     }
                 val peers = List(SLOW_CONNECTIONS) { listener.accept() }

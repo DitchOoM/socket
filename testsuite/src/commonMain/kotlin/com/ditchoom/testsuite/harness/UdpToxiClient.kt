@@ -3,6 +3,7 @@ package com.ditchoom.testsuite.harness
 import com.ditchoom.address.Dial
 import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.FaultScheduleCodec
@@ -31,7 +32,7 @@ class UdpToxiClient(
     /** TCP probe of the control-API port (500 ms budget). `false` on any failure so callers skip, not fail. */
     suspend fun isAvailable(): Boolean =
         try {
-            connectTcp(Dial(host, apiPort), TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+            connectTcp(Dial(host, apiPort), ClientTls.Plaintext, config = TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
                 // immediate close — liveness probe only
             }.orReturn { error("no connection: $it") }
             true

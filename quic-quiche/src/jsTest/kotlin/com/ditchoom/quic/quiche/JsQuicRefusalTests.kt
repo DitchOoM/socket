@@ -17,6 +17,7 @@ import com.ditchoom.quic.fold
 import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OptionRefused
 import com.ditchoom.transport.connectionScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +34,7 @@ class JsQuicRefusalTests {
     fun aConnectIsRefusedAsAValue() =
         recordedTest {
             val why = connectQuic(Quiche, local, Alpn("test")) { }.fold({ fail("connected on JS") }, { it })
-            assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(assertIs<OptionRefused>(why).why).refusal)
         }
 
     @Test
@@ -48,13 +49,13 @@ class JsQuicRefusalTests {
                 ) { ran = true }
                     .fold({ fail("connected on JS") }, { it })
             assertFalse(ran)
-            assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(assertIs<OptionRefused>(why).why).refusal)
         }
 
     @Test
     fun aBindIsRefusedAsAValue() =
         recordedTest {
             val why = connectionScope { bindQuic(Quiche, BindTo.Ephemeral, Alpn("test"), tls) }.fold({ fail("bound on JS") }, { it })
-            assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
+            assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(assertIs<OptionRefused>(why).why).refusal)
         }
 }

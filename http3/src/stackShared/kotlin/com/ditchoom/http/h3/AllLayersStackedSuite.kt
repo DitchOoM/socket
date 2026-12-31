@@ -175,7 +175,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         clientTls: ClientTls = ClientTls.Plaintext,
     ): TcpConnection? {
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverConfig, tls = serverTls).fold({ it }, { why ->
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverTls, config = serverConfig).fold({ it }, { why ->
                 val reason = (why as? NotBound.BadSetup.TlsSetup)?.fault
                 if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return null
                 fail("not bound: $why")
@@ -184,7 +184,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         try {
             coroutineScope {
                 val serving = launch(Dispatchers.Default) { server.serve { echoOnce(this) } }
-                connectTcp(Dial("127.0.0.1", server.port), clientConfig, tls = clientTls) {
+                connectTcp(Dial("127.0.0.1", server.port), clientTls, config = clientConfig) {
                     client = this
                     write("hello".asBuffer()).orReturn { fail("not sent: $it") }
                     assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
@@ -200,9 +200,14 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
     /** An HTTP/1.1 GET through the [HttpOrigin] client over TCP, answered by a server that reads the request head and says `ok`. */
     private suspend fun http1Exchange(config: TransportConfig) {
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
-                fail("not bound: $it")
-            }
+            TcpListener
+                .bind(
+                    BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ServerTls.Plaintext,
+                    config = TransportConfig.Default,
+                ).orReturn {
+                    fail("not bound: $it")
+                }
         try {
             coroutineScope {
                 val serving =
@@ -218,7 +223,10 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                     }
                 val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
                 val http =
-                    owner.http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Origin.Http("127.0.0.1", server.port))
+                    owner.http(
+                        TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = config),
+                        Origin.Http("127.0.0.1", server.port),
+                    )
                 try {
                     val answer = http.call(Route(Method.Get, ReplaySafety.Safe)) { path("/") }.read(Bodies.Text)
                     assertEquals("ok", answer.orReturn { fail("no response: $it") })

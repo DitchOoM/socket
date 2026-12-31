@@ -9,6 +9,8 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connectTcp
@@ -26,7 +28,10 @@ abstract class TcpMainThreadSafetyScenarios {
     @Test
     fun serverBindAcceptAndClientRoundTrip() =
         runOnMainLike {
-            val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val server =
+                TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ServerTls.Plaintext).orReturn {
+                    error("not bound: $it")
+                }
             assertOnMainLike("TcpListener.bind")
             val served = CompletableDeferred<Unit>()
             val echo =
@@ -38,7 +43,7 @@ abstract class TcpMainThreadSafetyScenarios {
                         served.complete(Unit)
                     }
                 }
-            connectTcp(Dial("localhost", server.port)) {
+            connectTcp(Dial("localhost", server.port), ClientTls.Plaintext) {
                 val socket = this
                 assertOnMainLike("TcpConnection.connect")
                 socket.write { writeText("hello") }.getOrElse { error("not written: $it") }

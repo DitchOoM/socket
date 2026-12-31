@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.sansio.Limits
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
@@ -99,7 +100,7 @@ class AutobahnClientTest {
     private val quiet = System.getenv("AUTOBAHN_QUIET") == "1"
     private val audit = if (System.getenv("AUTOBAHN_AUDIT") == "1") Audit(TransportConfig.Default.bufferFactory) else null
     private val config = audit?.let { TransportConfig.Default.withBufferFactory(it) } ?: TransportConfig.Default
-    private val transport = TcpConnection.transport(Dial(host, 9001), config, options = TcpOptions.Default)
+    private val transport = TcpConnection.transport(Dial(host, 9001), ClientTls.Plaintext, options = TcpOptions.Default, config = config)
     private val compression =
         if (System.getenv("AUTOBAHN_COMPRESSION") == "off") {
             WsCompression.Off

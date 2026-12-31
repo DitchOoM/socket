@@ -74,7 +74,9 @@ class SocketTransportOnOsTests {
             val clock = HandClock()
             val closed =
                 async(Dispatchers.Default) {
-                    session.runOn(TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), clock.config().leaked()))
+                    session.runOn(
+                        TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), ClientTls.Plaintext, config = clock.config().leaked()),
+                    )
                 }
             assertEquals(Nanos(150_000_000L), clock.nextWait(), "the first wait is the plan's 150 ms")
             clock.advance(150.milliseconds)
@@ -109,7 +111,11 @@ class SocketTransportOnOsTests {
             // The two 60 s waits, if slept, would outlast this test's 60 s guard: nothing reads how long the run took.
             val closed =
                 session.runOn(
-                    TcpConnection.transport(Dial("127.0.0.1", REFUSED_PORT), TransportConfig.Default.leaked().withRedialHints(hints)),
+                    TcpConnection.transport(
+                        Dial("127.0.0.1", REFUSED_PORT),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withRedialHints(hints),
+                    ),
                 )
             assertTrue(waits >= 2, "each wait between the three dials went to the config's hints: $waits")
             assertIs<NotOpened>(closed.last, "was ${closed.last}")
@@ -133,7 +139,15 @@ class SocketTransportOnOsTests {
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                ) {
+                    session.runOn(
+                        TcpConnection.transport(
+                            Dial("127.0.0.1", server.port()),
+                            ClientTls.Plaintext,
+                            config = TransportConfig.Default.leaked(),
+                        ),
+                    )
+                }
             var expected = 0L
             var stalled = false
             val inFlight = ArrayDeque<Send>()
@@ -170,7 +184,11 @@ class SocketTransportOnOsTests {
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), clock.config().leaked())) }
+                ) {
+                    session.runOn(
+                        TcpConnection.transport(Dial("127.0.0.1", server.port()), ClientTls.Plaintext, config = clock.config().leaked()),
+                    )
+                }
             session.send(frames, body("wake"))
             // The flush is not run before the instant it asked for: the pump sleeps on the config's clock, which only the test moves.
             assertEquals(Nanos(50_000_000L), clock.nextWait(), "the machine asked to wake in 50 ms")
@@ -187,7 +205,10 @@ class SocketTransportOnOsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = serve { client -> client.awaitEnd() }
             val observed = TransportConfig.Default.leaked().observe(AllLayers.Info, Observer { })
-            val client = TcpConnection.connect(Dial("127.0.0.1", server.port()), observed).orReturn { error("no connection: $it") }
+            val client =
+                TcpConnection.connect(Dial("127.0.0.1", server.port()), ClientTls.Plaintext, config = observed).orReturn {
+                    error("no connection: $it")
+                }
             ByteStreamLink(client).writeAll(listOf("head ".toReadBuffer(), "body".toReadBuffer()), MustBeWritten)
             val counted = assertIs<LinkStats.Counted>(client.stats())
             client.close()

@@ -114,22 +114,34 @@ internal class Growth private constructor(
  * Runs [operations] of a kind once for what they make for good (queues, pools, caches), then in [WINDOWS] windows, and answers the window
  * that left the least alive. What each operation leaves is in every window; what another thread was late to let go of, or made once, is
  * not. [run] returns when its operations are over, their completions included.
+ *
+ * A window that seems to keep something is asked again with [MORE] times the operations: what each operation leaves is then left [MORE] times,
+ * and the process's own is not. (CI's iOS 26.2 simulator, run 52952811095: 10.6 B an echo in 4,000, where a block is 16; none on macOS and iOS 26.5.)
  */
 internal inline fun growthOf(
     operations: Int,
     run: (Int) -> Unit,
 ): Growth {
     run(operations)
-    var from = LiveMemory.settled()
+    var each = operations
     var least = Growth.Unbounded
-    repeat(WINDOWS) {
-        run(operations)
-        val to = LiveMemory.settled()
-        least = minOf(least, Growth(operations, from, to))
-        from = to
+    repeat(2) {
+        var from = LiveMemory.settled()
+        least = Growth.Unbounded
+        repeat(WINDOWS) {
+            run(each)
+            val to = LiveMemory.settled()
+            least = minOf(least, Growth(each, from, to))
+            from = to
+        }
+        if (least.nothingKept) return least
+        println("[live memory] asked again with $MORE times the operations: $least")
+        each = operations * MORE
     }
     return least
 }
+
+internal const val MORE = 4
 
 internal const val WINDOWS = 3
 

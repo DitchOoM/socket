@@ -232,9 +232,9 @@ internal class OursH1Client(
         owner.http(
             TcpConnection.transport(
                 Dial(CompareTarget.NAME, target.port),
-                target.config(),
                 target.tlsFor(ApplicationProtocol("http/1.1")),
-                target.options,
+                options = target.options,
+                config = target.config(),
             ),
             Origin.Http(CompareTarget.NAME, target.port),
             BufferFactory.Default,
@@ -342,9 +342,9 @@ internal class OursH2Client(
             session.runOn(
                 TcpConnection.transport(
                     Dial(CompareTarget.NAME, target.port),
-                    target.config(),
                     target.tlsFor(ApplicationProtocol("h2")),
-                    target.options,
+                    options = target.options,
+                    config = target.config(),
                 ),
             )
         }

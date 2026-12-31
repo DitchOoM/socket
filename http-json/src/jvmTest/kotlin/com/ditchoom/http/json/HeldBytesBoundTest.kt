@@ -11,6 +11,7 @@ import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.io.readEach
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
@@ -89,8 +90,9 @@ class HeldBytesBoundTest {
             owner.http(
                 TcpConnection.transport(
                     Dial("127.0.0.1", server.localPort),
-                    config,
+                    ClientTls.Plaintext,
                     options = TcpOptions.Default.withReceiveBuffer(KERNEL_BUFFER.bytes),
+                    config = config,
                 ),
                 Origin.Http("127.0.0.1"),
                 BufferFactory.managed(),

@@ -12,6 +12,7 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordingFile
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
@@ -79,7 +80,10 @@ class KeptReplayTests {
         runTest {
             var got = 0L
             replayApp(source, TcpPeer.Default, AcceptedSideIsTheTests(), realBytes = RealBytes.Allow) {
-                val socket = net.connect(Dial(host, port), config).fold({ it }, { error("the recorded address did not connect: $it") })
+                val socket =
+                    net.connect(Dial(host, port), ClientTls.Plaintext, config = config).fold({
+                        it
+                    }, { error("the recorded address did not connect: $it") })
                 try {
                     var left = toSend
                     while (left > 0) {

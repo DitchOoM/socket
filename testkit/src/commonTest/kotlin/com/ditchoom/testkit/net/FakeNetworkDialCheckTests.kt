@@ -5,6 +5,8 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpKind
 import com.ditchoom.address.Port
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.transport.DialAnswer
 import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.DialRefusal
@@ -26,7 +28,7 @@ class FakeNetworkDialCheckTests {
 
     private fun TestScope.serving(): FakeNetwork {
         val net = FakeNetwork(this)
-        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { } } } }
+        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext) { serve { } } } }
         return net
     }
 
@@ -38,13 +40,19 @@ class FakeNetworkDialCheckTests {
     private suspend fun FakeNetwork.whyNot(
         host: String,
         config: TransportConfig,
-    ): NotOpened = connectTcp(Dial(host, 80), config) { }.fold({ error("connected") }, { it })
+    ): NotOpened = connectTcp(Dial(host, 80), ClientTls.Plaintext, config = config) { }.fold({ error("connected") }, { it })
 
     @Test
     fun anAllowedAddressAfterARefusedOneIsDialledOnce() =
         runTest {
             val net = serving()
-            net.connectTcp(Dial("server", 80), resolving(metadata, public)) { }.fold({ }, { error("not connected: $it") })
+            net
+                .connectTcp(
+                    Dial("server", 80),
+                    ClientTls.Plaintext,
+                    config = resolving(metadata, public),
+                ) { }
+                .fold({ }, { error("not connected: $it") })
             assertEquals(1, net.dials("server"))
         }
 
@@ -67,7 +75,7 @@ class FakeNetworkDialCheckTests {
                     asked += it.address.ip
                     DialAnswer.Allow
                 }
-            net.connectTcp(Dial("server", 80), config) { }.fold({ }, { error("not connected: $it") })
+            net.connectTcp(Dial("server", 80), ClientTls.Plaintext, config = config) { }.fold({ }, { error("not connected: $it") })
             assertEquals(listOf(IpAddress(net.addressOf("server"))), asked)
             assertIs<NotOpened.NameNotFound>(net.whyNot("nowhere", config))
         }

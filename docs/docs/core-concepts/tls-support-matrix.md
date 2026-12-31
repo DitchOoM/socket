@@ -19,7 +19,7 @@ This document details the TLS/SSL support levels across different platforms in t
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
 | Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
 | Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ✅ | ✅ | ✅ TLS 1.3 only | N/A |
-| TLS on a TCP server (`bindTcp(..., tls = TlsServerConfig)`) | ✅ | ✅ | ✅ `ClientAuth.None` / `Required` (not `Optional`) | ✅ | N/A |
+| TLS on a TCP server (`bindTcp(at, TlsServerConfig)`) | ✅ | ✅ | ✅ `ClientAuth.None` / `Required` (not `Optional`) | ✅ | N/A |
 
 ## TLS Configuration
 
@@ -28,7 +28,7 @@ TLS is the `tls` argument of `connectTcp`, a `TlsConfig`; the connected socket r
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
-val negotiated = connectTcp(Dial("example.com", 443), tls = tlsConfig) {
+val negotiated = connectTcp(Dial("example.com", 443), tlsConfig) {
     tls as Tls.Negotiated
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -74,7 +74,7 @@ val strictOptions = TlsConfig.Default
 val devOptions = TlsConfig.Insecure
 
 // TLS on top of other settings: each is its own argument of connectTcp
-val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { }
+val custom = connectTcp(Dial("example.com", 443), TlsConfig.Default) { }
 ```
 
 **Warning:** Only use `TlsConfig.Insecure` for development and testing. Never use in production.
@@ -181,14 +181,14 @@ The library includes comprehensive TLS tests against public endpoints:
 // Test against well-known HTTPS sites
 val tlsConfig = TlsConfig.Default
 val response =
-    connectTcp(Dial("www.google.com", 443), tls = tlsConfig) {
+    connectTcp(Dial("www.google.com", 443), tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
 check(response.fold({ it.startsWith("HTTP/") }, { false }))
 
 // Test certificate validation with badssl.com: the default config refuses it
-val expired = connectTcp(Dial("expired.badssl.com", 443), tls = tlsConfig) { }
+val expired = connectTcp(Dial("expired.badssl.com", 443), tlsConfig) { }
 check(expired.fold({ false }, { it is Untrusted }))
 ```
 
@@ -204,7 +204,7 @@ check(expired.fold({ false }, { it is Untrusted }))
 
 ## Security Recommendations
 
-1. **Always use `connectTcp(dial, tls = TlsConfig.Default)`** in production (certificate validation enabled)
+1. **Always use `connectTcp(dial, TlsConfig.Default)`** in production (certificate validation enabled)
 2. **Never disable certificate validation** in production code
 3. **Pin certificates** for high-security applications (not yet supported by this library)
 4. **Keep dependencies updated** for security patches

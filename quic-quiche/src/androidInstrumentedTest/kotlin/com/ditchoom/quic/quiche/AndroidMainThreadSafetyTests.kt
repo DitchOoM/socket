@@ -51,6 +51,8 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.bind
@@ -133,7 +135,10 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun tcpServerBindAcceptAndClientRoundTrip() =
         onMainThread {
-            val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val server =
+                TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ServerTls.Plaintext).orReturn {
+                    error("not bound: $it")
+                }
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {
@@ -142,7 +147,7 @@ class AndroidMainThreadSafetyTests {
                         write { writeText("echo:$request") }.getOrElse { error("not written: $it") }.also { served.complete(Unit) }
                     }
                 }
-            connectTcp(Dial("localhost", server.port)) {
+            connectTcp(Dial("localhost", server.port), ClientTls.Plaintext) {
                 val socket = this
                 socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
                 assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
@@ -159,9 +164,10 @@ class AndroidMainThreadSafetyTests {
             onMainThread {
                 connectTcp(
                     Dial("localhost", server.port),
-                    TransportConfig.Default
-                        .leaked(),
-                    tls = TlsConfig.Insecure,
+                    TlsConfig.Insecure,
+                    config =
+                        TransportConfig.Default
+                            .leaked(),
                 ) {
                     val socket = this
                     socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
@@ -172,9 +178,10 @@ class AndroidMainThreadSafetyTests {
                 assertFails {
                     connectTcp(
                         Dial("localhost", server.port),
-                        TransportConfig.Default
-                            .leaked(),
-                        tls = TlsConfig.Default,
+                        TlsConfig.Default,
+                        config =
+                            TransportConfig.Default
+                                .leaked(),
                     ) {
                         val socket = this
                         socket.write { writeText("hello") }.getOrElse { error("not written: $it") }

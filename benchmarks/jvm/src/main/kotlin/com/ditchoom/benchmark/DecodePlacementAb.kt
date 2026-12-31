@@ -33,6 +33,8 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveFrames
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpFrameHandler
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
@@ -232,7 +234,7 @@ private fun tcpServer(
     port: Int,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), Port(port))).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), Port(port)), ServerTls.Plaintext).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
     scope.launch {
         echo.serve {
@@ -260,7 +262,7 @@ private fun tcpSuspendServer(
     arm: String,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), Port(port))).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), Port(port)), ServerTls.Plaintext).orReturn { error("echo bind: $it") }
     val viewCodec = PingViewCodec()
     var seen = 0L
     val handler: TcpFrameHandler<Ping> =
@@ -329,7 +331,7 @@ private fun tcpClient(
 ) = runBlocking<Unit> {
     val codec = PingCodec()
     val answer = if (arm == "tcp-reply") PingCodec(REPLY) else codec
-    val c = tcpOwner.connectTcp(Dial(host, port + 1)).orReturn { error("connect: $it") }
+    val c = tcpOwner.connectTcp(Dial(host, port + 1), ClientTls.Plaintext).orReturn { error("connect: $it") }
     val ping = Ping(1)
 
     suspend fun trip() {

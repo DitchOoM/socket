@@ -96,9 +96,9 @@ open class TcpGatheredRoundTrip {
                 }
             val serverTls: ServerTls = if (tls) TlsServerConfig.of(identity()) else ServerTls.Plaintext
             val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
-            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), plain, tls = serverTls).orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), serverTls, config = plain).orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), plain, tls = clientTls).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), clientTls, config = plain).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }

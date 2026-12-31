@@ -280,21 +280,19 @@ internal suspend fun ConnectionScope.holding(
 }
 
 /**
- * Ends this connection on its own, [how], and answers its report: [ShutdownReport.Clean], or what it left undelivered as a
- * [TcpUnfinished]. [Shutdown.Graceful] says what was written, says goodbye (under TLS: close_notify first) and closes, within its
- * limit; what is left at the limit ends as with [Shutdown.Immediate], a reset. The connection leaves its owner. Safe to call twice.
- * `close()` is the same as `close(Shutdown.Graceful())` without waiting for the end.
+ * Delivers: ends this connection on its own, waiting up to [within] for what was written to arrive, and answers its report:
+ * [ShutdownReport.Clean], or what it left undelivered as a [TcpUnfinished]. It says what was written, says goodbye (under TLS:
+ * close_notify first) and closes; what is left at [within] ends as with [abort], a reset, and with [Duration.INFINITE] nothing is
+ * cut, however long it takes. The connection leaves its owner. Safe to call twice. `close()` without an argument returns at
+ * once and reports nothing; [abort] cuts.
  *
  * A program that ends right after a close must use this one and wait for its answer: a `close()`, or a connect block that returned,
  * goes on in the background, and what is still in the process when it exits is lost.
  */
-suspend fun TcpConnection.close(how: Shutdown): ShutdownReport {
+suspend fun TcpConnection.close(within: Duration): ShutdownReport {
     val owned = (scopedReads as? TcpReads)?.ownership as? OwnedTcp
-    if (owned != null) return owned.closeAlone(how)
-    // A connection no owner holds (a test's fake): the plain close or reset, and nothing to report.
-    when (how) {
-        Shutdown.Immediate -> abort()
-        is Shutdown.Graceful -> close()
-    }
+    if (owned != null) return owned.closeAlone(Shutdown.Graceful(within))
+    // A connection no owner holds (a test's fake): the plain close, and nothing to report.
+    close()
     return ShutdownReport.Clean
 }

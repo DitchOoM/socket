@@ -65,7 +65,7 @@ import kotlinx.coroutines.CoroutineDispatcher
  *
  * ```kotlin skip="the machines are the protocol's own"
  * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
- * val closed = session.runOn(TcpConnection.transport(Dial("example.com", 7000), TransportConfig.Default, tls = TlsConfig.Default))
+ * val closed = session.runOn(TcpConnection.transport(Dial("example.com", 7000), TlsConfig.Default, config = TransportConfig.Default))
  * ```
  *
  * While the session waits to dial again, the transport waits on [TransportConfig.redialHints]: the plan's backoff alone by
@@ -78,19 +78,19 @@ import kotlinx.coroutines.CoroutineDispatcher
 @ExperimentalSansIoApi
 fun TcpConnection.Companion.transport(
     to: Dial,
-    config: TransportConfig,
-    tls: ClientTls = ClientTls.Plaintext,
+    tls: ClientTls,
     options: TcpOptions = TcpOptions.Default,
-): Transport = transport(to, config, tls, options, Reach.Os)
+    config: TransportConfig,
+): Transport = transport(to, tls, options, config, Reach.Os)
 
 /** [transport] with its sockets from [reach]: the operating system's, or a test's network. */
 @ExperimentalSansIoApi
 @InternalSocketApi
 fun TcpConnection.Companion.transport(
     to: Dial,
-    config: TransportConfig,
     tls: ClientTls,
     options: TcpOptions,
+    config: TransportConfig,
     reach: Reach,
 ): Transport = SocketTransport(to, TcpConfig.client(disclosedThrough(reach, config), tls, options), reach)
 

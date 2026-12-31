@@ -130,7 +130,7 @@ class HappyEyeballsDualStackTests {
                 .withNameResolution(NameResolution.Via { Resolution.Resolved(order) })
         val started = TimeSource.Monotonic.markNow()
         var took = 0.seconds
-        connectTcp(Dial("dual.example", port), config) {
+        connectTcp(Dial("dual.example", port), ClientTls.Plaintext, config = config) {
             took = started.elapsedNow()
             write { writeText("dual") }.orThrow()
             assertEquals("dual", readString(), "the answering family is the one serving")

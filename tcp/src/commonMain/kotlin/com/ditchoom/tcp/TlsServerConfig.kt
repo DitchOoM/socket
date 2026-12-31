@@ -17,11 +17,11 @@ import com.ditchoom.transport.tls.TlsIdentity
  *
  * ```kotlin given="chainPem: ReadBuffer, keyPem: ReadBuffer"
  * // Sensible defaults in one line:
- * bindTcp(BindTo.anyAddress(Port(8443)), tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem))) { serve { readEach { write(this) } } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem))) { serve { readEach { write(this) } } }
  *
  * // Overrides, each `with...` returning a copy:
  * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1"))
- * bindTcp(BindTo.anyAddress(Port(8443)), tls = tls) { serve { readEach { write(this) } } }
+ * bindTcp(BindTo.anyAddress(Port(8443)), tls) { serve { readEach { write(this) } } }
  * ```
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.

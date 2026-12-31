@@ -185,7 +185,7 @@ class NodeAbortTests {
         val clientTls: ClientTls = if (wire == Wire.Tls) TlsConfig.Insecure else ClientTls.Plaintext
         val ours =
             TcpConnection
-                .connect(Dial("127.0.0.1", port), config.withConnectTimeout(GUARD), clientTls)
+                .connect(Dial("127.0.0.1", port), clientTls, config = config.withConnectTimeout(GUARD))
                 .orReturn { error("no connection: $it") } as NodeSocket
         val peer = withTimeout(GUARD) { accepted.await() }
         return Link(ours, peer) { server.close { } }

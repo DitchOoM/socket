@@ -34,7 +34,9 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
@@ -68,7 +70,7 @@ class RecordedClientReadsTests {
         net.host(host) {
             launch {
                 val _ =
-                    net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
+                    net.bindTcp(BindTo.anyAddress(Port(9100)), ServerTls.Plaintext, config = net.config()) {
                         serve {
                             if (codecServer) {
                                 val text = read(TextCodec) { t: String -> t }.fold({ it }, { return@serve })
@@ -110,7 +112,10 @@ class RecordedClientReadsTests {
         runTest {
             val recorded =
                 recordEcho { recording, net ->
-                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    val socket =
+                        recording.connect(Dial("echo.test", 9100), ClientTls.Plaintext, config = net.config()).fold({
+                            it
+                        }, { error("not connected: $it") })
                     socket.sendHello()
                     val got =
                         socket.read { remaining }.fold({ it }, {
@@ -129,7 +134,10 @@ class RecordedClientReadsTests {
         runTest {
             val recorded =
                 recordEcho { recording, net ->
-                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    val socket =
+                        recording.connect(Dial("echo.test", 9100), ClientTls.Plaintext, config = net.config()).fold({
+                            it
+                        }, { error("not connected: $it") })
                     socket.sendHello()
                     val got =
                         socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
@@ -156,7 +164,7 @@ class RecordedClientReadsTests {
                 net.host("echo.test") {
                     launch {
                         val _ =
-                            net.bindTcp(BindTo.anyAddress(Port(9100)), net.config()) {
+                            net.bindTcp(BindTo.anyAddress(Port(9100)), ServerTls.Plaintext, config = net.config()) {
                                 serve {
                                     var got = ""
                                     val _ = read { got = readString() }
@@ -172,7 +180,7 @@ class RecordedClientReadsTests {
                 }
                 val read =
                     net
-                        .connectTcp(Dial("echo.test", 9100)) {
+                        .connectTcp(Dial("echo.test", 9100), ClientTls.Plaintext) {
                             sendHello()
                             read { remaining }.fold({ it }, { -1 })
                         }.fold({ it }, { -1 })
@@ -198,7 +206,10 @@ class RecordedClientReadsTests {
         runTest {
             val recorded =
                 recordEcho(host = "127.0.0.1") { recording, net ->
-                    val socket = recording.connect(Dial("127.0.0.1", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    val socket =
+                        recording.connect(Dial("127.0.0.1", 9100), ClientTls.Plaintext, config = net.config()).fold({
+                            it
+                        }, { error("not connected: $it") })
                     socket.sendHello()
                     val got =
                         socket.read { remaining }.fold({ it }, {
@@ -217,7 +228,10 @@ class RecordedClientReadsTests {
         runTest {
             val recorded =
                 recordEcho(codecServer = true) { recording, net ->
-                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    val socket =
+                        recording.connect(Dial("echo.test", 9100), ClientTls.Plaintext, config = net.config()).fold({
+                            it
+                        }, { error("not connected: $it") })
                     val _ = socket.write("hello", TextCodec)
                     val got =
                         socket.read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
@@ -241,7 +255,10 @@ class RecordedClientReadsTests {
         runTest {
             val recorded =
                 recordEcho(serverWaitsForOurEnd = false) { recording, net ->
-                    val socket = recording.connect(Dial("echo.test", 9100), net.config()).fold({ it }, { error("not connected: $it") })
+                    val socket =
+                        recording.connect(Dial("echo.test", 9100), ClientTls.Plaintext, config = net.config()).fold({
+                            it
+                        }, { error("not connected: $it") })
                     socket.sendHello()
                     val got =
                         socket.read { remaining }.fold({ it }, {
@@ -266,7 +283,7 @@ class RecordedClientReadsTests {
             val recorded =
                 recordEcho(host = "127.0.0.1", codecServer = true, serverWaitsForOurEnd = false) { recording, net ->
                     recording
-                        .connectTcp(Dial("127.0.0.1", 9100), net.config()) {
+                        .connectTcp(Dial("127.0.0.1", 9100), ClientTls.Plaintext, config = net.config()) {
                             val _ = write("hello", TextCodec)
                             read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
                                 seenEnd = it.toString()
@@ -288,7 +305,7 @@ class RecordedClientReadsTests {
             val recorded =
                 recordEcho(codecServer = true) { recording, net ->
                     recording
-                        .connectTcp(Dial("echo.test", 9100), net.config()) {
+                        .connectTcp(Dial("echo.test", 9100), ClientTls.Plaintext, config = net.config()) {
                             val _ = write("hello", TextCodec)
                             read(TextCodec) { t: String -> t }.fold({ it.length + 2 }, {
                                 seenEnd = it.toString()
@@ -311,7 +328,7 @@ class RecordedClientReadsTests {
                 recordEcho { recording, net ->
                     val got =
                         recording
-                            .connectTcp(Dial("echo.test", 9100), net.config()) {
+                            .connectTcp(Dial("echo.test", 9100), ClientTls.Plaintext, config = net.config()) {
                                 sendHello()
                                 read { remaining }.fold({ it }, {
                                     seenEnd = it.toString()

@@ -22,6 +22,7 @@ import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -69,7 +70,7 @@ internal class HeldDownloads(
         net.host("files.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                         serve { served.serveHttp2(transport(net.config()), many) { answers() }.let { } }
                     }.let { }
             }

@@ -52,6 +52,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.tcp.Reach
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -189,7 +190,7 @@ class Http3RaceOnFakeNetworkTest {
                 }
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(443)), net.config().leaked()) {
+                        .bindTcp(BindTo.anyAddress(Port(443)), ServerTls.Plaintext, config = net.config().leaked()) {
                             serve {
                                 tcpAccepted.fetchAndAdd(1)
                                 var seen = ""

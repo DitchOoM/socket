@@ -74,10 +74,10 @@ final class Net implements AutoCloseable {
                                 TcpOpenKt.connectTcp(
                                         scope,
                                         dial,
-                                        scope.getConfig(),
-                                        scope.getOnThrow(),
                                         clientTls,
                                         TcpOptions.Companion.getDefault(),
+                                        scope.getConfig(),
+                                        scope.getOnThrow(),
                                         (kotlin.coroutines.Continuation) continuation))
                 .thenApply(
                         answer -> {

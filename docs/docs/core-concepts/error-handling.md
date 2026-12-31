@@ -288,7 +288,7 @@ A connect never throws for a network outcome. It answers an `Outcome`: the socke
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
-connectTcp(Dial("example.com", 443), tls = tlsConfig) {
+connectTcp(Dial("example.com", 443), tlsConfig) {
     write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n") }
         .fold({ read { readString() } }, { Outcome.failed(it) })
 }.fold(

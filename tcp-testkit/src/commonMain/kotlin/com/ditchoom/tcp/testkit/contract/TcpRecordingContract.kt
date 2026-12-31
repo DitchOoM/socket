@@ -19,9 +19,11 @@ import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ConnectAnswer
 import com.ditchoom.tcp.ConnectionEnd
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
@@ -129,10 +131,13 @@ abstract class TcpRecordingContract(
         runRecorded {
             val recorder = Recorder<FromStart>(1.MiB, WhenFull.Stop)
             val net = recordingNetwork(recorder)
-            val listener = TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
+            val listener =
+                TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ServerTls.Plaintext).orReturn {
+                    fail("not bound: $it")
+                }
             val port = listener.port
             listener.stopAccepting()
-            net.connect(Dial(LOOPBACK, port)).fold({
+            net.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).fold({
                 it.abort()
                 fail("a closed port accepted a connection")
             }, { })

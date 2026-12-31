@@ -24,6 +24,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
@@ -94,7 +96,12 @@ internal object TwoCards {
         """.trimIndent()
 
     suspend fun serves() {
-        val listener = TcpListener.bind(BindTo.anyAddress(LocalPort.At(Port(PORT)))).fold({ it }, { error("not bound: $it") })
+        val listener =
+            TcpListener
+                .bind(
+                    BindTo.anyAddress(LocalPort.At(Port(PORT))),
+                    ServerTls.Plaintext,
+                ).fold({ it }, { error("not bound: $it") })
         coroutineScope {
             launch { listener.serve { awaitCancellation() } }
             // On the address itself, so that its answers come from there.
@@ -158,7 +165,7 @@ internal object TwoCards {
 
     private fun may(allowed: AllowedNetworks) = TransportConfig.Default.withNetworks(allowed)
 
-    private suspend fun dial(config: TransportConfig) = TcpConnection.connect(Dial(SERVER, PORT), config)
+    private suspend fun dial(config: TransportConfig) = TcpConnection.connect(Dial(SERVER, PORT), ClientTls.Plaintext, config = config)
 
     private suspend fun connected(config: TransportConfig): TcpConnection = dial(config).fold({ it }, { error("not connected: $it") })
 

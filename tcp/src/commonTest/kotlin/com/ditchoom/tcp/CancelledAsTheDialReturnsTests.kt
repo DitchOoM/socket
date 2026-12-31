@@ -49,9 +49,9 @@ class CancelledAsTheDialReturnsTests {
                 TcpConnection
                     .connect(
                         Dial("example.test", 7000),
-                        config,
                         ClientTls.Plaintext,
                         TcpOptions.Default,
+                        config,
                         Reach.Through(network),
                     ).fold({
                         it.close()

@@ -5,14 +5,14 @@ title: TLS/SSL
 
 # TLS/SSL
 
-Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled by the `tls = TlsConfig` argument of `connectTcp`.
+Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled by the `TlsConfig` that is the second argument of `connectTcp`; clear text is `ClientTls.Plaintext`, written out.
 
 ## Client TLS
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val response: Outcome<String, Failure> =
-    connectTcp(Dial("example.com", 443), tls = tlsConfig) {
+    connectTcp(Dial("example.com", 443), tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }  // NotOpened, Untrusted or NoCommonProtocol
@@ -46,7 +46,7 @@ To connect to a server whose certificate has another name, say so for that conne
 ```kotlin
 @OptIn(InsecureTlsApi::class) // the name is not checked
 val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
-connectTcp(Dial("printer.local", 8443), tls = anyName) { }
+connectTcp(Dial("printer.local", 8443), anyName) { }
 ```
 
 ## Platform Implementations
@@ -65,7 +65,7 @@ TLS is a transparent layer: all streaming patterns work identically over encrypt
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
+    connectTcp(Dial("broker.example.com", 8883), tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -80,7 +80,7 @@ The TLS setting is an argument of the connect you open with. A graceful end send
 
 ```kotlin
 connectionScope(TransportConfig.Default) {
-    val socket = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default).orReturn { return@connectionScope Outcome.failed(it) }
+    val socket = connectTcp(Dial("example.com", 443), TlsConfig.Default).orReturn { return@connectionScope Outcome.failed(it) }
     // ... use socket ...
 }
 ```

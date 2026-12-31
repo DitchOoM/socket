@@ -1,6 +1,7 @@
 package com.ditchoom.websocket
 
 import com.ditchoom.address.Dial
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
@@ -118,8 +119,9 @@ class WsRetainedMemoryTest {
             val transport =
                 TcpConnection.transport(
                     Dial("127.0.0.1", port),
-                    TransportConfig.Default.withBufferFactory(audit),
+                    ClientTls.Plaintext,
                     options = TcpOptions.Default,
+                    config = TransportConfig.Default.withBufferFactory(audit),
                 )
             val up = AtomicInteger(0)
             val scope = CoroutineScope(Dispatchers.Default)

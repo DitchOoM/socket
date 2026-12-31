@@ -12,11 +12,11 @@ resolution. TLS and the TCP knobs are arguments of `connectTcp` and `bindTcp`: `
 ```kotlin 
 // TLS with certificate validation and a 5 s connect bound
 val config = TransportConfig.Default.withConnectTimeout(5.seconds)
-connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default) { /* the socket is this */ }
+connectTcp(Dial("example.com", 443), TlsConfig.Default, config = config) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
 @OptIn(InsecureTlsApi::class)
-connectTcp(Dial("localhost", 8443), tls = TlsConfig.Insecure) { }
+connectTcp(Dial("localhost", 8443), TlsConfig.Insecure) { }
 ```
 
 ## TCP knobs
@@ -32,7 +32,7 @@ val options =
         .withReceiveBuffer(64.KiB)   // 64 KiB receive buffer
         .withSendBuffer(64.KiB)      // 64 KiB send buffer
 
-connectTcp(Dial("example.com", 80), options = options) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
+connectTcp(Dial("example.com", 443), TlsConfig.Default, options = options) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
 ```
 
 ## Option Details
@@ -60,4 +60,4 @@ for every transport.
 
 ## `tls`
 
-`connectTcp(..., tls = TlsConfig.Default)` speaks TLS. The default is `ClientTls.Plaintext`. See [TLS/SSL](./tls.md) and [TLS Support Matrix](./tls-support-matrix.md) for details.
+`connectTcp(to, TlsConfig.Default)` speaks TLS. The second argument has no default: clear text is `connectTcp(to, ClientTls.Plaintext)`, written out, so that a forgotten argument never sends a password readable. See [TLS/SSL](./tls.md) and [TLS Support Matrix](./tls-support-matrix.md) for details.

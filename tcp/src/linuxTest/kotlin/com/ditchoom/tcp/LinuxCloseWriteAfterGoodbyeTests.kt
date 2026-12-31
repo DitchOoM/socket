@@ -36,7 +36,7 @@ class LinuxCloseWriteAfterGoodbyeTests {
             ) { port ->
                 val client =
                     TcpConnection
-                        .connect(Dial("::1", port), config, tls = TlsConfig.Insecure)
+                        .connect(Dial("::1", port), TlsConfig.Insecure, config = config)
                         .orReturn { error("no connection: $it") }
                 try {
                     assertEquals<Any?>(End.PeerFinished, client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { it }))

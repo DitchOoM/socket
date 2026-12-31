@@ -27,6 +27,8 @@ import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.encode
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.transport
@@ -72,7 +74,7 @@ suspend fun TestScope.recordShop(
     val owner = ConnectionScope(backgroundScope, net.config())
     val http: HttpOrigin =
         owner.http(
-            net.transport(ShopOrigin.dial, net.config()),
+            net.transport(ShopOrigin.dial, ClientTls.Plaintext, config = net.config()),
             ShopOrigin,
             settings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep),
         )
@@ -93,7 +95,7 @@ fun TestScope.cannedNetwork(canned: Map<String, Canned>): FakeNetwork {
     net.host(ShopOrigin.host.toString()) {
         launch {
             val _ =
-                net.bindTcp(BindTo.anyAddress(Port(ShopOrigin.port.number)), net.config()) {
+                net.bindTcp(BindTo.anyAddress(Port(ShopOrigin.port.number)), ServerTls.Plaintext, config = net.config()) {
                     serve { cannedServer(canned) }
                 }
         }

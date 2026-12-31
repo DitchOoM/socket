@@ -51,7 +51,7 @@ internal suspend fun roundTrip(
         coroutineScope {
             val serving = launch { server.serve { echoOnce(this) } }
             net
-                .connectTcp(Dial(FAKE_SERVER, port), config) {
+                .connectTcp(Dial(FAKE_SERVER, port), ClientTls.Plaintext, config = config) {
                     connection = this
                     write("hello", TextCodec).orReturn { fail("not sent: $it") }
                     assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })

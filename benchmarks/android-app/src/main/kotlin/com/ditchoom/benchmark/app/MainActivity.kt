@@ -54,6 +54,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.EngineApi
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
@@ -136,9 +138,14 @@ class MainActivity : Activity() {
     /** Only the first TCP round trip: a server, one connection, 64 bytes there and back. */
     private suspend fun tcpFirstRequest() =
         coroutineScope {
-            val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
-            val client = tcpOwner.connectTcp(Dial("127.0.0.1", tcpServer.port)).orReturn { error("no connection: $it") }
+            val client =
+                tcpOwner
+                    .connectTcp(
+                        Dial("127.0.0.1", tcpServer.port),
+                        ClientTls.Plaintext,
+                    ).orReturn { error("no connection: $it") }
             val request = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, request)
@@ -183,12 +190,27 @@ class MainActivity : Activity() {
 
     private suspend fun fullWorkload() =
         coroutineScope {
-            val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val tcpServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
-            val codecServer = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+            val codecServer =
+                tcpOwner
+                    .bindTcp(
+                        BindTo.loopback(LocalPort.Ephemeral),
+                        ServerTls.Plaintext,
+                    ).orReturn { error("not bound: $it") }
             val codecEcho = launch { codecServer.serve { echoFrames(this) } }
-            val codecClient = tcpOwner.connectTcp(Dial("127.0.0.1", codecServer.port)).orReturn { error("no connection: $it") }
-            val client = tcpOwner.connectTcp(Dial("127.0.0.1", tcpServer.port)).orReturn { error("no connection: $it") }
+            val codecClient =
+                tcpOwner
+                    .connectTcp(
+                        Dial("127.0.0.1", codecServer.port),
+                        ClientTls.Plaintext,
+                    ).orReturn { error("no connection: $it") }
+            val client =
+                tcpOwner
+                    .connectTcp(
+                        Dial("127.0.0.1", tcpServer.port),
+                        ClientTls.Plaintext,
+                    ).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)

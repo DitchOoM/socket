@@ -79,10 +79,10 @@ TcpListener.bind(7000, config) {
 
 ```kotlin
 // alpha09
-val text = connectTcp(Dial("example.com", 80)) { read { readString() } }
+val text = connectTcp(Dial("example.com", 80), ClientTls.Plaintext) { read { readString() } }
     .orReturn { return Outcome.failed(it) }
 
-bindTcp(BindTo.anyAddress(Port(7000))) {
+bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext) {
     serve { readEach { write(this) } }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -93,7 +93,7 @@ A long-lived server, bound on an owner you keep:
 
 ```kotlin
 suspend fun ConnectionScope.run(): Outcome<Unit, Failure> {
-    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = Backlog.OsDefault)
+    val server = bindTcp(BindTo.anyAddress(Port(8080)), ServerTls.Plaintext, backlog = Backlog.OsDefault)
         .orReturn { return Outcome.failed(it) }
     println("listening on ${server.port}")
     server.serve { readEach { write(this) } }   // returns once the server stopped accepting and every handler returned
@@ -142,7 +142,7 @@ runs right before its graceful end: your own "please move" for raw TCP. A throw 
 
 ```kotlin
 suspend fun ConnectionScope.serveAndDrain(): Outcome<Unit, Failure> {
-    val server = bindTcp(BindTo.anyAddress(Port(7000))).orReturn { return Outcome.failed(it) }
+    val server = bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext).orReturn { return Outcome.failed(it) }
     server.serve(onDrain = { write { writeText("MOVE\n") } }) { readEach { write(this) } }
     return Outcome.Ok
 }
@@ -450,8 +450,8 @@ TcpConnection.connect("example.com", 443, config) { ... }
 val config = TransportConfig.Default.withConnectTimeout(5.seconds)
 connectTcp(
     Dial("example.com", 443),
-    config,
-    tls = TlsConfig.Default,
+    TlsConfig.Default,
+    config = config,
 ) { read { readString() } }.orReturn { return Outcome.failed(it) }
 ```
 

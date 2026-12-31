@@ -39,8 +39,8 @@ abstract class TlsMainThreadSafetyScenarios(
                     assertFails {
                         connectTcp(
                             Dial("localhost", server.port),
-                            TransportConfig.Default,
-                            tls = TlsConfig.Default,
+                            TlsConfig.Default,
+                            config = TransportConfig.Default,
                         ) {
                             val socket = this
                             socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
@@ -51,8 +51,8 @@ abstract class TlsMainThreadSafetyScenarios(
                 } else {
                     connectTcp(
                         Dial("localhost", server.port),
-                        TransportConfig.Default,
-                        tls = TlsConfig.Insecure,
+                        TlsConfig.Insecure,
+                        config = TransportConfig.Default,
                     ) {
                         val socket = this
                         assertOnMainLike("TLS connect")

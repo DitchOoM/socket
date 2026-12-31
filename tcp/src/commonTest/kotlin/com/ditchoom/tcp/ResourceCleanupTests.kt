@@ -58,7 +58,11 @@ class ResourceCleanupTests {
             var socketRef: TcpConnection? = null
 
             net
-                .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                .connectTcp(
+                    Dial(FAKE_SERVER, server.port()),
+                    ClientTls.Plaintext,
+                    config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                ) {
                     val socket = this
                     socketRef = socket
                     assertTrue(socket.isOpen, "Socket should be open inside use block")
@@ -96,7 +100,11 @@ class ResourceCleanupTests {
 
             try {
                 net
-                    .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    .connectTcp(
+                        Dial(FAKE_SERVER, server.port()),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                    ) {
                         val socket = this
                         socketWasOpen = socket.isOpen
                         throw RuntimeException("Test exception")
@@ -249,7 +257,11 @@ class ResourceCleanupTests {
             // Connect once
             // Not a timing test: a 1 s read deadline failed once locally on a loaded host.
             net
-                .connectTcp(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                .connectTcp(
+                    Dial(FAKE_SERVER, server.port()),
+                    ClientTls.Plaintext,
+                    config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                ) {
                     val socket = this
                     socket.readString(deadline = 10.seconds)
                 }.orReturn { error("no connection: $it") }

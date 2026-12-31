@@ -232,7 +232,11 @@ internal expect fun harnessHost(): String
 internal suspend fun isHarnessAvailable(): Boolean {
     if (!tcpAvailable()) return false
     return try {
-        connectTcp(Dial(harnessHost(), HarnessConfig.echoPort), TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
+        connectTcp(
+            Dial(harnessHost(), HarnessConfig.echoPort),
+            ClientTls.Plaintext,
+            config = TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds),
+        ) {
             // immediate close — we just needed to know the listener is alive
         }.orReturn { error("no connection: $it") }
         true
@@ -298,7 +302,8 @@ private val BLACKHOLE_PROBE_BUDGET = 5.seconds
 internal suspend fun probeNetemBlackhole(): BlackholeProbe =
     connectTcp(
         Dial(HarnessConfig.netemBlackholeHost, HarnessConfig.netemBlackholePort),
-        TransportConfig.Default.leaked().withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
+        ClientTls.Plaintext,
+        config = TransportConfig.Default.leaked().withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
     ) { }
         .fold(
             { BlackholeProbe.Answered },

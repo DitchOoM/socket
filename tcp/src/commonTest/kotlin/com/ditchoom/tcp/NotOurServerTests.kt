@@ -107,13 +107,17 @@ class NotOurServerTests {
 
         init {
             net.host(HOST) {
-                launch { net.bindTcp(BindTo.anyAddress(Port(PORT)), net.config()) { serve { readEach { heard.append(readString()) } } } }
+                launch {
+                    net.bindTcp(BindTo.anyAddress(Port(PORT)), ServerTls.Plaintext, config = net.config()) {
+                        serve { readEach { heard.append(readString()) } }
+                    }
+                }
             }
             net.untrusted(HOST)
             run =
                 test.backgroundScope.async {
                     session.runOn(
-                        TcpConnection.transport(Dial(HOST, PORT), config, ClientTls.Plaintext, TcpOptions.Default, Reach.Through(net)),
+                        TcpConnection.transport(Dial(HOST, PORT), ClientTls.Plaintext, TcpOptions.Default, config, Reach.Through(net)),
                     )
                 }
             test.runCurrent()
@@ -213,7 +217,11 @@ class NotOurServerTests {
             assertIs<Untrusted>(world.run.await().last)
             val dialed = world.net.dials(HOST)
             assertEquals(1, dialed)
-            assertIs<Untrusted>(world.net.connectTcp(Dial(HOST, PORT), world.net.config()) { }.fold({ error("connected") }, { it }))
+            assertIs<Untrusted>(
+                world.net
+                    .connectTcp(Dial(HOST, PORT), ClientTls.Plaintext, config = world.net.config()) {
+                    }.fold({ error("connected") }, { it }),
+            )
             assertEquals(dialed + 1, world.net.dials(HOST))
             assertEquals(0L, testScheduler.currentTime)
         }

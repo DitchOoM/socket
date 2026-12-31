@@ -122,8 +122,13 @@ class DialInterceptorTests {
                             }
                         }
                     val end =
-                        connectTcp(Dial(LOOPBACK_V4, server.port), TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
-                            .orReturn { fail("not connected: $it") }
+                        connectTcp(
+                            Dial(LOOPBACK_V4, server.port),
+                            ClientTls.Plaintext,
+                            config = TransportConfig.Default.leaked().withInterceptor(probe),
+                        ) {
+                            readEach { }
+                        }.orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
                 }
@@ -154,10 +159,11 @@ class DialInterceptorTests {
                     val serving = launch { server.serve { readString(deadline = 5.seconds) } }
                     connectTcp(
                         Dial(LOOPBACK_V4, server.port),
-                        TransportConfig.Default
-                            .leaked()
-                            .withInterceptor(probe),
-                        tls = TlsConfig.Insecure,
+                        TlsConfig.Insecure,
+                        config =
+                            TransportConfig.Default
+                                .leaked()
+                                .withInterceptor(probe),
                     ) {
                         write { writeText("hello") }.orThrow()
                     }.orReturn { fail("not connected: $it") }
@@ -185,7 +191,7 @@ class DialInterceptorTests {
                     .withInterceptor(retry(quick, MonotonicClock))
             val why =
                 TcpConnection
-                    .connect(Dial(LOOPBACK_V4, REFUSED_PORT), config)
+                    .connect(Dial(LOOPBACK_V4, REFUSED_PORT), ClientTls.Plaintext, config = config)
                     .fold({ fail("connected to the refused port") }, { it })
             assertIs<NotOpened.TurnedAway.PortClosed>(why, "was $why")
             assertEquals(3, inner.runs, "retry made three attempts in all")
@@ -197,14 +203,20 @@ class DialInterceptorTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val plain =
-                TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                TcpConnection.connect(
+                    Dial(LOOPBACK_V4, REFUSED_PORT),
+                    ClientTls.Plaintext,
+                    config = TransportConfig.Default.leaked().withConnectTimeout(2.seconds),
+                )
             val retried =
                 TcpConnection.connect(
                     Dial(LOOPBACK_V4, REFUSED_PORT),
-                    TransportConfig.Default
-                        .leaked()
-                        .withConnectTimeout(2.seconds)
-                        .withInterceptor(retry(quick, MonotonicClock)),
+                    ClientTls.Plaintext,
+                    config =
+                        TransportConfig.Default
+                            .leaked()
+                            .withConnectTimeout(2.seconds)
+                            .withInterceptor(retry(quick, MonotonicClock)),
                 )
             assertEquals(plain.fold({ fail("connected") }, { it }), retried.fold({ fail("connected") }, { it }))
         }
@@ -219,7 +231,13 @@ class DialInterceptorTests {
                     .leaked()
                     .observe(AllLayers.Info, told.observer)
                     .withInterceptor(Breaker)
-            val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
+            val why =
+                TcpConnection
+                    .connect(
+                        Dial(LOOPBACK_V4, REFUSED_PORT),
+                        ClientTls.Plaintext,
+                        config = config,
+                    ).fold({ fail("connected") }, { it })
             assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<Intercepted>(why).why).what)
             assertEquals(null, withTimeoutOrNull(200.milliseconds) { told.facts.receive() }, "nothing was dialled, so nothing is told")
         }
@@ -234,7 +252,13 @@ class DialInterceptorTests {
                     .leaked()
                     .withConnectTimeout(2.seconds)
                     .withInterceptor(retry(noBudget, MonotonicClock))
-            val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
+            val why =
+                TcpConnection
+                    .connect(
+                        Dial(LOOPBACK_V4, REFUSED_PORT),
+                        ClientTls.Plaintext,
+                        config = config,
+                    ).fold({ fail("connected") }, { it })
             assertSame(RetryBudgetSpent, assertIs<Intercepted>(why).why)
         }
 
@@ -264,7 +288,7 @@ class DialInterceptorTests {
                     .withConnectTimeout(2.seconds)
                     .withInterceptor(inner)
                     .withInterceptor(retry(quick.withBudget(quick.budget.withMinimum(10)), MonotonicClock))
-            val closed = session.runOn(TcpConnection.transport(Dial(LOOPBACK_V4, REFUSED_PORT), config))
+            val closed = session.runOn(TcpConnection.transport(Dial(LOOPBACK_V4, REFUSED_PORT), ClientTls.Plaintext, config = config))
             assertIs<NotOpened.TurnedAway.PortClosed>(closed.last, "was ${closed.last}")
             assertEquals(6, inner.runs, "two session dials, each retried to three attempts")
         }

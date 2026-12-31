@@ -25,6 +25,8 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -90,7 +92,7 @@ class PausedOnATransportTest {
         net.host("files.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                         serve {
                             ConnectionScope(backgroundScope, net.config())
                                 .serveHttp2(transport(net.config()), served) {
@@ -103,7 +105,7 @@ class PausedOnATransportTest {
             }
         }
         val config = net.config(clients)
-        val on = net.transport(Dial("files.test", 80), config)
+        val on = net.transport(Dial("files.test", 80), ClientTls.Plaintext, config = config)
         val owner = ConnectionScope(backgroundScope, config)
         val connection =
             owner

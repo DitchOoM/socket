@@ -29,8 +29,8 @@ class LinuxTlsDuplexTests {
             try {
                 connectTcp(
                     Dial("127.0.0.1", server.port),
-                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
-                    tls = TlsConfig.Insecure,
+                    TlsConfig.Insecure,
+                    config = (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
                 ) {
                     val socket = this
                     coroutineScope {
@@ -69,8 +69,8 @@ class LinuxTlsDuplexTests {
             try {
                 connectTcp(
                     Dial("127.0.0.1", server.port),
-                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
-                    tls = TlsConfig.Insecure,
+                    TlsConfig.Insecure,
+                    config = (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
                 ) {
                     val socket = this
                     assertFailsWithFailure<TransportFailure.Timeout> { socket.readBuffer(300.milliseconds) }

@@ -128,7 +128,12 @@ class LinuxHandshakeStallTests {
                 val server = LinuxEngine.Ring.listener(TcpConfig.server(config, testServerTls()))
                 val connections = server.bindLoopback()
                 val serving = launch(Dispatchers.Default) { connections.collect { it.close() } }
-                val silent = TcpConnection.connect(Dial("127.0.0.1", server.port())).fold({ it }, { error("no connection: $it") })
+                val silent =
+                    TcpConnection
+                        .connect(
+                            Dial("127.0.0.1", server.port()),
+                            ClientTls.Plaintext,
+                        ).fold({ it }, { error("no connection: $it") })
                 val refusal = withTimeout(10.seconds) { events.next<HandshakeRefused>() }.failure
                 val text = refusal.message.orEmpty()
                 assertTrue("server side" in text && "the peer went quiet" in text, text)

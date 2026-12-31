@@ -7,6 +7,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.connectTcp
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -37,7 +38,7 @@ class TcpClientFirstMainThreadSafetyTest {
             }
         try {
             runOnMainLike {
-                connectTcp(Dial("127.0.0.1", Port(server.localPort))) {
+                connectTcp(Dial("127.0.0.1", Port(server.localPort)), ClientTls.Plaintext) {
                     assertOnMainLike("TcpConnection.connect")
                     write { writeText("hello") }.getOrElse { error("not written: $it") }
                     assertEquals("echo:hello", read { readString() }.orReturn { error("no reply: $it") })

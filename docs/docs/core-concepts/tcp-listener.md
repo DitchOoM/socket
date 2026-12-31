@@ -10,7 +10,7 @@ title: TCP Listener
 connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
 ```kotlin
-bindTcp(BindTo.anyAddress(Port(7000))) {
+bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext) {
     serve {                                    // this: TcpConnection, one per accepted connection
         val line = read { readString() }.orReturn { return@serve }
         write { writeText("Echo: $line") }
@@ -32,7 +32,7 @@ suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit, Failure> {
             is Backlog.AtMost.Made.Ok -> made.backlog
             is Backlog.AtMost.Made.BelowOne -> Backlog.OsDefault
         }
-    val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = backlog).orReturn { return Outcome.failed(it) }
+    val server = bindTcp(BindTo.anyAddress(Port(8080)), ServerTls.Plaintext, backlog = backlog).orReturn { return Outcome.failed(it) }
     val serving = scope.launch { server.serve { readEach { write(this) } } }
     println("listening on ${server.port}")
     // ...
@@ -50,7 +50,7 @@ suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit, Failure> {
 
 ```kotlin given="chain: ReadBuffer, key: ReadBuffer"
 val tls = TlsServerConfig.of(TlsIdentity.pem(chain, key))
-bindTcp(BindTo.anyAddress(Port(7443)), tls = tls) {
+bindTcp(BindTo.anyAddress(Port(7443)), tls) {
     serve { readEach { write(this) } }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -64,7 +64,7 @@ one that passes answers `DeadlinePassed`:
 
 ```kotlin
 val config = TransportConfig.Default.withReadPolicy(Deadline.Within(30.seconds)).withWritePolicy(Deadline.Within(30.seconds))
-bindTcp(BindTo.anyAddress(Port(7000)), config) {
+bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext, config = config) {
     serve { readEach { write(this) } }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -102,7 +102,7 @@ only the share of each address holds.
 An echo server that sends back every read as it arrives:
 
 ```kotlin
-bindTcp(BindTo.anyAddress(Port(9000))) {
+bindTcp(BindTo.anyAddress(Port(9000)), ServerTls.Plaintext) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }

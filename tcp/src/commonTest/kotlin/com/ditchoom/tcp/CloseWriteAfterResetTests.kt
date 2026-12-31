@@ -79,7 +79,8 @@ class CloseWriteAfterResetTests {
                 TcpConnection
                     .connect(
                         Dial("127.0.0.1", listener.port().number),
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                     ).orReturn { error("no connection: $it") }
             try {
                 accepted.first().abort()

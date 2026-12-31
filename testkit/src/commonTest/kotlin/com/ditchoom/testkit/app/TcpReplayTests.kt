@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.readEach
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.net.connect
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -18,7 +19,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 private val AppReplay.ticker: Ticker
-    get() = Ticker({ dial -> net.connect(dial, config) }, { currentTime })
+    get() = Ticker({ dial -> net.connect(dial, ClientTls.Plaintext, config = config) }, { currentTime })
 
 /** The frames and the times the recording of [TickerPushes] holds: what every replay must come to. */
 private val Recorded =
@@ -143,7 +144,13 @@ class TcpReplayTests {
                 assertFailsWith<AppReplayFailed> {
                     replayTicker(file, TcpPeer.Default.withPatience(2.seconds)) {
                         // It connects and says nothing: the recording had sent SUB before the first frame.
-                        val socket = net.connect(Dial(TICKER_HOST, TICKER_PORT), config).fold({ it }, { error("not connected") })
+                        val socket =
+                            net
+                                .connect(
+                                    Dial(TICKER_HOST, TICKER_PORT),
+                                    ClientTls.Plaintext,
+                                    config = config,
+                                ).fold({ it }, { error("not connected") })
                         val _ = runCatching { socket.readEach { skip() } }
                     }
                 }

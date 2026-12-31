@@ -20,7 +20,9 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpRecordings
 import com.ditchoom.tcp.TcpStep
 import com.ditchoom.tcp.TcpWire
@@ -47,7 +49,7 @@ class RecordingServerSideTests {
             val bound = CompletableDeferred<Unit>()
             net.host("server.test") {
                 launch {
-                    recording.bindTcp(BindTo.anyAddress(Port(7100)), config) {
+                    recording.bindTcp(BindTo.anyAddress(Port(7100)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -63,7 +65,7 @@ class RecordingServerSideTests {
             bound.await()
             val answer =
                 recording
-                    .connectTcp(Dial("server.test", 7100), config) {
+                    .connectTcp(Dial("server.test", 7100), ClientTls.Plaintext, config = config) {
                         val ping = BufferFactory.Default.allocate(8.bytes)
                         ping.writeText("ping")
                         ping.resetForRead()

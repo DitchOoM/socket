@@ -228,8 +228,8 @@ class GivenUpWritesOverSocketsTest {
         wire: Wire,
     ) = TcpConnection.transport(
         Dial("127.0.0.1", port),
-        TransportConfig.Default.leaked(),
         if (wire == Wire.Plain) ClientTls.Plaintext else TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("h2"))),
+        config = TransportConfig.Default.leaked(),
     )
 
     private fun dialled(

@@ -107,7 +107,11 @@ class ObserverEventsTests {
                             }
                         }
                     val end =
-                        connectTcp(Dial("observed.test", port), named.observe(AllLayers.Info, seen.observer)) { readEach { } }
+                        connectTcp(
+                            Dial("observed.test", port),
+                            ClientTls.Plaintext,
+                            config = named.observe(AllLayers.Info, seen.observer),
+                        ) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
@@ -139,7 +143,8 @@ class ObserverEventsTests {
             val why =
                 connectTcp(
                     Dial("observed.test", REFUSED_PORT),
-                    named.observe(AllLayers.Info, seen.observer),
+                    ClientTls.Plaintext,
+                    config = named.observe(AllLayers.Info, seen.observer),
                 ) { }
                     .fold({ fail("connected") }, { it })
             val (steps, summary) = seen.connectEvents()
@@ -174,7 +179,7 @@ class ObserverEventsTests {
                             }
                         }
                     repeat(2) {
-                        connectTcp(Dial(LOOPBACK, server.port)) {
+                        connectTcp(Dial(LOOPBACK, server.port), ClientTls.Plaintext) {
                             clients.holds()
                             readEach { }
                         }.orReturn { fail("not connected: $it") }

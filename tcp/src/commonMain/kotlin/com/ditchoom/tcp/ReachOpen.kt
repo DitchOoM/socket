@@ -29,16 +29,16 @@ import kotlin.contracts.contract
 @InternalSocketApi
 suspend fun ConnectionScope.connectTcp(
     to: Dial,
-    config: TransportConfig,
-    onThrow: OnThrow,
     tls: ClientTls,
     options: TcpOptions,
+    config: TransportConfig,
+    onThrow: OnThrow,
     reach: Reach,
 ): Outcome<TcpConnection, NotOpened> {
     // Before anything is dialled: no name is resolved, no socket opened, no interceptor asked.
     refusal()?.let { return Outcome.failed(it) }
     return TcpConnection
-        .connect(to, config, tls, options, reach)
+        .connect(to, tls, options, config, reach)
         .fold({ connection -> holding(connection, onThrow) }, { Outcome.failed(it) })
 }
 
@@ -46,15 +46,15 @@ suspend fun ConnectionScope.connectTcp(
 @InternalSocketApi
 suspend fun <R> ConnectionScope.connectTcp(
     to: Dial,
-    config: TransportConfig,
-    onThrow: OnThrow,
     tls: ClientTls,
     options: TcpOptions,
+    config: TransportConfig,
+    onThrow: OnThrow,
     reach: Reach,
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R, NotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectTcp(to, config, onThrow, tls, options, reach).fold({ connection -> Outcome.ok(connection.ran(block)) }, {
+    return connectTcp(to, tls, options, config, onThrow, reach).fold({ connection -> Outcome.ok(connection.ran(block)) }, {
         Outcome.failed(it)
     })
 }
@@ -63,26 +63,26 @@ suspend fun <R> ConnectionScope.connectTcp(
 @InternalSocketApi
 suspend fun <R> connectTcp(
     to: Dial,
-    config: TransportConfig,
-    onThrow: OnThrow,
     tls: ClientTls,
     options: TcpOptions,
+    config: TransportConfig,
+    onThrow: OnThrow,
     reach: Reach,
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R, NotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return standalone.connectTcp(to, config, onThrow, tls, options, reach, block)
+    return standalone.connectTcp(to, tls, options, config, onThrow, reach, block)
 }
 
 /** [bindTcp] with its sockets from [reach]. */
 @InternalSocketApi
 suspend fun ConnectionScope.bindTcp(
     at: BindTo,
-    config: TransportConfig,
-    backlog: Backlog,
-    onThrow: OnThrow,
     tls: ServerTls,
     options: TcpOptions,
+    config: TransportConfig,
+    onThrow: OnThrow,
+    backlog: Backlog,
     reach: Reach,
 ): Outcome<TcpListener, NotBound> =
     bindOn(
@@ -98,16 +98,16 @@ suspend fun ConnectionScope.bindTcp(
 @InternalSocketApi
 suspend fun <R> ConnectionScope.bindTcp(
     at: BindTo,
-    config: TransportConfig,
-    backlog: Backlog,
-    onThrow: OnThrow,
     tls: ServerTls,
     options: TcpOptions,
+    config: TransportConfig,
+    onThrow: OnThrow,
+    backlog: Backlog,
     reach: Reach,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindTcp(at, config, backlog, onThrow, tls, options, reach).fold(
+    return bindTcp(at, tls, options, config, onThrow, backlog, reach).fold(
         { server ->
             try {
                 Outcome.ok(server.block())
@@ -123,14 +123,14 @@ suspend fun <R> ConnectionScope.bindTcp(
 @InternalSocketApi
 suspend fun <R> bindTcp(
     at: BindTo,
-    config: TransportConfig,
-    backlog: Backlog,
-    onThrow: OnThrow,
     tls: ServerTls,
     options: TcpOptions,
+    config: TransportConfig,
+    onThrow: OnThrow,
+    backlog: Backlog,
     reach: Reach,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, tls, options, reach, block) }
+    return connectionScope(config, onThrow) { bindTcp(at, tls, options, config, onThrow, backlog, reach, block) }
 }

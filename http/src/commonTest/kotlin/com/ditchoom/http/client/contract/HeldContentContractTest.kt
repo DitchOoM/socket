@@ -35,6 +35,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
@@ -114,7 +115,7 @@ private class UnreadAnswer(
             net.host("files.test") {
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                        .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                             serve {
                                 if (version == HttpVersion.Http2) {
                                     served.serveHttp2(transport(net.config()), onTheTests(test)) { answers(content, each) }.let { }
@@ -191,7 +192,7 @@ private class UnreadUpload(
             net.host("files.test") {
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                        .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                             serve {
                                 served
                                     .serveHttp2(transport(net.config()), server) {

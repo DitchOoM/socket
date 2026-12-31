@@ -30,7 +30,7 @@ sealed interface KernelBuffer {
  * `connectTcp`, `bindTcp` and `TcpConnection.transport`; a server's options apply to every connection it accepts.
  *
  * ```kotlin
- * connectTcp(Dial("example.com", 7000), options = TcpOptions.Default.withReceiveBuffer(4.MiB)) { write { writeText("hi") } }
+ * connectTcp(Dial("example.com", 7000), TlsConfig.Default, options = TcpOptions.Default.withReceiveBuffer(4.MiB)) { write { writeText("hi") } }
  * ```
  */
 class TcpOptions private constructor(

@@ -68,7 +68,7 @@ internal suspend fun withTlsServer(
     at: IpAddress = IpAddress("127.0.0.1"),
     block: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    val bound = TcpListener.bind(BindTo.at(at, LocalPort.Ephemeral), config, tls = tls)
+    val bound = TcpListener.bind(BindTo.at(at, LocalPort.Ephemeral), tls, config = config)
     val server =
         bound.fold({ it }, { why ->
             val reason = (why as? com.ditchoom.transport.NotBound.BadSetup.TlsSetup)?.fault

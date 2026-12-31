@@ -38,7 +38,12 @@ class ObserverThrowTest {
                 val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
                     val config = TransportConfig.Default.leaked().observe(AllLayers.Info, throwing)
-                    val answer = connectTcp(Dial("127.0.0.1", server.port), config) { 42 }.orReturn { fail("not connected: $it") }
+                    val answer =
+                        connectTcp(
+                            Dial("127.0.0.1", server.port),
+                            ClientTls.Plaintext,
+                            config = config,
+                        ) { 42 }.orReturn { fail("not connected: $it") }
                     assertEquals(42, answer, "the connect is not touched by its observer's throw")
                 } finally {
                     server.stopAccepting()

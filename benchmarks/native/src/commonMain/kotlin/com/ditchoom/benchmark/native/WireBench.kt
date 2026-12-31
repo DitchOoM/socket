@@ -34,6 +34,8 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.write
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
@@ -372,7 +374,7 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = tcpOwner.connectTcp(Dial(host, port + 2)).orReturn { error("no tcp connection: $it") }
+        client = tcpOwner.connectTcp(Dial(host, port + 2), ClientTls.Plaintext).orReturn { error("no tcp connection: $it") }
         chunk = BufferFactory.Default.allocate(CHUNK.bytes)
         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
     }
@@ -413,7 +415,7 @@ internal suspend fun serveWire(
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {
-            val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port + 2))).orReturn { error("tcp not bound: $it") }
+            val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port + 2)), ServerTls.Plaintext).orReturn { error("tcp not bound: $it") }
             tcp.serve {
                 val peer = this
                 var seen = 0L

@@ -85,9 +85,14 @@ class ReadBufferPoolingTest {
 
         runBlocking {
             val socket =
-                TcpConnection.connect(Dial("127.0.0.1", port), TransportConfig.Default.leaked().withBufferFactory(counting)).orReturn {
-                    error("no connection: $it")
-                }
+                TcpConnection
+                    .connect(
+                        Dial("127.0.0.1", port),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withBufferFactory(counting),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             try {
                 repeat(300) {
                     payload.resetForRead()
@@ -181,8 +186,9 @@ class ReadBufferPoolingTest {
                 TcpConnection
                     .connect(
                         Dial("127.0.0.1", port),
-                        config,
+                        ClientTls.Plaintext,
                         options = TcpOptions.Default.withReceiveBuffer(soRcvBuf.bytes),
+                        config = config,
                     ).orReturn {
                         error("no connection: $it")
                     }

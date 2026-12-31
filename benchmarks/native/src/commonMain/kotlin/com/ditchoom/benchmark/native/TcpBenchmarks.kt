@@ -19,6 +19,8 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.EngineApi
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig
@@ -55,13 +57,13 @@ internal enum class Carries(
 
     suspend fun listener(config: Config): TcpListener =
         when (this) {
-            Plain -> tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral))
+            Plain -> tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext)
             Tls -> tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), tls = TlsServerConfig.of(identityIn(config.certDir)))
         }.orReturn { error("not bound: $it") }
 
     suspend fun dial(server: TcpListener): TcpConnection =
         when (this) {
-            Plain -> tcpOwner.connectTcp(Dial("127.0.0.1", server.port))
+            Plain -> tcpOwner.connectTcp(Dial("127.0.0.1", server.port), ClientTls.Plaintext)
             Tls -> tcpOwner.connectTcp(Dial("127.0.0.1", server.port), tls = TlsConfig.Insecure)
         }.orReturn { error("no connection: $it") }
 
@@ -137,9 +139,9 @@ internal class TcpGatheredRoundTrip(
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
         header.resetForRead()
@@ -206,9 +208,9 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
     override val allocationOps: Int = 50
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { drain(this) } }
-        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
         messages =
             Array(WRITERS * PER_WRITER) {
                 BufferFactory.Default.allocate(size.bytes).also { b ->

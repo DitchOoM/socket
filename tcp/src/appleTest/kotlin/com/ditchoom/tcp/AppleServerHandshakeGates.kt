@@ -38,8 +38,8 @@ class AppleServerHandshakeGates {
                 suspend fun handshake() {
                     connectTcp(
                         Dial("127.0.0.1", port),
-                        TransportConfig.Default,
-                        tls = TlsConfig.Insecure,
+                        TlsConfig.Insecure,
+                        config = TransportConfig.Default,
                     ) {
                         write { writeText("x") }.orThrow()
                         assertTrue(readString(deadline = 10.seconds) == "x")
@@ -62,8 +62,8 @@ class AppleServerHandshakeGates {
                 val trips = LongArray(TRIPS)
                 connectTcp(
                     Dial("127.0.0.1", port),
-                    TransportConfig.Default,
-                    tls = TlsConfig.Insecure,
+                    TlsConfig.Insecure,
+                    config = TransportConfig.Default,
                 ) {
                     for (i in 0 until TRIPS) {
                         val began = TimeSource.Monotonic.markNow()

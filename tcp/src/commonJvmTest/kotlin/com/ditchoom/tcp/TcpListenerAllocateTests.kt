@@ -52,7 +52,12 @@ class TcpListenerAllocateTests {
                             client.close()
                         }
                     }
-                val client = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
+                val client =
+                    TcpConnection
+                        .connect(
+                            Dial("127.0.0.1", server.port()),
+                            ClientTls.Plaintext,
+                        ).orReturn { error("no connection: $it") }
                 try {
                     client.write { writeText("hello") }.orThrow()
                     assertEquals("hello", client.readString())

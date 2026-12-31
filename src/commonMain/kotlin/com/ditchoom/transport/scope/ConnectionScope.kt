@@ -49,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * able to open on its owner.
  *
  * ```kotlin given="host: String, port: Int, serviceScope: CoroutineScope"
- * connectionScope { connectTcp(Dial(host, port)) }  // ends with the block, gracefully, and waits
+ * connectionScope { connectTcp(Dial(host, port), TlsConfig.Default) }  // ends with the block, gracefully, and waits
  * val net = ConnectionScope(serviceScope)                  // a stored owner
  * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
  * ```

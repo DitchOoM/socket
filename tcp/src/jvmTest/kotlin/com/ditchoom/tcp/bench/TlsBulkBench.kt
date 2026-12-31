@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
@@ -91,14 +92,17 @@ private suspend fun download(
     val config = TransportConfig.Default.withIo(io)
     val options = TcpOptions.Default
     return if (engine == "plain") {
-        val socket = TcpConnection.connect(Dial(host, port), config, options = options).orReturn { error("no connection: $it") }
+        val socket =
+            TcpConnection.connect(Dial(host, port), ClientTls.Plaintext, options = options, config = config).orReturn {
+                error("no connection: $it")
+            }
         try {
             fetch(socket, path, total)
         } finally {
             socket.close()
         }
     } else {
-        connectTcp(Dial(host, port), config, tls = TlsConfig.Insecure, options = options) {
+        connectTcp(Dial(host, port), TlsConfig.Insecure, options = options, config = config) {
             val socket = this
             fetch(socket, path, total)
         }.orReturn { error("no connection: $it") }

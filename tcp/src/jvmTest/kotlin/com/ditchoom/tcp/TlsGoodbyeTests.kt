@@ -97,7 +97,7 @@ class TlsGoodbyeTests {
             val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
             val client =
                 TcpConnection
-                    .connect(Dial("127.0.0.1", peer.port), observing, tls = TlsConfig.Insecure)
+                    .connect(Dial("127.0.0.1", peer.port), TlsConfig.Insecure, config = observing)
                     .fold({ it }, { why -> error("no connection: $why") })
             withTimeout(HANG_GUARD) { handshaking.await() }
             try {

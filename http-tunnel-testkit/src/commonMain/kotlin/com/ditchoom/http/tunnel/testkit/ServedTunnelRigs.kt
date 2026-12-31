@@ -37,6 +37,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -86,7 +87,7 @@ public class ServedTunnelRigs(
                 .fold({ it }, { throw AssertionError("the server did not bind: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scopes += scope.coroutineContext[Job]!!
-        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), made)
+        val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = made)
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)
         val opener = Letting(Http2Tunnels(transport, scope, policy = policy))

@@ -83,7 +83,7 @@ class AppReplay internal constructor(
         to: Dial,
         tls: ClientTls,
         options: TcpOptions,
-    ): Transport = net.transport(to, config, tls, options)
+    ): Transport = net.transport(to, tls, options = options, config = config)
 
     /** Fails the test unless the app made every call the recording holds (answer 3: the calls never made are only listed by default). */
     fun assertAllCallsMade() {

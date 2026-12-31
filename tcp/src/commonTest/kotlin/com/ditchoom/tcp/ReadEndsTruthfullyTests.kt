@@ -201,8 +201,11 @@ class ReadEndsTruthfullyTests {
             val accepting = launch { connections.collect { first.complete(it) } }
             val client =
                 TcpConnection
-                    .connect(Dial(LOOPBACK_V4, server.port().number), TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
-                    .orReturn { error("no connection: $it") }
+                    .connect(
+                        Dial(LOOPBACK_V4, server.port().number),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                    ).orReturn { error("no connection: $it") }
             val accepted = withTimeout(5.seconds) { first.await() }
             try {
                 val writing = async(start = CoroutineStart.UNDISPATCHED) { accepted.write(moreThanTheSystemHolds()) }
@@ -229,8 +232,11 @@ class ReadEndsTruthfullyTests {
             val accepting = launch { connections.collect { first.complete(it) } }
             val client =
                 TcpConnection
-                    .connect(Dial(LOOPBACK_V4, server.port().number), TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
-                    .orReturn { error("no connection: $it") }
+                    .connect(
+                        Dial(LOOPBACK_V4, server.port().number),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                    ).orReturn { error("no connection: $it") }
             val accepted = withTimeout(5.seconds) { first.await() }
             try {
                 val writing = async(start = CoroutineStart.UNDISPATCHED) { accepted.write(moreThanTheSystemHolds()) }
@@ -277,8 +283,8 @@ class ReadEndsTruthfullyTests {
                     TcpConnection
                         .connect(
                             Dial(LOOPBACK_V4, port),
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
-                            tls = TlsConfig.Insecure,
+                            TlsConfig.Insecure,
+                            config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                         ).orReturn { error("no connection: $it") }
                 withTimeout(10.seconds) { taken.await() }
                 client.abort()

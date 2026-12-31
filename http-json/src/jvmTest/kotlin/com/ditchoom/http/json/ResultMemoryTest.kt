@@ -12,6 +12,7 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.OriginalSize
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -78,7 +79,7 @@ class ResultMemoryTest {
 
     private fun client(settings: HttpSettings) =
         owner.http(
-            TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
+            TcpConnection.transport(Dial("127.0.0.1", server.address.port), ClientTls.Plaintext, config = TransportConfig.Default),
             Origin.Http("127.0.0.1", server.address.port),
             factory,
             settings,

@@ -48,7 +48,8 @@ class NodeWriteLeavesTheSourceTests {
                 TcpConnection
                     .connect(
                         Dial("localhost", portReady.await()),
-                        TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                        ClientTls.Plaintext,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")
                     }

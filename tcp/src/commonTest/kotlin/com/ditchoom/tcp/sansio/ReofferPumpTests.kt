@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.Want
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.FAKE_SERVER
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.client
@@ -82,7 +83,11 @@ class ReofferPumpTests {
             val gates = Gates()
             val session = Session(gates, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             assertEquals("asked", withTimeout(10.seconds) { gates.events.receive() })
             val op = Decide(gates)
             session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
@@ -164,7 +169,11 @@ class ReofferPumpTests {
                 }
             val session = Session(factory, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
             val last = withTimeout(10.seconds) { closed.await() }.last
             sessionEnded?.complete(Unit)

@@ -88,7 +88,7 @@ class DialCheckTcpTests {
         host: String,
         port: Port,
         config: TransportConfig,
-    ) = connectTcp(Dial(host, port), config) {
+    ) = connectTcp(Dial(host, port), ClientTls.Plaintext, config = config) {
         write { writeText("hello") }.orThrow()
         assertEquals("hello", readString())
     }.orReturn { error("no connection to $host: $it") }

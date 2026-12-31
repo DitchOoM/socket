@@ -31,7 +31,12 @@ class PrivilegedPortTests {
                 )
                 return@runTestNoTimeSkipping
             }
-            val listener = TcpListener.bind(BindTo.anyAddress(Port(LOW_PORT))).orReturn { fail("not bound at $LOW_PORT: $it") }
+            val listener =
+                TcpListener
+                    .bind(
+                        BindTo.anyAddress(Port(LOW_PORT)),
+                        ServerTls.Plaintext,
+                    ).orReturn { fail("not bound at $LOW_PORT: $it") }
             try {
                 assertEquals(LOW_PORT, listener.port.number)
             } finally {

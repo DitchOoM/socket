@@ -16,6 +16,8 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.queue
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -66,7 +68,7 @@ class FakeNetworkLargeWriteTests {
             val got = CompletableDeferred<Pair<Int, Any>>()
             net.host("big.test") {
                 launch {
-                    net.bindTcp(BindTo.anyAddress(Port(7100)), config) {
+                    net.bindTcp(BindTo.anyAddress(Port(7100)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
                         serve {
                             var total = 0
@@ -77,7 +79,7 @@ class FakeNetworkLargeWriteTests {
                 }
             }
             bound.await()
-            net.connectTcp(Dial("big.test", 7100), config) { queue(Fill(LARGE), FillCodec) }
+            net.connectTcp(Dial("big.test", 7100), ClientTls.Plaintext, config = config) { queue(Fill(LARGE), FillCodec) }
             val (total, end) = got.await()
             assertEquals(End.PeerFinished, end)
             assertEquals(LARGE, total)

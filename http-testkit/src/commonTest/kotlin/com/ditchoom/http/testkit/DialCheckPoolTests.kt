@@ -1,6 +1,7 @@
 package com.ditchoom.http.testkit
 
 import com.ditchoom.http.client.http
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectionScope
@@ -22,7 +23,7 @@ class DialCheckPoolTests {
         net: FakeNetwork,
         owner: ConnectionScope,
         config: TransportConfig,
-    ) = Shop(owner.http(net.transport(ShopOrigin.dial, config), ShopOrigin))
+    ) = Shop(owner.http(net.transport(ShopOrigin.dial, ClientTls.Plaintext, config = config), ShopOrigin))
 
     @Test
     fun anIdleConnectionOfAClientWithNoCheckIsNotUsedByOneWithACheck() =

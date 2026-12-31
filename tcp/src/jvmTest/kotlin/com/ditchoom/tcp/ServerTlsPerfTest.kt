@@ -145,8 +145,8 @@ class ServerTlsPerfTest {
             Client.Ours ->
                 connectTcp(
                     Dial("127.0.0.1", port),
-                    TransportConfig.Default,
-                    tls = TlsConfig.Insecure,
+                    TlsConfig.Insecure,
+                    config = TransportConfig.Default,
                 ) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)
@@ -258,8 +258,8 @@ class ServerTlsPerfTest {
             Client.Ours ->
                 connectTcp(
                     Dial("127.0.0.1", port),
-                    TransportConfig.Default,
-                    tls = TlsConfig.Insecure,
+                    TlsConfig.Insecure,
+                    config = TransportConfig.Default,
                 ) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)

@@ -5,6 +5,7 @@ package com.ditchoom.testkit.net
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,7 +34,9 @@ class FakeNetworkUndeliveredTests {
             }
             runCurrent()
             step.run()
-            backgroundScope.launch { net.connectTcp(Dial("server", 80)) { awaitCancellation() }.fold({ }, { error("not connected: $it") }) }
+            backgroundScope.launch {
+                net.connectTcp(Dial("server", 80), ClientTls.Plaintext) { awaitCancellation() }.fold({ }, { error("not connected: $it") })
+            }
             runCurrent()
             assertEquals(1, net.liveLinks)
             collecting.cancel()

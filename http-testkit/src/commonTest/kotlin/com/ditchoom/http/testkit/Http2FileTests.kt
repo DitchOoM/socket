@@ -8,6 +8,7 @@ import com.ditchoom.http.client.http
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.app.RealBytes
 import com.ditchoom.testkit.app.replayApp
 import com.ditchoom.transport.ConnectionScope
@@ -45,7 +46,7 @@ class Http2FileTests {
             val file = recordedHttp2File()
             replayApp(recordingOf(file), HttpPeer.Default, realBytes = RealBytes.Allow) {
                 val owner = ConnectionScope(backgroundScope, config)
-                val shop = Shop(owner.http(transport(origin.dial), origin))
+                val shop = Shop(owner.http(transport(origin.dial, ClientTls.Plaintext), origin))
                 assertEquals("world", shop.get("/items/8").fold({ it }, { error("$it") }))
                 assertEquals("hello", shop.get("/items/7").fold({ it }, { error("$it") }))
                 assertEquals(emptyList(), calls.unmade)

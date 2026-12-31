@@ -11,6 +11,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig
@@ -128,7 +129,7 @@ internal class BogoShim(
         }
         for (index in 0 until connections) {
             val resumed = index > 0
-            val outcome = TcpConnection.connect(Dial(RUNNER_HOST, port), TransportConfig.Default, tls = tls)
+            val outcome = TcpConnection.connect(Dial(RUNNER_HOST, port), tls, config = TransportConfig.Default)
             val connection =
                 outcome.fold(
                     { it },
@@ -364,12 +365,15 @@ internal class BogoShim(
     ): Wire {
         val wire = Wire()
         val toRunner =
-            TcpConnection.connect(Dial(RUNNER_HOST, runnerPort), TransportConfig.Default).fold({ it }, { error("runner not reached: $it") })
+            TcpConnection.connect(Dial(RUNNER_HOST, runnerPort), ClientTls.Plaintext, config = TransportConfig.Default).fold({
+                it
+            }, { error("runner not reached: $it") })
         val toServer =
             TcpConnection
                 .connect(
                     Dial("127.0.0.1", listenerPort),
-                    TransportConfig.Default,
+                    ClientTls.Plaintext,
+                    config = TransportConfig.Default,
                 ).fold({ it }, { error("listener not reached: $it") })
         try {
             coroutineScope {

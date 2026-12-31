@@ -24,8 +24,8 @@ class OpenFailuresDoNotCompileTest {
 
     @Test
     fun theControlsCompile() {
-        compiles("suspend fun f(): Outcome<Unit, NotOpened> = connectTcp(Dial(\"h\", 1)) { }\n")
-        compiles("suspend fun f(): Outcome<Unit, NotBound> = bindTcp(BindTo.loopback(LocalPort.Ephemeral)) { }\n")
+        compiles("suspend fun f(): Outcome<Unit, NotOpened> = connectTcp(Dial(\"h\", 1), ClientTls.Plaintext) { }\n")
+        compiles("suspend fun f(): Outcome<Unit, NotBound> = bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext) { }\n")
         compiles("fun f(x: NotOpened.TurnedAway.PortClosed): NotOpened = x\n")
         compiles("fun f(x: NotOpened.NoNetwork): UdpNotOpened = x\n")
         compiles("fun f(x: NotBound.PortTaken.AddressInUse): NotBound = x\n")

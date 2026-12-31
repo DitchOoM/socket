@@ -4,6 +4,7 @@ package com.ditchoom.tcp.edge
 
 import com.ditchoom.address.Dial
 import com.ditchoom.io.testkit.edge.HostSystem
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.runTestNoTimeSkipping
@@ -77,7 +78,12 @@ internal class SystemNetworkEdgeTests : NetworkEdgeContract() {
                     val dials =
                         List(clients) {
                             launch {
-                                val outcome = TcpConnection.connect(Dial(LOOPBACK, listener.localPort), CONFIG)
+                                val outcome =
+                                    TcpConnection.connect(
+                                        Dial(LOOPBACK, listener.localPort),
+                                        ClientTls.Plaintext,
+                                        config = CONFIG,
+                                    )
                                 outcome.fold({ held.send(it) }, { })
                                 came.send(Dialled.of(outcome))
                             }

@@ -68,10 +68,10 @@ import com.ditchoom.testkit.net.connectTcp
 fun theServerEchoes() = runTest {
     val net = FakeNetwork(this)
     net.host("echo.test") {
-        launch { net.bindTcp(BindTo.anyAddress(Port(7000))) { serve { readEach { write(this) } } }.let { } }
+        launch { net.bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext) { serve { readEach { write(this) } } }.let { } }
     }
     net.path(oneWay = 40.milliseconds)
-    val answer = net.connectTcp(Dial("echo.test", 7000)) {
+    val answer = net.connectTcp(Dial("echo.test", 7000), ClientTls.Plaintext) {
         write { writeText("hi") }.fold({ read { readString() } }, { Outcome.failed(it) })
     }
     println(answer)
@@ -315,7 +315,7 @@ suspend fun subscribe(connect: suspend (Dial) -> Outcome<TcpConnection, Failure>
 suspend fun recordOneSession(startedAtMillis: Long): PlatformBuffer {
     val recorder = Recorder<FromStart>(8.MiB, WhenFull.Stop)
     val net = RecordingNetwork.of(recorder)
-    subscribe { dial -> net.connect(dial) } // the app's own code, its sockets from the recording network
+    subscribe { dial -> net.connect(dial, ClientTls.Plaintext) } // the app's own code, its sockets from the recording network
     // The bytes the app puts where it chose; the connections name the address each one went to.
     return recorder.recording().encode(BufferFactory.Default, net.connections(), Began.At(startedAtMillis))
 }
@@ -340,6 +340,6 @@ import com.ditchoom.testkit.net.connect
 @OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 fun theTickerSurvivesEveryCut(file: com.ditchoom.sansio.testkit.RecordingSource) =
     appReplayTest(file, TcpPeer.Default.withEveryByteCut(), realBytes = RealBytes.Allow) {
-        assertEquals("1.25\n1.26\n", subscribe { dial -> net.connect(dial, config) })
+        assertEquals("1.25\n1.26\n", subscribe { dial -> net.connect(dial, ClientTls.Plaintext, config = config) })
     }
 ```

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
@@ -64,7 +65,7 @@ internal suspend fun harnessHttpExchange(
             if (requestBody != null) append(requestBody)
         }
     return try {
-        connectTcp(Dial(host, port), TransportConfig.Default.withConnectTimeout(connectTimeout)) {
+        connectTcp(Dial(host, port), ClientTls.Plaintext, config = TransportConfig.Default.withConnectTimeout(connectTimeout)) {
             val socket = this
             socket.write(Deadline.Within(ioTimeout)) { writeText(request) }.orReturn { throw it.asWriteException(ioTimeout) }
             val full = StringBuilder()

@@ -28,6 +28,7 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.ConnectionScope
@@ -78,7 +79,7 @@ class JsonCodecTest {
         net.host("users.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                         serve {
                             readEach {
                                 val request = readString()

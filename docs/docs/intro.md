@@ -12,7 +12,7 @@ Socket provides suspend-based async socket I/O with platform-native implementati
 
 ## Why Socket?
 
-- **One-line TLS** — `connectTcp(dial, tls = TlsConfig.Default)` handles SSLEngine, Network.framework, BoringSSL, and Node tls module
+- **One-line TLS** — `connectTcp(dial, TlsConfig.Default)` handles SSLEngine, Network.framework, BoringSSL, and Node tls module
 - **Streaming** — `readEach { }` with backpressure and cancellation: a slow block holds the peer back
 - **Buffer pooling** — a read lends you the socket's own pooled memory; a write builds in place with `write { }`
 - **Compression** — `compress` and `decompress` from `buffer-compression` work on any buffer
@@ -45,7 +45,7 @@ runs the protocol itself. See [QUIC](./quic/intro) and [Apple platforms](./platf
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val response: Outcome<String, Failure> =
-    connectTcp(Dial("example.com", 443), tls = tlsConfig) {
+    connectTcp(Dial("example.com", 443), tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -56,7 +56,7 @@ val response: Outcome<String, Failure> =
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
+    connectTcp(Dial("broker.example.com", 8883), tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }

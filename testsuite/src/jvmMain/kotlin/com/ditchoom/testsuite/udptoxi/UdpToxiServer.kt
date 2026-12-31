@@ -20,6 +20,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testkit.fault.ByteEdit
@@ -93,7 +94,7 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            bindTcp(BindTo.at(IpAddress(controlBindHost), LocalPort.At(Port(controlPort)))) {
+            bindTcp(BindTo.at(IpAddress(controlBindHost), LocalPort.At(Port(controlPort))), ServerTls.Plaintext) {
                 println("[UdpToxiServer] control plane listening on $controlBindHost:$port")
                 // A connection's failure (hangup, malformed request, timeout) ends only that connection.
                 serve { handle(this, relayScope) }

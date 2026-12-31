@@ -31,6 +31,7 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -95,7 +96,7 @@ class KeptContentTest {
             for (port in listOf(80, 443)) {
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(port)), net.config()) {
+                        .bindTcp(BindTo.anyAddress(Port(port)), ServerTls.Plaintext, config = net.config()) {
                             serve {
                                 readEach {
                                     skip()
@@ -123,7 +124,7 @@ class KeptContentTest {
         net.host("files.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), net.config()) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
                         serve {
                             served
                                 .serveHttp2(transport(net.config(config)), options) {

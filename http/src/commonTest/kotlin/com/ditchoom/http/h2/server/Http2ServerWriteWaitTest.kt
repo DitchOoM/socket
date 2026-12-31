@@ -37,7 +37,9 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.SendProgress
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.FakeTcpConnection
@@ -116,7 +118,7 @@ class Http2ServerWriteWaitTest {
         net.host("server.test") {
             launch {
                 net
-                    .bindTcp(BindTo.anyAddress(Port(80)), config) {
+                    .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = config) {
                         serve {
                             val fake = this as FakeTcpConnection
                             val counting = Counting(this)
@@ -142,7 +144,7 @@ class Http2ServerWriteWaitTest {
         val client =
             ConnectionScope(backgroundScope, dialing)
                 .connectHttp2(
-                    net.transport(Dial("server.test", 80), dialing),
+                    net.transport(Dial("server.test", 80), ClientTls.Plaintext, config = dialing),
                     Origin.Http("server.test"),
                     Http2Options.Default
                         .withDispatcher(thread)

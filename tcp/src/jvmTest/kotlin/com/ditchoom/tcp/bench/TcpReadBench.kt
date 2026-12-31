@@ -15,6 +15,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
@@ -106,7 +107,8 @@ private suspend fun bulk(
         TcpConnection
             .connect(
                 Dial(host, server.port()),
-                observed(TransportConfig.Default),
+                ClientTls.Plaintext,
+                config = observed(TransportConfig.Default),
             ).orReturn { error("no connection: $it") }
     val total = mib.toLong() shl 20
     var got = 0L
@@ -160,8 +162,9 @@ private suspend fun rtt(
         TcpConnection
             .connect(
                 Dial(host, server.port()),
-                observed(config),
+                ClientTls.Plaintext,
                 options = options,
+                config = observed(config),
             ).orReturn { error("no connection: $it") }
     val request = BufferFactory.Default.allocate(SIZE.bytes)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }

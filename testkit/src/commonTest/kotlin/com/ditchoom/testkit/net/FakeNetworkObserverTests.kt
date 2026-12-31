@@ -8,6 +8,8 @@ import com.ditchoom.address.Port
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.Tcp
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
@@ -48,14 +50,14 @@ class FakeNetworkObserverTests {
             val bound = CompletableDeferred<Unit>()
             net.host("chat.test") {
                 launch {
-                    net.bindTcp(BindTo.anyAddress(Port(7000)), config) {
+                    net.bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
                         awaitCancellation()
                     }
                 }
             }
             bound.await()
-            repeat(CONNECTIONS) { net.connectTcp(Dial("chat.test", 7000), config) { } }
+            repeat(CONNECTIONS) { net.connectTcp(Dial("chat.test", 7000), ClientTls.Plaintext, config = config) { } }
             runCurrent()
             // Counted in one go with nothing awaited: a real thread would still be delivering some of them.
             assertEquals(CONNECTIONS, seen.count { it is Ended }, "every end was told before the scheduler ran out of work")
@@ -70,7 +72,7 @@ class FakeNetworkObserverTests {
             val bound = CompletableDeferred<Unit>()
             net.host("chat.test") {
                 launch {
-                    net.bindTcp(BindTo.anyAddress(Port(7001)), config) {
+                    net.bindTcp(BindTo.anyAddress(Port(7001)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
                         awaitCancellation()
                     }
@@ -78,7 +80,7 @@ class FakeNetworkObserverTests {
             }
             runCurrent()
             bound.await()
-            net.connectTcp(Dial("chat.test", 7001), config) { }
+            net.connectTcp(Dial("chat.test", 7001), ClientTls.Plaintext, config = config) { }
             // Delivery rides the test's dispatcher: the observer is only ever called inside a step of the scheduler the test runs, on its
             // thread, so an observer that waited for the test to do something later could never be let go (the spin this pins).
             runCurrent()

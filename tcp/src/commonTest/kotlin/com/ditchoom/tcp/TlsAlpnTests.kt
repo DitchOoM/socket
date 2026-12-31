@@ -28,7 +28,7 @@ class TlsAlpnTests {
     @Test
     fun serverPicksH2AndTheSocketCarriesBytes() =
         alpnTest(ServerAlpn.Supports(listOf("h2", "http/1.1"))) { port ->
-            connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) {
+            connectTcp(Dial(LOOPBACK, port), h2AndHttp11, config = config()) {
                 val socket = this
                 assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol("h2")), socket.negotiated.alpn)
                 assertEquals(TlsVersion.Tls13, socket.negotiated.version)
@@ -40,7 +40,7 @@ class TlsAlpnTests {
     @Test
     fun serverPicksHttp11() =
         alpnTest(ServerAlpn.Supports(listOf("http/1.1"))) { port ->
-            connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) {
+            connectTcp(Dial(LOOPBACK, port), h2AndHttp11, config = config()) {
                 val socket = this
                 assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol("http/1.1")), socket.negotiated.alpn)
             }.orReturn { error("no connection: $it") }
@@ -49,7 +49,7 @@ class TlsAlpnTests {
     @Test
     fun serverWithoutAlpnNegotiatesNone() =
         alpnTest(ServerAlpn.Absent) { port ->
-            connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) {
+            connectTcp(Dial(LOOPBACK, port), h2AndHttp11, config = config()) {
                 val socket = this
                 assertEquals(ProtocolNegotiation.NotNegotiated, socket.negotiated.alpn)
             }.orReturn { error("no connection: $it") }
@@ -58,7 +58,7 @@ class TlsAlpnTests {
     @Test
     fun noOfferIsReportedAsNotOffered() =
         alpnTest(ServerAlpn.Supports(listOf("h2"))) { port ->
-            connectTcp(Dial(LOOPBACK, port), config(), tls = TlsConfig.Insecure) {
+            connectTcp(Dial(LOOPBACK, port), TlsConfig.Insecure, config = config()) {
                 val socket = this
                 assertEquals(ProtocolNegotiation.NotOffered, socket.negotiated.alpn)
             }.orReturn { error("no connection: $it") }
@@ -70,7 +70,7 @@ class TlsAlpnTests {
             // ART's Conscrypt server completes the handshake with no protocol, not the no_application_protocol alert (RFC 7301 3.2).
             if (skippedOnArt(TlsAlpnTests::class, ART_NO_ALPN_REFUSAL)) return@alpnTest
             val refused =
-                connectTcp(Dial(LOOPBACK, port), config(), tls = h2AndHttp11) { fail("connected with no protocol agreed") }
+                connectTcp(Dial(LOOPBACK, port), h2AndHttp11, config = config()) { fail("connected with no protocol agreed") }
                     .fold({ fail("connected with no protocol agreed") }, { it })
             assertIs<NoCommonProtocol>(refused)
             assertEquals(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")), refused.offered)
@@ -85,7 +85,7 @@ class TlsAlpnTests {
             val expected = ProtocolNegotiation.Agreed(ApplicationProtocol("hé"))
             // The evidence a red needs: what the client's TLS API returned, what was offered, what the server selected.
             var evidence = ""
-            connectTcp(Dial(LOOPBACK, port), config(), tls = offer) {
+            connectTcp(Dial(LOOPBACK, port), offer, config = config()) {
                 val socket = this
                 val seen = socket.negotiated.alpn
                 if (seen != expected) evidence = "client saw $seen; its TLS API returned ${clientSaw(socket)}"

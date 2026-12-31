@@ -36,7 +36,12 @@ class ChildProcessInheritanceTests {
                 val peerEnd = CompletableDeferred<End>()
                 val serving = launch { server.serve { peerEnd.complete(readEach { }) } }
                 try {
-                    val client = TcpConnection.connect(Dial(LOOPBACK, server.port.number)).orReturn { fail("no connection: $it") }
+                    val client =
+                        TcpConnection
+                            .connect(
+                                Dial(LOOPBACK, server.port.number),
+                                ClientTls.Plaintext,
+                            ).orReturn { fail("no connection: $it") }
                     val child = startedOrSkip() ?: return@runTestNoTimeSkipping client.close()
                     try {
                         // An abort is the reset a last close sends; a copy of the descriptor in the program keeps it from going out.
@@ -71,7 +76,12 @@ class ChildProcessInheritanceTests {
                         }
                     }
                 try {
-                    val client = TcpConnection.connect(Dial(LOOPBACK, server.port.number)).orReturn { fail("no connection: $it") }
+                    val client =
+                        TcpConnection
+                            .connect(
+                                Dial(LOOPBACK, server.port.number),
+                                ClientTls.Plaintext,
+                            ).orReturn { fail("no connection: $it") }
                     try {
                         withTimeout(WAIT) { accepted.await() }
                         val child = startedOrSkip() ?: return@runTestNoTimeSkipping
@@ -132,7 +142,7 @@ class ChildProcessInheritanceTests {
      * so that a connection to another process's listener (different ports) is told from it.
      */
     private suspend fun assertNothingListensOn(port: Int) {
-        val answered = TcpConnection.connect(Dial(LOOPBACK, port)).fold({ it }, { null }) ?: return
+        val answered = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).fold({ it }, { null }) ?: return
         val local = answered.localPort()
         val peer = answered.remotePort()
         answered.close()

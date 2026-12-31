@@ -74,7 +74,7 @@ class PumpMemoryTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val config = TransportConfig.Default.withBufferFactory(factory)
-            val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), config)) }
+            val closed = async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = config)) }
             session.send(frames, body("hello"))
             session.finish(frames)
             withTimeout(10.seconds) { closed.await() }

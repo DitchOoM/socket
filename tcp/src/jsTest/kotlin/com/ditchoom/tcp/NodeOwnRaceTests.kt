@@ -77,7 +77,7 @@ class NodeOwnRaceTests {
                     config.withNameResolution(
                         NameResolution.Via { Resolution.Resolved(listOf(IpAddress("::1"), IpAddress("127.0.0.1"))) },
                     )
-                connectTcp(Dial("two.test", port), via.observe(AllLayers.Info, seen.observer)) { }
+                connectTcp(Dial("two.test", port), ClientTls.Plaintext, config = via.observe(AllLayers.Info, seen.observer)) { }
                     .fold({ }, { fail("not connected: $it") })
                 val tried = attempts(seen.summary())
                 assertEquals(listOf(IpAddress("::1"), IpAddress("127.0.0.1")), tried.map { it.address })
@@ -97,7 +97,7 @@ class NodeOwnRaceTests {
             val (server, port) = listening("::1") ?: return@runTestNoTimeSkipping
             try {
                 val seen = Seen()
-                connectTcp(Dial("localhost", port), config.observe(AllLayers.Info, seen.observer)) { }
+                connectTcp(Dial("localhost", port), ClientTls.Plaintext, config = config.observe(AllLayers.Info, seen.observer)) { }
                     .fold({ }, { fail("not connected: $it") })
                 val tried = attempts(seen.summary())
                 assertEquals(listOf(IpAddress("127.0.0.1"), IpAddress("::1")), tried.map { it.address })
@@ -116,7 +116,7 @@ class NodeOwnRaceTests {
             server.close { }
             val seen = Seen()
             val why =
-                connectTcp(Dial("localhost", port), config.observe(AllLayers.Info, seen.observer)) { }
+                connectTcp(Dial("localhost", port), ClientTls.Plaintext, config = config.observe(AllLayers.Info, seen.observer)) { }
                     .fold({ fail("connected to a closed port") }, { it })
             assertIs<NotOpened.TurnedAway.PortClosed>(why)
             val summary = assertIs<ConnectFailed>(seen.summary())

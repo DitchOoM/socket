@@ -11,6 +11,7 @@ import com.ditchoom.http.client.BodyEncoder
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -56,7 +57,7 @@ class MainThreadSafetyTest {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
         val http =
             owner.http(
-                TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
+                TcpConnection.transport(Dial("127.0.0.1", server.address.port), ClientTls.Plaintext, config = TransportConfig.Default),
                 Origin.Http("127.0.0.1", server.address.port),
                 BufferFactory.managed(),
             )

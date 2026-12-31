@@ -46,8 +46,8 @@ export class Connection implements AsyncIterable<Uint8Array> {
   close(): Promise<void> { return this.inner.close(); }
 }
 
-export async function connect(host: string, port: number, opts: { tls?: boolean; signal?: AbortSignal } = {}): Promise<ConnectResult> {
-  const r = await raw.connect(new raw.ConnectOptions(host, port, opts.tls ?? false), opts.signal);
+export async function connect(host: string, port: number, opts: { tls: boolean; signal?: AbortSignal }): Promise<ConnectResult> {
+  const r = await raw.connect(new raw.ConnectOptions(host, port, opts.tls), opts.signal);
   return r instanceof raw.Connected ? { kind: 'connected', connection: new Connection(r.connection) } : { kind: 'failed', failure: (r as raw.ConnectFailed).failure as Failure };
 }
 

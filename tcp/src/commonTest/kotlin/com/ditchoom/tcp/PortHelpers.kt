@@ -22,10 +22,14 @@ internal suspend fun assertSecondBindRefused(
     firstHost: String?,
     secondHost: String?,
 ) {
-    val first = TcpListener.bind(bindAt(firstHost, LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
+    val first = TcpListener.bind(bindAt(firstHost, LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { fail("not bound: $it") }
     try {
         var ran = false
-        val why = bindTcp(bindAt(secondHost, LocalPort.At(first.port))) { ran = true }.fold({ fail("bound twice") }, { it })
+        val why =
+            bindTcp(
+                bindAt(secondHost, LocalPort.At(first.port)),
+                ServerTls.Plaintext,
+            ) { ran = true }.fold({ fail("bound twice") }, { it })
         assertFalse(ran)
         assertEquals(LocalPort.At(first.port), assertIs<NotBound.PortTaken.AddressInUse>(why).at.port)
     } finally {

@@ -104,7 +104,7 @@ class Finished internal constructor(
 class ConnectOptions(
     val host: String,
     val port: Int,
-    val tls: Boolean = false,
+    val tls: Boolean,
 )
 
 internal val processScope = ConnectionScope(CoroutineScope(SupervisorJob()))

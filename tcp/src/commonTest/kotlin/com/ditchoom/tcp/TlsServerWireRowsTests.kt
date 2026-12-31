@@ -69,7 +69,7 @@ class TlsServerWireRowsTests {
     ): ByteArray {
         val peer =
             TcpConnection
-                .connect(Dial("127.0.0.1", port), TransportConfig.Default)
+                .connect(Dial("127.0.0.1", port), ClientTls.Plaintext, config = TransportConfig.Default)
                 .orReturn { error("no connection: $it") }
         try {
             peer.writeAll(BufferFactory.Default.wrap(bytes))

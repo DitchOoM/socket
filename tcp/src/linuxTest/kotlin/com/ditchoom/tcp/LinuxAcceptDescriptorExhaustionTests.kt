@@ -63,7 +63,12 @@ class LinuxAcceptDescriptorExhaustionTests {
                         ended.complete(thrown)
                     }
                 }
-            val client = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
+            val client =
+                TcpConnection
+                    .connect(
+                        Dial("127.0.0.1", server.port()),
+                        ClientTls.Plaintext,
+                    ).orReturn { error("no connection: $it") }
             try {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
@@ -74,7 +79,12 @@ class LinuxAcceptDescriptorExhaustionTests {
                     atDescriptorLimit(spare = 1) { limit ->
                         // The client takes the one spare descriptor while no accept is armed: an armed one reserves a number each time it
                         // looks for a connection, and could hold the spare for that moment. The accept that follows has none.
-                        val second = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
+                        val second =
+                            TcpConnection
+                                .connect(
+                                    Dial("127.0.0.1", server.port()),
+                                    ClientTls.Plaintext,
+                                ).orReturn { error("no connection: $it") }
                         limitLowered.complete(Unit)
                         try {
                             limit to withTimeout(30.seconds) { events.receiveAcceptFailed() }

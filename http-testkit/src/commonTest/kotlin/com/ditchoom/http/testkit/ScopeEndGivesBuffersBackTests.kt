@@ -13,6 +13,7 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.http.client.http
 import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.app.AppFiles
 import com.ditchoom.testkit.app.AppRun
 import com.ditchoom.testkit.app.RealBytes
@@ -50,7 +51,7 @@ private val orders = mapOf("GET /orders?page=1" to Canned(body = "one", wait = 1
 /** An app whose owner is made on its scope. [shutdown]: it ends the owner itself; otherwise the end of the scope does. */
 private suspend fun AppRun.app(shutdown: Boolean) {
     val owner = ConnectionScope(backgroundScope, config)
-    val shop = Shop(owner.http(transport(ShopOrigin.dial), ShopOrigin, settings = httpSettings))
+    val shop = Shop(owner.http(transport(ShopOrigin.dial, ClientTls.Plaintext), ShopOrigin, settings = httpSettings))
     shop.orders(1)
     if (shutdown) owner.shutdown()
 }

@@ -58,6 +58,8 @@ import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
@@ -325,9 +327,14 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
     /** A TCP server that reads one HTTP/1.1 request head and answers `ok`. */
     private suspend fun <T> withHttp1Server(block: suspend (port: Int) -> T): T {
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
-                fail("not bound: $it")
-            }
+            TcpListener
+                .bind(
+                    BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ServerTls.Plaintext,
+                    config = TransportConfig.Default,
+                ).orReturn {
+                    fail("not bound: $it")
+                }
         try {
             return coroutineScope {
                 val serving =
@@ -357,7 +364,11 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val http =
                         owner
                             .http(
-                                TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.withInterceptor(dial)),
+                                TcpConnection.transport(
+                                    Dial("127.0.0.1", port),
+                                    ClientTls.Plaintext,
+                                    config = TransportConfig.Default.withInterceptor(dial),
+                                ),
                                 Origin.Http("127.0.0.1", port),
                             ).intercept(call)
                     try {
@@ -381,7 +392,11 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val owner = ConnectionScope(CoroutineScope(SupervisorJob()))
                 val http =
                     owner.http(
-                        TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.withInterceptor(Breaks("Dial"))),
+                        TcpConnection.transport(
+                            Dial("127.0.0.1", 1),
+                            ClientTls.Plaintext,
+                            config = TransportConfig.Default.withInterceptor(Breaks("Dial")),
+                        ),
                         Origin.Http("127.0.0.1"),
                         settings = HttpSettings.Default.withReplay(recorder),
                     )

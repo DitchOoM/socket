@@ -8,4 +8,5 @@ fun a(dial: Dial, config: TransportConfig) {
     val three = TcpConnection.Companion.transport(dial, ClientTls.Plaintext, options = options, config = config)
     val four = TcpConnection.transport(dial, TlsConfig.Default, config = config)
     val other = socket.transport(dial, config)
+    val five = TcpConnection.transport(dial, if (plain) ClientTls.Plaintext else tlsOf(host), config = config)
 }

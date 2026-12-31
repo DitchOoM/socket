@@ -35,30 +35,30 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
 /**
- * Connects to [to] with [config], completing [tls] first when it is a [TlsConfig], and answers the socket, which is the
+ * Connects to [to] with [tls] (a [TlsConfig] is completed first; clear text is [ClientTls.Plaintext], written out) and [config], and answers the socket, which is the
  * caller's to [close][TcpConnection.close]; or why there is none: [NotOpened] (refused, no route, no such name, no answer
  * within [TransportConfig.connectTimeout], a handshake that failed), [Untrusted] (the certificate), or [NoCommonProtocol]
  * (the server took none of the offered ALPN protocols). [options] are the socket's TCP options. Only a cancellation raises.
  *
  * ```kotlin skip="internal to the library"
- * val socket = TcpConnection.connect(Dial("example.com", 7000), tls = TlsConfig.Default).orReturn { return Outcome.failed(it) }
+ * val socket = TcpConnection.connect(Dial("example.com", 7000), TlsConfig.Default).orReturn { return Outcome.failed(it) }
  * ```
  */
 @InternalSocketApi
 suspend fun TcpConnection.Companion.connect(
     to: Dial,
-    config: TransportConfig = TransportConfig.Default,
-    tls: ClientTls = ClientTls.Plaintext,
+    tls: ClientTls,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection, NotOpened> = connect(to, config, tls, options, Reach.Os)
+    config: TransportConfig = TransportConfig.Default,
+): Outcome<TcpConnection, NotOpened> = connect(to, tls, options, config, Reach.Os)
 
 /** [connect] with its socket from [reach]: the operating system's, or a test's network. */
 @InternalSocketApi
 suspend fun TcpConnection.Companion.connect(
     to: Dial,
-    config: TransportConfig,
     tls: ClientTls,
     options: TcpOptions,
+    config: TransportConfig,
     reach: Reach,
 ): Outcome<TcpConnection, NotOpened> {
     val chain = config.interceptorChain

@@ -81,7 +81,7 @@ class LinuxDescriptorLanesTests {
                 val first = async(start = CoroutineStart.UNDISPATCHED) { connections.first().also { it.close() } }
                 assertFailsWith<ConcurrentWait> { withTimeout(HANG_GUARD) { connections.first() } }
                 assertFalse(first.isCompleted, "the first collector ended with the second")
-                val client = connectTcp(Dial("127.0.0.1", listener.port().number)) { }
+                val client = connectTcp(Dial("127.0.0.1", listener.port().number), ClientTls.Plaintext) { }
                 assertTrue(client.fold({ true }, { false }), "$client")
                 withTimeout(HANG_GUARD) { first.await() }
             } finally {

@@ -132,7 +132,7 @@ class LastWriteDeliveryTests {
                 if (tls) {
                     connectTcp(Dial(LOOPBACK_V4, port), client()) { readToTheEnd(messages) }
                 } else {
-                    connectTcp(Dial(LOOPBACK_V4, port)) { readToTheEnd(messages) }
+                    connectTcp(Dial(LOOPBACK_V4, port), ClientTls.Plaintext) { readToTheEnd(messages) }
                 }.orReturn { fail("no connection: $it") }
             assertEquals(messages.total, read, "bytes the client read before the server's end")
         }
@@ -149,7 +149,7 @@ class LastWriteDeliveryTests {
                 if (tls) {
                     connectTcp(Dial(LOOPBACK_V4, port), client()) { sendAll(messages) }
                 } else {
-                    connectTcp(Dial(LOOPBACK_V4, port)) { sendAll(messages) }
+                    connectTcp(Dial(LOOPBACK_V4, port), ClientTls.Plaintext) { sendAll(messages) }
                 }.orReturn { fail("no connection: $it") }
             assertEquals(messages.total, withTimeout(30.seconds) { got.await() }, "bytes the server read before the client's end")
         }
@@ -161,12 +161,17 @@ class LastWriteDeliveryTests {
             val net = FakeNetwork(this)
             net.host("last.test") {
                 launch {
-                    val _ = net.bindTcp(BindTo.anyAddress(Port(9101)), net.config()) { serve { sendAll(messages) } }
+                    val _ =
+                        net.bindTcp(
+                            BindTo.anyAddress(Port(9101)),
+                            ServerTls.Plaintext,
+                            config = net.config(),
+                        ) { serve { sendAll(messages) } }
                 }
             }
             val read =
                 net
-                    .connectTcp(Dial("last.test", 9101), net.config()) { readToTheEnd(messages) }
+                    .connectTcp(Dial("last.test", 9101), ClientTls.Plaintext, config = net.config()) { readToTheEnd(messages) }
                     .orReturn { fail("no connection: $it") }
             assertEquals(messages.total, read, "bytes the client read before the server's end")
         }
@@ -177,10 +182,17 @@ class LastWriteDeliveryTests {
             val got = CompletableDeferred<Long>()
             net.host("last.test") {
                 launch {
-                    val _ = net.bindTcp(BindTo.anyAddress(Port(9101)), net.config()) { serve { got.complete(readToTheEnd(messages)) } }
+                    val _ =
+                        net.bindTcp(BindTo.anyAddress(Port(9101)), ServerTls.Plaintext, config = net.config()) {
+                            serve { got.complete(readToTheEnd(messages)) }
+                        }
                 }
             }
-            val _ = net.connectTcp(Dial("last.test", 9101), net.config()) { sendAll(messages) }.orReturn { fail("no connection: $it") }
+            val _ =
+                net
+                    .connectTcp(Dial("last.test", 9101), ClientTls.Plaintext, config = net.config()) {
+                        sendAll(messages)
+                    }.orReturn { fail("no connection: $it") }
             assertEquals(messages.total, got.await(), "bytes the server read before the client's end")
         }
 

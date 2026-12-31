@@ -42,7 +42,7 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                connectTcp(Dial("127.0.0.1", server.port())) {
+                connectTcp(Dial("127.0.0.1", server.port()), ClientTls.Plaintext) {
                     handling.await()
                     serverJob.cancelAndJoin()
                     assertFailsWithFailure<TransportFailure.Closed>("the server's close must reach the client as its stream's end") {
@@ -75,7 +75,7 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                connectTcp(Dial("127.0.0.1", server.port())) {
+                connectTcp(Dial("127.0.0.1", server.port()), ClientTls.Plaintext) {
                     handling.await()
                 }.orReturn { error("no connection: $it") }
             } finally {

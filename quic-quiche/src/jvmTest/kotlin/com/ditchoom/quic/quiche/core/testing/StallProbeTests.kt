@@ -2,10 +2,11 @@ package com.ditchoom.quic.quiche.core.testing
 
 import java.lang.ref.Reference
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.locks.LockSupport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -16,31 +17,44 @@ import kotlin.test.fail
 class StallProbeTests {
     @Test
     fun aReaderAsleepIsTimedWaitingWithNoCpuAndNotHeldBySafepoints() {
-        // On a runner short of CPU the sampler parks 1 ms and is run again a scheduler slice later (10 ms seen on a
-        // 3-vCPU macOS runner), so it takes about one sample per slice. The sleep is long enough for MIN_SAMPLES
-        // inside it plus a slice lost at each edge, measured on this runner now, and never under 20 ms.
-        val sleepNanos = maxOf(MIN_SLEEP_NANOS, (StallProbe.MIN_SAMPLES + 2) * slice())
+        // The sleep ends when the probe has seen it often enough, however late a busy runner lets the probe run (709 ms once on a CI Mac):
+        // the probe asks for the queue's depth in every sample, right after the thread's state.
+        val seenOften = CountDownLatch(1)
         val slept = CompletableFuture<LongArray>()
         val reader =
             Thread({
                 spin(5)
                 val from = System.nanoTime()
-                Thread.sleep(sleepNanos / 1_000_000, (sleepNanos % 1_000_000).toInt())
-                slept.complete(longArrayOf(from, System.nanoTime()))
+                val released = seenOften.await(60, TimeUnit.SECONDS)
+                val to = System.nanoTime()
+                if (released) {
+                    slept.complete(
+                        longArrayOf(from, to),
+                    )
+                } else {
+                    slept.completeExceptionally(AssertionError("the probe took no samples"))
+                }
             }, "stall-probe-sleeper")
-        val probe = StallProbe.start(reader, StallProbe.Queue.Unseen)
+        val asleep = AtomicInteger()
+        val probe =
+            StallProbe.start(
+                reader,
+                StallProbe.Queue.Depth {
+                    if (reader.state == Thread.State.TIMED_WAITING && asleep.incrementAndGet() == SAMPLES_ASLEEP) seenOften.countDown()
+                    0
+                },
+            )
         reader.start()
-        val (from, to) = slept.get(10, TimeUnit.SECONDS)
+        val (from, to) = slept.get(90, TimeUnit.SECONDS)
         reader.join()
         val explanation = probe.stop().explain(from, to)
-        println("[stall probe] sleep of ${sleepNanos / 1_000_000} ms: $explanation")
+        println("[stall probe] sleep of ${(to - from) / 1_000_000} ms: $explanation")
         val stall = attributed(explanation)
         assertEquals(Thread.State.TIMED_WAITING, stall.dominant, "$stall")
         assertTrue(stall.targetCpuMicros < stall.windowMicros / 4, "the sleeper used CPU: $stall")
-        // The JVM may still pause during the sleep (a G1 remark took 10 ms of a 72 ms sleep on a loaded macOS runner):
-        // what the probe must not do is blame the sleep on it.
+        // The JVM may pause during the sleep, for as long as it likes; that is told beside the state and changes nothing about it.
         val safepoints = assertIs<Safepoints.Logged>(stall.safepoints, "$stall")
-        assertTrue(safepoints.overlapMicros < stall.windowMicros / 2, "safepoints covered half the sleep: $stall")
+        assertTrue(safepoints.overlapMicros <= stall.windowMicros, "safepoints covered more than the sleep: $stall")
     }
 
     @Test
@@ -94,14 +108,6 @@ class StallProbeTests {
             is Explanation.TooFewSamples -> fail("$explanation")
         }
 
-    /** The longest of [PARKS] 1 ms parks, as this thread saw it: how late this runner runs a parked thread again. */
-    private fun slice(): Long =
-        (1..PARKS).maxOf {
-            val before = System.nanoTime()
-            LockSupport.parkNanos(1_000_000)
-            System.nanoTime() - before
-        }
-
     private fun spin(millis: Long) {
         val until = System.nanoTime() + millis * 1_000_000
         while (System.nanoTime() < until) Thread.onSpinWait()
@@ -110,7 +116,8 @@ class StallProbeTests {
     private companion object {
         const val LIVE_ARRAYS = 500_000
         const val COLLECTIONS = 3
-        const val PARKS = 20
-        const val MIN_SLEEP_NANOS = 20_000_000L
+
+        /** Of these the first may have begun before the sleep did; the others are inside it, more than [StallProbe.MIN_SAMPLES]. */
+        const val SAMPLES_ASLEEP = 20
     }
 }

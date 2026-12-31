@@ -10,7 +10,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
 | **Platform I/O** | Separate NIO, NWConnection, epoll, net.Socket (and quiche per-platform for QUIC) | `connectTcp()` / `connectQuic()` |
-| **TLS** | Configure SSLEngine, SecureTransport, BoringSSL, tls separately | `connectTcp(dial, tls = TlsConfig.Default)` |
+| **TLS** | Configure SSLEngine, SecureTransport, BoringSSL, tls separately | `connectTcp(dial, TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
 | **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |
@@ -62,7 +62,7 @@ import com.ditchoom.transport.network.withNetworkMonitor
 val config = TransportConfig.Default.withNetworkMonitor()
 
 @OptIn(ExperimentalSansIoApi::class)
-val transport = TcpConnection.transport(Dial("broker.example.com", 1883), config)
+val transport = TcpConnection.transport(Dial("broker.example.com", 8883), TlsConfig.Default, config = config)
 ```
 
 ### Sister modules: `quic` and `quic-quiche`
@@ -181,7 +181,7 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
 val tlsConfig = TlsConfig.Default
 val response: Outcome<String, Failure> =
-    connectTcp(Dial("example.com", 443), tls = tlsConfig) {          // this: TcpConnection
+    connectTcp(Dial("example.com", 443), tlsConfig) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }                    // NotOpened, Untrusted, NoCommonProtocol
@@ -197,7 +197,7 @@ The block form's failure is only the dial's; what the block returns is its own v
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
-connectTcp(Dial("example.com", 443), tls = tlsConfig) { read { readString() } }.fold(
+connectTcp(Dial("example.com", 443), tlsConfig) { read { readString() } }.fold(
     { text -> println(text) },
     { why ->
         when (why) {
@@ -218,7 +218,7 @@ TLS is the `tls` argument of `connectTcp`, a `TlsConfig`. Every socket says what
 ```kotlin
 val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
+    connectTcp(Dial("broker.example.com", 8883), tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -232,7 +232,7 @@ Return a cold Flow: the socket opens on collection and closes when done:
 fun streamEvents(host: String): Flow<String> =
     flow {
         val tlsConfig = TlsConfig.Default
-        connectTcp(Dial(host, 8883), tls = tlsConfig) {
+        connectTcp(Dial(host, 8883), tlsConfig) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -253,7 +253,7 @@ socket.write {
 ## Server Example
 
 ```kotlin
-bindTcp(BindTo.anyAddress(Port(7000))) {                       // this: TcpListener; unbound when the block returns
+bindTcp(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext) {                       // this: TcpListener; unbound when the block returns
     println("listening on $port")
     serve {                                     // this: TcpConnection, one per accepted connection
         readEach { write(this) }                // echo each read back, in place

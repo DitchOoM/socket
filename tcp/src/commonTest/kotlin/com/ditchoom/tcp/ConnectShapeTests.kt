@@ -89,7 +89,7 @@ class ConnectShapeTests {
             withEcho { port ->
                 var inside: TcpConnection? = null
                 val answer =
-                    connectTcp(Dial(LOOPBACK, port)) {
+                    connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                         inside = this
                         write { writeText("ping") }.orThrow()
                         readString(deadline = 5.seconds)
@@ -107,7 +107,7 @@ class ConnectShapeTests {
                 var inside: TcpConnection? = null
                 val thrown =
                     assertFailsWith<IllegalStateException> {
-                        connectTcp(Dial(LOOPBACK, port)) {
+                        connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                             inside = this
                             throw IllegalStateException("the block's own")
                         }.orReturn { fail("no connection: $it") }
@@ -125,7 +125,7 @@ class ConnectShapeTests {
                 val entered = CompletableDeferred<TcpConnection>()
                 val job =
                     launch(start = CoroutineStart.UNDISPATCHED) {
-                        connectTcp(Dial(LOOPBACK, port)) {
+                        connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                             entered.complete(this)
                             awaitCancellation()
                         }.orReturn { fail("no connection: $it") }
@@ -141,7 +141,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withEcho { port ->
-                val ended: Outcome<End, Failure> = connectTcp(Dial(LOOPBACK, port)) { End.PeerFinished }
+                val ended: Outcome<End, Failure> = connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) { End.PeerFinished }
                 assertSame(End.PeerFinished, ended.fold({ it }, { fail("the dial did not fail: $it") }))
             }
         }
@@ -151,7 +151,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withEcho { port ->
-                val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { fail("no connection: $it") }
                 try {
                     assertTrue(socket.isOpen)
                     assertSame(Tls.None, socket.tls, "plaintext")
@@ -169,7 +169,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             var ran = false
-            val why = connectTcp(Dial(LOOPBACK, REFUSED_PORT)) { ran = true }.fold({ fail("connected") }, { it })
+            val why = connectTcp(Dial(LOOPBACK, REFUSED_PORT), ClientTls.Plaintext) { ran = true }.fold({ fail("connected") }, { it })
             assertFalse(ran, "the block runs only on a connection")
             assertIs<NotOpened.TurnedAway.PortClosed>(why)
         }
@@ -199,7 +199,7 @@ class ConnectShapeTests {
             val config = net.config(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             val why =
                 TcpConnection
-                    .connect(Dial(SILENT_HOST, 9), config, ClientTls.Plaintext, TcpOptions.Default, Reach.Through(net))
+                    .connect(Dial(SILENT_HOST, 9), ClientTls.Plaintext, TcpOptions.Default, config, Reach.Through(net))
                     .fold({ it.close().let { fail("connected") } }, { it })
             val timeout = assertIs<NotOpened.NoAnswer.Silent>(why, "was $why")
             assertEquals(SilentPhase.Connect, timeout.phase)
@@ -242,9 +242,9 @@ class ConnectShapeTests {
                         TcpConnection
                             .connect(
                                 to,
-                                config,
                                 ClientTls.Plaintext,
                                 TcpOptions.Default,
+                                config,
                                 reach,
                             ).fold({ fail("connected") }, { it })
                     },
@@ -313,7 +313,7 @@ class ConnectShapeTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val port = TcpListener.bindLoopback(0) { port }.orReturn { fail("not bound: $it") }
             val why =
-                TcpConnection.connect(Dial(LOOPBACK, port)).fold({
+                TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).fold({
                     it.close()
                     fail("still bound")
                 }, { it })
@@ -363,13 +363,13 @@ class ConnectShapeTests {
                             }
                         }
                     // The thrower's connection closes: its client reads the end.
-                    connectTcp(Dial(LOOPBACK, port)) {
+                    connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                         write { writeText("throw") }.orThrow()
                         assertIs<End>(read { fail("the server answered") }.fold({ it }, { it }))
                     }.orReturn { fail("no connection: $it") }
                     // The server goes on serving.
                     val echoed =
-                        connectTcp(Dial(LOOPBACK, port)) {
+                        connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                             write { writeText("still here") }.orThrow()
                             readString(deadline = 5.seconds)
                         }

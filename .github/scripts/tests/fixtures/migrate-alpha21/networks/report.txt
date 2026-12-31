@@ -1,0 +1,3 @@
+src/A.kt:10: by hand: connect: ClientTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/A.kt:11: by hand: bind: ServerTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/A.kt:13: by hand: connect: ClientTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?

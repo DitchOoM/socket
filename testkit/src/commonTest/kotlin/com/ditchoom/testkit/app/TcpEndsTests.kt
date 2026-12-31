@@ -27,7 +27,9 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.net.FakeNetwork
@@ -52,14 +54,17 @@ class TcpEndsTests {
         net.host("ends.test") {
             launch {
                 val _ =
-                    net.bindTcp(BindTo.anyAddress(Port(9000)), net.config()) {
+                    net.bindTcp(BindTo.anyAddress(Port(9000)), ServerTls.Plaintext, config = net.config()) {
                         serve { serve() }
                     }
             }
         }
         val recorder = Recorder<FromStart>(1.MiB, WhenFull.Stop)
         val recording = RecordingNetwork.over(net, recorder)
-        val socket = recording.connect(Dial("ends.test", 9000), net.config()).fold({ it }, { error("not connected: $it") })
+        val socket =
+            recording.connect(Dial("ends.test", 9000), ClientTls.Plaintext, config = net.config()).fold({
+                it
+            }, { error("not connected: $it") })
         app(net, socket)
         socket.close()
         val file = recorder.recording().encode(BufferFactory.managed(), recording.connections(), Began.Unknown, RealBytesOnCi.Allow)
@@ -84,7 +89,13 @@ class TcpEndsTests {
                 }
             assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(recordedEnd).why)
             replayApp(recordingOf(file), TcpPeer.Default, realBytes = RealBytes.Allow) {
-                val socket = net.connect(Dial("ends.test", 9000), config).fold({ it }, { error("not connected: $it") })
+                val socket =
+                    net
+                        .connect(
+                            Dial("ends.test", 9000),
+                            ClientTls.Plaintext,
+                            config = config,
+                        ).fold({ it }, { error("not connected: $it") })
                 val end = socket.endOfReads()
                 assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(end).why)
                 socket.close()
@@ -100,7 +111,13 @@ class TcpEndsTests {
                 recordWithReset { socket -> recordedEnd = socket.endOfReads() }
             assertIs<End.PeerReset>(recordedEnd)
             replayApp(recordingOf(file), TcpPeer.Default, realBytes = RealBytes.Allow) {
-                val socket = net.connect(Dial("ends.test", 9000), config).fold({ it }, { error("not connected: $it") })
+                val socket =
+                    net
+                        .connect(
+                            Dial("ends.test", 9000),
+                            ClientTls.Plaintext,
+                            config = config,
+                        ).fold({ it }, { error("not connected: $it") })
                 assertIs<End.PeerReset>(socket.endOfReads())
                 socket.close()
             }

@@ -18,6 +18,7 @@ import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordedConnection
 import com.ditchoom.sansio.Secrets
 import com.ditchoom.sansio.Where
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.app.AppFileRefused
 import com.ditchoom.testkit.app.AppPeer
@@ -179,7 +180,7 @@ class HttpPeer private constructor(
             run.net.host(host) {
                 launch {
                     val _ =
-                        run.net.bindTcp(BindTo.anyAddress(Port(port)), run.config) {
+                        run.net.bindTcp(BindTo.anyAddress(Port(port)), ServerTls.Plaintext, config = run.config) {
                             serve { HttpServing(answers, on, memory, this).serve() }
                         }
                 }

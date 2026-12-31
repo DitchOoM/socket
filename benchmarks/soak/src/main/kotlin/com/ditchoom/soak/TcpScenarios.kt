@@ -139,7 +139,10 @@ class TcpSide(
     suspend fun dial(): TcpConnection? {
         var got: TcpConnection? = null
         val r =
-            deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp(Dial("127.0.0.1", port), cfg, tls = clientTls, options = options) }
+            deadlined(
+                "$kind connect",
+                10.seconds,
+            ) { tcpOwner.connectTcp(Dial("127.0.0.1", port), clientTls, options = options, config = cfg) }
         r.fold({ got = it }, { f ->
             Stats.add("cli.$kind.connectFailed.${why(f)}")
             ConnectLog.add(kind, f.toString())

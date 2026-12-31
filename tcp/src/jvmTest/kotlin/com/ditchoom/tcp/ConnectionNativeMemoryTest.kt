@@ -37,7 +37,7 @@ class ConnectionNativeMemoryTest {
                 val port = server.port.number
 
                 suspend fun connectOnceAndClose() {
-                    connectTcp(Dial(LOOPBACK, port)) {
+                    connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext) {
                         write { writeText("ping") }.orThrow()
                         readString(deadline = 5.seconds)
                     }.orReturn { fail("no connection: $it") }

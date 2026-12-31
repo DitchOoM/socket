@@ -181,7 +181,11 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             sizes.forEachIndexed { i, size -> session.send(frames, pattern(size, i)) }
             sizes.forEachIndexed { i, size ->
                 val got = withTimeout(20.seconds) { frames.received.receive() }
@@ -200,7 +204,10 @@ class SocketTransportTests {
             net.host(FAKE_SERVER) { }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = session.runOn(net.transport(Dial(FAKE_SERVER, REFUSED_PORT), TransportConfig.Default.leaked()))
+            val closed =
+                session.runOn(
+                    net.transport(Dial(FAKE_SERVER, REFUSED_PORT), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                )
             assertIs<NotOpened.TurnedAway.PortClosed>(closed.last, "was ${closed.last}")
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
@@ -281,7 +288,11 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             session.send(frames, body("abort"))
             val linkEnd = withTimeout(10.seconds) { frames.ends.await() }
             assertIs<End.WeReset>(linkEnd)
@@ -306,7 +317,11 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             session.send(frames, body("abort"))
             val last = withTimeoutOrNull(10.seconds) { closed.await() }?.last
             assertIs<End.WeReset>(last, "the session ended with $last")
@@ -324,7 +339,11 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             session.send(frames, body("hello"))
             session.finish(frames)
             val saw = withTimeout(10.seconds) { peerSaw.await() }
@@ -344,7 +363,7 @@ class SocketTransportTests {
                 async {
                     runCatching {
                         session.runOn(
-                            net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked()),
+                            net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
                         )
                     }
                 }
@@ -392,7 +411,11 @@ class SocketTransportTests {
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(again))
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             while (true) {
                 val e = withTimeout(10.seconds) { frames.events.receive() }
                 if (e.startsWith("built LinkAttempt.After(2")) break
@@ -416,7 +439,11 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async { session.runOn(net.transport(Dial(FAKE_SERVER, server.port()), TransportConfig.Default.leaked())) }
+                async {
+                    session.runOn(
+                        net.transport(Dial(FAKE_SERVER, server.port()), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                    )
+                }
             assertEquals("got a1", nextEvent(frames, "got"))
             assertEquals("stop", nextEvent(frames, "stop"))
             session.finish(frames)

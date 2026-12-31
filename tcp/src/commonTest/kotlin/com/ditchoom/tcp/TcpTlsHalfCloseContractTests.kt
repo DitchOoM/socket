@@ -41,8 +41,8 @@ private class TlsEchoRigs : ContractFactory<TlsHalfCloseRig> {
                 TcpConnection
                     .connect(
                         Dial(LOOPBACK_V4, server.port),
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
-                        tls = TlsConfig.Insecure,
+                        TlsConfig.Insecure,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                     ).orReturn { error("no connection: $it") }
             clients += client
             TlsHalfCloseRig.Ready(client, TLS_SERVER_TRAILER, tlsHalfClose)

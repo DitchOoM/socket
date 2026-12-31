@@ -25,6 +25,7 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.Reach
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.connect
@@ -75,17 +76,17 @@ class FakeNetworkChoiceTests {
     private fun TestScope.onBoth(): FakeNetwork {
         val net = FakeNetwork(this)
         net.networks(wifi, mobile)
-        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { awaitCancellation() } } } }
+        net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext) { serve { awaitCancellation() } } } }
         return net
     }
 
     private fun may(allowed: AllowedNetworks) = TransportConfig.Default.withNetworks(allowed)
 
     private suspend fun FakeNetwork.connected(allowed: AllowedNetworks): TcpConnection =
-        connect(Dial("server", 80), may(allowed)).fold({ it }, { error("not connected: $it") })
+        connect(Dial("server", 80), ClientTls.Plaintext, config = may(allowed)).fold({ it }, { error("not connected: $it") })
 
     private suspend fun FakeNetwork.whyNot(allowed: AllowedNetworks): NetworkRefusal =
-        whyNot(connect(Dial("server", 80), may(allowed)).fold({ error("connected") }, { it }))
+        whyNot(connect(Dial("server", 80), ClientTls.Plaintext, config = may(allowed)).fold({ error("connected") }, { it }))
 
     private fun whyNot(failure: Any): NetworkRefusal = assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(failure).why
 
@@ -106,7 +107,7 @@ class FakeNetworkChoiceTests {
             val net = onBoth()
             val onMobile = may(AllowedNetworks.only(InterfaceKind.Cellular))
 
-            suspend fun dial(config: TransportConfig) = net.connect(Dial("server", 80), config)
+            suspend fun dial(config: TransportConfig) = net.connect(Dial("server", 80), ClientTls.Plaintext, config = config)
 
             suspend fun reaches(config: TransportConfig) = dial(config).fold({ it.close() }, { error("not connected: $it") })
 
@@ -142,7 +143,9 @@ class FakeNetworkChoiceTests {
             assertEquals(NetworkRefusal.NoneIsHere, net.whyNot(AllowedNetworks.only(InterfaceKind.Wired)))
             assertEquals(0, net.dials("server"))
             assertIs<FailureKind.Offline>(
-                net.connect(Dial("server", 80), may(AllowedNetworks.only(InterfaceKind.Wired))).fold({ error("connected") }, { it.kind }),
+                net.connect(Dial("server", 80), ClientTls.Plaintext, config = may(AllowedNetworks.only(InterfaceKind.Wired))).fold({
+                    error("connected")
+                }, { it.kind }),
             )
         }
 
@@ -228,7 +231,13 @@ class FakeNetworkChoiceTests {
                                 it
                         },
                     )
-                val connection = net.connect(Dial("server", 80), config).fold({ it }, { error("not connected: $it") })
+                val connection =
+                    net
+                        .connect(
+                            Dial("server", 80),
+                            ClientTls.Plaintext,
+                            config = config,
+                        ).fold({ it }, { error("not connected: $it") })
                 repeat(2) {
                     net.networks(vpn, wifi, mobile)
                     runCurrent()

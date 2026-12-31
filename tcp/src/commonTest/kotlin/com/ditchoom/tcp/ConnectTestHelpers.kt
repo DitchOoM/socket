@@ -24,7 +24,7 @@ internal suspend fun dialFailure(
     config: TransportConfig = TransportConfig.Default.leaked(),
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Failure = connectTcp(Dial(host, port), config, tls = tls, options = options) { }.fold({ fail("connected to $host:$port") }, { it })
+): Failure = connectTcp(Dial(host, port), tls, options = options, config = config) { }.fold({ fail("connected to $host:$port") }, { it })
 
 /** [dialFailure] over a [TcpConfig]. */
 internal suspend fun dialFailure(

@@ -19,6 +19,8 @@ import com.ditchoom.sansio.testkit.orders.Effort
 import com.ditchoom.sansio.testkit.orders.Ends
 import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.sansio.testkit.orders.everyOrder
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 
@@ -30,14 +32,21 @@ class FakeNetworkOrdersTests {
         val net = FakeNetwork(this, turns)
         var offline = false
         net.host("server") {
-            launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { readEach { write(this).let { } }.let { } } }.let { } }
+            launch {
+                net
+                    .bindTcp(
+                        BindTo.anyAddress(Port(80)),
+                        ServerTls.Plaintext,
+                    ) { serve { readEach { write(this).let { } }.let { } } }
+                    .let { }
+            }
         }
         var heard = ""
         var whole = false
         val call =
             calls("the call", turns, cancelledBy = CancelledBy.TheEvent("the caller leaves")) {
                 net
-                    .connectTcp(Dial("server", 80)) {
+                    .connectTcp(Dial("server", 80), ClientTls.Plaintext) {
                         write { writeText("hello") }.fold(
                             {
                                 closeWrite().let { }

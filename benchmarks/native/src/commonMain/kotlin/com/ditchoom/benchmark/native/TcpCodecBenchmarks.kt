@@ -23,7 +23,9 @@ import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
@@ -96,9 +98,9 @@ internal class TcpCodecEcho(
     private val message = Blob(1, payload)
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -135,7 +137,7 @@ internal class WireTcpCodecEcho(
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = tcpOwner.connectTcp(Dial(host, port + 3)).orReturn { error("no tcp connection: $it") }
+        client = tcpOwner.connectTcp(Dial(host, port + 3), ClientTls.Plaintext).orReturn { error("no tcp connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -153,7 +155,7 @@ internal suspend fun serveCodecEcho(
     bind: String?,
     port: Int,
 ) {
-    val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port))).orReturn { error("tcp codec echo not bound: $it") }
+    val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port)), ServerTls.Plaintext).orReturn { error("tcp codec echo not bound: $it") }
     tcp.serve {
         val peer = this
         try {

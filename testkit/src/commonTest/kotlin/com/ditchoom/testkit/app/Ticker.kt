@@ -22,7 +22,9 @@ import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.net.FakeNetwork
@@ -137,7 +139,7 @@ suspend fun TestScope.recordTicker(
     net.host(TICKER_HOST) {
         launch {
             val _ =
-                net.bindTcp(BindTo.anyAddress(Port(TICKER_PORT)), net.config()) {
+                net.bindTcp(BindTo.anyAddress(Port(TICKER_PORT)), ServerTls.Plaintext, config = net.config()) {
                     serve {
                         // The subscription first, then the frames, each after its wait; then our end, and we read the app's.
                         var heard = ""
@@ -158,7 +160,7 @@ suspend fun TestScope.recordTicker(
     }
     val recorder = Recorder<com.ditchoom.sansio.FromStart>(4.MiB, WhenFull.Stop)
     val recording = RecordingNetwork.over(net, recorder)
-    app(Ticker({ dial -> recording.connect(dial, net.config()) }, { currentTime() }))
+    app(Ticker({ dial -> recording.connect(dial, ClientTls.Plaintext, config = net.config()) }, { currentTime() }))
     val file =
         recorder.recording().encode(
             BufferFactory.managed(),

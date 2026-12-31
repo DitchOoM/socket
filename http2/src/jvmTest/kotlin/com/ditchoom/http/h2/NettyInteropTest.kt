@@ -32,6 +32,7 @@ import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.view
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.TransportConfig
@@ -381,7 +382,9 @@ class NettyInteropTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
-                session.runOn(TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.leaked()))
+                session.runOn(
+                    TcpConnection.transport(Dial("127.0.0.1", port), ClientTls.Plaintext, config = TransportConfig.Default.leaked()),
+                )
             }
 
         fun exchange(

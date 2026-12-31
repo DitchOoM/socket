@@ -24,6 +24,8 @@ import com.ditchoom.leakkit.mayThrow
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
@@ -54,7 +56,7 @@ class EveryRunComesBackTest {
 
     private suspend fun ConnectionScope.http2(onRequest: suspend Http2ServerExchange.() -> Responded): Http2Connection {
         val server = bindHttp2(Http2Security.Cleartext, loopback, onRequest = onRequest).value()
-        val link = TcpConnection.transport(Dial("127.0.0.1", server.port), TransportConfig.Default)
+        val link = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = TransportConfig.Default)
         return connectHttp2(link, Origin.Http("127.0.0.1", server.port)).value()
     }
 
@@ -97,7 +99,7 @@ class EveryRunComesBackTest {
 
     /** A plain HTTP/1.1 server of a line or two: it answers each request with [text]. */
     private suspend fun ConnectionScope.http1Server(): Port {
-        val listener = bindTcp(loopback).value()
+        val listener = bindTcp(loopback, ServerTls.Plaintext).value()
         CoroutineScope(Dispatchers.Default).launch {
             listener.serve {
                 var seen = ""
@@ -133,7 +135,7 @@ class EveryRunComesBackTest {
         everyRunTest {
             for (r in Reader.entries) {
                 everyRunComesBack("tcp $r") { owner ->
-                    val listener = owner.bindTcp(loopback).value()
+                    val listener = owner.bindTcp(loopback, ServerTls.Plaintext).value()
                     CoroutineScope(Dispatchers.Default).launch {
                         listener.serve {
                             write { writeText(text) }.let { }
@@ -143,7 +145,7 @@ class EveryRunComesBackTest {
                     }
                     repeat(CONNECTIONS) {
                         mayThrow {
-                            owner.connectTcp(Dial("127.0.0.1", listener.port)) { r.read(this) }.let { }
+                            owner.connectTcp(Dial("127.0.0.1", listener.port), ClientTls.Plaintext) { r.read(this) }.let { }
                         }
                     }
                 }
@@ -162,6 +164,7 @@ class EveryRunComesBackTest {
                         owner
                             .connectTcp(
                                 Dial("127.0.0.1", server.port),
+                                ClientTls.Plaintext,
                             ) { if (said.isNotEmpty()) write { writeText(said) }.let { } }
                             .let { }
                     }

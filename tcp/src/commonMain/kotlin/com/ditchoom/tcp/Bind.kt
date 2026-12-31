@@ -37,20 +37,20 @@ internal val standalone: ConnectionScope by lazy { ConnectionScope(CoroutineScop
 @InternalSocketApi
 suspend fun TcpListener.Companion.bind(
     at: BindTo,
+    tls: ServerTls,
+    options: TcpOptions = TcpOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     backlog: Backlog = Backlog.OsDefault,
-    tls: ServerTls = ServerTls.Plaintext,
-    options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener, NotBound> = bind(at, config, backlog, tls, options, Reach.Os)
+): Outcome<TcpListener, NotBound> = bind(at, tls, options, config, backlog, Reach.Os)
 
 /** [bind] with its server from [reach]: the operating system's, or a test's network. */
 @InternalSocketApi
 suspend fun TcpListener.Companion.bind(
     at: BindTo,
-    config: TransportConfig,
-    backlog: Backlog,
     tls: ServerTls,
     options: TcpOptions,
+    config: TransportConfig,
+    backlog: Backlog,
     reach: Reach,
 ): Outcome<TcpListener, NotBound> =
     bindOn(DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog)

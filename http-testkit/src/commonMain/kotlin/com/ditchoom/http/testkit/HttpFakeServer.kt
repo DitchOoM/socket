@@ -17,6 +17,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.InternalSocketApi
@@ -143,7 +144,7 @@ fun FakeNetwork.serveHttp(
         val on = ServingOn(config(), this) { connection, _ -> launch { connection.close() } }
         launch {
             val _ =
-                bindTcp(BindTo.anyAddress(Port(origin.port.number)), config()) {
+                bindTcp(BindTo.anyAddress(Port(origin.port.number)), ServerTls.Plaintext, config = config()) {
                     serve { HttpServing(answers, on, BufferFactory.managed(), this).serve() }
                 }
         }

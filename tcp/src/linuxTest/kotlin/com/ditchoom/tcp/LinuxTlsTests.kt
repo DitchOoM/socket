@@ -26,12 +26,12 @@ class LinuxTlsTests {
             // If CA loading threw an exception, this test would fail
             connectTcp(
                 Dial("www.google.com", 443),
-                (
+                TlsConfig.Default,
+                config = (
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(10.seconds)
                 ),
-                tls = TlsConfig.Default,
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TLS socket should be open")

@@ -234,7 +234,7 @@ internal class SocketDials(
         origin: Origin,
         tls: ClientTls,
         speaks: ApplicationProtocol,
-    ): Transport = TcpConnection.transport(origin.dial, if (speaks == Http1Alpn) http11 else config, tls, TcpOptions.Default, reach)
+    ): Transport = TcpConnection.transport(origin.dial, tls, TcpOptions.Default, if (speaks == Http1Alpn) http11 else config, reach)
 
     private suspend fun picked(
         origin: Origin.Https,

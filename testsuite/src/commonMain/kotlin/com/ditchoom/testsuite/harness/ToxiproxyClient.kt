@@ -2,6 +2,7 @@ package com.ditchoom.testsuite.harness
 
 import com.ditchoom.address.Dial
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TransportConfig
@@ -28,7 +29,7 @@ class ToxiproxyClient(
      */
     suspend fun isAvailable(): Boolean =
         try {
-            connectTcp(Dial(host, apiPort), TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+            connectTcp(Dial(host, apiPort), ClientTls.Plaintext, config = TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
                 // immediate close — we just needed to know the API is alive
             }.orReturn { error("no connection: $it") }
             true

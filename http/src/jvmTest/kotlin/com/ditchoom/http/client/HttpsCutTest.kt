@@ -113,7 +113,7 @@ class HttpsCutTest {
 
     private fun http(): HttpOrigin =
         httpForTest(
-            TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked(), tls = TlsConfig.Insecure),
+            TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TlsConfig.Insecure, config = TransportConfig.Default.leaked()),
             com.ditchoom.http.Origin
                 .Http("127.0.0.1", origin.localPort),
             BufferFactory.Default,

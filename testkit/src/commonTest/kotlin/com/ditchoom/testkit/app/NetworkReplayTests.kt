@@ -34,7 +34,9 @@ import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.testkit.recordingOf
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.RecordingNetwork
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.net.FakeNetwork
@@ -132,7 +134,7 @@ private suspend fun TestScope.recordRoamer(
     net.host(ROAM_HOST) {
         launch {
             val _ =
-                net.bindTcp(BindTo.anyAddress(Port(ROAM_PORT)), net.config()) {
+                net.bindTcp(BindTo.anyAddress(Port(ROAM_PORT)), ServerTls.Plaintext, config = net.config()) {
                     serve {
                         readEach {
                             val heard = readString()
@@ -149,7 +151,9 @@ private suspend fun TestScope.recordRoamer(
     testScheduler.runCurrent()
     val moving = launch { moves(net) }
     val roamer =
-        Roamer(monitor, { recording.connect(Dial(ROAM_HOST, ROAM_PORT), net.config()) }, { testScheduler.currentTime }, backgroundScope)
+        Roamer(monitor, {
+            recording.connect(Dial(ROAM_HOST, ROAM_PORT), ClientTls.Plaintext, config = net.config())
+        }, { testScheduler.currentTime }, backgroundScope)
     roamer.run("one", pause, "two")
     moving.join()
     // What the monitor's recorder was told at the last moment is kept before the file is written.
@@ -188,7 +192,13 @@ class NetworkReplayTests {
                 NetworkPeer.Default,
                 realBytes = RealBytes.Allow,
             ) {
-                val roamer = Roamer(net.monitor, { net.connect(Dial(ROAM_HOST, ROAM_PORT), config) }, { currentTime }, backgroundScope)
+                val roamer =
+                    Roamer(
+                        net.monitor,
+                        { net.connect(Dial(ROAM_HOST, ROAM_PORT), ClientTls.Plaintext, config = config) },
+                        { currentTime },
+                        backgroundScope,
+                    )
                 roamer.run("one", 150, "two")
                 log += roamer.log
             }
@@ -213,7 +223,13 @@ class NetworkReplayTests {
                 NetworkPeer.Default,
                 realBytes = RealBytes.Allow,
             ) {
-                val roamer = Roamer(net.monitor, { net.connect(Dial(ROAM_HOST, ROAM_PORT), config) }, { currentTime }, backgroundScope)
+                val roamer =
+                    Roamer(
+                        net.monitor,
+                        { net.connect(Dial(ROAM_HOST, ROAM_PORT), ClientTls.Plaintext, config = config) },
+                        { currentTime },
+                        backgroundScope,
+                    )
                 roamer.run("one", 150, "two")
                 log += roamer.log
             }

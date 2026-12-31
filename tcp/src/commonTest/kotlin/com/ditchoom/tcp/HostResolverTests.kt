@@ -114,7 +114,7 @@ class HostResolverTests {
                     },
                 )
             try {
-                connectTcp(Dial("echo.example", server.port()), config) {
+                connectTcp(Dial("echo.example", server.port()), ClientTls.Plaintext, config = config) {
                     write { writeText("fallback") }.orThrow()
                     assertEquals("fallback", readString())
                 }.orReturn { error("no connection: $it") }

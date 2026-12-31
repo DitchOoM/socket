@@ -56,8 +56,8 @@ fun main(args: Array<String>) {
     runBlocking {
         connectTcp(
             Dial(host, server.localPort),
-            TransportConfig.Default,
-            tls = TlsConfig.Insecure,
+            TlsConfig.Insecure,
+            config = TransportConfig.Default,
         ) {
             val socket = this
             val message = BufferFactory.Default.allocate(size.bytes)

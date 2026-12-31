@@ -9,7 +9,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.testkit.contract.BufferKindsContract
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.testkit.contract.map
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.LoopbackPairs
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.testkit.contract.TcpPair
 import com.ditchoom.testkit.net.FakeNetwork
@@ -48,7 +50,7 @@ internal class FakePairs(
             val arrivals = Channel<TcpConnection>(Channel.UNLIMITED)
             net.host("server.test") {
                 launch {
-                    net.bind(BindTo.anyAddress(Port(7000)), config).fold({ listener ->
+                    net.bind(BindTo.anyAddress(Port(7000)), ServerTls.Plaintext, config = config).fold({ listener ->
                         listener.serve {
                             arrivals.send(this)
                             awaitCancellation()
@@ -56,7 +58,13 @@ internal class FakePairs(
                     }, { error("not bound: $it") })
                 }
             }
-            val client = net.connect(Dial("server.test", 7000), config).fold({ it }, { error("not connected: $it") })
+            val client =
+                net
+                    .connect(
+                        Dial("server.test", 7000),
+                        ClientTls.Plaintext,
+                        config = config,
+                    ).fold({ it }, { error("not connected: $it") })
             val server = arrivals.receive()
             made += listOf(client, server)
             TcpPair(client, server)

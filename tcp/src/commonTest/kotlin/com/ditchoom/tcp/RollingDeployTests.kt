@@ -77,7 +77,14 @@ class RollingDeployTests {
             lateinit var server: TcpListener
             net.host("deploy.test") {
                 launch {
-                    server = net.bindTcp(owner, BindTo.anyAddress(Port(7000)), serverConfig).orReturn { fail("not bound: $it") }
+                    server =
+                        net
+                            .bindTcp(
+                                owner,
+                                BindTo.anyAddress(Port(7000)),
+                                ServerTls.Plaintext,
+                                config = serverConfig,
+                            ).orReturn { fail("not bound: $it") }
                     server.serve(onDrain = {
                         // Our own "please move", written before the connection's graceful end.
                         write { writeText("please move") }.orThrow()
@@ -96,7 +103,8 @@ class RollingDeployTests {
                         .bindTcp(
                             standalone,
                             BindTo.anyAddress(Port(7001)),
-                            clientConfig,
+                            ServerTls.Plaintext,
+                            config = clientConfig,
                         ).orReturn { fail("not bound: $it") }
                         .serve { awaitCancellation() }
                 }
@@ -105,7 +113,12 @@ class RollingDeployTests {
             val clients = ArrayList<TcpConnection>()
             repeat(4) {
                 clients +=
-                    net.connect(Dial("deploy.test", 7000), clientConfig).orReturn { fail("not connected: $it") }
+                    net
+                        .connect(
+                            Dial("deploy.test", 7000),
+                            ClientTls.Plaintext,
+                            config = clientConfig,
+                        ).orReturn { fail("not connected: $it") }
                 // The connection is the owner's once its handler runs: a drain that began earlier would refuse it.
                 assertEquals(clients.size - 1, serving.receive())
             }
@@ -115,7 +128,8 @@ class RollingDeployTests {
                 net
                     .connect(
                         Dial("backend.test", 7001),
-                        clientConfig,
+                        ClientTls.Plaintext,
+                        config = clientConfig,
                     ).orReturn { fail("no backend: $it") }
             val stuck = TcpOwnerTests.StuckGoodbye(backend as FakeTcpConnection, gate)
             owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
@@ -124,7 +138,7 @@ class RollingDeployTests {
 
             server.stopAccepting()
             net
-                .connect(Dial("deploy.test", 7000), clientConfig)
+                .connect(Dial("deploy.test", 7000), ClientTls.Plaintext, config = clientConfig)
                 .fold({ fail("connected to a server that stopped accepting") }, { Unit })
 
             // The window is 50 s over five connections: one starts its end every 10 s, oldest first, each with 5 s to finish.
@@ -139,7 +153,8 @@ class RollingDeployTests {
                     .connectTcp(
                         owner,
                         Dial("deploy.test", 7000),
-                        serverConfig,
+                        ClientTls.Plaintext,
+                        config = serverConfig,
                     ).fold({ fail("opened on a draining owner") }, { it }),
             )
             assertSame(ScopeEnd.Drained, assertIs<ScopeEnded>(owner.refusal()).by)

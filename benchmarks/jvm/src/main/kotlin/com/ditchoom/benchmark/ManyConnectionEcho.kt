@@ -11,6 +11,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.EngineApi
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
@@ -57,6 +58,7 @@ object ManyConnectionEcho {
                 tcpOwner
                     .bindTcp(
                         BindTo.loopback(LocalPort.Ephemeral),
+                        ServerTls.Plaintext,
                         backlog = (Backlog.AtMost.of(4096) as Backlog.AtMost.Made.Ok).backlog,
                     ).orReturn { error("not bound: $it") }
             }

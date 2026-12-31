@@ -30,7 +30,10 @@ class UnsentLimitObservedTest {
         val flow = server.bindLoopback()
         val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default)
         val serving = scope.launch { flow.collect { accepted.complete(it) } }
-        val client = TcpConnection.connect(Dial("localhost", server.port()), config).orReturn { fail("not connected: $it") }
+        val client =
+            TcpConnection.connect(Dial("localhost", server.port()), ClientTls.Plaintext, config = config).orReturn {
+                fail("not connected: $it")
+            }
         val peer = withTimeout(10.seconds) { accepted.await() }
         val writing =
             scope.launch {

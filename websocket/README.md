@@ -34,7 +34,7 @@ import com.ditchoom.websocket.*
 val config = TransportConfig.Default
 val request = WsRequest("echo.example.com", "/chat")
 
-WebSocket.connect(TcpConnection.transport(Dial("echo.example.com", Port(443)), config, tls = TlsConfig.Default), request) { ws ->
+WebSocket.connect(TcpConnection.transport(Dial("echo.example.com", Port(443)), TlsConfig.Default, config = config), request) { ws ->
     ws.send("hello")
     ws.read { it.text() }.fold({ println(it) }, { end -> println("ended: $end") })
 }

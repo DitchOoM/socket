@@ -77,8 +77,8 @@ class LinuxTlsPeerResetTests {
                     val reset = async(Dispatchers.IO) { server.acceptHandshakeAndReset() }
                     connectTcp(
                         Dial("127.0.0.1", server.port),
-                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
-                        tls = TlsConfig.Insecure,
+                        TlsConfig.Insecure,
+                        config = (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
                     ) {
                         val it = this
                         reset.await()
@@ -109,8 +109,8 @@ class LinuxTlsPeerResetTests {
                     val closed = async(Dispatchers.IO) { server.acceptHandshakeAndClose() }
                     connectTcp(
                         Dial("127.0.0.1", server.port),
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
-                        tls = TlsConfig.Insecure,
+                        TlsConfig.Insecure,
+                        config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                     ) {
                         closed.await()
                         val socket = socketConnectedTo(server.port)

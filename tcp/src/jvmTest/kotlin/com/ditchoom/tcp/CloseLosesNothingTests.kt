@@ -80,7 +80,7 @@ class CloseLosesNothingTests {
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", listener.localPort), TransportConfig.Default)
+                        .connect(Dial("127.0.0.1", listener.localPort), ClientTls.Plaintext, config = TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
                 withContext(Dispatchers.IO) {
                     val peer = withTimeout(HANG_GUARD) { accepting.await() }
@@ -192,7 +192,7 @@ class CloseLosesNothingTests {
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", listener.localPort), TransportConfig.Default)
+                        .connect(Dial("127.0.0.1", listener.localPort), ClientTls.Plaintext, config = TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
                 val channel = (client as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {
