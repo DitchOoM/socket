@@ -8,7 +8,6 @@ import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Outlet
 
 // What a recorded HTTP/1.1 connection says of the secret fields it reads and writes (FieldHiding). Nothing of it runs without a recording.
 
@@ -88,19 +87,19 @@ private fun isBlank(
     at: Int,
 ): Boolean = b[at].toInt() == ' '.code || b[at].toInt() == '\t'.code
 
-/** Says which of the octets just written are the values of secret fields: the lines of [fields], written from [from] of the buffer. */
+/** Says, as `[from, to)` of the buffer, which of the octets written are the values of secret fields: the lines of [fields], written from [from]. */
 @ExperimentalHttpApi
-internal fun FieldHiding.On.hideLines(
-    out: Outlet,
+internal inline fun FieldHiding.On.hideLines(
     fields: Fields,
     from: Int,
+    secret: (from: Int, to: Int) -> Unit,
 ) {
     var at = from
     for (i in 0 until fields.size) {
         val name = fields.name(i).text
         val length = fields.valueBytes(i) { _, start, end -> end - start }
         at += name.length + 2
-        if (length > 0 && hides(name)) out.wroteSecret(at, at + length)
+        if (length > 0 && hides(name)) secret(at, at + length)
         at += length + 2
     }
 }

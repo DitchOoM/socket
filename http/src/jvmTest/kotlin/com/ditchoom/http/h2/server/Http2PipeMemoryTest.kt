@@ -7,7 +7,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Peer
-import com.ditchoom.http.h2.pipe.PipeMemory
+import com.ditchoom.http.pipe.PipeMemory
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.read
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -80,8 +80,8 @@ class Http2PipeMemoryTest {
             rig.peer.data(3, "ddd")
             assertEquals("bbbddd", second.take(6))
             assertEquals("aaaccc", first.take(6))
-            first.lane.askReset(H2Code.Cancel)
-            second.lane.askReset(H2Code.Cancel)
+            first.lane.askCut(H2Code.Cancel)
+            second.lane.askCut(H2Code.Cancel)
         }
 
     @Test
@@ -101,7 +101,7 @@ class Http2PipeMemoryTest {
             rig.peer.data(3, "new")
             rig.peer.data(3, "est")
             assertEquals("newest", next.take(6))
-            next.lane.askReset(H2Code.Cancel)
+            next.lane.askCut(H2Code.Cancel)
         }
 
     @Test
@@ -124,7 +124,7 @@ class Http2PipeMemoryTest {
             rig.peer.data(3, "xxx")
             rig.peer.data(3, "yyy")
             assertEquals("xxxyyy", next.take(6))
-            next.lane.askReset(H2Code.Cancel)
+            next.lane.askCut(H2Code.Cancel)
         }
 
     @Test

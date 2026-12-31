@@ -1,6 +1,11 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.http.ExperimentalHttpApi
+
+/** The bytes every HTTP/2 client begins its connection with (RFC 9113 section 3.4): what tells it from an HTTP/1.1 client on a clear-text port. */
+@ExperimentalHttpApi
+public val Http2ClientPreface: String get() = H2Wire.PREFACE
 
 /** RFC 9113 frame types, flags, setting ids and the frame header, as both roles of one connection write and read them. */
 internal object H2Wire {

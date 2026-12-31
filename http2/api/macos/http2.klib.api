@@ -982,3 +982,6 @@ final object com.ditchoom.http.h2/H2Limit { // com.ditchoom.http.h2/H2Limit|null
 }
 
 final object com.ditchoom.http.h2/Http2 : com.ditchoom.sansio/Layer<com.ditchoom.http.h2/Http2Observed> // com.ditchoom.http.h2/Http2|null[0]
+
+final val com.ditchoom.http.h2/Http2ClientPreface // com.ditchoom.http.h2/Http2ClientPreface|{}Http2ClientPreface[0]
+    final fun <get-Http2ClientPreface>(): kotlin/String // com.ditchoom.http.h2/Http2ClientPreface.<get-Http2ClientPreface>|<get-Http2ClientPreface>(){}[0]

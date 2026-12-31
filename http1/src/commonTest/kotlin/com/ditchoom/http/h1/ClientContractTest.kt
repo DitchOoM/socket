@@ -47,7 +47,7 @@ internal val oversizedResponseHead: ReadBuffer = wire("HTTP/1.1 200 OK\r\nX-Long
  */
 class ClientChunkedContractTest : ContractSuite() {
     override fun machine(log: EventLog): Machine {
-        val client = H1Client(contractSettings)
+        val client = H1Client(contractSettings, testMemory)
         val begun = client.send(requestHead(Method.Get, "/wiki", "Host" to "example.org"), MessageContent.None, LoggedResponse(log))
         check(begun == Begun.Started)
         return LoggedClient(client, log)
@@ -68,7 +68,7 @@ class ClientChunkedContractTest : ContractSuite() {
 /** The client against the contract with a POST whose content is framed by Content-Length, answered by a length-framed 201. */
 class ClientLengthContractTest : ContractSuite() {
     override fun machine(log: EventLog): Machine {
-        val client = H1Client(contractSettings)
+        val client = H1Client(contractSettings, testMemory)
         val head = requestHead(Method.Post, "/items", "Host" to "example.org", "Content-Length" to "7")
         check(client.send(head, ScriptedContent(listOf("{\"a\"", ":1}")), LoggedResponse(log)) == Begun.Started)
         return LoggedClient(client, log)
@@ -83,7 +83,7 @@ class ClientLengthContractTest : ContractSuite() {
 /** A HEAD whose answer declares a length it does not carry (RFC 9112 §6.3 rule 1), then a 204 and a 304 alike. */
 class ClientHeadContractTest : ContractSuite() {
     override fun machine(log: EventLog): Machine {
-        val client = H1Client(contractSettings)
+        val client = H1Client(contractSettings, testMemory)
         check(client.send(requestHead(Method.Head, "/", "Host" to "h"), MessageContent.None, LoggedResponse(log)) == Begun.Started)
         return LoggedClient(client, log)
     }

@@ -10,9 +10,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testshared.onAPortNoSystemHandsOut
+import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.flow.Flow
 import kotlin.test.fail
 
@@ -49,11 +49,12 @@ internal suspend fun TcpListener.Companion.bindLoopback(
  * ends the test.
  */
 internal suspend fun TcpListener.Companion.bindLoopbackWhereNoSystemHandsOut(): TcpListener =
-    onAPortNoSystemHandsOut { port ->
-        bindLoopback(
-            port,
-        ).fold({ it }, { failure -> if (failure is TransportFailure.Listen.AddressInUse) null else fail("not bound: $failure") })
-    }
+    onAPortNoSystemHandsOut { port -> bindLoopbackUnlessHeld(port) }
+
+/** A listener on [LOOPBACK_V4] at [port], or null when somebody holds it; any other refusal ends the test. */
+internal suspend fun TcpListener.Companion.bindLoopbackUnlessHeld(port: Int): TcpListener? =
+    bindLoopback(port)
+        .fold({ it }, { failure -> if (failure is NotBound.PortTaken.AddressInUse) null else fail("not bound: $failure") })
 
 /** [bindLoopback] over a [TcpConfig]. */
 internal suspend fun TcpListener.Companion.bindLoopback(

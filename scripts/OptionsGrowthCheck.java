@@ -66,7 +66,8 @@ public final class OptionsGrowthCheck {
             "com/ditchoom/http/h3/server/Http3ServerOptions"},
         new String[] {"webtransport/api/macos/jvm/webtransport.api", "com/ditchoom/webtransport/WebTransportOptions", "com/ditchoom/webtransport/WebTransportAnswer"},
         new String[] {"http2/api/macos/jvm/http2.api", "com/ditchoom/http/h2/H2Settings", "com/ditchoom/http/h2/H2ServerSettings"},
-        new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/h2/client/Http2Options", "com/ditchoom/http/h2/server/Http2ServerOptions"},
+        new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/h2/client/Http2Options", "com/ditchoom/http/h2/server/Http2ServerOptions",
+            "com/ditchoom/http/serving/HttpServerOptions"},
         new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/client/HttpSettings", "com/ditchoom/http/client/PoolLimits",
             "com/ditchoom/http/client/Lifetime$Bounded"},
         new String[] {"address/api/macos/jvm/address.api", "com/ditchoom/address/Backlog$AtMost"});

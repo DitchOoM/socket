@@ -25,7 +25,7 @@ class EarlyAnswerTest {
     fun chunkedContentThatWasNotEndedIsStoppedAndTheConnectionClosesOnceTheAnswerIsRead() {
         val tracked = TrackedPieces()
         val content = GatedContent(listOf("aaaa", "bbbb"), tracked, released = 1)
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.send(requestHead(Method.Post, "/up", "host" to "h", "transfer-encoding" to "chunked"), content, LoggedResponse(EventLog()))
         val h = MachineHarness(client)
         h.room(4096)
@@ -46,7 +46,7 @@ class EarlyAnswerTest {
     fun aRequestWaitingForTheContinueIsStoppedByAnErrorAnswerAndSendsNoContent() {
         val tracked = TrackedPieces()
         val content = GatedContent(listOf("aaaa"), tracked)
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.send(
             requestHead(Method.Post, "/up", "host" to "h", "content-length" to "4", "expect" to "100-continue"),
             content,
@@ -65,7 +65,7 @@ class EarlyAnswerTest {
 
     @Test
     fun contentWhoseEveryByteIsAlreadyOutHasNothingLeftToStopAndTheConnectionIsReused() {
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         // Every declared byte is offered; only the end of the content has not been taken yet.
         val tracked = TrackedPieces()
         var offered = false
@@ -93,7 +93,7 @@ class EarlyAnswerTest {
     private fun aFinalAnswerInPlaceOfTheContinue(status: String) {
         val tracked = TrackedPieces()
         val content = GatedContent(listOf("da", "ta"), tracked)
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.send(
             requestHead(Method.Put, "/up", "host" to "h", "content-length" to "4", "expect" to "100-continue"),
             content,

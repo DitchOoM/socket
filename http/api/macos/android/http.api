@@ -897,3 +897,36 @@ public final class com/ditchoom/http/h2/server/StreamedAnswer$Begun : com/ditcho
 	public final fun getStream ()Lcom/ditchoom/http/h2/server/ServedStream;
 }
 
+public final class com/ditchoom/http/serving/BindHttpKt {
+	public static final fun bindHttp (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/http/serving/HttpServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/http/serving/HttpServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/http/serving/HttpServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bindHttp$default (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/http/serving/HttpServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/http/serving/HttpServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/http/serving/HttpServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/serving/HttpServerOptions {
+	public static final field Companion Lcom/ditchoom/http/serving/HttpServerOptions$Companion;
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getHttp1 ()Lcom/ditchoom/http/h1/H1ServerSettings;
+	public final fun getHttp2 ()Lcom/ditchoom/http/h2/H2ServerSettings;
+	public final fun getHttp2IdleWait ()Lcom/ditchoom/io/Deadline;
+	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public final fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public final fun getWriteWait ()Lcom/ditchoom/io/Deadline;
+	public fun toString ()Ljava/lang/String;
+	public final fun withDispatcher (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withHttp1 (Lcom/ditchoom/http/h1/H1ServerSettings;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withHttp2 (Lcom/ditchoom/http/h2/H2ServerSettings;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withHttp2IdleWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withIdleWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withWritePolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/serving/HttpServerOptions;
+	public final fun withWriteWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/serving/HttpServerOptions;
+}
+
+public final class com/ditchoom/http/serving/HttpServerOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/serving/HttpServerOptions;
+}
+

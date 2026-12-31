@@ -1,7 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
@@ -13,6 +18,8 @@ import com.ditchoom.http.checkField
 import com.ditchoom.http.count
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 
 /**
@@ -87,7 +94,7 @@ public object H1Writer {
         out: WriteBuffer,
     ): Put {
         checkResponse(head)
-        return writeResponse(head, NO_LINE, out)
+        return writeResponse(head, NO_LINE, 0L, out)
     }
 
     /** What [write] refuses [head] for, thrown before a byte is written. */
@@ -96,13 +103,14 @@ public object H1Writer {
         checkFields(head.fields)
     }
 
-    /** As [write] for a [head] already checked, with the field lines [added] (a mask of the `ADD_` lines) after its own. */
+    /** As [write] for a [head] already checked, with the field lines [added] (a mask of the `ADD_` lines) after its own; [length] is what `ADD_LENGTH` says. */
     internal fun writeResponse(
         head: ResponseHead,
         added: Int,
+        length: Long,
         out: WriteBuffer,
     ): Put {
-        if (out.remaining() < size(head) + responseAddedSize(added)) return Put.Full
+        if (out.remaining() < size(head) + responseAddedSize(added, length)) return Put.Full
         version(out, head.version)
         out.writeByte(SP)
         val code = head.status.code
@@ -114,6 +122,7 @@ public object H1Writer {
         crlf(out)
         fieldLines(out, head.fields)
         if (added and ADD_LENGTH_ZERO != 0) line(out, LENGTH_ZERO_FIELD)
+        if (added and ADD_LENGTH != 0) lengthLine(out, length)
         if (added and ADD_CHUNKED != 0) line(out, CHUNKED_FIELD)
         if (added and ADD_CLOSE != 0) line(out, CLOSE_FIELD)
         if (added and ADD_KEEP_ALIVE != 0) line(out, KEEP_ALIVE_FIELD)
@@ -121,9 +130,36 @@ public object H1Writer {
         return Put.Taken
     }
 
+    /** A head of this size or more does not wait for room in the outlet, which may never have as much. */
+    internal const val LARGE: Int = 8 * 1024
+
+    /**
+     * [size] bytes that [write] writes, linked as memory of their own from [memory] when they are [LARGE] or more; else they wait for the
+     * outlet's room. [Put.Full] changes nothing.
+     */
+    internal inline fun linkLarge(
+        size: Int,
+        memory: BufferFactory,
+        out: Outlet,
+        write: (WriteBuffer) -> Unit,
+    ): Put {
+        if (size < LARGE) return Put.Full
+        val whole = memory.allocate(size.bytes)
+        write(whole)
+        whole.resetForRead()
+        val piece = byteSegmentsOfChunk(whole)
+        if (out.link(piece, Mark.None) == Put.Taken) return Put.Taken
+        piece.close()
+        return Put.Full
+    }
+
     /** The bytes the lines of [added] take. */
-    private fun responseAddedSize(added: Int): Int {
+    internal fun responseAddedSize(
+        added: Int,
+        length: Long,
+    ): Int {
         var n = 0
+        if (added and ADD_LENGTH != 0) n += LENGTH_NAME.length + decimalDigits(length) + 2
         if (added and ADD_LENGTH_ZERO != 0) n += LENGTH_ZERO_FIELD.length + 2
         if (added and ADD_CHUNKED != 0) n += CHUNKED_FIELD.length + 2
         if (added and ADD_CLOSE != 0) n += CLOSE_FIELD.length + 2
@@ -162,6 +198,31 @@ public object H1Writer {
         line(out, CLOSE_FIELD)
         crlf(out)
         return Put.Taken
+    }
+
+    private fun decimalDigits(value: Long): Int {
+        var digits = 1
+        var left = value / 10
+        while (left != 0L) {
+            digits++
+            left /= 10
+        }
+        return digits
+    }
+
+    private fun lengthLine(
+        out: WriteBuffer,
+        length: Long,
+    ) {
+        ascii(out, LENGTH_NAME)
+        var unit = 1L
+        repeat(decimalDigits(length) - 1) { unit *= 10 }
+        // per-byte: a digit of a number, at most nineteen
+        while (unit != 0L) {
+            out.writeByte(('0'.code + (length / unit % 10).toInt()).toByte())
+            unit /= 10
+        }
+        crlf(out)
     }
 
     private fun line(
@@ -226,7 +287,9 @@ public object H1Writer {
     internal const val ADD_CHUNKED = 2
     internal const val ADD_CLOSE = 4
     internal const val ADD_KEEP_ALIVE = 8
+    internal const val ADD_LENGTH = 16
     private const val CHUNKED_FIELD = "transfer-encoding: chunked"
+    private const val LENGTH_NAME = "content-length: "
     private const val LENGTH_ZERO_FIELD = "content-length: 0"
     private const val CLOSE_FIELD = "connection: close"
     private const val KEEP_ALIVE_FIELD = "connection: keep-alive"

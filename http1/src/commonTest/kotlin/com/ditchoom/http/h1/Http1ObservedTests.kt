@@ -70,7 +70,7 @@ class Http1ObservedTests {
         }
 
     private fun rig(watch: HttpWatch = watched()): Pair<H1Client, MachineHarness> {
-        val client = H1Client(H1Settings.Default, watch)
+        val client = H1Client(H1Settings.Default, testMemory, watch)
         val h = MachineHarness(client)
         h.room(Int.MAX_VALUE)
         return client to h

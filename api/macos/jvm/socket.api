@@ -639,7 +639,7 @@ public final class com/ditchoom/transport/ConnectionScope {
 	public final fun group (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;)Lcom/ditchoom/transport/ConnectionScope;
 	public static synthetic fun group$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;ILjava/lang/Object;)Lcom/ditchoom/transport/ConnectionScope;
 	public final fun leave (Lcom/ditchoom/transport/Placed;)V
-	public final fun leave (Lcom/ditchoom/transport/Placed;Lcom/ditchoom/transport/OwnedEnd;)V
+	public final fun leave (Lcom/ditchoom/transport/Placed;Lcom/ditchoom/transport/OwnedEnd;)Z
 	public final fun refusal ()Lcom/ditchoom/transport/ScopeEnded;
 	public final fun refuse (Lcom/ditchoom/transport/Owned;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun shutdown (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

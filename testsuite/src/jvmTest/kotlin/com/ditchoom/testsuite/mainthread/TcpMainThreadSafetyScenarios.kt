@@ -33,25 +33,33 @@ abstract class TcpMainThreadSafetyScenarios {
                     error("not bound: $it")
                 }
             assertOnMainLike("TcpListener.bind")
+            // Read before the client's own answer: a handler that throws cuts the connection, and the client only sees the cut.
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {
                     server.serve {
-                        assertOnMainLike("accept")
-                        val request = read { readString() }.orReturn { error("no request: $it") }
-                        write { writeText("echo:$request") }.getOrElse { error("not written: $it") }
-                        served.complete(Unit)
+                        try {
+                            // On the config's workers wherever `serve` was called: a handler that blocks never blocks the main thread.
+                            assertOffMainLike("the handler")
+                            val request = read { readString() }.orReturn { error("no request: $it") }
+                            write { writeText("echo:$request") }.getOrElse { error("not written: $it") }
+                            served.complete(Unit)
+                        } catch (e: Throwable) {
+                            served.completeExceptionally(e)
+                            throw e
+                        }
                     }
                 }
             connectTcp(Dial("localhost", server.port), ClientTls.Plaintext) {
                 val socket = this
                 assertOnMainLike("TcpConnection.connect")
-                socket.write { writeText("hello") }.getOrElse { error("not written: $it") }
+                val written = socket.write { writeText("hello") }
+                served.await()
+                written.getOrElse { error("not written: $it") }
                 assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                 assertOnMainLike("read")
             }.orReturn { error("no connection: $it") }
             assertOnMainLike("close")
-            served.await()
             echo.cancelAndJoin()
             server.stopAccepting()
             assertOnMainLike("PlatformTcpListener.close")

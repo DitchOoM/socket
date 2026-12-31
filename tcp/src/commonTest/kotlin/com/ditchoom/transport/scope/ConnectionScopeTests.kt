@@ -12,6 +12,8 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.Where
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +38,7 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -212,6 +215,60 @@ class ConnectionScopeTests {
             assertSame(UnfinishedWhy.LimitReached, why)
             val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())
             assertSame(UnfinishedWhy.LimitReached, incomplete.unfinished.single().why)
+        }
+
+    /** A graceful end that is past giving way when the limit cuts it has done the work: the immediate one would answer that nothing is left. */
+    @Test
+    fun whatAGracefulEndAnsweredBesideTheCutIsInTheReport() =
+        runTest(endWork) {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val ending = CompletableDeferred<Unit>()
+            val left = OwnedEnd.of(FakeUnfinished(Where.Link("late"), UnfinishedWhy.LimitReached, emptyList()))
+            assertNotNull(
+                scope.admit(
+                    object : Owned {
+                        override val at = Where.Link("late")
+                        override val onThrow = OnThrow.Cut
+
+                        override suspend fun endGracefully(
+                            by: ScopeEnd,
+                            within: Duration,
+                        ): OwnedEnd {
+                            ending.complete(Unit)
+                            try {
+                                awaitCancellation()
+                            } catch (_: CancellationException) {
+                                return left
+                            }
+                        }
+
+                        override suspend fun endImmediately(
+                            by: ScopeEnd,
+                            why: UnfinishedWhy,
+                        ) = OwnedEnd.Clean
+                    },
+                ),
+            )
+            val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
+            ending.await()
+            clock.advance(5.seconds)
+            assertEquals(left.unfinished, assertIs<ShutdownReport.Incomplete>(report.await()).unfinished)
+        }
+
+    @Test
+    fun whatAParentsLimitCutsInAChildSaysLimitReached() =
+        runTest(endWork) {
+            val parent = ConnectionScope(CoroutineScope(Job()), config)
+            val stuck = fake("stuck", leaves = listOf("m" to Delivery.Undelivered.SentNoAck))
+            parent.group().hold(stuck)
+            val report = async(start = CoroutineStart.UNDISPATCHED) { parent.shutdown(Shutdown.Graceful(60.seconds)) }
+            stuck.gracefulStarted.await()
+            // The parent's limit moves nearer; the child still has the first one.
+            val nearer = async(start = CoroutineStart.UNDISPATCHED) { parent.shutdown(Shutdown.Graceful(5.seconds)) }
+            testScheduler.runCurrent()
+            clock.advance(5.seconds)
+            assertSame(UnfinishedWhy.LimitReached, assertIs<ShutdownReport.Incomplete>(report.await()).unfinished.single().why)
+            assertSame(report.await(), nearer.await())
         }
 
     @Test

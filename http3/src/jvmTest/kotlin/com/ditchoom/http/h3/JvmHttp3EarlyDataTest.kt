@@ -22,6 +22,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.server.NoneEarly
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.server.EarlyAnswer
 import com.ditchoom.http.server.EarlyRequests
@@ -156,6 +157,24 @@ class JvmHttp3EarlyDataTest {
                 }
             assertEquals(200, logout)
             assertEquals(Handled("GET", "/logout", beforeConfirmation = false), withTimeout(STEP) { handled.receive() })
+        }
+
+    @Test
+    fun aServerNotGivenEarlyRequestsHoldsEveryEarlyRequestUntilTheHandshakeIsConfirmed() =
+        earlyDataTest(NoneEarly) { port, ticket, channel, handled ->
+            val statuses =
+                earlyRequests(port, ticket, listOf(Request("GET", "/index"), Request("POST", "/submit"))) { streams ->
+                    withTimeout(STEP) { channel.awaitFirstDrop() }
+                    channel.release()
+                    streams.map { readStatus(it) }
+                }
+            assertEquals(listOf(200, 200), statuses, "both are answered normally once the handshake is confirmed")
+            val ran = listOf(withTimeout(STEP) { handled.receive() }, withTimeout(STEP) { handled.receive() })
+            assertEquals(
+                setOf(Handled("GET", "/index", beforeConfirmation = false), Handled("POST", "/submit", beforeConfirmation = false)),
+                ran.toSet(),
+                "not even the safe GET ran before the confirmation",
+            )
         }
 
     // ---- harness --------------------------------------------------------------------------------

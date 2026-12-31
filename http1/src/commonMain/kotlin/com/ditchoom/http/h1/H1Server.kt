@@ -1,8 +1,10 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class, InternalHttpApi::class)
 
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
@@ -13,18 +15,26 @@ import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.nameIs
+import com.ditchoom.http.tell
 import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -60,6 +70,8 @@ import com.ditchoom.sansio.asEnd
 @ExperimentalHttpApi
 public class H1Server(
     settings: H1ServerSettings,
+    /** Where a response head or trailer section larger than the room a link's output lends is built, and linked whole. */
+    private val memory: BufferFactory,
     private val requests: Requests,
 ) : Machine {
     private val ring = settings.maxInFlight
@@ -68,6 +80,10 @@ public class H1Server(
     private val contentNanos = nanosOf(settings.contentWait.toDuration())
     private val parser = RequestParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
+
+    // A call layer that runs an app's handlers tells more, and is told more ([H1Handlers]).
+    private val watch: HttpWatch = if (requests is H1Handlers) requests.watch else HttpWatch.Off
+    private val serving = if (requests is H1Handlers) YES else NO
 
     // ── the exchanges read and not yet over, by sequence modulo the ring ─────────────────────────────────────────
     private val slotEvents = Array<RequestEvents>(ring) { NoRequestEvents }
@@ -102,6 +118,10 @@ public class H1Server(
     private var heldUnread = NO
     private var inRequestCall = NO
 
+    // How many more bytes of content its handler left are read, and until when: NEVER while no handler left any, FROM_NOW until the next flush reads the clock.
+    private var leftBytes = NEVER
+    private var leftDeadline = NEVER
+
     // ── the response being written: exchange [first] ─────────────────────────────────────────────────────────────
     private var writePhase = W_WAIT
     private var outFraming = OUT_NONE
@@ -115,6 +135,10 @@ public class H1Server(
     private var closesAfter = NO
     private var rejectOwed = NO
     private var rejectStatus = Status.BadRequest
+
+    // The interim head owed to the exchange [interimSeq]; NO_EXCHANGE when none is.
+    private var interimHead = NoResponse
+    private var interimSeq = NO_EXCHANGE
 
     // ── deadlines, as readings of the session's clock; NEVER when not running ────────────────────────────────────
     private var nowRaw = 0L
@@ -157,7 +181,20 @@ public class H1Server(
         exchange: H1Exchange,
         head: ResponseHead,
         content: MessageContent,
+    ): Answered = respond(exchange, head, content, H1Serving.LENGTH_UNKNOWN)
+
+    /**
+     * As the other [respond], for content known to be [length] bytes (or [H1Serving.LENGTH_UNKNOWN]): a head that declares neither a length nor a coding
+     * goes out with this Content-Length and not chunked.
+     */
+    @InternalHttpApi
+    public fun respond(
+        exchange: H1Exchange,
+        head: ResponseHead,
+        content: MessageContent,
+        length: Long,
     ): Answered {
+        val known = length
         val slot = answerable(exchange)
         if (slot < 0) return Answered.Closed
         H1Writer.checkResponse(head)
@@ -211,13 +248,21 @@ public class H1Server(
                     OUT_LENGTH
                 }
                 content === MessageContent.None -> OUT_LENGTH_ADDED
+                known >= 0 -> OUT_LENGTH_KNOWN
                 http10 -> OUT_UNTIL_CLOSE
                 else -> OUT_CHUNKED_ADDED
             }
         slotHead[slot] = head
         slotContent[slot] = if (framing == OUT_NONE) MessageContent.None else content
         slotFraming[slot] = framing
-        slotDeclared[slot] = if (framing == OUT_LENGTH) length else 0
+        slotDeclared[slot] =
+            if (framing == OUT_LENGTH) {
+                length
+            } else if (framing == OUT_LENGTH_KNOWN) {
+                known
+            } else {
+                0
+            }
         slotFlags[slot] = flags or F_ANSWERED or connection or (if (asks == ConnectionAsk.Close) F_RESP_CLOSES else 0)
         if (flags and (F_EXPECT or F_CONTINUE_SENT or F_REQ_DONE) == F_EXPECT) {
             // Answered before 100 Continue: the client may never send the content, so none of it is read, whenever its
@@ -284,6 +329,9 @@ public class H1Server(
      */
     public fun close() {
         if (conn != C_OPEN) return
+        watch.tell(Http1, Level.Info) { link ->
+            H1CloseAsked(link, CloseAsker.App, if (first == next) CloseWaits.Nothing else CloseWaits.ExchangeInFlight)
+        }
         if (reading == YES) stopAfterContent = YES else readPhase = R_DONE
     }
 
@@ -292,6 +340,128 @@ public class H1Server(
      * refused, a truncation) when there was one, else [link] itself. What a session's `verdict` answers.
      */
     public fun verdict(link: Failure): Failure = if (failedHow != F_NONE) failure else link
+
+    // ── what a call layer that runs handlers tells ([H1Handlers]) ────────────────────────────────────────────────
+
+    /**
+     * An informational head (100 to 199 but 101) before the response of [exchange]; it is written once every earlier response is. An HTTP/1.0
+     * client is sent none (RFC 9110 section 15.2), and its handler need not know.
+     *
+     * @throws ContentFramingMismatch when [head] declares content (RFC 9110 section 8.6).
+     */
+    @InternalHttpApi
+    public fun interim(
+        exchange: H1Exchange,
+        head: ResponseHead,
+    ): H1InterimAnswer {
+        val code = head.status.code
+        if (code !in 100..199 || code == 101) return H1InterimAnswer.WrongStatus
+        if (conn != C_OPEN) return H1InterimAnswer.Closed
+        if (exchange.sequence !in first until next) return H1InterimAnswer.Gone
+        val flags = slotFlags[slotOf(exchange.sequence)]
+        if (flags and F_ANSWERED != 0) return H1InterimAnswer.Gone
+        if (interimSeq != NO_EXCHANGE) return H1InterimAnswer.Busy
+        H1Writer.checkResponse(head)
+        for (i in 0 until head.fields.size) {
+            if (head.fields.nameIs(i, FieldNames.ContentLength) || head.fields.nameIs(i, FieldNames.TransferEncoding)) {
+                throw ContentFramingMismatch()
+            }
+        }
+        if (flags and F_HTTP10 != 0) return H1InterimAnswer.Taken
+        interimHead = head
+        interimSeq = exchange.sequence
+        return H1InterimAnswer.Taken
+    }
+
+    /** Whether requests that were read are still to be answered: not once the connection ended, or closes after a response that said so. */
+    @InternalHttpApi
+    public val standing: H1Standing get() = if (conn == C_OPEN && closesAfter == NO) H1Standing.Answering else H1Standing.Over
+
+    /** The handler of [exchange] reads the request's content: `100 Continue` goes out when the request expects it (RFC 9110 section 10.1.1). */
+    @InternalHttpApi
+    public fun contentWanted(exchange: H1Exchange) {
+        if (exchange.sequence !in first until next) return
+        val slot = slotOf(exchange.sequence)
+        slotFlags[slot] = slotFlags[slot] or F_CONTINUE_WANTED
+    }
+
+    /**
+     * The handler of [exchange] has returned. What it left of the request's content is read and dropped, so that the connection can carry the next
+     * request: up to [H1Serving.LEFT_BYTES] and for [H1Serving.LEFT_FOR]; content that is or gets longer is not read, and the connection ends after the response.
+     */
+    @InternalHttpApi
+    public fun handlerReturned(exchange: H1Exchange) {
+        if (conn != C_OPEN || reading == NO || readSeq != exchange.sequence) return
+        leaveRest()
+    }
+
+    /**
+     * Nothing tells this machine when the app is done with a request's content, but its response being written whole: an app may answer while
+     * it still reads (an echo, a proxy), and that is not over until the response is. From then on what is left of the content is read up to the
+     * same bounds as when a handler returned ([H1Handlers] says that, with [handlerReturned]). A request that switches protocols has its content
+     * read before the answer is written, so it has none left.
+     */
+    private fun answeredLeavesRest(seq: Long) {
+        if (serving == YES || reading == NO || readSeq != seq) return
+        if (slotFlags[slotOf(seq)] and (F_ANSWERED or F_DROP_CONTENT) != F_ANSWERED) return
+        leaveRest()
+    }
+
+    /** What is left of the request being read is read up to [H1Serving.LEFT_BYTES] and for [H1Serving.LEFT_FOR]; content that is or gets longer is dropped. */
+    private fun leaveRest() {
+        if (readPhase == R_LENGTH && bodyLeft > H1Serving.LEFT_BYTES) return leaveContent()
+        leftBytes = H1Serving.LEFT_BYTES
+        leftDeadline = FROM_NOW
+    }
+
+    /** The handler of [exchange] threw [cause]: 500 when nothing of its response went out, else the connection is cut. The observer hears the throw. */
+    @InternalHttpApi
+    public fun handlerThrew(
+        exchange: H1Exchange,
+        cause: Throwable,
+    ): Unit = giveUp(exchange, End.Threw(cause))
+
+    /** The handler of [exchange] gave up its response (it was cancelled, or what it wrote cannot be taken back): as [handlerThrew]. */
+    @InternalHttpApi
+    public fun handlerLeft(exchange: H1Exchange): Unit = giveUp(exchange, End.WeReset(EndCode.None))
+
+    private fun giveUp(
+        exchange: H1Exchange,
+        end: End,
+    ) {
+        val seq = exchange.sequence
+        if (conn != C_OPEN || seq !in first until next) return
+        val slot = slotOf(seq)
+        val flags = slotFlags[slot]
+        if (flags and F_SERVER_ERROR != 0) return
+        val begun = seq == first && writePhase != W_WAIT
+        watch.tell(Http1, Level.Warning) { link ->
+            val then = if (begun) H1Then.Closing(H1CloseReason.Failed) else H1Then.Reusable
+            H1ExchangeEnded(link, H1Outcome.Cut(end), (if (readSeq == seq) messageBytes else 0L).bytes, then)
+        }
+        if (begun) {
+            fail(end)
+            return
+        }
+        // Whatever head it had given is not sent.
+        slotFlags[slot] = flags and (F_ANSWERED or F_RESP_CLOSES or F_RESP_CONNECTION).inv()
+        slotThen[slot] = NoMachine
+        if (interimSeq == seq) interimSeq = NO_EXCHANGE
+        respond(exchange, ServerError, MessageContent.None).let { }
+    }
+
+    /** The client took not one byte of what waits for it for as long as it may: the connection is cut. */
+    @InternalHttpApi
+    public fun sendStalled(): Next {
+        if (conn != C_FAILED) {
+            val stalled = End.Lost(LossKind.CallSilent)
+            tellRefused(stalled)
+            fail(stalled)
+        }
+        return Next.abort(ABORT)
+    }
+
+    private fun tellRefused(why: End.Broke) = watch.tell(Http1, Level.Problem) { link -> H1Refused(link, why) }
 
     override fun onBytes(
         input: Inlet,
@@ -331,7 +501,7 @@ public class H1Server(
                     contentDeadline = after(contentNanos)
                     messageBytes += n
                     bodyLeft -= n
-                    if (bodyLeft == 0L) contentDone(Fields.Empty)
+                    if (bodyLeft == 0L) contentDone(Fields.Empty) else countLeft(n)
                 }
                 R_CHUNKED -> {
                     val at = b.position()
@@ -342,6 +512,7 @@ public class H1Server(
                         }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> reject(failed) })
                     if (b.position() != at) contentDeadline = after(contentNanos)
                     messageBytes += b.position() - at
+                    if (step == STEP_MORE || step == STEP_ON) countLeft(b.position() - at)
                     if (step == STEP_MORE) break
                     if (step == STEP_STOP) return Want.stop(ABORT)
                     if (step == STEP_DONE) contentDone(chunks.trailers.fields)
@@ -351,6 +522,9 @@ public class H1Server(
             }
         }
         heldUnread = if (readPhase == R_AWAIT && b.hasRemaining()) YES else NO
+        if (heldUnread == YES && b.remaining() > H1Serving.AHEAD_BYTES) {
+            return abort(End.Overrun(Limit.MessageBytes, H1Serving.AHEAD_BYTES.toLong()))
+        }
         if (at == Mark.Finished) return peerFinished(b)
         return Want.More
     }
@@ -361,6 +535,7 @@ public class H1Server(
     ): Next {
         if (conn == C_SWITCHED) return above.onFlush(out, now)
         nowRaw = now.raw
+        if (leftDeadline == FROM_NOW) leftDeadline = after(H1Serving.LEFT_FOR.inWholeNanoseconds)
         if (conn == C_FAILED) return Next.abort(ABORT)
         // A wait that ran out before this side stopped reading is the peer's: it ends now, as it would have.
         if (conn == C_OPEN && pausedAt == NEVER) expire()
@@ -381,7 +556,11 @@ public class H1Server(
     private fun lingering(now: Nanos): Next =
         when {
             pausedAt != NEVER -> Next.Idle
-            now.raw >= idleDeadline -> Next.abort(ABORT)
+            now.raw >= idleDeadline && !outputWaits() -> Next.abort(ABORT)
+            now.raw >= idleDeadline -> {
+                idleDeadline = after(idleNanos)
+                Next.wakeAt(Nanos(idleDeadline))
+            }
             else -> Next.wakeAt(Nanos(idleDeadline))
         }
 
@@ -396,6 +575,7 @@ public class H1Server(
             val held = nowRaw - pausedAt
             headDeadline = later(headDeadline, held)
             contentDeadline = later(contentDeadline, held)
+            leftDeadline = later(leftDeadline, held)
             idleDeadline = later(idleDeadline, held)
             pausedAt = NEVER
         }
@@ -424,10 +604,18 @@ public class H1Server(
             val slot = slotOf(first)
             val flags = slotFlags[slot]
             if (writePhase == W_WAIT) {
+                if (interimSeq == first) {
+                    if (writeHead(interimHead, 0, 0, out) == Put.Full) return Next.Idle
+                    interimSeq = NO_EXCHANGE
+                    interimHead = NoResponse
+                }
                 if (flags and F_ANSWERED == 0) {
-                    if (flags and (F_EXPECT or F_CONTINUE_SENT) == F_EXPECT && reading == YES && readSeq == first) {
+                    val expects = flags and (F_EXPECT or F_CONTINUE_SENT) == F_EXPECT
+                    if (expects && (serving == NO || flags and F_CONTINUE_WANTED != 0) && reading == YES && readSeq == first) {
                         if (H1Writer.writeContinue(out.buffer()) == Put.Full) return Next.Idle
                         slotFlags[slot] = flags or F_CONTINUE_SENT
+                        // The client was asked for it now, and not when its head came.
+                        if (serving == YES) contentDeadline = after(contentNanos)
                     }
                     return Next.Idle
                 }
@@ -441,18 +629,20 @@ public class H1Server(
                 if (framing == OUT_SWITCH) {
                     // The new protocol starts after the whole request (RFC 9110 §7.8): its content is read first.
                     if (flags and F_REQ_DONE == 0) return Next.Idle
-                    if (H1Writer.writeResponse(slotHead[slot], 0, out.buffer()) == Put.Full) return Next.Idle
+                    if (writeHead(slotHead[slot], 0, 0, out) == Put.Full) return Next.Idle
                     return switchNow(slot, out, now)
                 }
                 val closes =
                     flags and (F_REQ_CLOSE or F_RESP_CLOSES) != 0 ||
                         framing == OUT_UNTIL_CLOSE ||
                         flags and F_DROP_CONTENT != 0 ||
-                        (readPhase == R_DONE && first == next - 1 && rejectOwed == NO)
+                        // The last request that is read: said also while its own content still arrives.
+                        ((readPhase == R_DONE || stopAfterContent == YES) && first == next - 1 && rejectOwed == NO)
                 var added =
                     when (framing) {
                         OUT_LENGTH_ADDED -> H1Writer.ADD_LENGTH_ZERO
                         OUT_CHUNKED_ADDED -> H1Writer.ADD_CHUNKED
+                        OUT_LENGTH_KNOWN -> H1Writer.ADD_LENGTH
                         else -> 0
                     }
                 if (closes) {
@@ -460,11 +650,11 @@ public class H1Server(
                 } else if (flags and (F_KEEP_ALIVE_10 or F_RESP_CONNECTION) == F_KEEP_ALIVE_10) {
                     added = added or H1Writer.ADD_KEEP_ALIVE
                 }
-                if (H1Writer.writeResponse(slotHead[slot], added, out.buffer()) == Put.Full) return Next.Idle
+                if (writeHead(slotHead[slot], added, slotDeclared[slot], out) == Put.Full) return Next.Idle
                 closesAfter = if (closes) YES else NO
                 outFraming =
                     when (framing) {
-                        OUT_LENGTH_ADDED -> OUT_LENGTH
+                        OUT_LENGTH_ADDED, OUT_LENGTH_KNOWN -> OUT_LENGTH
                         OUT_CHUNKED_ADDED -> OUT_CHUNKED
                         else -> framing
                     }
@@ -493,10 +683,27 @@ public class H1Server(
         }
     }
 
+    /** Whether the client still takes what was written: such a connection is not idle. */
+    private fun outputWaits(): Boolean = requests is H1Handlers && requests.outputWaits()
+
+    /** Writes [head] whole: in the outlet's room, or, one that needs more than that room ever is, in memory of its own that is linked. */
+    private fun writeHead(
+        head: ResponseHead,
+        added: Int,
+        length: Long,
+        out: Outlet,
+    ): Put {
+        if (H1Writer.writeResponse(head, added, length, out.buffer()) == Put.Taken) return Put.Taken
+        return H1Writer.linkLarge(H1Writer.size(head) + H1Writer.responseAddedSize(added, length), memory, out) {
+            H1Writer.writeResponse(head, added, length, it).discard()
+        }
+    }
+
     override fun onEnd(
         end: Failure,
         now: Nanos,
     ) {
+        dropPending()
         if (conn == C_SWITCHED) {
             conn = C_ENDED
             above.onEnd(end, now)
@@ -569,12 +776,12 @@ public class H1Server(
                 } else {
                     bodyLeft = bytes
                     expectedTotal = messageBytes + bytes
-                    contentDeadline = after(contentNanos)
+                    contentDeadline = contentFrom(slot)
                     readPhase = R_LENGTH
                 }
             },
             chunked = {
-                contentDeadline = after(contentNanos)
+                contentDeadline = contentFrom(slot)
                 readPhase = R_CHUNKED
             },
             // Neither is a request's framing (the parser decides only the three above): read as no content.
@@ -584,10 +791,30 @@ public class H1Server(
         return STEP_ON
     }
 
-    /** The request being read was answered before 100 Continue: its content is not read, and nothing after it. */
+    /** The wait for content begins with its head; where a client waits to be asked for it ([contentWanted]), once it is asked, or sends some unasked. */
+    private fun contentFrom(slot: Int): Long = if (serving == YES && slotFlags[slot] and F_EXPECT != 0) NEVER else after(contentNanos)
+
+    /** [bytes] of content were read: over what is read of content its handler left, no more is. */
+    private fun countLeft(bytes: Int) {
+        if (leftBytes == NEVER) return
+        leftBytes -= bytes
+        if (leftBytes <= 0) leaveContent()
+    }
+
+    /** The content its handler left is not read on, nor anything after it: the connection ends after the response. */
+    private fun leaveContent() {
+        val slot = slotOf(readSeq)
+        slotFlags[slot] = slotFlags[slot] or F_DROP_CONTENT
+        dropContent()
+        if (slotFlags[slot] and F_RESP_DONE != 0) retire(slot, End.WeFinished)
+    }
+
+    /** The request being read was answered before 100 Continue, or its handler left too much: its content is not read, and nothing after it. */
     private fun dropContent() {
         reading = NO
         contentDeadline = NEVER
+        leftBytes = NEVER
+        leftDeadline = NEVER
         val slot = slotOf(readSeq)
         slotFlags[slot] = slotFlags[slot] or F_REQ_DONE
         readPhase = R_DONE
@@ -600,6 +827,8 @@ public class H1Server(
     private fun contentDone(trailers: Fields) {
         reading = NO
         contentDeadline = NEVER
+        leftBytes = NEVER
+        leftDeadline = NEVER
         val slot = slotOf(readSeq)
         val flags = slotFlags[slot] or F_REQ_DONE
         slotFlags[slot] = flags
@@ -620,11 +849,14 @@ public class H1Server(
      * and the connection closes. Inside a request's content, that request gets the status unless it was answered.
      */
     private fun reject(failed: End.Broke): Int {
+        tellRefused(failed)
         failure = failed
         failedHow = F_REJECTED
         rejectStatus = answerFor(failed)
         headDeadline = NEVER
         contentDeadline = NEVER
+        leftBytes = NEVER
+        leftDeadline = NEVER
         if (reading == YES) {
             reading = NO
             val slot = slotOf(readSeq)
@@ -670,9 +902,15 @@ public class H1Server(
     }
 
     private fun abort(failed: End.Broke): Want {
+        tellRefused(failed)
+        return fail(failed)
+    }
+
+    private fun fail(failed: End): Want {
         failure = failed
         failedHow = F_ABORTED
         conn = C_FAILED
+        dropPending()
         if (reading == YES) {
             reading = NO
             val slot = slotOf(readSeq)
@@ -689,12 +927,15 @@ public class H1Server(
     private fun expire() {
         if (headDeadline <= nowRaw && readPhase == R_HEAD) {
             reject(End.Lost(H1Loss.Head)).discardStep()
+        } else if (leftDeadline <= nowRaw && reading == YES) {
+            leaveContent()
         } else if (contentDeadline <= nowRaw && reading == YES) {
             reject(End.Lost(if (readPhase == R_CHUNKED) H1Loss.Chunked else H1Loss.Content)).discardStep()
         }
         if (idleDeadline <= nowRaw) {
+            // One that is still taking its last response is not idle: it has another wait. ([wake] sets it.)
             idleDeadline = NEVER
-            if (isIdle()) readPhase = R_DONE
+            if (isIdle() && !outputWaits()) readPhase = R_DONE
         }
     }
 
@@ -706,7 +947,7 @@ public class H1Server(
         } else {
             idleDeadline = NEVER
         }
-        val at = minOf(headDeadline, contentDeadline, idleDeadline)
+        val at = minOf(minOf(headDeadline, contentDeadline), minOf(leftDeadline, idleDeadline))
         return if (at == NEVER) Next.Idle else Next.wakeAt(Nanos(at))
     }
 
@@ -739,13 +980,15 @@ public class H1Server(
         val flags = slotFlags[slot] or F_RESP_DONE
         slotFlags[slot] = flags
         writePhase = W_WAIT
-        if (hasPending != NO) byteSegmentsOf(pending).close()
-        hasPending = NO
-        pending = 0L
+        dropPending()
         slotHead[slot] = NoResponse
         slotContent[slot] = MessageContent.None
         first++
+        val events = slotEvents[slot]
+        // One this side answered for the handler (a request that could not be read on) is not the handler's response.
+        if (events is H1AnswerEvents && flags and F_SERVER_ERROR == 0) events.answerWritten()
         if (flags and F_REQ_DONE != 0) retire(slot, if (flags and F_REQ_FAILED != 0) failure else End.WeFinished)
+        answeredLeavesRest(first - 1)
         if (closesAfter == YES) {
             closesAfter = NO
             if (reading == YES && readSeq == first - 1 && flags and (F_EXPECT or F_CONTINUE_SENT) != F_EXPECT) {
@@ -763,6 +1006,13 @@ public class H1Server(
         return GOING
     }
 
+    // The piece a full link left with us: whoever lent it waits to have it back.
+    private fun dropPending() {
+        if (hasPending != NO) byteSegmentsOf(pending).close()
+        hasPending = NO
+        pending = 0L
+    }
+
     private fun switchNow(
         slot: Int,
         out: Outlet,
@@ -773,6 +1023,8 @@ public class H1Server(
         slotHead[slot] = NoResponse
         slotFlags[slot] = slotFlags[slot] or F_RESP_DONE
         first++
+        val events = slotEvents[slot]
+        if (events is H1AnswerEvents) events.answerWritten()
         above = then
         conn = C_SWITCHED
         retire(slot, End.WeFinished)
@@ -855,15 +1107,32 @@ public class H1Server(
             return Put.Taken
         }
         val room = out.buffer()
-        if (room.remaining() < chunkEndOwed * 2 + H1Writer.lastChunkSize(trailers)) return Put.Full
-        if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
-        H1Writer.writeLastChunk(trailers, room).discard()
+        val size = chunkEndOwed * 2 + H1Writer.lastChunkSize(trailers)
+        if (room.remaining() < size) {
+            if (H1Writer.linkLarge(size, memory, out) { writeEnd(trailers, it) } == Put.Full) return Put.Full
+        } else {
+            writeEnd(trailers, room)
+        }
         chunkEndOwed = 0
         writePhase = W_DONE
         return Put.Taken
     }
 
+    private fun writeEnd(
+        trailers: Fields,
+        into: WriteBuffer,
+    ) {
+        if (chunkEndOwed != 0) H1Writer.writeChunkEnd(into).discard()
+        H1Writer.writeLastChunk(trailers, into).discard()
+    }
+
     private companion object {
+        const val NO_EXCHANGE = -1L
+
+        /** A deadline that is to be counted from the next reading of the clock. */
+        const val FROM_NOW = -1L
+
+        val ServerError = ResponseHead(Status.InternalServerError, HttpVersion.Http11, Fields.Empty)
         val ABORT = EndCode.None
         const val CHUNKED = "chunked"
         const val CONTINUE = "100-continue"
@@ -893,6 +1162,7 @@ public class H1Server(
         const val OUT_CHUNKED_ADDED = 4
         const val OUT_UNTIL_CLOSE = 5
         const val OUT_SWITCH = 6
+        const val OUT_LENGTH_KNOWN = 7 // content of a length the caller told and the head does not say: it is added
 
         // Exchange flags.
         const val F_REQ_CLOSE = 1
@@ -909,6 +1179,7 @@ public class H1Server(
         const val F_RESP_CLOSES = 1 shl 11
         const val F_RESP_CONNECTION = 1 shl 12
         const val F_DROP_CONTENT = 1 shl 13
+        const val F_CONTINUE_WANTED = 1 shl 14
 
         // Connection states.
         const val C_OPEN = 0

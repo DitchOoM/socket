@@ -15,7 +15,7 @@ private val serverContractSettings: H1ServerSettings =
 
 private fun answeringServer(log: EventLog): Machine {
     val requests = LoggedRequests(log, answerWith("ok"))
-    val server = H1Server(serverContractSettings, requests)
+    val server = H1Server(serverContractSettings, testMemory, requests)
     requests.server = server
     return LoggedServer(server, log)
 }

@@ -72,7 +72,7 @@ class H1ServerOverTcpTests {
         ): Machine {
             lateinit var server: H1Server
             server =
-                H1Server(H1ServerSettings.Default) { _, exchange ->
+                H1Server(H1ServerSettings.Default, BufferFactory.managed()) { _, exchange ->
                     val body = StringBuilder()
                     object : RequestEvents {
                         override fun piece(content: ByteSegments) {
@@ -248,7 +248,7 @@ class H1ServerOverTcpTests {
         ): Machine {
             lateinit var server: H1Server
             server =
-                H1Server(H1ServerSettings.Default) { _, exchange ->
+                H1Server(H1ServerSettings.Default, BufferFactory.managed()) { _, exchange ->
                     object : RequestEvents {
                         override fun piece(content: ByteSegments) = content.close()
 

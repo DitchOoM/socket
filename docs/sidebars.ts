@@ -33,6 +33,7 @@ const sidebars: SidebarsConfig = {
       label: 'HTTP',
       items: [
         'http/client',
+        'http/server',
         'http/redirects',
         'http/urls',
         'http/http3-first',

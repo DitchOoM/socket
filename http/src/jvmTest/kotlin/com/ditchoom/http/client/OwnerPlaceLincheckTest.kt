@@ -59,9 +59,32 @@ class RealOwnerPlaceModel : OwnerPlaceModel() {
         place()
     }
 
-    override fun held(leave: (OwnedEnd) -> Unit) = real.held(leave)
+    override fun held(leave: (OwnedEnd) -> Unit) =
+        real.held {
+            leave(it)
+            true
+        }
 
     override fun over(report: () -> OwnedEnd): OwnedEnd = real.over(report)
+}
+
+/** The owner is ending, so it took the place and asks; the link's own end comes beside that, with nobody waiting for it. */
+class LinkEndsAsItsOwnerAsksModel {
+    private val left = OwnedEnd.of(HttpUnfinished(LinkNames.next("model"), UnfinishedWhy.LimitReached, emptyList()))
+    private val answered = AtomicReference<OwnedEnd>()
+    private val real = OwnerPlace().apply { held { false } }
+
+    @Operation(runOnce = true)
+    fun itsOwnerAsks() = answered.set(real.over { left })
+
+    @Operation(runOnce = true)
+    fun itsLinkEnds() = real.overAlone { left }
+
+    @Validate
+    fun theOwnerWasAnswered() {
+        check(answered.get() === left) { "the owner was answered ${answered.get()?.unfinished}" }
+        check(real.over { left } === OwnedEnd.Clean) { "told a second time" }
+    }
 }
 
 class PlaceBesideTheEndModel : OwnerPlaceModel() {
@@ -113,6 +136,16 @@ private fun twoEnds() =
 class OwnerPlaceLincheckTest {
     @Test
     fun ofTwoEndsTheOwnerHearsTheOneThatReports() = twoEnds().check(RealOwnerPlaceModel::class.java)
+
+    @Test
+    fun anOwnerThatAsksIsToldWhatTheLinksOwnEndLeft() =
+        options()
+            .addCustomScenario {
+                parallel {
+                    thread { actor(LinkEndsAsItsOwnerAsksModel::itsOwnerAsks) }
+                    thread { actor(LinkEndsAsItsOwnerAsksModel::itsLinkEnds) }
+                }
+            }.check(LinkEndsAsItsOwnerAsksModel::class.java)
 
     @Test
     fun aPlaceThatComesAfterTheEndIsLeft() =

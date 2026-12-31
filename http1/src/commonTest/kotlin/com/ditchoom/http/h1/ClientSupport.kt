@@ -58,7 +58,7 @@ fun runCaseParts(
     cuts: IntArray,
 ): Pair<String, String> {
     val log = EventLog()
-    val client = H1Client(case.settings)
+    val client = H1Client(case.settings, testMemory)
     val content = if (case.content.isEmpty()) MessageContent.None else ScriptedContent(case.content)
     val events = LoggedResponse(log)
     if (case.upgrade) client.upgrade(case.request, content, events, RecordingMachine(log)) else client.send(case.request, content, events)

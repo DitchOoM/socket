@@ -16,7 +16,7 @@ class UnboundedWaitTest {
     @Test
     fun anUnboundedContinueWaitHoldsTheContentUntil100() {
         val log = EventLog()
-        val client = H1Client(H1Settings.Default.withContinueWait(Duration.INFINITE))
+        val client = H1Client(H1Settings.Default.withContinueWait(Duration.INFINITE), testMemory)
         val h = MachineHarness(LoggedClient(client, log), VirtualClock().also { it.advance(1_000) }, 1 shl 20, 1 shl 20)
         val body = ScriptedContent(listOf("data"))
         client.send(

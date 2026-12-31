@@ -14,6 +14,7 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.serving.VersionRig
 import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
@@ -41,7 +42,7 @@ class Http2ServerBoundsContractTest {
     /** The same server and client on a [FakeNetwork], in virtual time: a client window of four whole frames, so nothing goes in part. */
     private class VirtualRig(
         private val test: TestScope,
-    ) : ServerRig by Http2ServerContractTest.Rig {
+    ) : ServerRig by VersionRig(Http2Client, served = { fail("this rig binds its own server") }) {
         private val net = FakeNetwork(test)
         private val config = net.config()
 
@@ -78,7 +79,7 @@ class Http2ServerBoundsContractTest {
                         Origin.Http("server.test"),
                         options,
                     ).fold({ it }, { fail("connect failed: $it") })
-            return Http2ServerContractTest.Client(connection).block()
+            return Http2Client.Client(connection).block()
         }
     }
 

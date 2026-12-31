@@ -169,6 +169,16 @@ public final class com/ditchoom/quic/BytesKt {
 	public static synthetic fun trySend$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/quic/ChosenOwner : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lcom/ditchoom/quic/ChosenOwner$Key;
+	public fun <init> (Lcom/ditchoom/transport/ConnectionScope;)V
+	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/ChosenOwner$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
 public abstract interface class com/ditchoom/quic/ClientMigration {
 }
 

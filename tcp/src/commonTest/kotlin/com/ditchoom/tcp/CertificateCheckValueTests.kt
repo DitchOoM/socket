@@ -109,7 +109,9 @@ class CertificateCheckValueTests {
     @Test
     fun noWordOfACheckNamesAProtocol() {
         for (row in CertificateCheckTable.rows()) {
-            assertTrue(listOf("tcp", "quic", "http").none { "${row.check}".contains(it, ignoreCase = true) }, "${row.check}")
+            // A pin's text is random: one had "tCP" in it.
+            val words = "${row.check}".replace(Regex("sha256/[A-Za-z0-9+/=]+"), "a pin")
+            assertTrue(listOf("tcp", "quic", "http").none { words.contains(it, ignoreCase = true) }, words)
         }
     }
 

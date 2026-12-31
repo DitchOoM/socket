@@ -9,7 +9,7 @@ import com.ditchoom.http.h1.testkit.contract.Http1TunnelContract
 
 // The HTTP/1.1 client contracts of `:http1-testkit`, run on this module's own client: the suites other engines run, dogfooded here.
 
-private val h1Clients = Http1ClientFactory { settings -> H1ClientEngine(H1Client(settings)) }
+private val h1Clients = Http1ClientFactory { settings -> H1ClientEngine(H1Client(settings, testMemory)) }
 
 /** [Http1KeepAliveContract] on [H1Client]. */
 class H1ClientKeepAliveContractTest : Http1KeepAliveContract(h1Clients)

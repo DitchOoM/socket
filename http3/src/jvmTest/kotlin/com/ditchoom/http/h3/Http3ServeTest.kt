@@ -11,9 +11,12 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.http.h3.server.BoundHttp3
+import com.ditchoom.http.h3.server.NoneEarly
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.Http3WebTransport
 import com.ditchoom.http.h3.webtransport.Http3WebTransportOptions
+import com.ditchoom.http.server.EarlyRequests
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -38,6 +41,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -132,6 +136,21 @@ class Http3ServeTest {
             val port = bindHttp3(Quiche, BindTo.Ephemeral, tls, config = config) { port.number }.getOrElse { error("$it") }
             withTimeout(10.seconds) { while (told.isEmpty()) yield() }
             assertEquals(listOf(port), told.toList())
+        }
+
+    @Test
+    fun aServerBoundWithoutEarlyRequestsHoldsEveryEarlyRequestAndOneBoundWithThemRunsTheirs() =
+        recordedBlocking {
+            val held =
+                bindHttp3(Quiche, BindTo.Ephemeral, tls, quicOptions = quic.forServer()) {
+                    (this as BoundHttp3).early
+                }.getOrElse { error("$it") }
+            assertSame(NoneEarly, held)
+            val early = EarlyRequests.SafeMethods
+            val given =
+                bindHttp3(Quiche, BindTo.Ephemeral, tls, early, quicOptions = quic.forServer()) { (this as BoundHttp3).early }
+                    .getOrElse { error("$it") }
+            assertSame(early, given)
         }
 
     private suspend fun <R> connected(

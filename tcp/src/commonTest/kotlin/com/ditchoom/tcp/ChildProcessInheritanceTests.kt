@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
@@ -120,6 +121,19 @@ class ChildProcessInheritanceTests {
                 assertNothingListensOn(port)
             } finally {
                 child.stop()
+            }
+        }
+
+    /** What another process holds is no reason to fail: the tests here take the next port then. */
+    @Test
+    fun aPortSomebodyHoldsIsPassedOver() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val holder = TcpListener.bindLoopbackWhereNoSystemHandsOut()
+            try {
+                assertNull(TcpListener.bindLoopbackUnlessHeld(holder.port.number))
+            } finally {
+                holder.stopAccepting()
             }
         }
 

@@ -25,13 +25,14 @@ import com.ditchoom.http.Unsupported
 import com.ditchoom.http.client.OwnerPlace
 import com.ditchoom.http.client.Pump
 import com.ditchoom.http.client.pumpOf
+import com.ditchoom.http.client.whyCut
 import com.ditchoom.http.h2.ConnectNotSupported
 import com.ditchoom.http.h2.ConnectionSpecificField
 import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2TunnelOpen
-import com.ditchoom.http.h2.pipe.PipeMemory
+import com.ditchoom.http.pipe.PipeMemory
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.startOwed
@@ -60,7 +61,6 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Unread
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
-import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -109,7 +109,7 @@ private sealed interface Over {
 /**
  * What one HTTP/2 client connection is, as its owner holds it: the transport it runs on, the session that pumps it, the asks its
  * callers made of its lane, and its place in the owner. Every end may come twice or at once (the owner's, then [Http2Connection.close]):
- * the first to finish reports, a later one answers [OwnedEnd.Clean].
+ * the first to finish reports, and a later one answers what nobody heard yet ([OwnerPlace]).
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
@@ -170,7 +170,7 @@ internal class Http2Core(
             val ask = taken.getOrThrow()
             if (ask is Ask.Open) ask.stream.refuse(unprocessed(end))
         }
-        if (askers.load() == 0) finish { UnfinishedWhy.PeerGone(end.asEnd()) }.let { }
+        if (askers.load() == 0) placed.overAlone { endReport(whyCut(end)) }
     }
 
     /** Whether this connection no longer has a place in its owner: it left when it ended (or was never placed). */
@@ -211,33 +211,31 @@ internal class Http2Core(
         if (asks.trySend(Ask.Shutdown).isSuccess) session.laneWake.wake()
         // GOAWAY says no new streams and the link ends when the last one does; what is still running at the limit is cut.
         session.close(within, EndCode.None)
-        try {
-            pump.join()
-        } catch (cancelled: CancellationException) {
-            askedNoMore()
-            throw cancelled
-        }
-        return finish { gracefulWhy(it) }
-    }
-
-    // The asker was cancelled while it waited for the link's end: while no other asks, nobody will report it, so the link's own end does, as a link that ended
-    // by itself would (or now, when it already ended).
-    private fun askedNoMore() {
-        if (askers.addAndFetch(-1) != 0) return
-        val now = over.load()
-        if (now is Over.Yes) finish { UnfinishedWhy.PeerGone(now.failure.asEnd()) }.let { }
+        return askedEnd(::whyCutNow)
     }
 
     private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
         askers.addAndFetch(1).let { }
         session.close(Duration.ZERO, EndCode.None)
+        return askedEnd { why }
+    }
+
+    /** Waits for the link's end, which was asked for, and answers what it left, cut by [why]. */
+    private suspend fun askedEnd(why: () -> UnfinishedWhy): OwnedEnd {
         try {
             pump.join()
         } catch (cancelled: CancellationException) {
-            askedNoMore()
+            askedNoMore(why)
             throw cancelled
         }
-        return finish { why }
+        return placed.over { endReport(why()) }
+    }
+
+    // The asker was cancelled while it waited for the link's end: while no other asks, nobody will report it, so the link's own end does, as a link that ended
+    // by itself would (or now, when it already ended).
+    private fun askedNoMore(why: () -> UnfinishedWhy) {
+        if (askers.addAndFetch(-1) != 0) return
+        if (over.load() is Over.Yes) placed.overAlone { endReport(why()) }
     }
 
     /** [Http2Connection.close]: this connection ending alone, [how]. */
@@ -249,25 +247,19 @@ internal class Http2Core(
 
     private fun report(end: OwnedEnd): ShutdownReport = shutdownReportOf(end.unfinished, end.unseen)
 
-    /** Over: the connection leaves its owner and its coroutines end. [why] says what cut what the connection still owed. */
-    private fun finish(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd = placed.over { endReport(why) }
-
-    private fun endReport(why: (List<RequestUnfinished>) -> UnfinishedWhy): OwnedEnd {
+    /** Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. */
+    private fun endReport(why: UnfinishedWhy): OwnedEnd {
         val owing = unfinished.load()
         scope.cancel()
         pipes.ended()
         if (owing.isEmpty()) return OwnedEnd.Clean
-        return OwnedEnd.of(HttpUnfinished(at, why(owing), owing))
+        return OwnedEnd.of(HttpUnfinished(at, why, owing))
     }
 
-    // A graceful end that left requests unanswered was cut at its limit, unless the peer or the network ended the link first.
-    @Suppress("UNUSED_PARAMETER") // the shape [endReport] asks for: this reason does not depend on who owed
-    private fun gracefulWhy(owing: List<RequestUnfinished>): UnfinishedWhy =
+    // A pump that never began leaves no end of a link, and no request either.
+    private fun whyCutNow(): UnfinishedWhy =
         when (val now = over.load()) {
-            is Over.Yes -> {
-                val end = now.failure
-                if (end is End.ByPeer || end is End.Lost) UnfinishedWhy.PeerGone(end) else UnfinishedWhy.LimitReached
-            }
+            is Over.Yes -> whyCut(now.failure)
             Over.No -> UnfinishedWhy.LimitReached
         }
 

@@ -25,6 +25,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.HandlerRunner
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
@@ -212,7 +213,7 @@ class Http2ServerHangTest {
                         }
                     },
                     owner.onThrow,
-                    Dispatchers.Unconfined,
+                    HandlerRunner(Dispatchers.Unconfined),
                 )
             CoroutineScope(Dispatchers.Unconfined).launch { core.serveOn(owner).let { } }
             val peer = Http2ClientPeer(net.open())
@@ -263,7 +264,7 @@ class Http2ServerHangTest {
                     options,
                     { respond(ok()) { write { writeText("held back by the window") } } },
                     owner.onThrow,
-                    Dispatchers.Unconfined,
+                    HandlerRunner(Dispatchers.Unconfined),
                 )
             CoroutineScope(Dispatchers.Unconfined).launch { core.serveOn(owner).let { } }
             val peer = Http2ClientPeer(net.open())

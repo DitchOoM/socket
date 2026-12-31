@@ -63,7 +63,7 @@ class ClientSwitchFinishTest {
     ): String {
         val log = EventLog()
         val seen = Seen()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.upgrade(request, MessageContent.None, LoggedResponse(log), seen)
         val h = MachineHarness(LoggedClient(client, log))
         h.room(Int.MAX_VALUE)

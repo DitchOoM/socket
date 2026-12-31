@@ -36,6 +36,7 @@ import com.ditchoom.sansio.testkit.play
 import com.ditchoom.sansio.testkit.startOn
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** A recording of an HTTP/1.1 connection holds no credential, however the head arrived and wherever it ended, and replays the same. */
 class Http1SecretsTest {
@@ -44,6 +45,9 @@ class Http1SecretsTest {
         listOf("Basic YWRhOmNvcnJlY3QgaG9yc2U=", "sid=31d4d96e407aad42", "key~{9}|Zq", "sid=9f8e7d6c5b4a; Path=/; HttpOnly")
     private val others = secrets.map { it.reversed() }
 
+    /** What the peer was given, for a link that lends [recorded]'s `room` at a time. */
+    private val wire = StringBuilder()
+
     /** What one connection goes through: requests with these fields, then the server's bytes in pieces of [cut], then the link is lost. */
     private fun recorded(
         requests: List<List<Pair<String, String>>>,
@@ -51,14 +55,16 @@ class Http1SecretsTest {
         cut: Int,
         sent: SentBytes = SentBytes.Keep,
         uploads: List<Pair<String, String>> = emptyList(),
+        room: Int = Int.MAX_VALUE,
     ): Recorder<FromStart> {
+        wire.setLength(0)
         val transport = VirtualTransport(VirtualClock(), BufferFactory.managed())
         val recorder = Recorder(4.MiB, WhenFull.Stop)
         val hiding = FieldHiding.Plain(SecretFields.Default.with(FieldName("X-Api-Key")), BufferFactory.managed())
         val h = Http1Session(H1Settings.Default, BufferFactory.managed(), hiding = hiding)
         val session = Session(h, Replaying.of(recorder, transport.clock, BufferFactory.managed(), sent))
         val run = session.startOn(transport)
-        val link = transport.open()
+        val link = if (room == Int.MAX_VALUE) transport.open() else transport.open(room)
         for (fields in requests) {
             val reply = Answer(session)
             val call =
@@ -92,6 +98,13 @@ class Http1SecretsTest {
             val _ = session.submit(reply.seq)
         }
         transport.advance(1_000)
+        if (room != Int.MAX_VALUE) {
+            repeat(3) {
+                wire.append(link.written())
+                link.room(room)
+            }
+            wire.append(link.written())
+        }
         var at = 0
         while (at < server.length && !run.isOver) {
             val end = minOf(server.length, at + cut)
@@ -169,6 +182,20 @@ class Http1SecretsTest {
         check(4096) { "HTTP/1.1 200 OK\r\nset-cookie: a\r\n ${it[3]}\r\n\r\n" }
         // A second response nobody asked for.
         check(4096) { "HTTP/1.1 204 No Content\r\n\r\nHTTP/1.1 200 OK\r\nset-cookie: ${it[3]}\r\n\r\n" }
+    }
+
+    /** A head larger than the room a link lends goes out whole, its secrets are not in the recording, and the recording replays. */
+    @Test
+    fun aHeadLargerThanTheRoomWithSecrets() {
+        val pad = "v".repeat(20_000)
+        for (sent in listOf(SentBytes.Keep, SentBytes.Checksum)) {
+            assertNoSecretsRecorded("http1-client/1", secrets, others) {
+                val request = asked(it).map { fields -> fields + ("x-pad" to pad) }
+                recorded(request, "", 4096, sent, room = 16 * 1024).also { _ ->
+                    assertTrue(wire.contains(pad) && wire.contains(it[1]) && wire.endsWith("\r\n\r\n"), "${wire.length} bytes")
+                }
+            }
+        }
     }
 
     @Test

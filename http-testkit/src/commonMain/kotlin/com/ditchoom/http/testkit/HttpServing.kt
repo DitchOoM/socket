@@ -149,7 +149,7 @@ internal class HttpServing(
             link: LinkAttempt,
         ): Machine {
             lateinit var server: H1Server
-            server = H1Server(H1ServerSettings.Default, Asked(session) { server })
+            server = H1Server(H1ServerSettings.Default, memory, Asked(session) { server })
             return server
         }
 

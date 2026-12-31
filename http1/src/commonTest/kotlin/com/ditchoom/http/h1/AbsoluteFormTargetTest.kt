@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class AbsoluteFormTargetTest {
     @Test
     fun anAbsoluteFormTargetIsWrittenAsTheRequestLineHasIt() {
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.send(requestHead(Method.Get, "http://example.com/a?b=1", "host" to "example.com"), MessageContent.None, NoAnswerEvents)
         val h = MachineHarness(client)
         h.room(4096)

@@ -8,13 +8,13 @@
 #
 # <source file> | <test file> | <a name in it: the contract, or a suite that runs it>
 file/src/commonMain/kotlin/com/ditchoom/file/FileWriter.kt | file/src/commonTest/kotlin/com/ditchoom/file/FakeFileSystemContractTests.kt | FileContract
-http-core/src/commonMain/kotlin/com/ditchoom/http/server/ContentClip.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | whatIsDroppedOfAnAnswerToAHeadRequestWasTaken
+http-core/src/commonMain/kotlin/com/ditchoom/http/server/ContentClip.kt | http/src/commonTest/kotlin/com/ditchoom/http/serving/ServerContractRows.kt | whatIsDroppedOfAnAnswerToAHeadRequestWasTaken
 http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/Http2Tunnels.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
 http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/PipeStream.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
 http-tunnel/src/commonMain/kotlin/com/ditchoom/http/tunnel/ServerTunnels.kt | http-tunnel/src/commonTest/kotlin/com/ditchoom/http/tunnel/TunnelContractTests.kt | TunnelContract
 http/src/commonMain/kotlin/com/ditchoom/http/client/RequestBody.kt | http/src/commonTest/kotlin/com/ditchoom/http/client/contract/NetworkClientContractTest.kt | everyCopyIntoARequestsContentMovesEachByteOnce
 http/src/commonMain/kotlin/com/ditchoom/http/h2/client/Http2Streams.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | theContentOfARequestTakesEveryByteOnce
-http/src/commonMain/kotlin/com/ditchoom/http/h2/server/ServerLane.kt | http/src/commonTest/kotlin/com/ditchoom/http/h2/server/Http2ServerContractTest.kt | everyCopyIntoTheAnswerMovesEachByteOnce
+http/src/commonMain/kotlin/com/ditchoom/http/serving/ServingLane.kt | http/src/commonTest/kotlin/com/ditchoom/http/serving/ServerContractRows.kt | everyCopyIntoTheAnswerMovesEachByteOnce
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerExchange.kt | http3/src/jvmTest/kotlin/com/ditchoom/http/h3/Http3ServerContractTest.kt | everyCopyIntoTheAnswerMovesEachByteOnce
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt | webtransport-testkit/src/engineTest/kotlin/com/ditchoom/webtransport/testkit/Http3WebTransportContractTests.kt | WebTransportBidiStreamContract
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/MemoryByteStreams.kt | io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/MemoryByteOutContractTests.kt | ByteOutContract

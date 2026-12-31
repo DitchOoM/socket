@@ -24,6 +24,7 @@ http-tunnel/Http2Tunnels.kt:Dials reason one step from Not to Started, whose win
 http/AgeClock.kt:AgeClock modelled AgeClockLincheckTest.kt
 http/CallProgress.kt:CallProgress modelled CallProgressLincheckTest.kt
 http/CallTracking.kt:CallMeter modelled CallProgressLincheckTest.kt
+http/CleartextLink.kt:CleartextLink reason one compare-and-set out of the undecided state, by who knows the version or by who ends it; the loser reads who won, and an end that lost goes to the version's connection
 http/Handover.kt:Handover modelled HandoverLincheckTest.kt
 http/Http2Core.kt:Http2Core reason its place on its owner is modelled (OwnerPlace); its end writes that it is over and then reads who asks, an asker that leaves counts itself out and then reads whether it is over, so one of the two reports
 http/Http2Shared.kt:Http2Shared owed
@@ -54,9 +55,10 @@ http/Reception.kt:Reception modelled LateEventLincheckTest.kt
 http/RequestBody.kt:Outflow owed
 http/RequestBody.kt:Writer owed
 http/SendWatch.kt:SendWatch reason the lane writes what waits and then reads whether somebody looks; the looker writes that it stops and then reads what waits, so one of the two sees the other; the counts are one word each
-http/ServedCore.kt:ServedCore reason its place on its owner is modelled (OwnerPlace); its end writes that it is over and then reads who asks, an asker that leaves counts itself out and then reads whether it is over, so one of the two reports; an idle connection only asks its lane for the goodbye, which still serves a request that came first
-http/ServerLane.kt:ServerLane owed
+http/ServedCore.kt:ServedCore reason an idle connection only asks its lane for the goodbye, which still serves a request that came first; the time an exchange ended is written before the count goes down
 http/ServersRoom.kt:ServersRoom reason one reference to an immutable value, moved by the connection's lane alone; any thread reads it once
+http/ServingCore.kt:ServingCore reason its place on its owner is modelled (OwnerPlace); its end writes that it is over and then reads who asks, an asker that leaves counts itself out and then reads whether it is over, so one of the two reports
+http/ServingLane.kt:ServingLane owed
 http/SharedConnection.kt:SharedCall modelled SharedConnectionLincheckTest.kt via SharedConnection.kt
 http/SharedConnection.kt:SharedConnection modelled SharedConnectionLincheckTest.kt
 http/SharedSeat.kt:Dialing modelled SharedSeatLincheckTest.kt via SharedSeat.kt
@@ -431,10 +433,10 @@ tcp/HandshakePlaces.kt:TurnedAwayCount modelled HandshakePlacesLincheckTest.kt v
 tcp/HandshakeWitness.kt:HandshakeSeam owed
 tcp/JvmTlsHandler.kt:JvmTlsHandler owed
 tcp/LinuxAccepting.kt:LinuxAccepting owed
+tcp/LinuxRoots.kt:SharedByHolders reason one count of holders: joined only above nought, by compare-and-set, and the one that takes it to nought frees
 tcp/LinuxServerTls.kt:LinuxServerTls owed
 tcp/LinuxServerTls.kt:ListenerTls reason one reference: kept by compare-and-set, closed by one exchange, and the one that comes second releases
 tcp/LinuxTcpConnection.kt:LinuxTcpConnection owed
-tcp/LinuxRoots.kt:SharedByHolders reason one count of holders: joined only above nought, by compare-and-set, and the one that takes it to nought frees
 tcp/LinuxTlsContexts.kt:LinuxTlsContexts reason one immutable value (the system's roots and a list) swapped by compare-and-set; what was made in vain is released
 tcp/LinuxTlsRecords.kt:LinuxTlsRecords owed
 tcp/ListenerPhase.kt:ListenerPhase modelled ListenerPhaseLincheckTest.kt
@@ -462,6 +464,7 @@ tcp/SeatStates.kt:Asked reason one compare-and-set, whose winner alone tells
 tcp/SeatTcpConnection.kt:SeatTcpConnection modelled ReadVsCloseLincheckTest.kt via SeatSockets.kt
 tcp/SelectorTcpListener.kt:Bound reason one step to closing by a compare-and-set, whose winner alone ends the port
 tcp/SelectorTcpListener.kt:SelectorTcpListener owed
+tcp/ServerJudge.kt:ServerJudge reason one word that is only written whole and read once the handshake has ended; that each question gets one verdict is one kotlinx Job's single completion
 tcp/SessionLinks.kt:SocketLinkTurn owed
 tcp/SocketClaim.kt:SocketClaim modelled SocketClaimLincheckTest.kt
 tcp/SocketDescriptor.kt:SocketDescriptor reason users and the closed bit are one word moved by compare-and-set, so one party alone finds it closed and empty and releases; a wait that begins publishes its operation before it reads the bit
@@ -471,7 +474,6 @@ tcp/TcpOwned.kt:OwnedTcp owed
 tcp/TcpReads.kt:TcpReads owed
 tcp/TcpSeat.kt:TcpSeat owed
 tcp/TcpTap.kt:On reason one bit, set by a compare-and-set whose winner alone tells the end; what arrived and was sent goes to the lane, which is modelled
-tcp/ServerJudge.kt:ServerJudge reason one word that is only written whole and read once the handshake has ended; that each question gets one verdict is one kotlinx Job's single completion
 tcp/TlsClientContexts.kt:TlsClientContexts reason one map that is replaced whole by a compare-and-set loop; a context that lost was seen by nobody
 tcp/TlsRecords.kt:TlsRecords modelled TlsRecordsLincheckTest.kt
 tcp/TlsSessions.kt:TlsSessions modelled TlsSessionsLincheckTest.kt
@@ -525,10 +527,10 @@ udp/SharedLinkLoops.kt:Running owed
 udp/SharedLinkLoops.kt:SharedLinkLoops owed
 udp/SharedPort.kt:SharedPort reason one word, written by the coroutine that reads the port and read by its end; the lanes and their memory have models of their own
 udp/SocketCalls.kt:SocketCalls modelled SocketCallsLincheckTest.kt
-webtransport/BrowserDatagrams.kt:BrowserDatagrams owed
+websocket/Buffers.kt:KeptPool owed
+websocket/Buffers.kt:PooledKept owed
 websocket/Inbox.kt:Inbox owed
 websocket/PushTransport.kt:Arrivals owed
 websocket/PushTransport.kt:PushKept owed
 websocket/PushTransport.kt:PushLane owed
-websocket/Buffers.kt:KeptPool owed
-websocket/Buffers.kt:PooledKept owed
+webtransport/BrowserDatagrams.kt:BrowserDatagrams owed

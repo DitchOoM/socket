@@ -58,6 +58,8 @@ kotlin {
             "com.ditchoom.http.EveryRunComesBackTest",
             "com.ditchoom.http.h2.server.Http2ServerLoopbackTest",
             "com.ditchoom.http.h2.server.Http2ServerContractTest",
+            "com.ditchoom.http.h1.server.Http1ServerContractTest",
+            "com.ditchoom.http.serving.BindHttpBy*",
             "com.ditchoom.http.client.contract.Http11LoopbackContractTest",
             "com.ditchoom.http.client.contract.Http2LoopbackContractTest",
         )

@@ -10,6 +10,7 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.serving.ResponseBodyHandle
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
@@ -92,7 +93,7 @@ class Http2ServerAllocationTest {
             println("[h2 server read] $best B over ${ROUNDS * CHUNKS} DATA chunks fed and read ($chunks read in all)")
             assertTrue(chunks >= (WARM_UP + ROUNDS) * CHUNKS)
             assertEquals(0L, best, "a request DATA chunk fed and read allocates: a wrapper, a box or a copy per chunk")
-            exchange.lane.askReset(H2Code.Cancel)
+            exchange.lane.askCut(H2Code.Cancel)
         }
 
     @Test
@@ -127,7 +128,7 @@ class Http2ServerAllocationTest {
                 }
             println("[h2 server write] $best B over ${ROUNDS * CHUNKS} writes the lane took at once")
             assertEquals(0L, best, "a response write the lane took at once allocates: a continuation, a waiter or a wrapper")
-            lane.askReset(H2Code.Cancel)
+            lane.askCut(H2Code.Cancel)
         }
 
     @Test

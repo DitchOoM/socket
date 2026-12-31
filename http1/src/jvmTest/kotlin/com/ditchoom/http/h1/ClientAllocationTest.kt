@@ -98,7 +98,7 @@ class ClientAllocationTest {
             }
         }
 
-    private val client = H1Client(H1Settings.Default)
+    private val client = H1Client(H1Settings.Default, testMemory)
     private val h = MachineHarness(client)
 
     private fun exchange() {

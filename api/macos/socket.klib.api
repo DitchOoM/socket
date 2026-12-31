@@ -5006,7 +5006,7 @@ final class com.ditchoom.transport/ConnectionScope { // com.ditchoom.transport/C
     final fun drainThrew(com.ditchoom.sansio/Where.Link, kotlin/Throwable) // com.ditchoom.transport/ConnectionScope.drainThrew|drainThrew(com.ditchoom.sansio.Where.Link;kotlin.Throwable){}[0]
     final fun group(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.transport/ConnectionScope // com.ditchoom.transport/ConnectionScope.group|group(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
     final fun leave(com.ditchoom.transport/Placed) // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed){}[0]
-    final fun leave(com.ditchoom.transport/Placed, com.ditchoom.transport/OwnedEnd) // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed;com.ditchoom.transport.OwnedEnd){}[0]
+    final fun leave(com.ditchoom.transport/Placed, com.ditchoom.transport/OwnedEnd): kotlin/Boolean // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed;com.ditchoom.transport.OwnedEnd){}[0]
     final fun refusal(): com.ditchoom.transport/ScopeEnded? // com.ditchoom.transport/ConnectionScope.refusal|refusal(){}[0]
     final suspend fun awaitEnd(): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ConnectionScope.awaitEnd|awaitEnd(){}[0]
     final suspend fun drain(kotlin.time/Duration, com.ditchoom.transport/Shutdown.Graceful = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ConnectionScope.drain|drain(kotlin.time.Duration;com.ditchoom.transport.Shutdown.Graceful){}[0]

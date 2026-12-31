@@ -882,6 +882,10 @@ public final class com/ditchoom/http/h2/H2WindowStalled : com/ditchoom/sansio/Fa
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/http/h2/H2WireKt {
+	public static final fun getHttp2ClientPreface ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h2/Http2 : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/Http2;
 }

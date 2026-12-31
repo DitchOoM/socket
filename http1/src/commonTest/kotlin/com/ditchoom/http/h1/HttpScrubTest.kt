@@ -71,7 +71,7 @@ class HttpScrubTest {
                     override fun machine(
                         session: Session,
                         link: LinkAttempt,
-                    ): Machine = H1Client(H1Settings.Default).also { client = it }
+                    ): Machine = H1Client(H1Settings.Default, testMemory).also { client = it }
 
                     override fun verdict(end: Failure): Failure = end
                 },

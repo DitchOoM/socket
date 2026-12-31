@@ -6,7 +6,7 @@
     ExperimentalAtomicApi::class,
 )
 
-package com.ditchoom.http.h2.server
+package com.ditchoom.http.serving
 
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Deadline

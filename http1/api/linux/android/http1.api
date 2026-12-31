@@ -108,6 +108,10 @@ public final class com/ditchoom/http/h1/FramingConflict : java/lang/IllegalArgum
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/h1/H1AnswerEvents : com/ditchoom/http/RequestEvents {
+	public abstract fun answerWritten ()V
+}
+
 public abstract interface class com/ditchoom/http/h1/H1Calls {
 	public abstract fun readiness-qCaBI1g ()I
 	public abstract fun requestContentSent ()J
@@ -118,8 +122,8 @@ public abstract interface class com/ditchoom/http/h1/H1Calls {
 }
 
 public final class com/ditchoom/http/h1/H1Client : com/ditchoom/http/ClientLane, com/ditchoom/http/h1/H1Calls, com/ditchoom/sansio/Machine {
-	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/http/FieldHiding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
 	public static synthetic fun close$default (Lcom/ditchoom/http/h1/H1Client;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
 	public fun getVersion-oZG0mM8 ()I
@@ -200,12 +204,28 @@ public final class com/ditchoom/http/h1/H1Framing : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/http/h1/H1Framing;
 }
 
+public abstract interface class com/ditchoom/http/h1/H1Handlers : com/ditchoom/http/h1/Requests {
+	public abstract fun getWatch ()Lcom/ditchoom/http/HttpWatch;
+	public abstract fun outputWaits ()Z
+}
+
 public final class com/ditchoom/http/h1/H1Interim : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
 	public final fun getStatus ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1InterimAnswer : java/lang/Enum {
+	public static final field Busy Lcom/ditchoom/http/h1/H1InterimAnswer;
+	public static final field Closed Lcom/ditchoom/http/h1/H1InterimAnswer;
+	public static final field Gone Lcom/ditchoom/http/h1/H1InterimAnswer;
+	public static final field Taken Lcom/ditchoom/http/h1/H1InterimAnswer;
+	public static final field WrongStatus Lcom/ditchoom/http/h1/H1InterimAnswer;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h1/H1InterimAnswer;
+	public static fun values ()[Lcom/ditchoom/http/h1/H1InterimAnswer;
 }
 
 public final class com/ditchoom/http/h1/H1Lent : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
@@ -321,12 +341,20 @@ public final class com/ditchoom/http/h1/H1Reuse$Reused : com/ditchoom/http/h1/H1
 }
 
 public final class com/ditchoom/http/h1/H1Server : com/ditchoom/sansio/Machine {
-	public fun <init> (Lcom/ditchoom/http/h1/H1ServerSettings;Lcom/ditchoom/http/h1/Requests;)V
+	public fun <init> (Lcom/ditchoom/http/h1/H1ServerSettings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/Requests;)V
 	public final fun close ()V
+	public final fun contentWanted-RgUYBXg (J)V
+	public final fun getStanding ()Lcom/ditchoom/http/h1/H1Standing;
+	public final fun handlerLeft-RgUYBXg (J)V
+	public final fun handlerReturned-RgUYBXg (J)V
+	public final fun handlerThrew-JeMj-6A (JLjava/lang/Throwable;)V
+	public final fun interim-JeMj-6A (JLcom/ditchoom/http/ResponseHead;)Lcom/ditchoom/http/h1/H1InterimAnswer;
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
 	public final fun respond-AYXTTyA (JLcom/ditchoom/http/ResponseHead;Lcom/ditchoom/http/MessageContent;)I
+	public final fun respond-_bdAtJ0 (JLcom/ditchoom/http/ResponseHead;Lcom/ditchoom/http/MessageContent;J)I
+	public final fun sendStalled--kZ-g1s ()J
 	public final fun switchTo-AYXTTyA (JLcom/ditchoom/http/ResponseHead;Lcom/ditchoom/sansio/Machine;)I
 	public fun toString ()Ljava/lang/String;
 	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
@@ -351,6 +379,14 @@ public final class com/ditchoom/http/h1/H1ServerSettings$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/h1/H1ServerSettings;
 }
 
+public final class com/ditchoom/http/h1/H1Serving {
+	public static final field AHEAD_BYTES I
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Serving;
+	public static final field LEFT_BYTES J
+	public static final field LENGTH_UNKNOWN J
+	public final fun getLEFT_FOR-UwyO8pc ()J
+}
+
 public final class com/ditchoom/http/h1/H1Settings {
 	public static final field Companion Lcom/ditchoom/http/h1/H1Settings$Companion;
 	public final fun getContinueWait-UwyO8pc ()J
@@ -362,6 +398,17 @@ public final class com/ditchoom/http/h1/H1Settings {
 
 public final class com/ditchoom/http/h1/H1Settings$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/h1/H1Settings;
+}
+
+public abstract interface class com/ditchoom/http/h1/H1Standing {
+}
+
+public final class com/ditchoom/http/h1/H1Standing$Answering : com/ditchoom/http/h1/H1Standing {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Standing$Answering;
+}
+
+public final class com/ditchoom/http/h1/H1Standing$Over : com/ditchoom/http/h1/H1Standing {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Standing$Over;
 }
 
 public abstract interface class com/ditchoom/http/h1/H1Then {

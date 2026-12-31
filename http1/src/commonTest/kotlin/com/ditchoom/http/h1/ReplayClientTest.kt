@@ -65,7 +65,7 @@ class ReplayClientTest {
                         session: Session,
                         link: LinkAttempt,
                     ): Machine {
-                        client = H1Client(case.settings)
+                        client = H1Client(case.settings, testMemory)
                         return LoggedClient(client, log)
                     }
 

@@ -4720,6 +4720,17 @@ final class com.ditchoom.quic/Alpn { // com.ditchoom.quic/Alpn|null[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/Alpn.toString|toString(){}[0]
 }
 
+final class com.ditchoom.quic/ChosenOwner : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.quic/ChosenOwner|null[0]
+    constructor <init>(com.ditchoom.transport/ConnectionScope) // com.ditchoom.quic/ChosenOwner.<init>|<init>(com.ditchoom.transport.ConnectionScope){}[0]
+
+    final val owner // com.ditchoom.quic/ChosenOwner.owner|{}owner[0]
+        final fun <get-owner>(): com.ditchoom.transport/ConnectionScope // com.ditchoom.quic/ChosenOwner.owner.<get-owner>|<get-owner>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.quic/ChosenOwner.toString|toString(){}[0]
+
+    final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.quic/ChosenOwner> // com.ditchoom.quic/ChosenOwner.Key|null[0]
+}
+
 final class com.ditchoom.quic/CloseAckState : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/CloseAckState|null[0]
     constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.quic/AckInClose, com.ditchoom.quic/PacketNumbers, com.ditchoom.quic/PacketCounts, kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished>) // com.ditchoom.quic/CloseAckState.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.quic.AckInClose;com.ditchoom.quic.PacketNumbers;com.ditchoom.quic.PacketCounts;kotlin.collections.List<com.ditchoom.quic.QuicStreamUnfinished>){}[0]
 

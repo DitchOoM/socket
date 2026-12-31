@@ -194,7 +194,7 @@ internal class Http1TunnelMachine(
     private val session: Session,
     private val scope: CoroutineScope,
 ) : Machine {
-    private val client = H1Client(settings)
+    private val client = H1Client(settings, memory)
     private val above = Tunnelled(pipe)
     private var begun = false
     private var abortOwed = false

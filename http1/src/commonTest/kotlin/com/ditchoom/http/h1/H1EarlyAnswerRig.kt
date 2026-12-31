@@ -66,7 +66,7 @@ class H1EarlyAnswerRig : HttpClientRig {
 
     // The bytes of the request head alone.
     private fun headBytes(total: Int): Int {
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.send(head(total), GatedContent(listOf("x"), TrackedPieces(), released = 0), Heard1())
         val h = MachineHarness(client)
         h.room(4096)
@@ -80,7 +80,7 @@ class H1EarlyAnswerRig : HttpClientRig {
         val ready = if (script.at == AnswerAt.WithTheLastPiece) pieces.size - 1 else pieces.size
         val content = GatedContent(pieces, tracked, released = ready)
         val events = Heard1()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.send(head(total), content, events)
         val h = MachineHarness(client)
         val opening = script.at == AnswerAt.WhileAWriteWaits
@@ -138,7 +138,7 @@ class H1EarlyAnswerRig : HttpClientRig {
             }
         val content = if (upload.isEmpty()) MessageContent.None else GatedContent(listOf(upload), tracked, released = 1)
         val events = HeardCall()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         check(client.start(request, content, events) == LaneStart.Started)
         val h = MachineHarness(client)
         h.room(1 shl 16)

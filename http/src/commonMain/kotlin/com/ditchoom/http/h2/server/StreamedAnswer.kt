@@ -41,8 +41,8 @@ public sealed interface StreamedAnswer {
 public class ServedStream internal constructor(
     private val lane: ServerLane,
 ) {
-    public val readPolicy: Deadline get() = lane.core.options.readPolicy
-    public val writePolicy: Deadline get() = lane.core.options.writePolicy
+    public val readPolicy: Deadline get() = lane.core.waits.readPolicy
+    public val writePolicy: Deadline get() = lane.core.waits.writePolicy
     public val scopedReads: ScopedReads get() = lane.reads
     public val scopedSends: ScopedSends get() = lane.sends
 
@@ -50,7 +50,7 @@ public class ServedStream internal constructor(
     public suspend fun closeWrite(): Outcome<Unit, TransferFailed> = lane.pipe.closeWrite()
 
     /** RST_STREAM([code]): both directions end. Never suspends; the first end wins. */
-    public fun reset(code: H2StreamCode): Unit = lane.askReset(code.code)
+    public fun reset(code: H2StreamCode): Unit = lane.askCut(code.code)
 
     /** Waits until the peer's direction is over, or [bound] has passed: whether it is. */
     public suspend fun awaitPeerEnd(bound: Duration): Boolean = lane.pipe.awaitReadsOver(bound)

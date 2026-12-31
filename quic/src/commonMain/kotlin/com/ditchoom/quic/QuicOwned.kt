@@ -26,6 +26,7 @@ import com.ditchoom.transport.ServedOnce
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.Tallied
+import com.ditchoom.transport.handled
 import com.ditchoom.transport.isDrain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +37,8 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -130,6 +133,19 @@ suspend fun <C : QuicConnection> ConnectionScope.takenOnto(
 private fun ConnectionScope.counting(endpoint: Any): DisposableHandle =
     if (endpoint is Tallied) facts.attach(endpoint) else DisposableHandle { }
 
+/**
+ * In the handler of [QuicListener.serve] on a listener an owner holds: the owner `group` chose for this connection. A server whose goodbyes
+ * differ for the connections of its own group and of another owner's reads it.
+ */
+@InternalQuicApi
+class ChosenOwner(
+    val owner: ConnectionScope,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ChosenOwner>
+
+    override fun toString(): String = "ChosenOwner($owner)"
+}
+
 /** The listener [inner], whose observer is [watch], as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
 @InternalQuicApi
 suspend fun <C : QuicConnection> ConnectionScope.listenedOn(
@@ -199,7 +215,10 @@ internal class OwnedQuicListener<out C : QuicConnection>(
             val throws = if (chosen === own) ownThrow else chosen.onThrow
             if (this@OwnedQuicListener.adopted(connection, chosen, throws, { connection.onDrain() }, at)) {
                 try {
-                    handler()
+                    // As a value through withContext, which hands back a copy of a throw where kotlinx recovers stack traces.
+                    withContext(ChosenOwner(chosen)) {
+                        handled(threw = { Result.failure(it) }) { Result.success(handler()) }
+                    }.getOrThrow()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {

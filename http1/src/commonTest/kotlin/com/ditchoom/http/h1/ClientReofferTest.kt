@@ -77,7 +77,7 @@ class ClientReofferTest {
     ): Pair<Above, MachineHarness> {
         val log = EventLog()
         val above = Above()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         client.upgrade(upgrade, MessageContent.None, LoggedResponse(log), above).let { check(it == Begun.Started) }
         val h = MachineHarness(LoggedClient(client, log))
         h.room(Int.MAX_VALUE)

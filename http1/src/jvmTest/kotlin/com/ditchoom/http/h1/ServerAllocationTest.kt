@@ -121,7 +121,7 @@ class ServerAllocationTest {
     private val h: MachineHarness
 
     init {
-        server = H1Server(H1ServerSettings.Default, requests)
+        server = H1Server(H1ServerSettings.Default, testMemory, requests)
         h = MachineHarness(server)
     }
 

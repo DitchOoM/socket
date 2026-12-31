@@ -4152,3 +4152,19 @@ Allocation a request or an operation: equal to 1 % everywhere (TLS handshake +0.
 Rig: as above, rounds interleaved, a fresh JVM each, 8 rounds (10 for the QUIC bulk repeat), base 401cfc6df3, new 4a7d6bcc3e. A difference counted only outside the range of old and old-again.
 Not measured: WebTransport and HTTP/3 close waits as such, 1,000s of connections, the HTTP/2 SendWatch under a slow client, Windows, Apple, Android, Kotlin/Native, a real wire (laptop to Mac over Thunderbolt),
 QUIC/HTTP/3 over a real NIC. The Pi and the container ran old and new only (noise from the x64 box's old/old).
+
+## 2026-12-31 An idle server connection keeps 75 to 82 B more: one handler runner for every server (open)
+
+`:tcp:retainedMemoryTest`, x64 Linux on CI, JDK 25, live bytes per idle connection, before -> after:
+
+| Row | Before | After |
+|---|---|---|
+| tcp-server-no-read | 4,377 | 4,452 |
+| tcp-server-parked-read | 4,951 | 5,030 |
+| tcp-server-receiving | 5,952 | 6,034 |
+| tls-server-no-read | 10,183 | 10,264 |
+| tls-server-parked-read | 10,735 | 10,817 |
+
+The client rows did not move (at most 2 B). The accept loop moved into `HandlerRunner`, which TCP and the HTTP servers share; between the accept and
+the app's handler there are now a seat, what its owner does with a throw, and one lambda more. That these are the bytes is read from the code, not
+from a class histogram. The gates follow the new values. To be looked at with the rest of a connection's memory, in one pass, before the final 5.0.

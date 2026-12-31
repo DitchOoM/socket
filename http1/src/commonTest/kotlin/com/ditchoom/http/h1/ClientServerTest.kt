@@ -73,9 +73,9 @@ class ClientServerTest {
         settings: H1ServerSettings = H1ServerSettings.Default,
     ) {
         val log = EventLog()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         val echo = ClientServerTest().Echo(log)
-        val server = H1Server(settings, echo).also { echo.server = it }
+        val server = H1Server(settings, testMemory, echo).also { echo.server = it }
         val c = MachineHarness(LoggedClient(client, log))
         val s = MachineHarness(LoggedServer(server, log))
         var clientFinished = false
@@ -172,12 +172,12 @@ class ClientServerTest {
     @Test
     fun anUpgradeSwitchesBothSidesToTheirMachinesAbove() {
         val log = EventLog()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, testMemory)
         val serverAbove = RecordingMachine(log)
         val clientAbove = RecordingMachine(log)
         lateinit var server: H1Server
         server =
-            H1Server(H1ServerSettings.Default) { _, x ->
+            H1Server(H1ServerSettings.Default, testMemory) { _, x ->
                 server.switchTo(
                     x,
                     responseHead(Status.SwitchingProtocols, "Upgrade" to "websocket", "Connection" to "upgrade"),

@@ -15,7 +15,7 @@ import com.ditchoom.http.RedirectFieldsWithheld
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.RequestResent
 import com.ditchoom.http.checkField
-import com.ditchoom.http.h2.pipe.PipeMemory
+import com.ditchoom.http.pipe.PipeMemory
 import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceBudget

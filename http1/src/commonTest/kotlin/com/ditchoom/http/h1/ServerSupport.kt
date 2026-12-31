@@ -22,7 +22,11 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.conformance.Metering
+
+/** Where the machines under test build what does not fit the room of an outlet. */
+val testMemory: BufferFactory = BufferFactory.managed()
 
 /** A response head with [fields] as `name: value` pairs, in order. */
 fun responseHead(
@@ -108,11 +112,13 @@ class LoggedServer(
 class ServerRig(
     settings: H1ServerSettings = H1ServerSettings.Default,
     answer: (server: H1Server, request: ReceivedRequest, exchange: H1Exchange) -> Unit = { _, _, _ -> },
+    /** The most the link below holds unread for the machine. */
+    hold: Int = 64 * 1024,
 ) {
     val log = EventLog()
     val requests = LoggedRequests(log, answer)
-    val server = H1Server(settings, requests).also { requests.server = it }
-    val h = MachineHarness(LoggedServer(server, log))
+    val server = H1Server(settings, testMemory, requests).also { requests.server = it }
+    val h = MachineHarness(LoggedServer(server, log), VirtualClock(), hold, hold)
 
     init {
         h.metering = Metering.Examined

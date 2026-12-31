@@ -194,13 +194,18 @@ class ConnectionScope private constructor(
         table.leave(held)
     }
 
-    /** [held] ended on its own with [end]: its place is free again, and what it left is told, unless the owner's end took it (and tells it). */
+    /**
+     * [held] ended on its own with [end]: its place is free again, and what it left is told. False when the owner's end took it before: nothing was
+     * told then, and the owner hears [end] from [held] alone, as the answer to the end it asks for.
+     */
     @InternalSocketApi
     fun leave(
         held: Placed,
         end: OwnedEnd,
-    ) {
-        if (table.leave(held)) tellUnfinished(end)
+    ): Boolean {
+        val left = table.leave(held)
+        if (left) tellUnfinished(end)
+        return left
     }
 
     // ---- ending ---------------------------------------------------------------------------------------------------
@@ -220,12 +225,16 @@ class ConnectionScope private constructor(
         return ConnectionScope(config, onThrow, Shutdown.Graceful(), ScopeState.Ended(ShutdownReport.Clean, ScopeEnd.ParentEnded(by)), this)
     }
 
-    /** Starts the end, or makes a running one stricter. The one place that moves [current] off [ScopeState.Open]. */
+    /**
+     * Starts the end, or makes a running one stricter: what an immediate one cuts of that says [overtaken]. The one place that moves [current] off
+     * [ScopeState.Open].
+     */
     private fun begin(
         how: Shutdown,
         mode: EndMode,
         by: ScopeEnd,
         spread: Duration?,
+        overtaken: UnfinishedWhy = UnfinishedWhy.Overtaken,
     ) {
         while (true) {
             when (val now = current.load()) {
@@ -245,20 +254,22 @@ class ConnectionScope private constructor(
                         return
                     }
                 }
-                is ScopeState.Ending -> return escalate(how)
+                is ScopeState.Ending -> return escalate(how, overtaken)
                 is ScopeState.Ended -> return
             }
         }
     }
 
     /** The end that runs goes on as [how] says when that is the nearer one, whoever else moves it at the same time. */
-    private fun escalate(how: Shutdown) =
-        current.overtaken(how) { run ->
-            when (how) {
-                Shutdown.Immediate -> run.cutoff.complete(UnfinishedWhy.Overtaken).let { }
-                is Shutdown.Graceful -> arm(run, how.within)
-            }
+    private fun escalate(
+        how: Shutdown,
+        overtaken: UnfinishedWhy,
+    ) = current.overtaken(how) { run ->
+        when (how) {
+            Shutdown.Immediate -> run.cutoff.complete(overtaken).let { }
+            is Shutdown.Graceful -> arm(run, how.within)
         }
+    }
 
     /** At [within] from now, whatever is still ending is cut: the first limit to pass wins. An infinite one never does. */
     private fun arm(
@@ -377,7 +388,10 @@ class ConnectionScope private constructor(
         for (one in end.unfinished) config.watch.tell(Scopes, Level.Warning) { ScopeUnfinishedTold(at, one) }
     }
 
-    /** [graceful] until the owner's limit passes or an immediate end overtakes it; then it is cancelled and [Owned.endImmediately] runs. */
+    /**
+     * [graceful] until the owner's limit passes or an immediate end overtakes it; then it is cancelled and [Owned.endImmediately] runs. One that
+     * still answered beside the cut did the work, and its answer is the only place that says what was left.
+     */
     private suspend fun bounded(
         owned: Owned,
         run: Run,
@@ -395,7 +409,8 @@ class ConnectionScope private constructor(
                     own.complete(UnfinishedWhy.LimitReached)
                 }
             }
-            val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(owned) }
+            val answered = CompletableDeferred<OwnedEnd>()
+            val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(owned).also { answered.complete(it) } }
             val cut: UnfinishedWhy? =
                 select {
                     attempt.onAwait { null }
@@ -407,7 +422,7 @@ class ConnectionScope private constructor(
             } else {
                 // The graceful end has unwound before the immediate one starts: two ends never run at once from here.
                 attempt.cancelAndJoin()
-                owned.endImmediately(by, cut)
+                if (answered.isCompleted) answered.await() else owned.endImmediately(by, cut)
             }
         }
 
@@ -450,7 +465,7 @@ class ConnectionScope private constructor(
         override suspend fun endImmediately(
             by: ScopeEnd,
             why: UnfinishedWhy,
-        ): OwnedEnd = child.endFor(EndMode.Asked(Shutdown.Immediate), Shutdown.Immediate, ScopeEnd.ParentEnded(by))
+        ): OwnedEnd = child.endFor(EndMode.Asked(Shutdown.Immediate), Shutdown.Immediate, ScopeEnd.ParentEnded(by), why)
 
         override suspend fun endAfterThrow(by: ScopeEnd): OwnedEnd =
             child.endFor(EndMode.AfterThrow, Shutdown.Graceful(), ScopeEnd.ParentEnded(by))
@@ -460,8 +475,9 @@ class ConnectionScope private constructor(
         mode: EndMode,
         how: Shutdown,
         by: ScopeEnd,
+        overtaken: UnfinishedWhy = UnfinishedWhy.Overtaken,
     ): OwnedEnd {
-        begin(how, mode, by, null)
+        begin(how, mode, by, null, overtaken)
         return when (val report = done.await()) {
             ShutdownReport.Clean -> OwnedEnd.Clean
             is ShutdownReport.Incomplete -> OwnedEnd.of(report.unfinished, report.unseen)

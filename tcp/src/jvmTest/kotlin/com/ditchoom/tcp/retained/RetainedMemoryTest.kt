@@ -548,16 +548,18 @@ class RetainedMemoryTest {
         // The five TLS rows rose 37 to 40 B on 2026-12-25 (the plain rows 8 B): TlsRecords keeps the one bound of a write (asked, began) and of a
         // read (began, its state, the passes made late) in fields, as five fields cost 40 B; they are state of the bound, needed by every write and
         // read, and held in fields so that an operation allocates nothing.
+        // The five server rows rose 75 to 82 B on 2026-12-31: one handler runner serves TCP, HTTP/2 and HTTP/3 (HandlerRunner), and a connection
+        // keeps its seat and the runner's lambdas while its handler waits. Which objects exactly is not measured yet; docs/perf-log.md has it as open.
         private const val GATE_TCP_CLIENT_HEAP = 3_760L // measured 3,693
         private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_470L // measured 4,408
-        private const val GATE_TCP_SERVER_HEAP = 4_990L // measured 4,930
-        private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_440L // measured 4,372
-        private const val GATE_TCP_SERVER_RECEIVING_HEAP = 6_000L // measured 5,940: the bare connection plus the feed
+        private const val GATE_TCP_SERVER_HEAP = 5_090L // measured 5,030
+        private const val GATE_TCP_SERVER_NO_READ_HEAP = 4_520L // measured 4,452
+        private const val GATE_TCP_SERVER_RECEIVING_HEAP = 6_100L // measured 6,034: the bare connection plus the feed
         private const val GATE_RECEIVING_NATIVE = 6_144L // measured 5,154: the reply buffer, kept for the next frame
         private const val GATE_TLS_CLIENT_HEAP = 9_090L // measured 9,028
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 9_950L // measured 9,880
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_230L // measured 10,163
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_780L // measured 10,712
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_330L // measured 10,264
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_880L // measured 10,816
 
         // The bare connection plus the pump and the session, whose write under way knows whose turn it is with its memory.
         private const val GATE_SESSION_HEAP = 9_250L // measured 9,187

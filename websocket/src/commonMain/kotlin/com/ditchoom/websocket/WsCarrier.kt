@@ -68,7 +68,7 @@ internal class WsCarrier(
     Probe,
     WsMessages,
     WsTextProofs {
-    private val h1 = H1Client(H1Settings.Default)
+    private val h1 = H1Client(H1Settings.Default, factory)
     private val headMemory = Remembering(factory)
     private val key = newWebSocketKey(random)
     private val expectedAccept = context(factory) { acceptFor(key) }

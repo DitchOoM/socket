@@ -88,7 +88,7 @@ internal fun serverTrace(steps: List<Step>): WireTrace {
     // This server answers nothing, so the in-flight bound is reached by pipelining alone, and no message is shorter than
     // MIN_REQUEST bytes: a bound of text / MIN_REQUEST + 1 is never reached, and a server's tables are sized by it (4096
     // slots built for each of the tens of thousands of runs of a table cost more than the parsing).
-    val server = H1Server(H1ServerSettings.Default.withMaxInFlight(text.length / MIN_REQUEST + 1), requests)
+    val server = H1Server(H1ServerSettings.Default.withMaxInFlight(text.length / MIN_REQUEST + 1), testMemory, requests)
     val h = MachineHarness(LoggedServer(server, log))
     h.metering = Metering.Examined
     h.room(Int.MAX_VALUE)
@@ -141,7 +141,7 @@ private class Builder(
  */
 internal fun clientTrace(steps: List<Step>): WireTrace {
     val log = EventLog()
-    val client = H1Client(H1Settings.Default)
+    val client = H1Client(H1Settings.Default, testMemory)
     val messages = ArrayList<ResponseBuilder>()
     val events =
         object : com.ditchoom.http.ResponseEvents<ReceivedResponse> {

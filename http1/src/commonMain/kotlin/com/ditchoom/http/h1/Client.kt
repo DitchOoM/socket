@@ -7,8 +7,10 @@
 
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -96,6 +98,8 @@ public object H1Frame {
 @ExperimentalHttpApi
 public class H1Client(
     settings: H1Settings,
+    /** Where a request head larger than the room a link's output lends is built, and linked whole. */
+    private val memory: BufferFactory,
     /** Whether this connection tells facts, and as which link: [HttpWatch.Off] unless its transport's config observes [Http1]. */
     private val watch: HttpWatch = HttpWatch.Off,
     /** What a recording of this connection has in the place of secret fields: [FieldHiding.Off] unless it is recorded. */
@@ -128,6 +132,10 @@ public class H1Client(
     private var declared = 0L
     private var offered = 0L
     private var headOut = false
+
+    // A request head larger than any room, built whole and written in parts: what is left of it, and where in it the secrets lie (from, until, ...).
+    private var headLeft: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    private var headSecrets: List<Int> = NO_SPANS
     private var chunkEndOwed = 0
 
     // The handle of the piece a full link left with us after its chunk size line went out: owned, closed when it is gone.
@@ -333,10 +341,7 @@ public class H1Client(
         }
         var next = Next.Idle
         if (requestPhase == R_HEAD) {
-            val w = out.buffer()
-            val from = w.position()
-            if (H1Writer.writeRequest(request, addedLine, w) == Put.Full) return next
-            if (hiding is FieldHiding.On) hiding.hideLines(out, request.fields, from + H1Writer.lineSize(request))
+            if (!writeHead(out)) return next
             headOut = true
             requestPhase =
                 when {
@@ -367,6 +372,62 @@ public class H1Client(
         return next
     }
 
+    /**
+     * Writes the request head; true once all of it is out. One larger than the room a link's output ever lends is built in [memory] and goes out
+     * in the room each flush has, with the places of secret fields told as they are written, so a recording hides them as for a small head.
+     */
+    private fun writeHead(out: Outlet): Boolean {
+        if (headLeft === ReadBuffer.EMPTY_BUFFER) {
+            val w = out.buffer()
+            val from = w.position()
+            if (H1Writer.writeRequest(request, addedLine, w) == Put.Taken) {
+                if (hiding is FieldHiding.On) {
+                    hiding.hideLines(
+                        request.fields,
+                        from + H1Writer.lineSize(request),
+                    ) { a, b -> out.wroteSecret(a, b) }
+                }
+                return true
+            }
+            val size = H1Writer.size(request) + H1Writer.addedSize(addedLine)
+            if (size < H1Writer.LARGE) return false
+            val whole = memory.allocate(size.bytes)
+            H1Writer.writeRequest(request, addedLine, whole).discard()
+            whole.resetForRead()
+            headLeft = whole
+            if (hiding is FieldHiding.On) {
+                val spans = ArrayList<Int>(0)
+                hiding.hideLines(request.fields, H1Writer.lineSize(request)) { a, b ->
+                    spans.add(a)
+                    spans.add(b)
+                }
+                headSecrets = spans
+            }
+        }
+        val room = out.buffer()
+        val n = minOf(room.remaining(), headLeft.remaining())
+        if (n == 0) return false
+        val at = room.position()
+        val first = headLeft.position()
+        room.write(headLeft, first, n)
+        headLeft.position(first + n)
+        for (i in headSecrets.indices step 2) {
+            val a = maxOf(headSecrets[i], first)
+            val b = minOf(headSecrets[i + 1], first + n)
+            if (a < b) out.wroteSecret(at + a - first, at + b - first)
+        }
+        if (headLeft.hasRemaining()) return false
+        dropHead()
+        return true
+    }
+
+    /** What is left of a large head goes back to where it came from. */
+    private fun dropHead() {
+        if (headLeft !== ReadBuffer.EMPTY_BUFFER) headLeft.freeIfNeeded()
+        headLeft = ReadBuffer.EMPTY_BUFFER
+        headSecrets = NO_SPANS
+    }
+
     override fun onEnd(
         end: Failure,
         now: Nanos,
@@ -377,6 +438,7 @@ public class H1Client(
             return
         }
         conn = if (conn == C_FAILED) C_ENDED_FAILED else C_ENDED
+        dropHead()
         if (responsePhase != S_NONE) endExchange(cutBy(end), Fields.Empty)
     }
 
@@ -521,6 +583,7 @@ public class H1Client(
         content = MessageContent.None
         if (conn != C_SWITCH_OWED) above = NoMachine
         request = NoRequest.head
+        dropHead()
         if (hasPending != 0) byteSegmentsOf(pending).close()
         hasPending = 0
         pending = 0L
@@ -687,7 +750,7 @@ public class H1Client(
         if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
         val from = room.position() + LAST_CHUNK_LINE
         H1Writer.writeLastChunk(trailers, room).discard()
-        if (hiding is FieldHiding.On) hiding.hideLines(out, trailers, from)
+        if (hiding is FieldHiding.On) hiding.hideLines(trailers, from) { a, b -> out.wroteSecret(a, b) }
         chunkEndOwed = 0
         requestPhase = R_DONE
         return Put.Taken
@@ -695,6 +758,7 @@ public class H1Client(
 
     private companion object {
         val ABORT = EndCode.None
+        val NO_SPANS: List<Int> = emptyList()
         const val CHUNKED = "chunked"
 
         /** `0` CR LF. */

@@ -37,7 +37,7 @@ class ConnectionLinesTest {
     @Test
     fun aRequestWeWrite() {
         for ((values, closes) in rows()) {
-            val client = H1Client(H1Settings.Default)
+            val client = H1Client(H1Settings.Default, testMemory)
             val h = MachineHarness(client)
             h.room(Int.MAX_VALUE)
             client.send(requestHead(Method.Get, "/", "Host" to "h", *lines(values)), MessageContent.None, LoggedResponse(EventLog()))
@@ -50,7 +50,7 @@ class ConnectionLinesTest {
     @Test
     fun aResponseWeRead() {
         for ((values, closes) in rows()) {
-            val client = H1Client(H1Settings.Default)
+            val client = H1Client(H1Settings.Default, testMemory)
             val h = MachineHarness(client)
             h.room(Int.MAX_VALUE)
             client.send(requestHead(Method.Get, "/", "Host" to "h"), MessageContent.None, LoggedResponse(EventLog()))

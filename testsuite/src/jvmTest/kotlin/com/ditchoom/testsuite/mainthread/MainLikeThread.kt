@@ -139,6 +139,11 @@ fun assertOnMainLike(what: String) {
     if (Thread.currentThread() !is MainLikeThread) fail("$what resumed on ${Thread.currentThread().name}, not the main-like thread")
 }
 
+/** Fails when an app's handler runs on the main-like thread, whose owner it could block. */
+fun assertOffMainLike(what: String) {
+    if (Thread.currentThread() is MainLikeThread) fail("$what ran on the main-like thread")
+}
+
 /**
  * Fails unless [blocking], run on the main-like thread, is caught blocking it. The control for a suspend
  * replacement: it shows the deprecated blocking function the replacement stands in for registers here,

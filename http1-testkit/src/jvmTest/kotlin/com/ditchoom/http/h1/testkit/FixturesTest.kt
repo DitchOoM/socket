@@ -1,5 +1,7 @@
 package com.ditchoom.http.h1.testkit
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.h1.H1Client
 import com.ditchoom.http.h1.H1Settings
@@ -23,7 +25,7 @@ class FixturesTest {
     @Test
     fun scriptedContentFinishesOnceAllItsPiecesAreTaken() {
         val log = EventLog()
-        val client = H1Client(H1Settings.Default)
+        val client = H1Client(H1Settings.Default, BufferFactory.managed())
         val body = ScriptedContent(listOf("ab", "cd"))
         client.send(requestHead(Method.Post, "/", "Host" to "h"), body, LoggedResponse(log))
         val h = MachineHarness(client)

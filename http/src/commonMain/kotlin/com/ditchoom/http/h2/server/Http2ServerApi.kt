@@ -52,7 +52,7 @@ public interface Http2ServerExchange : ServerExchange {
  * per field.
  */
 @ExperimentalHttpApi
-public class Http2ServerOptions private constructor(
+public class Http2ServerOptions internal constructor(
     public val settings: H2ServerSettings,
     /**
      * How long a handler's read of the request's content waits at most, in all for that read, whichever way the content is read: a policy of

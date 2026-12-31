@@ -73,14 +73,17 @@ public class Http1Protocol(
 @ExperimentalHttpApi
 public class Http1Session(
     settings: H1Settings,
-    /** Where the fields of the requests a replay repeats come from; nobody gives them back. The replayed content comes from the recording. */
+    /**
+     * Where the fields of the requests a replay repeats come from, and where a request head larger than a link's output room is built; nobody
+     * gives the fields back. The replayed content comes from the recording.
+     */
     private val heads: BufferFactory,
     /** Whether the connection tells facts ([Http1]), and as which link. */
     watch: HttpWatch = HttpWatch.Off,
     /** What its recording has in the place of secret fields; a replay needs none, its recording says it already. */
     public val hiding: FieldHiding = FieldHiding.Off,
 ) : ProtocolSession {
-    private val machine = H1Client(settings, watch, hiding)
+    private val machine = H1Client(settings, heads, watch, hiding)
 
     /** What the operations of this connection run on. Its goodbye is an operation too ([goodbye]), so its recording has it. */
     public val client: H1Calls get() = machine

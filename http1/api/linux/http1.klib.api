@@ -36,6 +36,20 @@ final enum class com.ditchoom.http.h1/H1Framing : kotlin/Enum<com.ditchoom.http.
     final fun values(): kotlin/Array<com.ditchoom.http.h1/H1Framing> // com.ditchoom.http.h1/H1Framing.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http.h1/H1InterimAnswer : kotlin/Enum<com.ditchoom.http.h1/H1InterimAnswer> { // com.ditchoom.http.h1/H1InterimAnswer|null[0]
+    enum entry Busy // com.ditchoom.http.h1/H1InterimAnswer.Busy|null[0]
+    enum entry Closed // com.ditchoom.http.h1/H1InterimAnswer.Closed|null[0]
+    enum entry Gone // com.ditchoom.http.h1/H1InterimAnswer.Gone|null[0]
+    enum entry Taken // com.ditchoom.http.h1/H1InterimAnswer.Taken|null[0]
+    enum entry WrongStatus // com.ditchoom.http.h1/H1InterimAnswer.WrongStatus|null[0]
+
+    final val entries // com.ditchoom.http.h1/H1InterimAnswer.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h1/H1InterimAnswer> // com.ditchoom.http.h1/H1InterimAnswer.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.h1/H1InterimAnswer // com.ditchoom.http.h1/H1InterimAnswer.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.h1/H1InterimAnswer> // com.ditchoom.http.h1/H1InterimAnswer.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.h1/H1Persistence : kotlin/Enum<com.ditchoom.http.h1/H1Persistence> { // com.ditchoom.http.h1/H1Persistence|null[0]
     enum entry Close // com.ditchoom.http.h1/H1Persistence.Close|null[0]
     enum entry KeepAlive // com.ditchoom.http.h1/H1Persistence.KeepAlive|null[0]
@@ -78,6 +92,10 @@ abstract fun interface com.ditchoom.http.h1/Requests { // com.ditchoom.http.h1/R
     abstract fun request(com.ditchoom.http.h1/ReceivedRequest, com.ditchoom.http.h1/H1Exchange): com.ditchoom.http/RequestEvents // com.ditchoom.http.h1/Requests.request|request(com.ditchoom.http.h1.ReceivedRequest;com.ditchoom.http.h1.H1Exchange){}[0]
 }
 
+abstract interface com.ditchoom.http.h1/H1AnswerEvents : com.ditchoom.http/RequestEvents { // com.ditchoom.http.h1/H1AnswerEvents|null[0]
+    abstract fun answerWritten() // com.ditchoom.http.h1/H1AnswerEvents.answerWritten|answerWritten(){}[0]
+}
+
 abstract interface com.ditchoom.http.h1/H1Calls { // com.ditchoom.http.h1/H1Calls|null[0]
     abstract fun readiness(): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1/H1Calls.readiness|readiness(){}[0]
     abstract fun requestContentSent(): kotlin/Long // com.ditchoom.http.h1/H1Calls.requestContentSent|requestContentSent(){}[0]
@@ -85,6 +103,13 @@ abstract interface com.ditchoom.http.h1/H1Calls { // com.ditchoom.http.h1/H1Call
     abstract fun responseBegan(): kotlin/Boolean // com.ditchoom.http.h1/H1Calls.responseBegan|responseBegan(){}[0]
     abstract fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/MessageContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1/H1Calls.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.MessageContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>){}[0]
     abstract fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h1/H1Calls.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
+}
+
+abstract interface com.ditchoom.http.h1/H1Handlers : com.ditchoom.http.h1/Requests { // com.ditchoom.http.h1/H1Handlers|null[0]
+    abstract val watch // com.ditchoom.http.h1/H1Handlers.watch|{}watch[0]
+        abstract fun <get-watch>(): com.ditchoom.http/HttpWatch // com.ditchoom.http.h1/H1Handlers.watch.<get-watch>|<get-watch>(){}[0]
+
+    abstract fun outputWaits(): kotlin/Boolean // com.ditchoom.http.h1/H1Handlers.outputWaits|outputWaits(){}[0]
 }
 
 sealed interface com.ditchoom.http.h1/H1Outcome { // com.ditchoom.http.h1/H1Outcome|null[0]
@@ -125,6 +150,12 @@ sealed interface com.ditchoom.http.h1/H1Reuse { // com.ditchoom.http.h1/H1Reuse|
     final object Dialled : com.ditchoom.http.h1/H1Reuse { // com.ditchoom.http.h1/H1Reuse.Dialled|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h1/H1Reuse.Dialled.toString|toString(){}[0]
     }
+}
+
+sealed interface com.ditchoom.http.h1/H1Standing { // com.ditchoom.http.h1/H1Standing|null[0]
+    final object Answering : com.ditchoom.http.h1/H1Standing // com.ditchoom.http.h1/H1Standing.Answering|null[0]
+
+    final object Over : com.ditchoom.http.h1/H1Standing // com.ditchoom.http.h1/H1Standing.Over|null[0]
 }
 
 sealed interface com.ditchoom.http.h1/H1Then { // com.ditchoom.http.h1/H1Then|null[0]
@@ -209,7 +240,7 @@ final class com.ditchoom.http.h1/FramingConflict : kotlin/IllegalArgumentExcepti
 }
 
 final class com.ditchoom.http.h1/H1Client : com.ditchoom.http.h1/H1Calls, com.ditchoom.http/ClientLane, com.ditchoom.sansio/Machine { // com.ditchoom.http.h1/H1Client|null[0]
-    constructor <init>(com.ditchoom.http.h1/H1Settings, com.ditchoom.http/HttpWatch = ..., com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http.h1/H1Client.<init>|<init>(com.ditchoom.http.h1.H1Settings;com.ditchoom.http.HttpWatch;com.ditchoom.http.FieldHiding){}[0]
+    constructor <init>(com.ditchoom.http.h1/H1Settings, com.ditchoom.buffer/BufferFactory, com.ditchoom.http/HttpWatch = ..., com.ditchoom.http/FieldHiding = ...) // com.ditchoom.http.h1/H1Client.<init>|<init>(com.ditchoom.http.h1.H1Settings;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.HttpWatch;com.ditchoom.http.FieldHiding){}[0]
 
     final val version // com.ditchoom.http.h1/H1Client.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.h1/H1Client.version.<get-version>|<get-version>(){}[0]
@@ -332,13 +363,23 @@ final class com.ditchoom.http.h1/H1Retired : com.ditchoom.http.h1/Http1Observed,
 }
 
 final class com.ditchoom.http.h1/H1Server : com.ditchoom.sansio/Machine { // com.ditchoom.http.h1/H1Server|null[0]
-    constructor <init>(com.ditchoom.http.h1/H1ServerSettings, com.ditchoom.http.h1/Requests) // com.ditchoom.http.h1/H1Server.<init>|<init>(com.ditchoom.http.h1.H1ServerSettings;com.ditchoom.http.h1.Requests){}[0]
+    constructor <init>(com.ditchoom.http.h1/H1ServerSettings, com.ditchoom.buffer/BufferFactory, com.ditchoom.http.h1/Requests) // com.ditchoom.http.h1/H1Server.<init>|<init>(com.ditchoom.http.h1.H1ServerSettings;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.h1.Requests){}[0]
+
+    final val standing // com.ditchoom.http.h1/H1Server.standing|{}standing[0]
+        final fun <get-standing>(): com.ditchoom.http.h1/H1Standing // com.ditchoom.http.h1/H1Server.standing.<get-standing>|<get-standing>(){}[0]
 
     final fun close() // com.ditchoom.http.h1/H1Server.close|close(){}[0]
+    final fun contentWanted(com.ditchoom.http.h1/H1Exchange) // com.ditchoom.http.h1/H1Server.contentWanted|contentWanted(com.ditchoom.http.h1.H1Exchange){}[0]
+    final fun handlerLeft(com.ditchoom.http.h1/H1Exchange) // com.ditchoom.http.h1/H1Server.handlerLeft|handlerLeft(com.ditchoom.http.h1.H1Exchange){}[0]
+    final fun handlerReturned(com.ditchoom.http.h1/H1Exchange) // com.ditchoom.http.h1/H1Server.handlerReturned|handlerReturned(com.ditchoom.http.h1.H1Exchange){}[0]
+    final fun handlerThrew(com.ditchoom.http.h1/H1Exchange, kotlin/Throwable) // com.ditchoom.http.h1/H1Server.handlerThrew|handlerThrew(com.ditchoom.http.h1.H1Exchange;kotlin.Throwable){}[0]
+    final fun interim(com.ditchoom.http.h1/H1Exchange, com.ditchoom.http/ResponseHead): com.ditchoom.http.h1/H1InterimAnswer // com.ditchoom.http.h1/H1Server.interim|interim(com.ditchoom.http.h1.H1Exchange;com.ditchoom.http.ResponseHead){}[0]
     final fun onBytes(com.ditchoom.sansio/Inlet, com.ditchoom.sansio/Mark, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Want // com.ditchoom.http.h1/H1Server.onBytes|onBytes(com.ditchoom.sansio.Inlet;com.ditchoom.sansio.Mark;com.ditchoom.sansio.Nanos){}[0]
     final fun onEnd(com.ditchoom.outcome/Failure, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h1/H1Server.onEnd|onEnd(com.ditchoom.outcome.Failure;com.ditchoom.sansio.Nanos){}[0]
     final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h1/H1Server.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
     final fun respond(com.ditchoom.http.h1/H1Exchange, com.ditchoom.http/ResponseHead, com.ditchoom.http/MessageContent): com.ditchoom.http.h1/Answered // com.ditchoom.http.h1/H1Server.respond|respond(com.ditchoom.http.h1.H1Exchange;com.ditchoom.http.ResponseHead;com.ditchoom.http.MessageContent){}[0]
+    final fun respond(com.ditchoom.http.h1/H1Exchange, com.ditchoom.http/ResponseHead, com.ditchoom.http/MessageContent, kotlin/Long): com.ditchoom.http.h1/Answered // com.ditchoom.http.h1/H1Server.respond|respond(com.ditchoom.http.h1.H1Exchange;com.ditchoom.http.ResponseHead;com.ditchoom.http.MessageContent;kotlin.Long){}[0]
+    final fun sendStalled(): com.ditchoom.sansio/Next // com.ditchoom.http.h1/H1Server.sendStalled|sendStalled(){}[0]
     final fun switchTo(com.ditchoom.http.h1/H1Exchange, com.ditchoom.http/ResponseHead, com.ditchoom.sansio/Machine): com.ditchoom.http.h1/Answered // com.ditchoom.http.h1/H1Server.switchTo|switchTo(com.ditchoom.http.h1.H1Exchange;com.ditchoom.http.ResponseHead;com.ditchoom.sansio.Machine){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h1/H1Server.toString|toString(){}[0]
     final fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h1/H1Server.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
@@ -813,6 +854,18 @@ final object com.ditchoom.http.h1/H1Loss { // com.ditchoom.http.h1/H1Loss|null[0
         final fun <get-Content>(): com.ditchoom.outcome/LossKind // com.ditchoom.http.h1/H1Loss.Content.<get-Content>|<get-Content>(){}[0]
     final val Head // com.ditchoom.http.h1/H1Loss.Head|{}Head[0]
         final fun <get-Head>(): com.ditchoom.outcome/LossKind // com.ditchoom.http.h1/H1Loss.Head.<get-Head>|<get-Head>(){}[0]
+}
+
+final object com.ditchoom.http.h1/H1Serving { // com.ditchoom.http.h1/H1Serving|null[0]
+    final const val AHEAD_BYTES // com.ditchoom.http.h1/H1Serving.AHEAD_BYTES|{}AHEAD_BYTES[0]
+        final fun <get-AHEAD_BYTES>(): kotlin/Int // com.ditchoom.http.h1/H1Serving.AHEAD_BYTES.<get-AHEAD_BYTES>|<get-AHEAD_BYTES>(){}[0]
+    final const val LEFT_BYTES // com.ditchoom.http.h1/H1Serving.LEFT_BYTES|{}LEFT_BYTES[0]
+        final fun <get-LEFT_BYTES>(): kotlin/Long // com.ditchoom.http.h1/H1Serving.LEFT_BYTES.<get-LEFT_BYTES>|<get-LEFT_BYTES>(){}[0]
+    final const val LENGTH_UNKNOWN // com.ditchoom.http.h1/H1Serving.LENGTH_UNKNOWN|{}LENGTH_UNKNOWN[0]
+        final fun <get-LENGTH_UNKNOWN>(): kotlin/Long // com.ditchoom.http.h1/H1Serving.LENGTH_UNKNOWN.<get-LENGTH_UNKNOWN>|<get-LENGTH_UNKNOWN>(){}[0]
+
+    final val LEFT_FOR // com.ditchoom.http.h1/H1Serving.LEFT_FOR|{}LEFT_FOR[0]
+        final fun <get-LEFT_FOR>(): kotlin.time/Duration // com.ditchoom.http.h1/H1Serving.LEFT_FOR.<get-LEFT_FOR>|<get-LEFT_FOR>(){}[0]
 }
 
 final object com.ditchoom.http.h1/H1Writer { // com.ditchoom.http.h1/H1Writer|null[0]

@@ -28,6 +28,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.ChosenOwner
 import com.ditchoom.quic.EarlyData
 import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.QuicConnection
@@ -53,6 +54,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -232,9 +234,12 @@ internal class BoundHttp3(
     private val members: ConnectionScope,
     private val config: TransportConfig,
     private val options: Http3ServerOptions,
-    private val early: EarlyRequests,
+    /** What runs before the handshake is confirmed. */
+    internal val early: EarlyRequests,
 ) : Http3Listener {
-    private val goodbyes = Goodbyes()
+    /** The connections of the server's own group, and those `group` gave to another owner: a drain says goodbye to the second kind alone. */
+    private val ownGoodbyes = Goodbyes()
+    private val othersGoodbyes = Goodbyes()
     private val background = CoroutineScope(SupervisorJob() + config.endWork + CoroutineName("h3-server"))
 
     override val port: Port get() = listener.port
@@ -264,10 +269,14 @@ internal class BoundHttp3(
         handler: suspend Http3ServerExchange.() -> Responded,
     ) {
         val served = options.served(config)
-        val told = goodbyes
+        val own = members
+        val ofOwnGroup = ownGoodbyes
+        val ofOthers = othersGoodbyes
         val earlyOnes = early
         background.servingApart(stop = { stopAccepting() }) {
-            listener.serve(group = { group(ConnectionArrival(it.number, it.at, members)) }) {
+            listener.serve(group = { group(ConnectionArrival(it.number, it.at, own)) }) {
+                val chosen = currentCoroutineContext()[ChosenOwner]?.owner
+                val told = if (chosen == null || chosen === own) ofOwnGroup else ofOthers
                 serveHttp3(QuicLink(this, served), served, options, onWebTransport, told, early = earlyOnes, onRequest = handler)
             }
         }
@@ -275,7 +284,10 @@ internal class BoundHttp3(
 
     override suspend fun stopAccepting() {
         listener.stopAccepting()
-        goodbyes.sayToAll()
+        coroutineScope {
+            launch { ownGoodbyes.sayToAll() }
+            othersGoodbyes.sayToAll()
+        }
     }
 
     override suspend fun drain(
@@ -283,7 +295,11 @@ internal class BoundHttp3(
         each: Shutdown.Graceful,
     ): ShutdownReport {
         listener.stopAccepting()
-        return members.drain(over, each)
+        // The own group says its goodbyes itself, spread over [over]; a connection of another owner is that owner's to end, and is told now.
+        return coroutineScope {
+            val told = launch { othersGoodbyes.sayToAll() }
+            members.drain(over, each).also { told.join() }
+        }
     }
 
     override fun toString(): String = "Http3Server(port=$port)"
