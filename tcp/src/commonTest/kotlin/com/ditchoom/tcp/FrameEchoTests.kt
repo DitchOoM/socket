@@ -123,6 +123,7 @@ class FrameEchoTests {
 
     private fun overSockets(block: suspend (Wire) -> Unit) =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withTimeout(60.seconds) { block(Wire(leakedConfig())) }
         }
 

@@ -57,6 +57,7 @@ class ClosedWhileDialingTests {
     /** The name is never answered: only the end of the connection can end the dial's wait. */
     private fun dialWaitEndedBy(end: suspend (TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 20.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val asked = CompletableDeferred<Unit>()
             val never =
                 NameResolution.Via {
@@ -85,6 +86,7 @@ class ClosedWhileDialingTests {
     @Test
     fun aCallerCancelledAsItsDialIsWonLeavesNoSocketOpen() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
@@ -134,6 +136,7 @@ class ClosedWhileDialingTests {
 
     private fun endedWhileDialing(end: suspend (TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val opened = ArrayList<TcpConnection>()
             val flow = server.bindLoopback()

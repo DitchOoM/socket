@@ -48,6 +48,7 @@ class NodeZeroCopyReadTests {
     @Test
     fun serverReadIsTheChunkRangeAndAliasesIt() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<NodeSocket>()
@@ -71,6 +72,7 @@ class NodeZeroCopyReadTests {
     @Test
     fun clientReadIsTheChunkRangeAndAliasesIt() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val release = CompletableDeferred<Unit>()

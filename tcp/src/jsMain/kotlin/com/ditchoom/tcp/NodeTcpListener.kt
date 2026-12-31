@@ -86,7 +86,8 @@ internal class NodeTcpListener(
             }
         val tlsConfig = config.serverTls
         // Found unusable here, at bind: an identity Node cannot read never reaches a connection.
-        val server = if (tlsConfig == null) halfOpenServer() else tlsServer(NodeServerTls.options(tlsConfig, config.connectTimeout))
+        val judge = if (tlsConfig == null) ClientJudge.Node else NodeServerTls.judgeFor(tlsConfig)
+        val server = if (tlsConfig == null) halfOpenServer() else tlsServer(NodeServerTls.options(tlsConfig, config.connectTimeout, judge))
         // With TLS a connection is the handshaken one: `secureConnection`; the raw `connection` before it is the handshake's.
         val accepted = if (tlsConfig == null) "connection" else "secureConnection"
         if (tlsConfig != null) trackHandshakes(server, tlsConfig)
@@ -111,8 +112,8 @@ internal class NodeTcpListener(
                 collectors++
                 // What arrived before this collector started is its first connections, in the order of arrival, through the same
                 // steps as a later one. No event runs between this and the listener below, so none is taken twice or missed.
-                untaken.toList().forEach { admit(it, tlsConfig, channel) }
-                server.on<Socket>(accepted) { admit(it, tlsConfig, channel) }
+                untaken.toList().forEach { admit(it, tlsConfig, judge, channel) }
+                server.on<Socket>(accepted) { admit(it, tlsConfig, judge, channel) }
                 // A server already closed (an earlier collection ended it) has nothing more to accept.
                 if (server.listening != true) channel.close()
                 server.on("close") {
@@ -170,6 +171,7 @@ internal class NodeTcpListener(
     private fun admit(
         clientSocket: Socket,
         tlsConfig: TlsServerConfig?,
+        judge: ClientJudge,
         sink: SendChannel<NodeSocket>,
     ) {
         if (!untaken.remove(clientSocket)) return
@@ -178,14 +180,16 @@ internal class NodeTcpListener(
             if (tlsConfig == null) {
                 Tls.None
             } else {
-                // An optional client certificate is judged here, once the handshake showed whether one came.
-                val refusal = NodeServerTls.refusalAfterHandshake(clientSocket, tlsConfig.clientAuth)
+                // What Node did not judge in the handshake is judged here, before the app has the connection.
+                val sent = NodeServerTls.sentBy(clientSocket, tlsConfig.clientAuth)
+                val refusal =
+                    NodeServerTls.refusalAfterHandshake(clientSocket, tlsConfig.clientAuth, sent, judge, config.clocks.wall.now())
                 if (refusal != null) {
                     refuse(clientSocket, refusal)
                     return
                 }
                 try {
-                    NodeServerTls.negotiated(clientSocket, tlsConfig)
+                    NodeServerTls.negotiated(clientSocket, tlsConfig, sent)
                 } catch (e: TransportException) {
                     if (e.failure !is TlsFault) throw e
                     refuse(clientSocket, e)

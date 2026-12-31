@@ -23,6 +23,7 @@ import com.ditchoom.tcp.linux.ssl_ctx_pick_alpn
 import com.ditchoom.tcp.linux.ssl_ctx_root_count
 import com.ditchoom.tcp.linux.ssl_ctx_set_min_version
 import com.ditchoom.tcp.linux.ssl_ctx_trust_only
+import com.ditchoom.tcp.linux.ssl_ctx_trust_too
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsSetupStep
@@ -142,19 +143,27 @@ internal class LinuxServerTls private constructor(
                     TrustedRoots.System -> systemTrust(context)
                     // Only these certificates: the store is replaced, the host's trust is never read.
                     is TrustedRoots.Only -> {
-                        val certificates = trust.certificates.joinToString("").toReadBuffer()
-                        val read = certificates.withNativeAddress { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
-                        if (read == 0) {
-                            throw TransportException(
-                                TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
-                            )
-                        }
+                        read(trust.certificates) { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
                         TrustStoreUsed.SuppliedAnchors
                     }
-                    is TrustedRoots.SystemAnd -> throw TransportException(TlsFault.NotBuiltYet)
+                    is TrustedRoots.SystemAnd -> {
+                        systemTrust(context).let { }
+                        read(trust.certificates) { pem, length -> ssl_ctx_trust_too(context, pem.toCPointer(), length) }
+                        TrustStoreUsed.SystemAndSupplied
+                    }
                 }
             ssl_ctx_ask_for_client_certificate(context, if (required) 1 else 0)
             return used
+        }
+
+        /** Has [into] read the app's [certificates]; every one of them has to be. */
+        private inline fun read(
+            certificates: List<String>,
+            into: (pem: Long, length: Int) -> Int,
+        ) {
+            if (certificates.joinToString("").toReadBuffer().withNativeAddress(into) != certificates.size) {
+                throw TransportException(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable))
+            }
         }
 
         /** The same CA files the client trusts, else the TLS library's default paths. */

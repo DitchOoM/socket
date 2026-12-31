@@ -564,7 +564,6 @@ NotBound.BadSetup.TlsSetup(fault=TlsFault.IdentityNotMade)	Busy(Unstated)	Soon	W
 NotBound.BadSetup.TlsSetup(fault=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotBound.BadSetup.TlsSetup(fault=TlsFault.NotATlsVersion)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 NotBound.BadSetup.TlsSetup(fault=TlsFault.NotATlsWireVersion)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-NotBound.BadSetup.TlsSetup(fault=TlsFault.NotBuiltYet)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 NotBound.BadSetup.TlsSetup(fault=TlsFault.Platform)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 NotBound.BadSetup.TlsSetup(fault=TlsFault.RefusedByPeer(alert=0))	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotBound.BadSetup.TlsSetup(fault=TlsFault.RefusedByPeerAs(oneOf=both))	Declined.LoginNeeded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -638,7 +637,6 @@ NotOpened.BadSetup.TlsSetup(fault=TlsFault.IdentityNotMade)	Busy(Unstated)	Soon	
 NotOpened.BadSetup.TlsSetup(fault=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.BadSetup.TlsSetup(fault=TlsFault.NotATlsVersion)	PeerBroken	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.BadSetup.TlsSetup(fault=TlsFault.NotATlsWireVersion)	PeerBroken	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
-NotOpened.BadSetup.TlsSetup(fault=TlsFault.NotBuiltYet)	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.BadSetup.TlsSetup(fault=TlsFault.Platform)	Unexpected	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.BadSetup.TlsSetup(fault=TlsFault.RefusedByPeer(alert=0))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.BadSetup.TlsSetup(fault=TlsFault.RefusedByPeerAs(oneOf=both))	Declined.LoginNeeded	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
@@ -702,7 +700,6 @@ NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.IdentityNotMade)	Busy(Unstate
 NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.NotATlsVersion)	PeerBroken	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.NotATlsWireVersion)	PeerBroken	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
-NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.NotBuiltYet)	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.Platform)	Unexpected	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.RefusedByPeer(alert=0))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.HandshakeFailed(fault=TlsFault.RefusedByPeerAs(oneOf=both))	Declined.LoginNeeded	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
@@ -721,7 +718,6 @@ NotOpened.NotSecure.NotTls(fault=TlsFault.IdentityNotMade)	Busy(Unstated)	Soon	W
 NotOpened.NotSecure.NotTls(fault=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.NotTls(fault=TlsFault.NotATlsVersion)	PeerBroken	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.NotSecure.NotTls(fault=TlsFault.NotATlsWireVersion)	PeerBroken	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
-NotOpened.NotSecure.NotTls(fault=TlsFault.NotBuiltYet)	WrongCall	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.NotSecure.NotTls(fault=TlsFault.Platform)	Unexpected	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.NotTls(fault=TlsFault.RefusedByPeer(alert=0))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.NotTls(fault=TlsFault.RefusedByPeerAs(oneOf=both))	Declined.LoginNeeded	NotAsIs	Never	Always	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
@@ -739,7 +735,6 @@ NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.IdentityNotMade)	Busy(U
 NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.NotATlsVersion)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.NotATlsWireVersion)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.NotBuiltYet)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.Platform)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.RefusedByPeer(alert=0))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.NotSecure.OwnCertificateRefused(fault=TlsFault.RefusedByPeerAs(oneOf=both))	Declined.LoginNeeded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -775,7 +770,6 @@ NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.IdentityNotMade)	Busy(Unstated
 NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.IoFailed(phase=Read))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.NotATlsVersion)	PeerBroken	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.NotATlsWireVersion)	PeerBroken	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
-NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.NotBuiltYet)	WrongCall	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.Platform)	Unexpected	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.RefusedByPeer(alert=0))	NoConnection	Soon	WhenSafe	Always	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotOpened.TurnedAway.RefusedByPeer(fault=TlsFault.RefusedByPeerAs(oneOf=both))	Declined.LoginNeeded	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
@@ -825,7 +819,6 @@ QuicRejected(refusal=QuicRefusal.Option.KeepAlive.NotBelowIdleTimeout)	WrongCall
 QuicRejected(refusal=QuicRefusal.Option.MaxUdpPayload.TooLarge)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.MaxUdpPayload.TooSmall)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.NoApplicationProtocol)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-QuicRejected(refusal=QuicRefusal.Option.Trust.NotBuiltYet)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.Trust.RootsNotRead)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativeAccessClosed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.LinuxArm64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
@@ -1013,7 +1006,6 @@ TlsFault.IoFailed(phase=Wrap)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.IoFailed(phase=Write)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.NotATlsVersion	PeerBroken	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.NotATlsWireVersion	PeerBroken	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
-TlsFault.NotBuiltYet	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.Platform	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.RefusedByPeer(alert=0)	NoConnection	Soon	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.RefusedByPeer(alert=112)	Declined	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
@@ -1052,10 +1044,7 @@ TlsFault.SetupFailed(step=SocketAttach)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-
 TlsFault.SetupFailed(step=SslObject)	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.SystemRootsNotListed	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.TrustStoreNotLoaded	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
-TlsNotPossible(asked=TlsDemand.AnyName)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-TlsNotPossible(asked=TlsDemand.ClientCertificate)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-TlsNotPossible(asked=TlsDemand.Http3Check)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-TlsNotPossible(asked=TlsDemand.ServerCheck)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+TlsNotPossible	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TooLarge	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TooManyInterimHeads	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TrailersNotSent.Ended(end=ours)	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

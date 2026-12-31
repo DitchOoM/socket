@@ -2,28 +2,25 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** What another transport is told of a TCP config's TLS is all that the config asks. */
 @OptIn(InternalSocketApi::class)
 class TlsAskedTests {
     @Test
-    fun eachCheckAndACertificateToShowAreTold() {
-        val anyName = CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)
+    fun aCertificateToShowIsTold() {
         val identity = TlsIdentity.pem("chain".toReadBuffer(), "key".toReadBuffer())
-        assertEquals(TlsAsked.ChainAndName, TlsConfig.Default.asked())
-        assertEquals(TlsAsked.ChainWithAnyName, TlsConfig.Default.withCertificateCheck(anyName).asked())
-        assertEquals(TlsAsked.Nothing, TlsConfig.Insecure.asked())
         for (config in listOf(TlsConfig.Default, TlsConfig.Insecure)) {
-            assertEquals(TlsAsked.ClientCertificate, config.withClientIdentity(identity).asked())
+            assertFalse(config.showsAClientCertificate)
+            assertTrue(config.withClientIdentity(identity).showsAClientCertificate)
         }
     }
 
-    /** A new part of a config is red here until `asked` says what a transport with a TLS of its own makes of it. */
+    /** A new part of a config is red here until every transport with a TLS of its own (HTTP/3 over QUIC) does what it says. */
     @Test
     fun noPartOfAConfigIsLeftOut() {
         val parts =

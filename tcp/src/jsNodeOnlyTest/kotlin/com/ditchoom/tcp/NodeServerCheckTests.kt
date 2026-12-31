@@ -91,9 +91,13 @@ class NodeServerCheckTests {
     fun aStepOfThePathNeedsTheSignature() {
         val forged = listOf(fixtures.LEAF, fixtures.FORGED_ISSUER).map(::nodeCertificateOf)
         assertTrue(forged[0].checkIssued(forged[1]), "by the names it is the issuer")
-        assertEquals(CheckedPath.None, CheckedPath.of(forged, rootsOf(fixtures.FORGED_ISSUER), whileValid))
+        assertEquals(CheckedPath.None, CheckedPath.of(forged, rootsOf(fixtures.FORGED_ISSUER), whileValid, CertificateUse.Server))
         val real = listOf(fixtures.LEAF, fixtures.ISSUER).map(::nodeCertificateOf)
-        assertEquals(CheckedPath.None, CheckedPath.of(real, rootsOf(fixtures.ROOT), Instant.parse("2130-01-01T00:00:00Z")), "past its time")
+        assertEquals(
+            CheckedPath.None,
+            CheckedPath.of(real, rootsOf(fixtures.ROOT), Instant.parse("2130-01-01T00:00:00Z"), CertificateUse.Server),
+            "past its time",
+        )
         assertEquals(
             listOf("CN=table.test", "CN=path issuer", "CN=path root"),
             pathOf(listOf(fixtures.LEAF, fixtures.STRANGER, fixtures.FORGED_ISSUER, fixtures.ISSUER), rootsOf(fixtures.ROOT)),
@@ -105,7 +109,7 @@ class NodeServerCheckTests {
     fun aRealLeafIsNoIssuer() {
         val sent = listOf(fixtures.MISISSUED, fixtures.REAL_LEAF).map(::nodeCertificateOf)
         assertTrue(sent[0].checkIssued(sent[1]) && sent[0].isSignedBy(sent[1]), "name and signature are right")
-        assertEquals(CheckedPath.None, CheckedPath.of(sent, rootsOf(fixtures.ROOT), whileValid))
+        assertEquals(CheckedPath.None, CheckedPath.of(sent, rootsOf(fixtures.ROOT), whileValid, CertificateUse.Server))
     }
 
     @Test
@@ -120,7 +124,7 @@ class NodeServerCheckTests {
     fun thePathIsBounded() {
         var looked = 0
         val endless = List(200) { i -> scripted("$i") { looked++ } }
-        assertEquals(CheckedPath.None, CheckedPath.of(endless, rootsOf(fixtures.ROOT), whileValid))
+        assertEquals(CheckedPath.None, CheckedPath.of(endless, rootsOf(fixtures.ROOT), whileValid, CertificateUse.Server))
         assertTrue(looked <= CheckedPath.MOST_SIGNATURES, "$looked signatures were looked at")
     }
 
@@ -343,9 +347,62 @@ class NodeServerCheckTests {
             val opened = async { runCatching { dial(server, CertificateCheck.VerifiersOnly.of(waits(asked, told))) } }
             asked.await()
             server.resetNewest()
-            assertIs<TransportFailure.Closed>(assertIs<TransportException>(opened.await().exceptionOrNull()).failure).let { }
+            val why = assertIs<TransportException>(opened.await().exceptionOrNull()).failure
+            assertIs<TransportFailure.Closed>(why, "$why").let { }
             told.await()
         }
+
+    /** Linux tells a few resets in a thousand as an end, and its socket then knows no peer (ENOTCONN). Forced here: the end is told, nobody is there. */
+    @Test
+    fun aResetToldAsAnEndEndsTheWaitForAVerifier() =
+        serving { server ->
+            val asked = CompletableDeferred<Unit>()
+            val told = CompletableDeferred<Unit>()
+            withTheClientsSocket { socket ->
+                val opened = async { runCatching { dial(server, CertificateCheck.VerifiersOnly.of(waits(asked, told))) } }
+                asked.await()
+                socket()[TRANSPORT]._handle.getpeername = { _: dynamic -> -107 }
+                socket().emit("end")
+                val why = assertIs<TransportException>(opened.await().exceptionOrNull()).failure
+                assertIs<TransportFailure.Closed.ConnectionReset>(why, "$why").let { }
+            }
+            told.await()
+        }
+
+    /** A server that has nothing more to say is still there: its end does not end the wait. */
+    @Test
+    fun aServerThatOnlyFinishedIsStillWaitedFor() =
+        serving { server ->
+            val ended = CompletableDeferred<Unit>()
+            withTheClientsSocket { socket ->
+                val verifier =
+                    ServerCertVerifier {
+                        socket().on("end") { ended.complete(Unit) }
+                        server.awaitPeer().end { }
+                        ended.await()
+                        ServerCertVerdict.Trusted
+                    }
+                val client = client(CertificateCheck.VerifiersOnly.of(verifier))
+                client.open(loopbackDialAs(TABLE_HOST, server.port))
+                client.close()
+            }
+        }
+
+    /** The TLS socket that the client makes while [block] runs. */
+    private suspend fun withTheClientsSocket(block: suspend (socket: () -> dynamic) -> Unit) {
+        val tls = nodeModule("tls")
+        val connect = tls.connect
+        var made: dynamic = null
+        tls.connect = { options: dynamic ->
+            made = connect(options)
+            made
+        }
+        try {
+            block { made }
+        } finally {
+            tls.connect = connect
+        }
+    }
 
     /** One that never answers and one that ignores its cancellation: the connect's limit ends the wait for each. */
     @Test
@@ -507,7 +564,11 @@ class NodeServerCheckTests {
         sent: List<String>,
         roots: NodeRoots,
     ): List<String> =
-        assertIs<CheckedPath.Found>(CheckedPath.of(sent.map(::nodeCertificateOf), roots, whileValid)).certificates.map { it.subject }
+        assertIs<CheckedPath.Found>(
+            CheckedPath.of(sent.map(::nodeCertificateOf), roots, whileValid, CertificateUse.Server),
+        ).certificates.map {
+            it.subject
+        }
 
     private fun String.fromBase64() = BufferFactory.managed().wrap(Base64.decode(this))
 

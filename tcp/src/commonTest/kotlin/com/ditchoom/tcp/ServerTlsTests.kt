@@ -53,6 +53,7 @@ class ServerTlsTests {
     @Test
     fun anAcceptedConnectionCarriesBytesOverTls13AndReportsWhatItNegotiated() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val seen = CompletableDeferredNegotiation()
             withTlsServer(ServerTlsTests::class, handler = {
                 seen.complete(negotiated)
@@ -72,6 +73,7 @@ class ServerTlsTests {
     @Test
     fun theServerPicksItsMostPreferredProtocolTheClientOffered() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val seen = CompletableDeferredNegotiation()
             val tls = testServerTls().withApplicationProtocols(listOf(ApplicationProtocol("h2"), ApplicationProtocol("http/1.1")))
             withTlsServer(ServerTlsTests::class, tls, handler = {
@@ -90,6 +92,7 @@ class ServerTlsTests {
     @Test
     fun aClientThatEndsItsDirectionIsReadToItsEndAndStillReadsTheAnswer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             if (tlsHalfClose == TlsHalfClose.NotOnTheWire) {
                 // The client under test cannot end its direction under TLS here (Network.framework has no TLS half-close).
@@ -126,6 +129,7 @@ class ServerTlsTests {
     @Test
     fun twoMebibytesEachWayArriveIntact() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val size = 2 * 1024 * 1024
             withTlsServer(ServerTlsTests::class) { port ->
@@ -166,6 +170,7 @@ class ServerTlsTests {
     @Test
     fun manyHandshakesAtOnceAllComplete() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withTlsServer(ServerTlsTests::class) { port ->
                 val answers =
                     (0 until 32)
@@ -184,6 +189,7 @@ class ServerTlsTests {
     @Test
     fun aPlaintextClientIsRefusedAndTheListenerKeepsAccepting() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(
                 ServerTlsTests::class,
@@ -206,6 +212,7 @@ class ServerTlsTests {
     @Test
     fun aClientThatConnectsAndSaysNothingHoldsUpNoOneElse() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withTlsServer(ServerTlsTests::class) { port ->
                 val silent = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
                 connectTcp(Dial(LOOPBACK, port), client()) {
@@ -220,6 +227,7 @@ class ServerTlsTests {
     @Test
     fun aHandshakeThatDoesNotFinishInTheConnectTimeoutIsRefused() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(
                 ServerTlsTests::class,

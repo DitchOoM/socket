@@ -181,6 +181,28 @@ class LinuxServerTlsTests {
             }
         }
 
+    /** Roots beside the system's: the app's authority vouches for its client, nobody does for a stranger, and the refusal names both. */
+    @Test
+    fun anAuthorityBesideTheSystemsVouchesForItsClientAndForNoOther() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val events = ServerEvents()
+            val both = TrustedRoots.systemAnd(text(LinuxTestIdentities.CLIENT_CERT_PEM)).getOrElse { fail("$it") }
+            withTlsServer(
+                LinuxServerTlsTests::class,
+                testServerTls().withClientAuth(ClientAuth.Required(both)),
+                TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
+            ) { port ->
+                dial(port, connecting(clientPem)) { roundTrip("ok") }
+                assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
+                val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
+                assertEquals(TrustStoreUsed.SystemAndSupplied, chain.trustStore)
+            }
+        }
+
     @Test
     fun anOptionalCertificateMayBeLeftOutAndIsReportedAnonymous() =
         runTestNoTimeSkipping(timeout = 60.seconds) {

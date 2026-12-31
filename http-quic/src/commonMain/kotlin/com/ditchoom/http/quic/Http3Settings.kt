@@ -1,25 +1,26 @@
 package com.ditchoom.http.quic
 
+import com.ditchoom.http.ClientConnection
+import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.TlsDemand
+import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Versions
 import com.ditchoom.http.client.ConnectorOf
 import com.ditchoom.http.client.HttpSettingOutOfRange
 import com.ditchoom.http.client.HttpSettings
-import com.ditchoom.http.client.OriginTls
-import com.ditchoom.http.client.OwnCheck
 import com.ditchoom.http.h3.client.Http3Connector
-import com.ditchoom.http.h3.client.Http3OriginCheck
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientIdentity
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
-import com.ditchoom.tcp.TlsAsked
-import com.ditchoom.tcp.asked
-import com.ditchoom.transport.InsecureTlsApi
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.showsAClientCertificate
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.CertificateCheck
 
@@ -29,8 +30,8 @@ import com.ditchoom.transport.tls.CertificateCheck
  * `HttpRequest.withVersions(Versions.Auto)`. The connections belong to the client's owner and dial with its transport config, so a dial check set
  * on it holds for HTTP/3 too. Only `https` origins can use it: there is no HTTP/3 without TLS.
  *
- * How each origin's server is checked is what [HttpSettings.withTls] says, for every origin or for one, whichever of the two is called first. What
- * QUIC cannot do makes that origin go over TCP ([com.ditchoom.http.TlsNotPossible]). A check that only QUIC can make is [withHttp3Check]'s.
+ * How each origin's server is checked is what [HttpSettings.withTls] says, for every origin or for one, whichever of the two is called first. An
+ * origin that is shown a client certificate goes over TCP for now ([com.ditchoom.http.TlsNotPossible]).
  *
  * Where there is no QUIC engine to pass (the browser, Node), the compiler says so: there is nothing to give this.
  *
@@ -44,7 +45,7 @@ public fun HttpSettings.withHttp3(
 
 /**
  * As [withHttp3], but every call goes over HTTP/3 and none falls back: a server that cannot be reached over QUIC is `NotSent`, and so is one whose
- * [HttpSettings.withTls] asks for what QUIC cannot do.
+ * [HttpSettings.withTls] has a client certificate.
  *
  * @throws HttpSettingOutOfRange when [options] have a certificate check or client identity of their own, as [withHttp3].
  */
@@ -53,25 +54,6 @@ public fun HttpSettings.withHttp3Only(
     engine: QuicEngine,
     options: QuicClientOptions = QuicClientOptions.Default,
 ): HttpSettings = dialing(engine, options).withVersions(Versions.Only(HttpVersion.Http3))
-
-/**
- * These settings checking the server of every `https` origin with [check], except those given their own: an authority of the app's, a pin, a
- * verifier. So these origins are reached over HTTP/3 alone, and a call that finds no way there is `NotSent`: no
- * network that keeps QUIC back brings the client to a server checked in another way.
- *
- * It takes the place of what [HttpSettings.withTls] said for them, and `withTls` the place of this: the last word is the only one.
- */
-@ExperimentalHttpApi
-@OptIn(InternalHttpApi::class)
-public fun HttpSettings.withHttp3Check(check: CertificateCheck): HttpSettings = withTls(OriginTls.Http3Alone(QuicCheck(check)))
-
-/** [withHttp3Check] for [origin] alone. */
-@ExperimentalHttpApi
-@OptIn(InternalHttpApi::class)
-public fun HttpSettings.withHttp3Check(
-    origin: Origin.Https,
-    check: CertificateCheck,
-): HttpSettings = withTls(origin, OriginTls.Http3Alone(QuicCheck(check)))
 
 @OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalQuicApi::class)
 private fun HttpSettings.dialing(
@@ -82,7 +64,7 @@ private fun HttpSettings.dialing(
         throw HttpSettingOutOfRange(
             "QuicClientOptions.certificateCheck of withHttp3",
             "${options.certificateCheck}",
-            "none of its own: HttpSettings.withTls says how a server is checked over every version, withHttp3Check over HTTP/3 alone",
+            "none of its own: HttpSettings.withTls says how a server is checked, over every version",
         )
     }
     if (options.clientIdentity is QuicClientIdentity.Presents) {
@@ -94,32 +76,21 @@ private fun HttpSettings.dialing(
     }
     return withConnector(
         ConnectorOf(HttpVersion.Http3) { owner, config, tls ->
-            Http3Connector(owner, engine, options, config) { origin -> checkOf(tls(origin)) }
+            WithoutClientCertificate(Http3Connector(owner, engine, options, config) { origin -> tls(origin).certificateCheck }, tls)
         },
     )
 }
 
-/** [CertificateCheck] on its way through the client's settings. */
-@OptIn(InternalHttpApi::class)
-private class QuicCheck(
-    val check: CertificateCheck,
-) : OwnCheck
-
-/** What [tls] says, in QUIC's words: the same check, or none at all. */
-@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalSocketApi::class, InsecureTlsApi::class)
-private fun checkOf(tls: OriginTls): Http3OriginCheck =
-    when (tls) {
-        is OriginTls.Config ->
-            when (tls.config.asked()) {
-                TlsAsked.ChainAndName -> Http3OriginCheck.By(CertificateCheck.Required.Default)
-                TlsAsked.Nothing -> Http3OriginCheck.By(CertificateCheck.Skipped)
-                TlsAsked.MoreOfTheServer -> Http3OriginCheck.NotPossible(TlsDemand.ServerCheck)
-                TlsAsked.ChainWithAnyName -> Http3OriginCheck.NotPossible(TlsDemand.AnyName)
-                TlsAsked.ClientCertificate -> Http3OriginCheck.NotPossible(TlsDemand.ClientCertificate)
-            }
-        is OriginTls.Http3Alone ->
-            when (val own = tls.check) {
-                is QuicCheck -> Http3OriginCheck.By(own.check)
-                else -> Http3OriginCheck.NotPossible(TlsDemand.Http3Check)
-            }
-    }
+/** [http3] for the origins it can show the client to: one that asks for a client certificate is not dialled over QUIC. */
+@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalSocketApi::class)
+private class WithoutClientCertificate(
+    private val http3: ClientConnector,
+    private val tls: (Origin.Https) -> TlsConfig,
+) : ClientConnector by http3 {
+    override suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent> =
+        if (origin is Origin.Https && tls(origin).showsAClientCertificate) {
+            Outcome.failed(TlsNotPossible(TlsDemand.ClientCertificate))
+        } else {
+            http3.connect(origin)
+        }
+}

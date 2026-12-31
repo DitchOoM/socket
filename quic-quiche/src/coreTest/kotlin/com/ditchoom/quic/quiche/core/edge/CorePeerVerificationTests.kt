@@ -35,6 +35,7 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
+import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
@@ -250,7 +251,8 @@ class CorePeerVerificationTests {
                         10.seconds,
                     ) { }
                 val refused = assertIs<QuicConnect.Failed>(connect("localhost"), "the common name alone was taken for the server's name")
-                assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.App(QuicError.CryptoError(BAD_CERTIFICATE)), refused.end)
+                val chain = assertIs<TrustFailure.Chain>(assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(refused.end).refusal)
+                assertEquals(ChainFault.NameMismatch, assertIs<PeerCertificateRejection.ChainNotVerified>(chain.rejection).verdict.fault)
             } finally {
                 serving.cancel()
                 listener.closeAll()

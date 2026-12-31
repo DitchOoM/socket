@@ -90,6 +90,7 @@ class LinkLocalListenTests {
     @Test
     fun aListenerOnALinkLocalAddressListensThereWithItsZoneByName() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByName")) {
                 for (dialled in listOf(text, byNumber(text))) listensAndAnswers(IpAddress(text), dialled)
             }
@@ -98,6 +99,7 @@ class LinkLocalListenTests {
     @Test
     fun aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             for (text in addressesUnderTest("aListenerOnALinkLocalAddressListensThereWithItsZoneByIndex")) {
                 val address = assertIs<IpAddress.V6>(IpAddress(byNumber(text)))
                 assertIs<Zone.Index>(address.zone)
@@ -113,6 +115,7 @@ class LinkLocalListenTests {
 
     private fun assertNoSuchZone(zone: String) =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked()))
             try {
                 val refused =

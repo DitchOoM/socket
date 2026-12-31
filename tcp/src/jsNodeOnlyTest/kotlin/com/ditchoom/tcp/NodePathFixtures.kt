@@ -169,6 +169,65 @@ internal object NodePathFixtures {
         -----END PRIVATE KEY-----
         """.trimIndent()
 
+    /** Signed with a key that two authorities certified: [ISSUER_FOR_SERVERS] and [ISSUER_FOR_ANY_USE]. */
+    val TWICE_SIGNED_LEAF: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBPjCB5qADAgECAhRRzgmaUFMY0DxkGj9+ogTTSEwhzjAKBggqhkjOPQQDAjAZ
+        MRcwFQYDVQQDDA5wdXJwb3NlIGlzc3VlcjAgFw0yNjEyMzExNzUyMTdaGA8yMTI2
+        MTIwNzE3NTIxN1owEzERMA8GA1UEAwwIYSBjbGllbnQwWTATBgcqhkjOPQIBBggq
+        hkjOPQMBBwNCAAT49Ig83fjT4t0aFs1EQ+KjN63mEjAJuXJzGFgx2iadYDM9AEY7
+        voO7c6xWfJg+R5le0w6uXm7WbJAOeld0cFqQoxAwDjAMBgNVHRMBAf8EAjAAMAoG
+        CCqGSM49BAMCA0cAMEQCIEFIywSrkglc630ll6JCpRWVlfH+ycawknf2jqQOsLvV
+        AiBCHGMgkRw+X6zDvSNuXF31n1i0mmC3VPN7+vl0M5VXlg==
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    /** Certified by [ROOT_OF_THE_ISSUER_FOR_SERVERS] for the certificates of servers alone (`extendedKeyUsage`). */
+    val ISSUER_FOR_SERVERS: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBbDCCARKgAwIBAgIUOIKp3OytvYQSQJExiB8IReYfo90wCgYIKoZIzj0EAwIw
+        FzEVMBMGA1UEAwwMcHVycG9zZSByb290MCAXDTI2MTIzMTE3NTIxN1oYDzIxMjYx
+        MjA3MTc1MjE3WjAZMRcwFQYDVQQDDA5wdXJwb3NlIGlzc3VlcjBZMBMGByqGSM49
+        AgEGCCqGSM49AwEHA0IABIpe/3mpH6joj4zoA0pmH+W+N/z1gFXQz75DgKci/YSH
+        B106vond8Zhq8a0bmpbWQsWDeab8HCGe3x+xIpRzh2CjODA2MA8GA1UdEwEB/wQF
+        MAMBAf8wDgYDVR0PAQH/BAQDAgIEMBMGA1UdJQQMMAoGCCsGAQUFBwMBMAoGCCqG
+        SM49BAMCA0gAMEUCIGT1VakP8iBUOstL2j5BzavivoQQuTg8ZoXrnjKh9tTHAiEA
+        lAwMLDK9+BBn+zIxiieqeuz6mlJLi4gDJqhl3cE8kTA=
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    /** The same name and key, certified by an authority that is not among these for any use. */
+    val ISSUER_FOR_ANY_USE: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBWzCCAQGgAwIBAgIUBUCVfx8phvVH/qr30ASQ8Kw9ABIwCgYIKoZIzj0EAwIw
+        GzEZMBcGA1UEAwwQcHVycG9zZSBzdHJhbmdlcjAgFw0yNjEyMzExNzUyMTdaGA8y
+        MTI2MTIwNzE3NTIxN1owGTEXMBUGA1UEAwwOcHVycG9zZSBpc3N1ZXIwWTATBgcq
+        hkjOPQIBBggqhkjOPQMBBwNCAASKXv95qR+o6I+M6ANKZh/lvjf89YBV0M++Q4Cn
+        Iv2EhwddOr6J3fGYavGtG5qW1kLFg3mm/Bwhnt8fsSKUc4dgoyMwITAPBgNVHRMB
+        Af8EBTADAQH/MA4GA1UdDwEB/wQEAwICBDAKBggqhkjOPQQDAgNIADBFAiEA/V/I
+        B5//jcetkLgU6gPyQD/lYsW9aBidBW8+yPjjjOwCIE0rMGP9L2JC2uTEKzdWg/fo
+        tZwyIemkaO7VkEzQ8+0B
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    /** An authority. */
+    val ROOT_OF_THE_ISSUER_FOR_SERVERS: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBUzCB+6ADAgECAhQJUBQp3/M41/eY741MjGV1aSdxizAKBggqhkjOPQQDAjAX
+        MRUwEwYDVQQDDAxwdXJwb3NlIHJvb3QwIBcNMjYxMjMxMTc1MjE3WhgPMjEyNjEy
+        MDcxNzUyMTdaMBcxFTATBgNVBAMMDHB1cnBvc2Ugcm9vdDBZMBMGByqGSM49AgEG
+        CCqGSM49AwEHA0IABNP8XHqpSVqH0u82MY2oEc+ZFhhl6HeuIao1peCH/AITsEi0
+        0a91EIhekc4Y2EoNOwkyZgHrqTZZuNGZJq8Qz+OjIzAhMA8GA1UdEwEB/wQFMAMB
+        Af8wDgYDVR0PAQH/BAQDAgIEMAoGCCqGSM49BAMCA0cAMEQCIC2hioeTIWjEIB+R
+        2OAbDTqWpj+6cWZPzzMOGVeM5s5JAiAE9By0t/oV11Cn+HtCfjNXXXtIAYJ40yYT
+        lOs4JI5Wyw==
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
     /** The key of [FORGED_ISSUER]. */
     const val FORGED_PIN: String = "sha256/4xk/Sk800fTQQfDeGGZVVoIN+YfnR6hLchckeOV7jQ0="
 

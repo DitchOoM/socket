@@ -18,5 +18,5 @@ private val SYSTEM_ROOTS =
     )
 
 /** The system store, and what `SSL_CERT_FILE` and `SSL_CERT_DIR` name ([loadSystemRoots]). */
-internal actual val nativeSystemTrust: NativeSystemTrust =
-    NativeSystemTrust.Roots { api, config, bufferFactory -> loadSystemRoots(api, config, bufferFactory, SYSTEM_ROOTS) }
+internal actual val systemTrust: SystemTrust =
+    SystemTrust.Roots { api, config, bufferFactory -> loadSystemRoots(api, config, bufferFactory, SYSTEM_ROOTS) }

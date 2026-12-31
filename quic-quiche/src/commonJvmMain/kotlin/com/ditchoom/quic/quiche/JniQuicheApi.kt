@@ -99,6 +99,21 @@ internal object JniQuicheApi : QuicheApi {
         v: Boolean,
     ) = nConfigVerifyPeer(config.handle, v)
 
+    override fun configTrustOwnRoots(
+        config: QuicheConfig,
+        pemAddr: Long,
+        pemLen: Int,
+    ): Int = nConfigTrustOwnRoots(config.handle, pemAddr, pemLen)
+
+    override fun configPinPeerKeys(
+        config: QuicheConfig,
+        hashesAddr: Long,
+        count: Int,
+        ownCertificateAlone: Boolean,
+    ): Boolean = nConfigPinPeerKeys(config.handle, hashesAddr, count, ownCertificateAlone)
+
+    override fun configSkipServerName(config: QuicheConfig) = nConfigSkipServerName(config.handle)
+
     override fun configRequireClientCert(config: QuicheConfig): Boolean =
         try {
             nConfigRequireClientCert(config.handle)
@@ -346,6 +361,12 @@ internal object JniQuicheApi : QuicheApi {
         buf: Long,
         bufLen: Int,
     ): Int = nConnPeerCert(conn.handle, buf, bufLen)
+
+    override fun connPeerRefusal(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+    ): Int = nConnPeerRefusal(conn.handle, buf, bufLen)
 
     override fun connPeerCertChainAt(
         conn: QuicheConn,
@@ -1158,6 +1179,27 @@ internal object JniQuicheApi : QuicheApi {
         config: Long,
         v: Boolean,
     )
+
+    @JvmStatic private external fun nConfigTrustOwnRoots(
+        config: Long,
+        pemAddr: Long,
+        pemLen: Int,
+    ): Int
+
+    @JvmStatic private external fun nConfigPinPeerKeys(
+        config: Long,
+        hashesAddr: Long,
+        count: Int,
+        ownCertificateAlone: Boolean,
+    ): Boolean
+
+    @JvmStatic private external fun nConfigSkipServerName(config: Long)
+
+    @JvmStatic private external fun nConnPeerRefusal(
+        conn: Long,
+        buf: Long,
+        bufLen: Int,
+    ): Int
 
     @JvmStatic private external fun nConfigRequireClientCert(config: Long): Boolean
 

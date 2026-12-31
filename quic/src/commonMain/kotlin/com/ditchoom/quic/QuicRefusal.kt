@@ -48,13 +48,6 @@ sealed interface QuicRefusal {
 
         /** A certificate check that is not made. */
         sealed interface Trust : Option {
-            /**
-             * The engine cannot make this [CertificateCheck][com.ditchoom.transport.tls.CertificateCheck] yet: nothing was dialled. It exists only
-             * while the engine is being built; no release has it.
-             */
-            @InternalQuicApi
-            data object NotBuiltYet : Trust
-
             /** The engine's TLS cannot read one of the authorities that were named, though it was one when the roots were made. */
             data object RootsNotRead : Trust
         }
@@ -67,10 +60,13 @@ sealed interface QuicRefusal {
              */
             data object RequiredNotEnforced : ClientAuth
 
-            /** [com.ditchoom.transport.tls.TrustedRoots.System]: a client's certificate is checked against named anchors only. */
+            /**
+             * A client's certificate is checked against authorities that the server named, never against [com.ditchoom.transport.tls.TrustedRoots.System]
+             * alone; and [com.ditchoom.transport.tls.TrustedRoots.SystemAnd] needs a system that hands out its roots, which Apple's and Android's do not.
+             */
             data object SystemTrustNotUsed : ClientAuth
 
-            /** A client identity requires server verification during TLS, before any client certificate is sent. */
+            /** A client shows its certificate only where every part of its check of the server is made before: here a verifier, a hash or the system decides later. */
             data object ServerVerificationRequired : ClientAuth
 
             /** A client presenting an identity or a server requiring one needs a fresh handshake without early data. */

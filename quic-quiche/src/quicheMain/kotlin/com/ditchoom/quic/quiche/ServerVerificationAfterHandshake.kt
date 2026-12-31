@@ -12,9 +12,6 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.X509PinFields
 
-/** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */
-internal expect fun platformChainTrust(options: QuicClientOptions): PlatformChainTrust
-
 /** This platform's reader of the W3C `serverCertificateHashes` fields of a leaf whose hash already matched a pin. */
 internal expect fun parsePinnedLeafFieldsHere(der: ReadBuffer): X509PinFields?
 
@@ -90,6 +87,7 @@ internal fun checkCloseOf(refused: Throwable): CheckClose =
         is TransportException ->
             when (val failure = refused.failure) {
                 is TransportFailure.Tls.CertificateHashPinning -> CheckClose.Refused(TrustFailure.Hash(failure.failure))
+                is TransportFailure.Tls.KeyNotPinned -> CheckClose.Refused(TrustFailure.Key(failure.onThePath, failure.pinned))
                 is TransportFailure.Tls.ServerCertificateRejected -> CheckClose.Refused(TrustFailure.Chain(failure.rejection))
                 else -> CheckClose.Abandoned
             }

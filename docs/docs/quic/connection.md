@@ -337,7 +337,11 @@ How a client checks its server is one value, `CertificateCheck`, set with `QuicC
 |---|---|
 | `CertificateCheck.Required.Default` | the platform's own roots, and the certificate has to name the server; this is the default |
 | `.withRoots(roots)` | with `TrustedRoots.only(pem)` your authorities, on every platform; nothing the system trusts counts beside them |
+| | with `TrustedRoots.systemAnd(pem)` your authorities beside the platform's: a chain to either passes |
+| `.withHostnameCheck(HostnameCheck.Skipped)` | the chain, for whatever name; the name you dial is still sent. Needs `@OptIn(InsecureTlsApi::class)` |
+| `.withPins(pins)` | the chain, **and** one of the keys on the path that was checked is pinned |
 | `.withVerifiers(verifiers)` | the chain as above, **and** your own rule accepts it |
+| `CertificateCheck.PinnedKey.of(pins)` | the key of the server's own certificate alone: no root, no name and no date, for a device with a certificate of its own |
 | `CertificateCheck.ShortLivedCertificate.of(hash)` | the certificate's hash alone, as a browser's `serverCertificateHashes`: no root and no name is asked, and W3C's rules hold (valid now, for 14 days at most, a P-256 key) |
 | `CertificateCheck.VerifiersOnly.of(verifier)` | your rule alone; needs `@OptIn(InsecureTlsApi::class)` |
 | `CertificateCheck.Skipped` | nothing: anybody may answer for the server. For tests on one machine; needs `@OptIn(InsecureTlsApi::class)` |
@@ -367,11 +371,23 @@ import com.ditchoom.transport.tls.CertificateCheck
 val byHash = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(current, next))
 ```
 
-For a rule of your own, such as pinning the key of the server's certificate, use a `ServerCertVerifier`. Compare the **leaf's** key: the other
-certificates are what the server sent, and need not be on the path that was validated. To require a CA, use `withRoots`. Each receives the server's **whole** chain (DER, leaf first) once the
-handshake completes and before your block runs, and answers with a typed verdict:
+A key is pinned by its text, which a refusal (`TrustFailure.Key`) prints for the keys the server really had:
 
-```kotlin given="myPins: Set<String>"
+```kotlin given="now: KeyPin, next: KeyPin"
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.KeyPins
+
+val besideTheChain = CertificateCheck.Required.Default.withPins(KeyPins.of(now, next))
+val aDevice = CertificateCheck.PinnedKey.of(KeyPins.of(now, next))
+```
+
+Beside a chain a pin may be of any key on the path that was checked, so also of your authority. A certificate that the server sent and that is not on
+that path does not count.
+
+For a rule of your own, such as a list of servers that are let in, use a `ServerCertVerifier`. It receives the server's **whole** chain (DER, leaf
+first) once the handshake completes and before your block runs, and answers with a typed verdict:
+
+```kotlin given="letIn: suspend (com.ditchoom.buffer.ReadBuffer) -> Boolean"
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ServerCertVerdict
 import com.ditchoom.transport.tls.ServerCertVerifier
@@ -380,11 +396,7 @@ val options =
         CertificateCheck.Required.Default.withVerifiers(
             listOf(
                 ServerCertVerifier { chain ->
-                    if (spkiOf(chain.leaf) in myPins) {
-                        ServerCertVerdict.Trusted
-                    } else {
-                        ServerCertVerdict.Rejected("leaf key not pinned")
-                    }
+                    if (letIn(chain.leaf)) ServerCertVerdict.Trusted else ServerCertVerdict.Rejected("not on the list")
                 },
             ),
         ),
@@ -393,7 +405,7 @@ val options =
 
 Verifiers are **additive**. With `CertificateCheck.Required` (the default), they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. A verifier that throws has rejected it too. The first rejection ends the
-connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Hash`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
+connect as `Untrusted`, whose `why` (`TrustFailure.Chain`, `TrustFailure.Key` or `TrustFailure.Hash`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent.
 
 A resumed connection's trust was settled by the connection that issued its ticket, so a ticket carries the server name and the certificate check it was won under.
@@ -429,6 +441,9 @@ Pass `tls` to `bindQuic` and `options` to `connectQuic`. The server refuses a mi
 handshake, before it hands the connection to your code. A client can finish its part of TLS before it learns of that
 refusal. Wait for the server's reply to know that it accepted an operation.
 
+`TrustedRoots.systemAnd(pem)` for clients works on the JVM and Linux, where the system hands out its roots. On Apple and Android,
+and for `TrustedRoots.System`, a server answers `QuicRefusal.Option.ClientAuth.SystemTrustNotUsed`.
+
 With `ClientAuth.Optional` the server still refuses an untrusted certificate but **serves clients that send none**.
 The handshake tells you which certificate the server saw, if any.
 
@@ -446,8 +461,9 @@ device's long-lived key before granting access. With `ClientAuth.None`, `peerLea
 
 Keep the client's PEM buffers or PKCS#12 store and password intact until all connects using them have returned, including
 failure or cancellation. You may then clear them. Each connect gets its own TLS configuration. A client identity requires
-server verification within TLS, before the certificate leaves the client. Use explicit anchors where the platform judges
-system trust after the handshake. A certificate named by its hash, or a verifier, with a client identity is refused.
+the whole check of the server to be made within TLS, before the certificate leaves the client: roots of your own, with or
+without pins, or a `PinnedKey`. A verifier, a certificate named by its hash, and on Apple and Android the system's roots
+(alone or beside yours) are asked after the handshake, so with a client identity they are refused.
 
 A client with an identity ignores automatic ticket storage and refuses an explicit ticket. A server requiring certificates
 neither issues nor accepts tickets and refuses shared ticket keys and early data. These connections always use a fresh

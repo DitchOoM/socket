@@ -1,9 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.QuicRefusal
-
 /** Adapts [QuicheApi] to the platform-neutral [QuicConfigCalls] interface. */
 internal class ApiQuicConfigCalls(
     private val api: QuicheApi,
@@ -71,26 +67,3 @@ internal class MultipathOfferRefused(
     val largest: MultipathId,
     val quicheError: Int,
 ) : IllegalStateException("quiche refused to offer path ids up to ${largest.value} (error $quicheError)")
-
-/**
- * Loads the trust anchors a server is verified against into [config]: the caller's own, else the platform's default store where the chain is
- * checked. A config starts with none, so these are all it trusts. A default store with nothing in it raises
- * [com.ditchoom.quic.NoTrustAnchorsException].
- */
-internal expect fun loadTrustAnchors(
-    api: QuicheApi,
-    config: QuicheConfig,
-    quicOptions: QuicClientOptions,
-    bufferFactory: BufferFactory,
-)
-
-/**
- * Loads [pems], the authorities an app named, and no others. One that BoringSSL cannot read, though it was an authority when the roots were
- * made, is refused ([QuicRefusal.Option.Trust.RootsNotRead]).
- */
-internal expect fun loadNamedAnchors(
-    api: QuicheApi,
-    config: QuicheConfig,
-    pems: List<String>,
-    bufferFactory: BufferFactory,
-)

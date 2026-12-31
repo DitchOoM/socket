@@ -190,7 +190,7 @@ internal class NodeServerCheck(
             when (given) {
                 // With a pin the path is always walked ([requiresAWalk]); were it not, the pin would be on none.
                 RootsGiven.None, is RootsGiven.ToNode -> if (pins == KeyPins.None) return NodeVerdict.Accepted else CheckedPath.None
-                is RootsGiven.Walked -> CheckedPath.of(sent, given.roots, calendar.now())
+                is RootsGiven.Walked -> CheckedPath.of(sent, given.roots, calendar.now(), CertificateUse.Server)
             }
         return when (path) {
             is CheckedPath.Found ->

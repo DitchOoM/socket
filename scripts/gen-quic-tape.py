@@ -46,6 +46,7 @@ POST = {
     "connTakeNewToken": [("OUT", "buf", FROM_ANSWER, None, None)],
     "connPeerCert": [("OUT", "buf", FROM_ANSWER, None, None)],
     "connPeerCertChainAt": [("OUT", "buf", FROM_ANSWER, None, None)],
+    "connPeerRefusal": [("OUT", "buf", FROM_ANSWER, None, None)],
     "connApplicationProto": [("OUT", "buf", FROM_ANSWER, None, None)],
     "connTraceId": [("OUT", "buf", FROM_ANSWER, None, None)],
     "connSourceId": [("OUT", "buf", FROM_ANSWER, None, None)],

@@ -13,6 +13,8 @@ import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.io.utf8Front
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.HandshakeRefusal
+import com.ditchoom.quic.quiche.RefusedInHandshake
 import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.Addressed
@@ -85,6 +87,8 @@ internal class ConnLife(
     private val actions: DriverActions,
     /** What is known of who the peer is. */
     val proof: ServerProof = ServerProof(ServerCheckedBy.Nobody),
+    /** What is said of a server that the handshake refused. */
+    private val refused: RefusedInHandshake = RefusedInHandshake.Nobody,
     private val idle: () -> ConnEnd.IdleTimeout,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
@@ -136,11 +140,22 @@ internal class ConnLife(
             is PeerEnd.Closed -> return said.end
             is PeerEnd.NotClosed -> Unit
         }
-        val local = q.api.connLocalError(q.handle) ?: return ConnEnd.NoErrorRecorded
-        // quiche closes with NO_VIABLE_PATH when it has no path left to send on, and sends nothing.
-        if (local is QuicError.NoViablePath) return ConnEnd.NoUsablePath
-        return ConnEnd.ByLocal(local)
+        return endBy(q.api.connLocalError(q.handle) ?: return ConnEnd.NoErrorRecorded)
     }
+
+    /** The end that quiche's own error [local] is: with the reason, where that is the refusal of the server's certificate. */
+    private fun endBy(local: QuicError): ConnEnd =
+        // quiche closes with NO_VIABLE_PATH when it has no path left to send on, and sends nothing.
+        if (local is QuicError.NoViablePath) {
+            ConnEnd.NoUsablePath
+        } else if (local is QuicError.CryptoError) {
+            when (val said = refused.read(q, factory)) {
+                HandshakeRefusal.None -> ConnEnd.ByLocal(local)
+                is HandshakeRefusal.Of -> ConnEnd.ServerCertificateRefused(said.why)
+            }
+        } else {
+            ConnEnd.ByLocal(local)
+        }
 
     /**
      * [end], or what it was when quiche closed and recorded nothing, [quietNanos] after the peer's last datagram. The peer keeps the shorter of
@@ -163,8 +178,7 @@ internal class ConnLife(
             is PeerEnd.Closed -> return said.end
             is PeerEnd.NotClosed -> Unit
         }
-        val local = q.api.connLocalError(q.handle) ?: return otherwise
-        return if (local is QuicError.NoViablePath) ConnEnd.NoUsablePath else ConnEnd.ByLocal(local)
+        return endBy(q.api.connLocalError(q.handle) ?: return otherwise)
     }
 
     /**
@@ -215,7 +229,7 @@ internal class ConnLife(
         if (q.api.connIsClosed(q.handle) || q.api.connIsDraining(q.handle)) return
         val error = q.api.connLocalError(q.handle) ?: return
         if (error is QuicError.NoViablePath) return
-        val refused = ConnEnd.ByLocal(error)
+        val refused = endBy(error)
         val handed =
             when (val at = life.load()) {
                 is Life.Running -> Life.Handed(refused, CloseOutcome.NotAsked)

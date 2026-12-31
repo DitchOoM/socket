@@ -7,9 +7,15 @@ import kotlin.time.Duration.Companion.seconds
 class TlsServerPlacesNodeTests {
     @Test
     fun aClientOfTheSameAddressIsServed() =
-        runTestNoTimeSkipping(timeout = 60.seconds) { aClientIsServedWhileSilentOnesHoldEveryPlace("127.0.0.1", HandshakesSeen.ByTheOrder) }
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            aClientIsServedWhileSilentOnesHoldEveryPlace("127.0.0.1", HandshakesSeen.ByTheOrder)
+        }
 
     @Test
     fun aClientOfAnotherAddressIsServed() =
-        runTestNoTimeSkipping(timeout = 60.seconds) { aClientIsServedWhileSilentOnesHoldEveryPlace("::1", HandshakesSeen.ByTheOrder) }
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            aClientIsServedWhileSilentOnesHoldEveryPlace("::1", HandshakesSeen.ByTheOrder)
+        }
 }

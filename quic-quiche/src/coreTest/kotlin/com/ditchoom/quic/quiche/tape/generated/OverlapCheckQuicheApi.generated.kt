@@ -839,6 +839,16 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun connPeerRefusal(conn: QuicheConn, buf: Long, bufLen: Int): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connPeerRefusal")
+        try {
+            return inner.connPeerRefusal(conn, buf, bufLen)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun connPeerCertChainAt(conn: QuicheConn, index: Int, buf: Long, bufLen: Int): Int {
         val key = conn.handle
         val owned = guard.enter(key, "connPeerCertChainAt")
@@ -1302,6 +1312,36 @@ internal class OverlapCheckQuicheApi(
         val owned = guard.enter(key, "configUsePkcs12Identity")
         try {
             return inner.configUsePkcs12Identity(config, storeAddr, storeLen, passwordAddr)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun configTrustOwnRoots(config: QuicheConfig, pemAddr: Long, pemLen: Int): Int {
+        val key = config.handle
+        val owned = guard.enter(key, "configTrustOwnRoots")
+        try {
+            return inner.configTrustOwnRoots(config, pemAddr, pemLen)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun configPinPeerKeys(config: QuicheConfig, hashesAddr: Long, count: Int, ownCertificateAlone: Boolean): Boolean {
+        val key = config.handle
+        val owned = guard.enter(key, "configPinPeerKeys")
+        try {
+            return inner.configPinPeerKeys(config, hashesAddr, count, ownCertificateAlone)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun configSkipServerName(config: QuicheConfig): Unit {
+        val key = config.handle
+        val owned = guard.enter(key, "configSkipServerName")
+        try {
+            inner.configSkipServerName(config)
         } finally {
             guard.leave(key, owned)
         }

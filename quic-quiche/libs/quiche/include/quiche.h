@@ -188,6 +188,18 @@ void quiche_config_verify_peer(quiche_config *config, bool v);
 // Require a verified client certificate on a fresh handshake. Returns false if the policy could not be applied.
 bool quiche_config_require_client_cert(quiche_config *config);
 
+// socket-own-roots: the certificates of a PEM text in memory are trusted as authorities, beside those that were loaded from files and
+// in place of those of an earlier call. Each ends a path, whoever signed it. 0, or 1 unreadable, 2 no certificate.
+int quiche_config_trust_own_roots(quiche_config *config, const uint8_t *pem, size_t pem_len);
+
+// socket-key-pins: `count` SHA-256 hashes of public keys, 32 bytes each. A verified peer has to have one of them: on the path that was
+// verified, or as the key of its own certificate alone, with no chain, name or date looked at. False when there is none, and then no peer
+// is accepted.
+bool quiche_config_pin_peer_keys(quiche_config *config, const uint8_t *hashes, size_t count, bool own_certificate_alone);
+
+// socket-name-not-looked-at: the server's certificate may be for any name; the name that is dialled is still sent.
+void quiche_config_skip_server_name(quiche_config *config);
+
 // Configures whether to send GREASE.
 void quiche_config_grease(quiche_config *config, bool v);
 
@@ -1381,6 +1393,10 @@ void quiche_conn_qlog_write_through(quiche_conn *conn);
 
 // socket: waits until every record this process logged before the call is in its file, 2 s at most; whether it is.
 bool quiche_qlog_sync(void);
+
+// socket-peer-refusal: why the check of the peer's certificate refused it in the handshake: the length of the record, 0 unless it did. It is
+// written to `out` when `out_len` is enough. Its form is in quic-quiche/patches/0139-peer-refusal-ffi.patch (PeerRefusal::to_bytes).
+size_t quiche_conn_peer_refusal(const quiche_conn *conn, uint8_t *out, size_t out_len);
 
 // socket-peer-cert-chain: the peer's certificate at `index` of its chain, DER, leaf first (index 0 is
 // what quiche_conn_peer_cert returns). *out_len is 0 past the end of the chain. The bytes are conn-owned.

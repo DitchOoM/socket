@@ -7,6 +7,7 @@ import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.QuicRole
+import com.ditchoom.quic.quiche.RefusedInHandshake
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
@@ -58,7 +59,7 @@ internal sealed interface ConnSide {
      * its server's session ticket through one of its loop's [scratch] slots; what it took from its stores, [kept], goes
      * back if it never sent; its server's NEW_TOKEN token goes to [tokens]; its loop's sockets are asked through [ask]; a handshake
      * the system refused every send of is judged by [access]; its server's certificates are copied at completion as
-     * [chain] says, and it is checked by whom [checkedBy] says; its path's silence is watched as [silence] says; its 0-RTT bytes are kept for a replay as [early] says.
+     * [chain] says, and it is checked by whom [checkedBy] says; one that the handshake refused is told of by [refused]; its path's silence is watched as [silence] says; its 0-RTT bytes are kept for a replay as [early] says.
      */
     class Client(
         val ids: SystemEntropy,
@@ -72,6 +73,7 @@ internal sealed interface ConnSide {
         val silence: SilenceRule,
         val early: EarlyPlan,
         val checkedBy: ServerCheckedBy,
+        val refused: RefusedInHandshake = RefusedInHandshake.Nobody,
         val ticket: TicketSeen = TicketSeen.NotYet,
     ) : ConnSide
 
@@ -247,6 +249,7 @@ private fun composed(
                     memory.factory,
                     flight.actions,
                     ServerProof(side.checkedBy()),
+                    side.refused(),
                 ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory, counts.facts),
             streams =
@@ -301,6 +304,12 @@ private fun ConnSide.datagramGate(): DatagramGate =
     when (this) {
         is ConnSide.Client -> DatagramGate.Open
         is ConnSide.Server -> DatagramGate.UntilHandshake
+    }
+
+private fun ConnSide.refused(): RefusedInHandshake =
+    when (this) {
+        is ConnSide.Client -> refused
+        is ConnSide.Server -> RefusedInHandshake.Nobody
     }
 
 private fun ConnSide.chainSource(): ChainSource =

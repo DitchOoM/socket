@@ -48,6 +48,10 @@ class KeyPin private constructor(
 
     override fun toString(): String = PREFIX + base64
 
+    /** The 32 bytes of the SHA-256. */
+    @InternalSocketApi
+    fun digest(): ReadBuffer = decodedBase64(base64)
+
     companion object {
         /** Reads `sha256/` and the 44 characters of base64 that 32 bytes make, as [toString] writes them. */
         fun parse(text: String): Outcome<KeyPin, NotAKeyPin> {

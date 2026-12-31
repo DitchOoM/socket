@@ -73,7 +73,6 @@ internal class NWTcpConnection internal constructor(
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
     override suspend fun open(to: Dial) {
-        config.tls?.let { requireBuilt(it.certificateCheck) }
         val identity =
             when (val presented = config.tls?.clientIdentity) {
                 is ClientIdentityUse.Presents -> identityWithin(config.connectTimeout, presented.identity, to)
@@ -236,12 +235,7 @@ internal class NWTcpConnection internal constructor(
                 // one, or it is matched as a DNS name and an IP SAN never covers it), a name in A-labels without its root dot.
                 server_name = identityHost.certificateHost,
                 security = if (useTls) connectionSecurity(check) else ConnectionSecurityPlain,
-                anchor_certificates =
-                    when (anchors) {
-                        TrustAnchors.System -> null
-                        is TrustAnchors.Only -> anchors.certificates
-                        is TrustAnchors.BesideTheSystems -> anchors.certificates
-                    },
+                anchor_certificates = anchors.given,
                 system_too = anchors is TrustAnchors.BesideTheSystems,
                 keeps_sessions = sessions == SessionsOf.EqualChecks,
                 // 0: Network.framework gets no limit of its own. Ours bounds the whole establishment below; a second limit handed to

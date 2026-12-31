@@ -1803,20 +1803,8 @@ sealed interface com.ditchoom.http/SilentWait { // com.ditchoom.http/SilentWait|
 }
 
 sealed interface com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand|null[0]
-    final object AnyName : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.AnyName|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.AnyName.toString|toString(){}[0]
-    }
-
     final object ClientCertificate : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.ClientCertificate|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.ClientCertificate.toString|toString(){}[0]
-    }
-
-    final object Http3Check : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.Http3Check|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.Http3Check.toString|toString(){}[0]
-    }
-
-    final object ServerCheck : com.ditchoom.http/TlsDemand { // com.ditchoom.http/TlsDemand.ServerCheck|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.http/TlsDemand.ServerCheck.toString|toString(){}[0]
     }
 }
 
@@ -3383,6 +3371,7 @@ final object com.ditchoom.http/FieldNames { // com.ditchoom.http/FieldNames|null
 }
 
 final object com.ditchoom.http/FieldRules { // com.ditchoom.http/FieldRules|null[0]
+    final fun checkConnectionSpecific(com.ditchoom.sansio/FieldName, kotlin/String): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkConnectionSpecific|checkConnectionSpecific(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
     final fun checkConnectionSpecific(com.ditchoom.sansio/Fields, kotlin/Int): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkConnectionSpecific|checkConnectionSpecific(com.ditchoom.sansio.Fields;kotlin.Int){}[0]
     final fun checkConnectionSpecific(kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkConnectionSpecific|checkConnectionSpecific(kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun checkDecodedValue(kotlin/CharSequence): com.ditchoom.http/FieldVerdict // com.ditchoom.http/FieldRules.checkDecodedValue|checkDecodedValue(kotlin.CharSequence){}[0]

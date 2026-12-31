@@ -124,6 +124,29 @@ class FieldRulesTests {
         assertSame(FieldVerdict.Accepted, FieldRules.checkConnectionSpecific(-1, octets("gzip"), 0, 4))
     }
 
+    /** A value held as text gets the verdict its octets get, a letter that only looks like one of `trailers` in some case mapping included. */
+    @Test
+    fun aValueAsTextGetsTheVerdictOfItsOctets() {
+        val values =
+            listOf(
+                "connection" to "x",
+                "upgrade" to "h2c",
+                "te" to "gzip",
+                "te" to "trailers",
+                "te" to "TRAILERS",
+                "te" to "",
+                "x-unknown" to "a",
+            )
+        for ((name, value) in values) {
+            assertSame(
+                FieldRules.checkConnectionSpecific(fieldsOf(name to value), 0),
+                FieldRules.checkConnectionSpecific(FieldName(name), value),
+                "$name: $value",
+            )
+        }
+        assertSame(FieldVerdict.ConnectionSpecific, FieldRules.checkConnectionSpecific(FieldName("te"), "trailer\u017F"))
+    }
+
     /** Case does not matter to the lookup: HTTP/1 receives `Connection`. */
     @Test
     fun aMixedCaseConnectionNameIsStillTheConnectionField() {

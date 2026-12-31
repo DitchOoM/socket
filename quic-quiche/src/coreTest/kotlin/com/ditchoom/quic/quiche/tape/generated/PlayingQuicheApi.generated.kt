@@ -726,6 +726,17 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connPeerRefusal(conn: QuicheConn, buf: Long, bufLen: Int): Int {
+        val call = player.next(TapeOp.connPeerRefusal)
+        call.arg(conn.handle)
+        call.arg(buf)
+        call.arg(bufLen.toLong())
+        val r = call.answers.int()
+        call.out(longArrayOf(0L, buf, 0L))
+        call.done()
+        return r
+    }
+
     override fun connPeerCertChainAt(conn: QuicheConn, index: Int, buf: Long, bufLen: Int): Int {
         val call = player.next(TapeOp.connPeerCertChainAt)
         call.arg(conn.handle)
@@ -1197,6 +1208,33 @@ internal class PlayingQuicheApi(
         val r = call.answers.int()
         call.done()
         return r
+    }
+
+    override fun configTrustOwnRoots(config: QuicheConfig, pemAddr: Long, pemLen: Int): Int {
+        val call = player.next(TapeOp.configTrustOwnRoots)
+        call.arg(config.handle)
+        call.arg(pemAddr)
+        call.arg(pemLen.toLong())
+        val r = call.answers.int()
+        call.done()
+        return r
+    }
+
+    override fun configPinPeerKeys(config: QuicheConfig, hashesAddr: Long, count: Int, ownCertificateAlone: Boolean): Boolean {
+        val call = player.next(TapeOp.configPinPeerKeys)
+        call.arg(config.handle)
+        call.arg(hashesAddr)
+        call.arg(count.toLong())
+        call.arg(if (ownCertificateAlone) 1L else 0L)
+        val r = call.answers.bool()
+        call.done()
+        return r
+    }
+
+    override fun configSkipServerName(config: QuicheConfig): Unit {
+        val call = player.next(TapeOp.configSkipServerName)
+        call.arg(config.handle)
+        call.done()
     }
 
     override fun configLoadVerifyLocationsFromFile(config: QuicheConfig, pathAddr: Long): Int {

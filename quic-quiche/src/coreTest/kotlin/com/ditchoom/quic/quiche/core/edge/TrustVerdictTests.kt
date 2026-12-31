@@ -9,15 +9,19 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.forServer
+import com.ditchoom.quic.quiche.SystemTrust
 import com.ditchoom.quic.quiche.TrustTestMaterial
 import com.ditchoom.quic.quiche.certificatesNamed
 import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.resolveVerifyPeer
+import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.quic.quiche.verifiersOf
 import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.KeyPin
+import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.ServerCertVerdict
 import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.TrustedRoots
@@ -52,28 +56,50 @@ class TrustVerdictTests {
         assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Required(anchors)))
     }
 
-    /** What the engine cannot make is refused, and never made in part. The list gets shorter as it is built, and is empty before a release. */
+    /** No check of the table is refused: each is made whole, here or in [CertificateCheckTable]'s runs. */
     @Test
-    fun whatIsNotBuiltIsRefusedAndNothingElse() {
-        val list =
-            setOf(
-                "own beside the system",
-                "no name check",
-                "a pin beside a chain",
-                "a pin beside own roots and the system's",
-                "the authority's key as a pin",
-                "a pinned key",
-                "the pinned keys of an expired and a self-signed one",
-                "a pinned key and a verifier",
-            )
-        val refused =
-            CertificateCheckTable.rows().filter { row ->
-                when (val verdict = of { withCertificateCheck(row.check) }) {
-                    is OptionVerdict.Honoured -> false
-                    is OptionVerdict.Refused -> verdict.refusal == QuicRefusal.Option.Trust.NotBuiltYet
-                }
+    fun everyCheckIsMade() {
+        for (row in CertificateCheckTable.rows()) {
+            assertIs<OptionVerdict.Honoured>(of { withCertificateCheck(row.check) }, row.name)
+        }
+    }
+
+    /** A server takes its own authorities beside the system's where the system's trust is a list of roots. */
+    @Test
+    fun aServersRootsBesideTheSystemsNeedAListOfThem() {
+        val beside = TrustedRoots.systemAnd(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") }
+        for (auth in listOf(ClientAuth.Required(beside), ClientAuth.Optional(beside))) {
+            when (systemTrust) {
+                is SystemTrust.Roots -> assertIs<OptionVerdict.Honoured>(serving(auth))
+                is SystemTrust.Judge ->
+                    assertEquals<QuicRefusal>(
+                        QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
+                        refusalOf(serving(auth)),
+                    )
             }
-        assertEquals(list, refused.map { it.name }.toSet())
+        }
+    }
+
+    /** Which checks let the client show a certificate: those that are made whole before it leaves. */
+    @Test
+    fun aClientShowsACertificateOnlyWhereTheWholeCheckIsMadeBefore() {
+        val key = KeyPins.of(KeyPin.ofDigest("k".repeat(32).toReadBuffer()))
+        val verifier = ServerCertVerifier { ServerCertVerdict.Trusted }
+        val before = listOf(own, own.withPins(key), CertificateCheck.PinnedKey.of(key))
+        val after =
+            listOf(
+                own.withVerifiers(listOf(verifier)),
+                CertificateCheck.PinnedKey.of(key).withVerifiers(listOf(verifier)),
+                CertificateCheck.ShortLivedCertificate.of(hash),
+            )
+        for (check in before + after) {
+            val verdict = of { withCertificateCheck(check).withClientIdentity(emptyIdentity()) }
+            if (check in before) {
+                assertIs<OptionVerdict.Honoured>(verdict, "$check")
+            } else {
+                assertEquals<QuicRefusal>(QuicRefusal.Option.ClientAuth.ServerVerificationRequired, refusalOf(verdict), "$check")
+            }
+        }
     }
 
     @Test

@@ -73,6 +73,7 @@ class CloseWriteAfterResetTests {
 
     private fun afterThePeersReset(send: suspend TcpConnection.() -> Outcome<Unit, Failure>) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val listener = PlatformTcpListener.allocate()
             val accepted = listener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val client =

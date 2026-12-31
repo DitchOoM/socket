@@ -97,15 +97,14 @@ internal interface QuicConfigCalls {
  * pinned none of their own (otherwise a `verify_peer = true` handshake has no trust store and
  * every real server is rejected with TLS `certificate_unknown` (alert 48)).
  *
- * ON exactly for [CertificateCheck.Required]. A certificate named by its hash and the app's own verifiers are asked after the handshake, against
+ * ON for [CertificateCheck.Required] and [CertificateCheck.PinnedKey], which quiche is given ([giveCheck]). A certificate named by its hash and the app's own verifiers are asked after the handshake, against
  * quiche_conn_peer_cert() and by the connect path, NOT by quiche's chain verifier: with [CertificateCheck.ShortLivedCertificate] or
  * [CertificateCheck.VerifiersOnly] the handshake completes against a self-signed leaf with no CA, and what decides comes then.
  */
 @OptIn(InsecureTlsApi::class)
 internal fun resolveVerifyPeer(options: QuicClientOptions): Boolean =
     when (options.certificateCheck) {
-        is CertificateCheck.Required -> true
-        is CertificateCheck.PinnedKey,
+        is CertificateCheck.Required, is CertificateCheck.PinnedKey -> true
         is CertificateCheck.ShortLivedCertificate,
         is CertificateCheck.VerifiersOnly,
         CertificateCheck.Skipped,

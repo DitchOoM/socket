@@ -134,47 +134,22 @@ internal class GivenDials(
     ): Transport =
         when (origin) {
             is Origin.Http -> to(origin.dial, ClientTls.Plaintext)
-            is Origin.Https -> to(origin.dial, tls.overTcp(origin).withApplicationProtocols(offer))
+            is Origin.Https -> to(origin.dial, tls.of(origin).withApplicationProtocols(offer))
         }
 }
-
-/** What the client's settings say of an origin's TLS: one statement, whatever version its connections speak. */
-@InternalHttpApi
-public sealed interface OriginTls {
-    /** [HttpSettings.withTls]'s. */
-    public class Config(
-        public val config: TlsConfig,
-    ) : OriginTls
-
-    /** A check that only the connector of HTTP/3 can make, [check], which its module gave: the origin is never reached over TCP. */
-    public class Http3Alone(
-        public val check: OwnCheck,
-    ) : OriginTls
-}
-
-/** A check of the server as the module of an HTTP version writes it: this module hands it back to that module's connector, unread. */
-@InternalHttpApi
-public interface OwnCheck
 
 /** The TLS a client opens an origin with: its own for a few, one for the rest. The last word for an origin is the only one. */
 internal class TlsByOrigin(
-    private val rest: OriginTls,
-    private val own: Map<Origin.Https, OriginTls>,
+    private val rest: TlsConfig,
+    private val own: Map<Origin.Https, TlsConfig>,
 ) {
-    fun of(origin: Origin.Https): OriginTls = own[origin] ?: rest
+    fun of(origin: Origin.Https): TlsConfig = own[origin] ?: rest
 
-    /** What a TCP connection to [origin] opens with. A [Site] opens none to an origin of [OriginTls.Http3Alone]; the strictest stands there. */
-    fun overTcp(origin: Origin.Https): TlsConfig =
-        when (val tls = of(origin)) {
-            is OriginTls.Config -> tls.config
-            is OriginTls.Http3Alone -> TlsConfig.Default
-        }
-
-    fun withRest(tls: OriginTls): TlsByOrigin = TlsByOrigin(tls, own)
+    fun withRest(tls: TlsConfig): TlsByOrigin = TlsByOrigin(tls, own)
 
     fun with(
         origin: Origin.Https,
-        tls: OriginTls,
+        tls: TlsConfig,
     ): TlsByOrigin = TlsByOrigin(rest, own + (origin to tls))
 }
 
@@ -227,7 +202,7 @@ internal class SocketDials(
     ): Transport =
         when (origin) {
             is Origin.Http -> transportTo(origin, ClientTls.Plaintext, offer)
-            is Origin.Https -> transportTo(origin, tls.overTcp(origin).withApplicationProtocols(offer), offer)
+            is Origin.Https -> transportTo(origin, tls.of(origin).withApplicationProtocols(offer), offer)
         }
 
     private fun transportTo(
@@ -241,7 +216,7 @@ internal class SocketDials(
         offer: List<ApplicationProtocol>,
     ): Picked =
         TcpConnection
-            .dialAhead(origin.dial, config, tls.overTcp(origin).withApplicationProtocols(offer), TcpOptions.Default, reach)
+            .dialAhead(origin.dial, config, tls.of(origin).withApplicationProtocols(offer), TcpOptions.Default, reach)
             .fold({
                 if (agreed(it) ==
                     Http2Alpn

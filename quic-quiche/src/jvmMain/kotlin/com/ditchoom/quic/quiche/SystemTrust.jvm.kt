@@ -1,6 +1,12 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.use
 import com.ditchoom.quic.NoTrustAnchorsException
+import com.ditchoom.quic.quiche.core.edge.addressOf
+import com.ditchoom.quic.quiche.core.edge.nullTerminated
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -9,7 +15,30 @@ import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
 /** The JVM's default roots, which BoringSSL checks the chain against in the handshake. */
-internal actual val systemTrust: SystemTrust = SystemTrust.Roots(::loadPlatformDefaultCaCertificatesPem)
+internal actual val systemTrust: SystemTrust =
+    SystemTrust.Roots { api, config, factory ->
+        // A store none of whose certificates BoringSSL takes has no root for it.
+        if (loadPems(api, config, loadPlatformDefaultCaCertificatesPem(), factory) != 0) throw NoTrustAnchorsException(defaultStores())
+    }
+
+/** Files are how quiche takes the system's roots, so [pems] go through a temporary one; quiche's return code. */
+private fun loadPems(
+    api: QuicheApi,
+    config: QuicheConfig,
+    pems: List<String>,
+    factory: BufferFactory,
+): Int {
+    val bundle = File.createTempFile("ditchoom-quic-ca", ".pem")
+    return try {
+        bundle.writeText(pems.joinToString("\n"))
+        nullTerminated(bundle.absolutePath, factory).use {
+            api.configLoadVerifyLocationsFromFile(config, addressOf(it))
+        }
+    } finally {
+        // The JVM keeps every path registered with deleteOnExit until it exits, even one already deleted.
+        val _ = runCatching { if (!bundle.delete()) bundle.deleteOnExit() }
+    }
+}
 
 /**
  * The JVM's default CA trust anchors as PEM blocks: a [TrustManagerFactory] with a null key store yields the JDK's `cacerts`

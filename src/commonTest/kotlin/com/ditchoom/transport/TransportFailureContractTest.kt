@@ -331,7 +331,6 @@ private fun allLeaves(): List<TransportFailure> {
             TlsFault.NotATlsWireVersion(0),
             TlsFault.CertificateTooLarge(1.bytes),
             TlsFault.ServerNameNotTaken("a_b.test"),
-            TlsFault.NotBuiltYet,
             IoFault.Unmapped(SocketOperation.Read, PlatformCode.Errno(1), DETAIL),
             IoFault.CallRejected(SocketOperation.Connect, PlatformCode.Errno(22), DETAIL),
             IoFault.ConnectCancelled,
@@ -419,7 +418,6 @@ private fun leafName(leaf: TransportFailure): String =
         is TlsFault.NotATlsWireVersion -> "NotATlsWireVersion"
         is TlsFault.CertificateTooLarge -> "CertificateTooLarge"
         is TlsFault.ServerNameNotTaken -> "ServerNameNotTaken"
-        TlsFault.NotBuiltYet -> "NotBuiltYet"
         is IoFault.Unmapped -> "Unmapped"
         is IoFault.CallRejected -> "CallRejected"
         IoFault.ConnectCancelled -> "ConnectCancelled"

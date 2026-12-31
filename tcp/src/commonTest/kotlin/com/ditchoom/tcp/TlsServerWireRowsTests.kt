@@ -91,7 +91,10 @@ class TlsServerWireRowsTests {
     private fun firstRecordType(heard: ByteArray): Int? = heard.firstOrNull()?.let { it.toInt() and 0xff }
 
     private fun row(block: suspend (port: Int) -> Unit) =
-        runTestNoTimeSkipping(timeout = 60.seconds) { withTlsServer(TlsServerWireRowsTests::class) { port -> block(port) } }
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            withTlsServer(TlsServerWireRowsTests::class) { port -> block(port) }
+        }
 
     /** The control: a well-formed hello is answered with handshake records. */
     @Test

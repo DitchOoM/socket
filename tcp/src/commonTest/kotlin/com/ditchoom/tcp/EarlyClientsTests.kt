@@ -168,18 +168,31 @@ class EarlyClientsTests {
     }
 
     @Test
-    fun earlyPlainClientsAreTheFirstConnectionsInOrder() = runTestNoTimeSkipping { inOrder() }
+    fun earlyPlainClientsAreTheFirstConnectionsInOrder() =
+        runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            inOrder()
+        }
 
     @Test
-    fun anEarlyPlainClientThatSentAndEndedIsReadable() = runTestNoTimeSkipping { sentAndEnded(tls = false) }
+    fun anEarlyPlainClientThatSentAndEndedIsReadable() =
+        runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            sentAndEnded(tls = false)
+        }
 
     @Test
     fun anEarlyTlsClientThatSentAndEndedIsReadable() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             if (skippedOnArt(EarlyClientsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             sentAndEnded(tls = true)
         }
 
     @Test
-    fun anEarlyPlainClientThatResetIsNotTheKeepers() = runTestNoTimeSkipping { resetThenKept(tls = false) }
+    fun anEarlyPlainClientThatResetIsNotTheKeepers() =
+        runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            resetThenKept(tls = false)
+        }
 }

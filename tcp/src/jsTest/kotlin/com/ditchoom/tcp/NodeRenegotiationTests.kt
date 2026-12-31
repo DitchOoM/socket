@@ -12,6 +12,7 @@ class NodeRenegotiationTests {
     @Test
     fun aClientThatRenegotiatesIsToldNo() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withTlsServer(NodeRenegotiationTests::class) { port ->
                 val answer = CompletableDeferred<String>()
                 val options: dynamic = js("({ rejectUnauthorized: false, maxVersion: 'TLSv1.2' })")

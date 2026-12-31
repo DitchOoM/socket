@@ -175,6 +175,50 @@ class AppleServerTlsTests {
         }
 
     @Test
+    fun theAuthorityInTheServersStoreVouchesForNoClient() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
+            val events = ServerEvents()
+            val named = ClientAuth.Required(TrustedRoots.only(buffer(MtlsTestMaterial.STRANGER_CERT)).getOrElse { fail("$it") })
+            withTlsServer(
+                AppleServerTlsTests::class,
+                TlsServerConfig.of(p12()).withClientAuth(named),
+                TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
+            ) { port ->
+                assertFails { connectsWith(p12(MtlsTestMaterial.RSA_CLIENT_P12_BASE64), port) }
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
+                assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection).let { }
+                connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port)
+            }
+        }
+
+    /** Roots beside the system's: the app's authority vouches for its client, nobody does for a stranger, and the refusal names both. */
+    @Test
+    fun anAuthorityBesideTheSystemsVouchesForItsClientAndForNoOther() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
+            val events = ServerEvents()
+            val both = TrustedRoots.systemAnd(buffer(MtlsTestMaterial.CA_CERT)).getOrElse { fail("$it") }
+            withTlsServer(
+                AppleServerTlsTests::class,
+                testServerTls().withClientAuth(ClientAuth.Required(both)),
+                TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
+            ) { port ->
+                connectsWith(p12(), port)
+                assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
+                val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
+                assertEquals(TrustStoreUsed.SystemAndSupplied, chain.trustStore)
+            }
+        }
+
+    @Test
     fun optionalClientAuthIsRefusedAtBindNotServedAsAnotherMode() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val bound =

@@ -64,23 +64,21 @@ internal class LoopbackRow(
     }
 
     /**
-     * Waits, for at most [bound], until [condition] holds of what the client has written. The bytes it wrote are put into [watch] here and
-     * nowhere else (the connection's reader only hands them over), so [condition] reads a state nobody changes meanwhile.
+     * Waits until [condition] holds of what the client has written, for as long as it writes: [silence] without a byte ends the wait. The bytes
+     * it wrote are put into [watch] here and nowhere else (the connection's reader only hands them over), so [condition] reads a state nobody
+     * changes meanwhile.
      */
     private suspend fun until(
-        bound: Duration,
+        silence: Duration,
         condition: () -> Boolean,
-    ): Boolean =
-        withTimeoutOrNull(bound) {
-            while (true) {
-                drainNow()
-                if (condition()) return@withTimeoutOrNull true
-                if (ended) return@withTimeoutOrNull false
-                take(chunks.receive())
-            }
-            @Suppress("UNREACHABLE_CODE")
-            false
-        } == true
+    ): Boolean {
+        while (true) {
+            drainNow()
+            if (condition()) return true
+            if (ended) return false
+            withTimeoutOrNull(silence) { take(chunks.receive()) } ?: return false
+        }
+    }
 
     private fun open() = !serverClosed && watch.clientClose == null && !ended
 

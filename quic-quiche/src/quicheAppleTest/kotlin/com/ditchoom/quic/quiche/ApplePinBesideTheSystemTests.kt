@@ -18,6 +18,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.SystemTrustFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -53,10 +54,10 @@ class ApplePinBesideTheSystemTests {
             when (platformChainTrust(options)) {
                 PlatformChainTrust.InHandshake -> PlatformChainTrust.InHandshake
                 is PlatformChainTrust.AfterHandshake ->
-                    PlatformChainTrust.AfterHandshake { _, chain ->
+                    PlatformChainTrust.AfterHandshake({ _, chain ->
                         asked += bytesOf(chain.first())
                         system
-                    }
+                    }, KeyPins.None)
             }
         val memory = BufferFactory.deterministic()
         val chain = KeptChain().also { it.keep(PeerChain.Copied(listOf(copyOf(served, memory)))) }

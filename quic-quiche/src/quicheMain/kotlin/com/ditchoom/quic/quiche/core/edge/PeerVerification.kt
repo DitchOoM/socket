@@ -30,7 +30,7 @@ internal fun applyClientOptions(
     }
 }
 
-/** Pins, app verifiers and some system stores require the chain after TLS. */
+/** Hashes, app verifiers and some system stores require the chain after TLS. */
 internal fun QuicClientOptions.checksServerAfterHandshake(): Boolean =
     certificatesNamed(this).isNotEmpty() ||
         verifiersOf(this).isNotEmpty() ||
@@ -50,11 +50,10 @@ internal fun serverCheckedBy(
 ): ServerCheckedBy =
     when (options.certificateCheck) {
         CertificateCheck.Skipped -> if (options.sessionHashes.isEmpty()) ServerCheckedBy.Nobody else ServerCheckedBy.TheConnect
-        is CertificateCheck.PinnedKey,
         is CertificateCheck.ShortLivedCertificate,
         is CertificateCheck.VerifiersOnly,
         -> ServerCheckedBy.TheConnect
-        is CertificateCheck.Required ->
+        is CertificateCheck.Required, is CertificateCheck.PinnedKey ->
             when (chain) {
                 is ChainSource.Copied -> ServerCheckedBy.TheConnect
                 is ChainSource.NotAsked -> ServerCheckedBy.Tls

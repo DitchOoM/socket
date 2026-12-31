@@ -86,7 +86,7 @@ internal sealed interface ConnEnd {
         val refusal: SendRefusal,
     ) : ConnEnd
 
-    /** A client refused its server's certificate once the handshake completed, for [refusal]. */
+    /** A client refused its server's certificate, in the handshake or once it completed, for [refusal]. */
     class ServerCertificateRefused(
         val refusal: TrustFailure,
     ) : ConnEnd

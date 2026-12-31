@@ -229,10 +229,7 @@ internal object Http3MessageRules {
 
     private fun checkSendableField(field: QpackHeaderField) {
         checkField(field.name, field.value)
-        val id = FieldNames.idOf(FieldName(field.name))
-        // Of `te` HTTP/3 has the one value that is about trailers.
-        val specific = if (id == TE) !field.value.equals(TRAILERS, ignoreCase = true) else FieldRules.isConnectionSpecificName(id)
-        if (specific) FieldVerdict.ConnectionSpecific.refuse(field.name)
+        FieldRules.checkConnectionSpecific(FieldName(field.name), field.value).refuse(field.name)
     }
 
     // The last :path and :scheme of [head] then [fields], as checkPath reads a list: an empty path of an http(s) request is refused.
@@ -427,8 +424,6 @@ internal object Http3MessageRules {
         return Length(declared)
     }
 
-    private val TE = FieldNames.idOf(FieldNames.Te)
-    private const val TRAILERS = "trailers"
     private val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
 
     private fun textOf(

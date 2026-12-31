@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.inject.EncryptedExtensions
 import com.ditchoom.quic.quiche.core.inject.PacketInjector
 import com.ditchoom.quic.quiche.core.testing.filesByName
 import com.ditchoom.quic.quiche.core.testing.platformMigrationSimEnv
+import com.ditchoom.quic.quiche.core.testing.removeScratchDirectory
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
 import com.ditchoom.quic.quiche.migrationSimOptions
 import com.ditchoom.sansio.testkit.conformance.WorkMeter
@@ -178,6 +179,7 @@ internal object H3SpecPortedRowRunner {
             return verdict(api, injector, under, peer, replies, before)
         } finally {
             pair.close()
+            removeScratchDirectory(dir)
         }
     }
 

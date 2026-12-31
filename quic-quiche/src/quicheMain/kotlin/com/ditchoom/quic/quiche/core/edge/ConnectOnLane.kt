@@ -27,7 +27,9 @@ import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.RefusedInHandshake
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
+import com.ditchoom.quic.quiche.checkInHandshake
 import com.ditchoom.quic.quiche.connectionId
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
@@ -214,6 +216,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         handle,
                         QuicSessionId(scidHex),
                         options,
+                        RefusedInHandshake(checkInHandshake(options), serverName),
                         memory,
                         running,
                         socket,

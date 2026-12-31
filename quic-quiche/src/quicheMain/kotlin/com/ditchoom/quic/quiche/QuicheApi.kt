@@ -616,6 +616,16 @@ internal interface QuicheApi {
     ): Int
 
     /**
+     * Copies why the peer's certificate was refused in the handshake into [buf] when it fits in [bufLen] (`quiche_conn_peer_refusal`, a patched-in
+     * export); its length either way, 0 unless it was. `peerRefusalIn` reads it.
+     */
+    fun connPeerRefusal(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+    ): Int
+
+    /**
      * Copy certificate [index] of the peer's chain (`quiche_conn_peer_cert_chain_at`, a patched-in export;
      * 0 = the leaf, then intermediates in the order sent) into the native buffer at [buf]. Same
      * snprintf-style contract as [connPeerCert]; `0` also means [index] is past the end of the chain.
@@ -1159,6 +1169,32 @@ internal interface QuicheApi {
         storeLen: Int,
         passwordAddr: Long,
     ): Int
+
+    /**
+     * Trusts the certificates of the PEM text at [pemAddr] as authorities (`quiche_config_trust_own_roots`, a patched-in export), beside those
+     * loaded from files and in place of those of an earlier call. Each ends a path, whoever signed it. The text is read in place and not kept.
+     * 0, or the number of quiche's `IdentityFault`: 1 unreadable, 2 no certificate.
+     */
+    fun configTrustOwnRoots(
+        config: QuicheConfig,
+        pemAddr: Long,
+        pemLen: Int,
+    ): Int
+
+    /**
+     * A verified peer has to have one of the [count] keys whose SHA-256 are at [hashesAddr], 32 bytes each (`quiche_config_pin_peer_keys`, a
+     * patched-in export): on the path that was verified, or, [ownCertificateAlone], as the key of its own certificate, with nothing else looked at.
+     * False when there is none, and then no peer is accepted.
+     */
+    fun configPinPeerKeys(
+        config: QuicheConfig,
+        hashesAddr: Long,
+        count: Int,
+        ownCertificateAlone: Boolean,
+    ): Boolean
+
+    /** The server's certificate may be for any name; the name dialled is still sent (`quiche_config_skip_server_name`, a patched-in export). */
+    fun configSkipServerName(config: QuicheConfig)
 
     /**
      * Load trusted CA certificates from a PEM bundle file as the verification anchors

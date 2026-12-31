@@ -314,30 +314,9 @@ public class TlsNotPossible(
 /** What an origin's TLS settings ask that only some HTTP versions can do ([TlsNotPossible]). */
 @ExperimentalHttpApi
 public sealed interface TlsDemand {
-    /** A client certificate (`TlsConfig.withClientIdentity`). A connection of HTTP/3 shows none, so the origin is reached over TCP alone. */
+    /** A client certificate (`TlsConfig.withClientIdentity`). The client shows none over HTTP/3 yet, so the origin is reached over TCP alone. */
     public object ClientCertificate : TlsDemand {
         override fun toString(): String = "ClientCertificate"
-    }
-
-    /**
-     * Roots of the app's own, a pin or a verifier in the TLS settings of the origin. HTTP/3 does not take them from there yet, so the origin is
-     * reached over TCP alone.
-     */
-    public object ServerCheck : TlsDemand {
-        override fun toString(): String = "ServerCheck"
-    }
-
-    /**
-     * A checked chain with any name (`HostnameCheck.Skipped`). HTTP/3 checks the name whenever it checks the chain, so the origin is reached
-     * over TCP alone.
-     */
-    public object AnyName : TlsDemand {
-        override fun toString(): String = "AnyName"
-    }
-
-    /** A check that HTTP/3 alone can make (`HttpSettings.withHttp3Check`), so the origin is never reached over TCP. */
-    public object Http3Check : TlsDemand {
-        override fun toString(): String = "Http3Check"
     }
 }
 

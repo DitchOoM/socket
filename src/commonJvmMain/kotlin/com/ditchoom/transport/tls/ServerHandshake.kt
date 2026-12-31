@@ -19,6 +19,7 @@ import javax.net.ssl.SSLSessionContext
 internal class ServerHandshake(
     private val serverName: String,
     private val chain: Array<X509Certificate>,
+    private val hostname: HostnameCheck,
 ) : SSLEngine(serverName, NO_PORT) {
     private val session = PresentedSession(serverName, chain)
 
@@ -27,7 +28,10 @@ internal class ServerHandshake(
     override fun getSession(): SSLSession = session
 
     override fun getSSLParameters(): SSLParameters =
-        SSLParameters(enabledCipherSuites, enabledProtocols).apply { endpointIdentificationAlgorithm = "HTTPS" }
+        SSLParameters(enabledCipherSuites, enabledProtocols).apply {
+            // Without it a manager is told the name, which it may have rules for, and does not hold the certificate to it.
+            if (hostname == HostnameCheck.Required) endpointIdentificationAlgorithm = "HTTPS"
+        }
 
     override fun getSupportedCipherSuites(): Array<String> = arrayOf(TLS13_SUITE)
 

@@ -34,6 +34,7 @@ class ReplyLimitTests {
 
     private fun aPeerThatReadsNothing(peer: Peer) =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val clock = HandClock()
             val wire = Wire(clock.config().withWritePolicy(Deadline.Within(LIMIT)).leaked())
             // First: a target without sockets says so here, and holds nothing.

@@ -672,38 +672,6 @@ sealed interface com.ditchoom.tcp/TcpStep { // com.ditchoom.tcp/TcpStep|null[0]
     }
 }
 
-sealed interface com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked|null[0]
-    final object ChainAndName : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.ChainAndName|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.ChainAndName.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.ChainAndName.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.ChainAndName.toString|toString(){}[0]
-    }
-
-    final object ChainWithAnyName : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.ChainWithAnyName|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.ChainWithAnyName.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.ChainWithAnyName.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.ChainWithAnyName.toString|toString(){}[0]
-    }
-
-    final object ClientCertificate : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.ClientCertificate|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.ClientCertificate.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.ClientCertificate.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.ClientCertificate.toString|toString(){}[0]
-    }
-
-    final object MoreOfTheServer : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.MoreOfTheServer|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.MoreOfTheServer.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.MoreOfTheServer.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.MoreOfTheServer.toString|toString(){}[0]
-    }
-
-    final object Nothing : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.Nothing|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.Nothing.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.Nothing.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.Nothing.toString|toString(){}[0]
-    }
-}
-
 final class <#A: kotlin/Any?> com.ditchoom.tcp/FrameFeed { // com.ditchoom.tcp/FrameFeed|null[0]
     constructor <init>(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.tcp/TcpFrameHandler<#A>, com.ditchoom.tcp/TcpConnection, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Clock, com.ditchoom.buffer/ByteCount, kotlin/Long, kotlin/Function2<kotlin.time/Duration, kotlin.time/Duration, kotlin/Unit>, kotlin/Function1<kotlin/Long, kotlin/Unit>, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>, kotlin/Function1<kotlin/Throwable, kotlin/Unit>, com.ditchoom.io.decode/DecodePolicy = ..., kotlinx.coroutines/CoroutineScope = ...) // com.ditchoom.tcp/FrameFeed.<init>|<init>(com.ditchoom.buffer.codec.Decoder<1:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.tcp.TcpFrameHandler<1:0>;com.ditchoom.tcp.TcpConnection;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock;com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Function2<kotlin.time.Duration,kotlin.time.Duration,kotlin.Unit>;kotlin.Function1<kotlin.Long,kotlin.Unit>;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;com.ditchoom.io.decode.DecodePolicy;kotlinx.coroutines.CoroutineScope){}[0]
 
@@ -1107,6 +1075,8 @@ final object com.ditchoom.tcp/TcpWire { // com.ditchoom.tcp/TcpWire|null[0]
 
 final val com.ditchoom.tcp/DEFAULT_REPLY_CAP // com.ditchoom.tcp/DEFAULT_REPLY_CAP|{}DEFAULT_REPLY_CAP[0]
     final fun <get-DEFAULT_REPLY_CAP>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/DEFAULT_REPLY_CAP.<get-DEFAULT_REPLY_CAP>|<get-DEFAULT_REPLY_CAP>(){}[0]
+final val com.ditchoom.tcp/showsAClientCertificate // com.ditchoom.tcp/showsAClientCertificate|@com.ditchoom.tcp.TlsConfig{}showsAClientCertificate[0]
+    final fun (com.ditchoom.tcp/TlsConfig).<get-showsAClientCertificate>(): kotlin/Boolean // com.ditchoom.tcp/showsAClientCertificate.<get-showsAClientCertificate>|<get-showsAClientCertificate>@com.ditchoom.tcp.TlsConfig(){}[0]
 
 final fun (com.ditchoom.address/Backlog).com.ditchoom.tcp/asked(): kotlin/Int // com.ditchoom.tcp/asked|asked@com.ditchoom.address.Backlog(){}[0]
 final fun (com.ditchoom.tcp/RecordingNetwork).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.tcp/ClientTls, com.ditchoom.tcp/TcpOptions = ..., com.ditchoom.transport/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.RecordingNetwork(com.ditchoom.address.Dial;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.transport.TransportConfig){}[0]
@@ -1115,7 +1085,6 @@ final fun (com.ditchoom.tcp/TcpConnection).com.ditchoom.tcp/transport(com.ditcho
 final fun (com.ditchoom.tcp/TcpConnection.Companion).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.tcp/ClientTls, com.ditchoom.tcp/TcpOptions = ..., com.ditchoom.transport/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.TcpConnection.Companion(com.ditchoom.address.Dial;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.transport.TransportConfig){}[0]
 final fun (com.ditchoom.tcp/TcpConnection.Companion).com.ditchoom.tcp/transport(com.ditchoom.address/Dial, com.ditchoom.tcp/ClientTls, com.ditchoom.tcp/TcpOptions, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/Reach): com.ditchoom.sansio/Transport // com.ditchoom.tcp/transport|transport@com.ditchoom.tcp.TcpConnection.Companion(com.ditchoom.address.Dial;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.Reach){}[0]
 final fun (com.ditchoom.tcp/TlsConfig).com.ditchoom.tcp/agreedOn(kotlin/String, kotlin/Function1<com.ditchoom.transport.tls/ApplicationProtocol, kotlin/String> = ...): com.ditchoom.transport.tls/ProtocolNegotiation.Agreed // com.ditchoom.tcp/agreedOn|agreedOn@com.ditchoom.tcp.TlsConfig(kotlin.String;kotlin.Function1<com.ditchoom.transport.tls.ApplicationProtocol,kotlin.String>){}[0]
-final fun (com.ditchoom.tcp/TlsConfig).com.ditchoom.tcp/asked(): com.ditchoom.tcp/TlsAsked // com.ditchoom.tcp/asked|asked@com.ditchoom.tcp.TlsConfig(){}[0]
 final fun (com.ditchoom.tcp/TlsConfig).com.ditchoom.tcp/noneAgreed(): com.ditchoom.transport.tls/ProtocolNegotiation // com.ditchoom.tcp/noneAgreed|noneAgreed@com.ditchoom.tcp.TlsConfig(){}[0]
 final fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.tcp/TcpConnection).com.ditchoom.tcp/receiveFrames(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., kotlin.collections/List<com.ditchoom.buffer.codec/Codec<*>> = ..., com.ditchoom.tcp/TcpFrameHandler<#A>): com.ditchoom.tcp/TcpReceiving // com.ditchoom.tcp/receiveFrames|receiveFrames@com.ditchoom.tcp.TcpConnection(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;kotlin.collections.List<com.ditchoom.buffer.codec.Codec<*>>;com.ditchoom.tcp.TcpFrameHandler<0:0>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final fun com.ditchoom.tcp/inBackground(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.tcp/inBackground|inBackground(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]

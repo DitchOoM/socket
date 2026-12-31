@@ -537,6 +537,7 @@ public final class com/ditchoom/http/FieldRules {
 	public static final field INSTANCE Lcom/ditchoom/http/FieldRules;
 	public final fun checkConnectionSpecific (ILcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/http/FieldVerdict;
 	public final fun checkConnectionSpecific (Lcom/ditchoom/sansio/Fields;I)Lcom/ditchoom/http/FieldVerdict;
+	public final fun checkConnectionSpecific-kN7b4hw (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/FieldVerdict;
 	public final fun checkDecodedValue (Ljava/lang/CharSequence;)Lcom/ditchoom/http/FieldVerdict;
 	public final fun checkName (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/http/NameCase;)Lcom/ditchoom/http/FieldVerdict;
 	public final fun checkName (Ljava/lang/CharSequence;Lcom/ditchoom/http/NameCase;I)Lcom/ditchoom/http/FieldVerdict;
@@ -1953,23 +1954,8 @@ public final class com/ditchoom/http/TargetRead$Companion {
 public abstract interface class com/ditchoom/http/TlsDemand {
 }
 
-public final class com/ditchoom/http/TlsDemand$AnyName : com/ditchoom/http/TlsDemand {
-	public static final field INSTANCE Lcom/ditchoom/http/TlsDemand$AnyName;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/TlsDemand$ClientCertificate : com/ditchoom/http/TlsDemand {
 	public static final field INSTANCE Lcom/ditchoom/http/TlsDemand$ClientCertificate;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/TlsDemand$Http3Check : com/ditchoom/http/TlsDemand {
-	public static final field INSTANCE Lcom/ditchoom/http/TlsDemand$Http3Check;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/TlsDemand$ServerCheck : com/ditchoom/http/TlsDemand {
-	public static final field INSTANCE Lcom/ditchoom/http/TlsDemand$ServerCheck;
 	public fun toString ()Ljava/lang/String;
 }
 

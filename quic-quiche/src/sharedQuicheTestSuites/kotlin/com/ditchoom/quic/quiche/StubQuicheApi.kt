@@ -794,6 +794,27 @@ internal class StubQuicheApi(
         pathAddr: Long,
     ) = 0
 
+    override fun configTrustOwnRoots(
+        config: QuicheConfig,
+        pemAddr: Long,
+        pemLen: Int,
+    ): Int = 0
+
+    override fun configPinPeerKeys(
+        config: QuicheConfig,
+        hashesAddr: Long,
+        count: Int,
+        ownCertificateAlone: Boolean,
+    ): Boolean = count > 0
+
+    override fun configSkipServerName(config: QuicheConfig) = Unit
+
+    override fun connPeerRefusal(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+    ): Int = 0
+
     override fun configUsePemIdentity(
         config: QuicheConfig,
         chainAddr: Long,

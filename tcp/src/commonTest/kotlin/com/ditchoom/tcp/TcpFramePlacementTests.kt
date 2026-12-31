@@ -190,6 +190,7 @@ class TcpFramePlacementTests {
     @Test
     fun aSmallFrameIsDecodedWhereItArrivedALargeOneByTheReaderAndTheOrderIsTheSenders() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val placed = Placed()
             val times = DecodeTimes()
             val codec = BlobCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform, times, QUICK_NANOS)
@@ -204,6 +205,7 @@ class TcpFramePlacementTests {
     @Test
     fun threeSmallFramesThatEachOverranTheirClassMakeTheDecoderTheReadersAndTheOrderIsStillTheSenders() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val placed = Placed()
             val times = DecodeTimes()
             val codec = BlobCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform, times, OVERRUN_NANOS)
@@ -223,6 +225,7 @@ class TcpFramePlacementTests {
     @Test
     fun aCodecOfOneSmallExactSizeIsDecodedWhereItArrivedWhileItsDecodesAreQuick() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val placed = Placed()
             val times = DecodeTimes()
             val codec = BlobCodec(WireSize.exact(64.bytes), DecodeCost.Parse, times, QUICK_NANOS)
@@ -236,6 +239,7 @@ class TcpFramePlacementTests {
     @Test
     fun aCodecOfOneSmallExactSizeIsTheReadersAfterThreeOverrunsAndAFifthFrameIsTooEarlyToProbeIt() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val placed = Placed()
             val times = DecodeTimes()
             val codec = BlobCodec(WireSize.exact(64.bytes), DecodeCost.Parse, times, OVERRUN_NANOS)

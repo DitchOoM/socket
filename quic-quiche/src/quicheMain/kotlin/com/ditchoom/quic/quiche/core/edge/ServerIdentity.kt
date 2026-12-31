@@ -54,7 +54,7 @@ private fun faultOf(code: Int): TlsIdentityFault =
     }
 
 /** Runs [use] with the address and the number of the remaining bytes, which it may read until it returns; the position does not move. */
-private inline fun <R> ReadBuffer.inNativeMemory(
+internal inline fun <R> ReadBuffer.inNativeMemory(
     factory: BufferFactory,
     use: (address: Long, length: Int) -> R,
 ): R {

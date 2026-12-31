@@ -16,9 +16,6 @@ import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Scheme
-import com.ditchoom.http.TlsDemand
-import com.ditchoom.http.TlsNotPossible
-import com.ditchoom.http.Url
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpAnswered
 import com.ditchoom.http.api.HttpResult
@@ -33,6 +30,8 @@ import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.HostnameCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +46,7 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -445,77 +445,36 @@ class Http3FirstTest {
         val QUIC = Origin.Https("quic.test")
     }
 
-    /** An origin whose server only HTTP/3 can check as the settings say: TCP is never dialled for it, whatever a call asks and however QUIC ends. */
-    @Test
-    fun anOriginOfAnHttp3CheckIsNeverReachedOverTcp() =
-        runTest {
-            for (versions in listOf(Versions.Auto, Versions.Only(HttpVersion.Http11), Versions.Only(HttpVersion.Http2))) {
-                val r = Rig { it.withTls(A, OriginTls.Http3Alone(object : OwnCheck {})) }
-                val call = HttpRequest.of(Method.Get, Url.Https(A)).withVersions(versions)
-                val why = assertIs<HttpResult.NotSent>(r.rig.http.send(call, Bodies.Discard)).why
-                assertEquals(TlsDemand.Http3Check, assertIs<TlsNotPossible>(why).asked, "$versions")
-                assertTrue(r.rig.offers.isEmpty() && r.quic.dials.isEmpty())
-                r.rig.cut()
-            }
-            val r = Rig { it.withTls(A, OriginTls.Http3Alone(object : OwnCheck {})) }
-            // QUIC fails, and is asked again by the next call: TCP was never up, so nothing was learned against it.
-            repeat(2) { round ->
-                val fails = async { r.rig.http.get(url, Bodies.Discard) }
-                runCurrent()
-                assertEquals(round + 1, r.quic.dials.size)
-                pass(r.rig, 250.milliseconds)
-                r.quic.fails(TcpRefused)
-                runCurrent()
-                val neither = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(fails.await()).why)
-                assertEquals<Failure>(TcpRefused, assertIs<RequestNotSent.Intercepted>(neither.http3).why)
-                assertEquals(TlsDemand.Http3Check, assertIs<TlsNotPossible>(neither.tcp).asked)
-            }
-            // QUIC later than its head start still wins: there is nothing beside it.
-            val late = async { r.rig.http.get(url, Bodies.Discard) }
-            runCurrent()
-            pass(r.rig, 5.seconds)
-            r.quic.up()
-            runCurrent()
-            peer(r.rig, QUIC).head(1, 201, end = true)
-            runCurrent()
-            assertEquals(201, late.await().status())
-            assertTrue(r.rig.offers.isEmpty(), "TCP was dialled")
-            r.rig.cut()
-        }
-
-    /** The last word on an origin's TLS is the only one, whichever version it was about. */
+    /** The last word on an origin's TLS is the only one, for every version. */
     @Test
     fun theLastWordOnAnOriginsTlsIsTheOnlyOne() {
-        val own = OriginTls.Http3Alone(object : OwnCheck {})
+        val own = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))
         val settings = HttpSettings.Default
-        assertIs<OriginTls.Config>(
+        assertSame(
+            TlsConfig.Default,
             settings
                 .withTls(A, own)
                 .withTls(A, TlsConfig.Default)
                 .tls
                 .of(A),
         )
-        assertIs<OriginTls.Http3Alone>(
+        assertSame(
+            own,
             settings
                 .withTls(A, TlsConfig.Default)
                 .withTls(A, own)
                 .tls
                 .of(A),
         )
-        assertIs<OriginTls.Http3Alone>(
+        assertSame(
+            own,
             settings
-                .withTls(own)
                 .withTls(A, own)
                 .withTls(TlsConfig.Default)
                 .tls
                 .of(A),
+            "one for the rest is none for this one",
         )
-        assertIs<OriginTls.Config>(
-            settings
-                .withTls(A, TlsConfig.Default)
-                .withTls(own)
-                .tls
-                .of(A),
-        )
+        assertSame(own, settings.withTls(own).tls.of(A))
     }
 }

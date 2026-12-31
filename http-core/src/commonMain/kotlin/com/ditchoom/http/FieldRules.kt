@@ -152,15 +152,30 @@ public object FieldRules {
         return fields.valueBytes(index) { buffer, from, to -> checkConnectionSpecific(id, buffer, from, to) }
     }
 
+    /** [checkConnectionSpecific] of the field [name] whose value is the text [value]. */
+    public fun checkConnectionSpecific(
+        name: FieldName,
+        value: String,
+    ): FieldVerdict {
+        val id = FieldNames.idOf(name)
+        val specific = if (id >= 0 && id == TE) !isTrailers(value.length) { value[it].code } else isConnectionSpecificName(id)
+        return if (specific) FieldVerdict.ConnectionSpecific else FieldVerdict.Accepted
+    }
+
     // A TE value of `trailers`, the one a message may carry (RFC 9113 §8.2.2); compared without case.
     private fun isTrailers(
         buffer: ReadBuffer,
         from: Int,
         to: Int,
+    ): Boolean = isTrailers(to - from) { buffer[from + it].toInt() and 0xFF }
+
+    private inline fun isTrailers(
+        length: Int,
+        at: (Int) -> Int,
     ): Boolean {
         val trailers = "trailers"
-        if (to - from != trailers.length) return false
-        for (i in trailers.indices) if (Syntax.lower(buffer[from + i].toInt() and 0xFF) != trailers[i].code) return false
+        if (length != trailers.length) return false
+        for (i in trailers.indices) if (Syntax.lower(at(i)) != trailers[i].code) return false
         return true
     }
 

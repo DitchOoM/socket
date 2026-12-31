@@ -96,6 +96,10 @@ private inline fun <T : TrustedRoots> authoritiesIn(
     return Outcome.ok(made(certificates.toList()))
 }
 
+/** The certificate of [block], one of [TrustedRoots.Only.certificates] or of [TrustedRoots.SystemAnd.certificates]. */
+internal fun certificateIn(block: String): ReadBuffer =
+    decodedBase64(block.lineSequence().filterNot { it.startsWith("-----") }.joinToString(""))
+
 private fun pemBlock(base64: String): String = base64.chunked(PEM_LINE_CHARS).joinToString("\n", "$BEGIN\n", "\n$END\n")
 
 private const val BEGIN = "-----BEGIN CERTIFICATE-----"

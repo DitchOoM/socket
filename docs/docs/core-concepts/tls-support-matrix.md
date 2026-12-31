@@ -142,8 +142,9 @@ certificate chain, as it does for TCP:
   (`TransportConfig.withConnectTimeout`); past it the connect fails as one that timed out, and a later answer is dropped.
 - **Programs without a login session** (started over ssh, by `launchd`): the system is asked the same way. A root *user's* daemon sees the system
   keychain and the administrator's trust settings, not what a user added for themselves.
-- **Your own roots or pins.** `CertificateCheck.Required.Default.withRoots(roots)` with `TrustedRoots.only(pem)`, and `ShortLivedCertificate`, do not ask the
-  system: BoringSSL checks the chain in the handshake.
+- **Your own roots or pins.** `CertificateCheck.Required.Default.withRoots(roots)` with `TrustedRoots.only(pem)`, `PinnedKey` and `ShortLivedCertificate` do not ask the
+  system: BoringSSL checks the chain or the key in the handshake, and a hash is compared after it. With `TrustedRoots.systemAnd(pem)` the system judges by its roots and yours, and a pin beside it is
+  looked for on the path that the system checked.
 
 On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
 
@@ -156,6 +157,7 @@ On the JVM on macOS a QUIC client uses the JVM's trust store, not the keychain.
 - **Hostname Verification**: The library's own check, on every full handshake, in place of `tls.checkServerIdentity` (see [The server's name](./tls#the-servers-name))
 - **Client certificate and the check**: Node finishes the handshake before anybody can judge the server. All parts of a check but a verifier that suspends are asked before Node writes the client's last flight, so a server they refuse does not see the client's certificate (measured on Node 18.20 to 26.15, TLS 1.3). **While a verifier is suspended that flight goes out: a server it refuses afterwards has seen the client's certificate, and so the name in it.** It never sees the private key or a byte of the app's
 - **Client certificate**: Offered only over TLS 1.3. A connect with `withClientIdentity` therefore speaks TLS 1.3 only, whatever `certificateCheck` says and whether or not the server asks for the certificate: a server that has no TLS 1.3 refuses it before any certificate is shown, usually with `TlsFault.RefusedByPeer(TlsAlert.ProtocolVersion, ...)`. Without a client certificate a connect speaks TLS 1.2 too
+- **Client certificates on a server**: A server with a PKCS#12 identity that asks for client certificates resumes no TLS session, so every client shows its whole chain on every connection. One with a PEM identity resumes them
 - **SNI**: Configurable via `servername` option
 
 ### Browser

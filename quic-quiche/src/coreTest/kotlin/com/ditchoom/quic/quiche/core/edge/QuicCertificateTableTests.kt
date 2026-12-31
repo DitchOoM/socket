@@ -13,16 +13,13 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
-import com.ditchoom.quic.quiche.isBuilt
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
@@ -30,12 +27,20 @@ import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformVerifyError
+import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.trusttable.CertificateCheckTable
 import com.ditchoom.trusttable.TABLE_HOST
 import com.ditchoom.trusttable.TableAnswer
+import com.ditchoom.trusttable.TableCertificates
 import com.ditchoom.trusttable.TableIdentity
 import com.ditchoom.trusttable.TableServer
 import com.ditchoom.trusttable.TrustTableEngine
@@ -45,7 +50,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
@@ -53,23 +60,14 @@ import kotlin.time.Duration.Companion.seconds
 
 /** QUIC in the table of server checks that every engine answers alike. */
 class QuicCertificateTableTests {
-    /** What the engine cannot make yet; empty before a release. */
-    private val notBuiltYet: Set<String> =
-        CertificateCheckTable
-            .rows()
-            .filterNot { isBuilt(it.check) }
-            .map { it.name }
-            .toSet()
-
     @Test
-    fun eachCheckAnswersAsTheTableSays() =
-        recordedBlocking { withTimeout(5.minutes) { CertificateCheckTable.run(QuicTableEngine(), notBuiltYet) } }
+    fun eachCheckAnswersAsTheTableSays() = recordedBlocking { withTimeout(5.minutes) { CertificateCheckTable.run(QuicTableEngine()) } }
 
     @Test
     fun noSessionCrossesTwoChecks() =
         recordedBlocking {
             val engine = QuicTableEngine()
-            withTimeout(5.minutes) { CertificateCheckTable.runEveryPair(engine, notBuiltYet) }
+            withTimeout(5.minutes) { CertificateCheckTable.runEveryPair(engine) }
             // The control: the sessions were there to be offered, and one that the same check won is.
             engine.serving(TableServer.Good.identity) { port ->
                 val own = CertificateCheckTable.rows().single { it.name == "own roots only" }.check
@@ -77,6 +75,45 @@ class QuicCertificateTableTests {
             }
             assertTrue(engine.resumed > 0, "no connection resumed a session")
         }
+
+    /** What a refusal says, whoever judged the chain: BoringSSL in the handshake, here with roots of the app's own. */
+    @Test
+    fun aRefusalInTheHandshakeSaysWhichRuleWhichRootsAndWhichCertificates() =
+        recordedBlocking {
+            val own = CertificateCheckTable.rows().single { it.name == "own roots only" }.check as CertificateCheck.Required
+            val says =
+                mapOf(
+                    TableServer.WrongName to ChainFault.NameMismatch,
+                    TableServer.Expired to ChainFault.Expired,
+                    TableServer.UnknownAuthority to ChainFault.UntrustedIssuer,
+                    TableServer.SelfSigned to ChainFault.UntrustedIssuer,
+                )
+            for ((server, fault) in says) {
+                val rejection =
+                    assertIs<PeerCertificateRejection.ChainNotVerified>(assertIs<TrustFailure.Chain>(refusalOf(server, own)).rejection)
+                assertEquals(fault, rejection.verdict.fault, "$server")
+                assertTrue(assertIs<PlatformVerifyError.X509>(rejection.verdict.platformError).text.isNotEmpty())
+                assertEquals(TABLE_HOST, rejection.serverName)
+                assertEquals(TrustStoreUsed.SuppliedAnchors, rejection.trustStore)
+                val sent = assertIs<PresentedChain.Certificates>(rejection.chain).certificates
+                assertTrue(sent.isNotEmpty() && sent.all { it.subject.startsWith("/") && it.issuer.startsWith("/") }, "$sent")
+            }
+            val pinned = TableServer.Good.identity.keyPin()
+            val path = listOf(TableServer.AnotherKey.identity.keyPin(), TableCertificates.authorityPin())
+            assertEquals(
+                TrustFailure.Key(path, setOf(pinned)),
+                refusalOf(TableServer.PinnedAddedToTheList, own.withPins(KeyPins.of(pinned))),
+            )
+        }
+
+    private suspend fun refusalOf(
+        server: TableServer,
+        check: CertificateCheck,
+    ): TrustFailure {
+        val engine = QuicTableEngine()
+        engine.serving(server.identity) { port -> assertNotEquals(TableAnswer.Opens, engine.dial(port, check)) }
+        return checkNotNull(engine.refusal)
+    }
 }
 
 private class QuicTableEngine : TrustTableEngine {
@@ -84,6 +121,10 @@ private class QuicTableEngine : TrustTableEngine {
 
     /** How many connections resumed a session. */
     var resumed = 0
+        private set
+
+    /** Why the last refused server was refused. */
+    var refusal: TrustFailure? = null
         private set
 
     override suspend fun serving(
@@ -119,20 +160,9 @@ private class QuicTableEngine : TrustTableEngine {
             }
         return when (connect) {
             is QuicConnect.Connected -> TableAnswer.Opens
-            is QuicConnect.Refused ->
-                if (connect.refusal ==
-                    QuicRefusal.Option.Trust.NotBuiltYet
-                ) {
-                    TableAnswer.NotBuiltYet
-                } else {
-                    fail("refused: ${connect.refusal}")
-                }
             is QuicConnect.Failed ->
                 when (val end = connect.end) {
-                    is QuicConnectionEnd.Refused.Certificate.Theirs -> TableAnswer.of(end.refusal)
-                    // BoringSSL refused the chain in the handshake and says only the alert it sent, which connectQuic answers as TrustFailure.Alerted.
-                    is QuicConnectionEnd.Closed.ByUs.App ->
-                        if (end.error in chainAlerts) TableAnswer.Chain else fail("$connect")
+                    is QuicConnectionEnd.Refused.Certificate.Theirs -> TableAnswer.of(end.refusal.also { refusal = it })
                     else -> fail("$connect")
                 }
             else -> fail("$connect")
@@ -155,8 +185,5 @@ private class QuicTableEngine : TrustTableEngine {
 
     private companion object {
         val LOOPBACK = IpAddress("127.0.0.1")
-
-        /** `bad_certificate`, `certificate_expired`, `certificate_unknown` and `unknown_ca` (RFC 8446 section 6.2). */
-        val chainAlerts: Set<QuicError> = setOf(42, 45, 46, 48).map { QuicError.CryptoError(it) }.toSet()
     }
 }

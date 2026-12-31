@@ -22,6 +22,7 @@ class RefusedPortTests {
     @Test
     fun noEphemeralListenerIsHandedTheRefusedPort() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val servers = List(LISTENERS) { PlatformTcpListener.allocate() }
             try {
                 for (server in servers) {

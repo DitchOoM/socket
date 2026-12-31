@@ -5,7 +5,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.crypto.Sha256Digest
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
@@ -22,12 +24,18 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
 import com.ditchoom.transport.tls.ChainJudge
+import com.ditchoom.transport.tls.KeyPin
+import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.PeerCertificateChain
 import com.ditchoom.transport.tls.ServerCertVerdict
 import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.SystemTrustVerdict
+import com.ditchoom.transport.tls.publicKeysIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -47,10 +55,12 @@ internal sealed interface PlatformChainTrust {
     data object InHandshake : PlatformChainTrust
 
     /**
-     * A store outside BoringSSL evaluates the whole chain (DER, leaf first) after the handshake.
+     * A store outside BoringSSL evaluates the whole chain (DER, leaf first) after the handshake. One of [pins] has then to be on the path that it
+     * checked.
      */
     class AfterHandshake(
         val judge: ChainJudge,
+        val pins: KeyPins,
     ) : PlatformChainTrust
 }
 
@@ -140,7 +150,12 @@ private suspend fun judge(
                     val verdict =
                         reportingStall(WaitKind.CertificateCheck) { platformTrust.judge.judge(serverName, chain.map { it.managedCopy() }) }
                 ) {
-                    is SystemTrustVerdict.Trusted -> Unit
+                    is SystemTrustVerdict.Trusted ->
+                        when (val pins = platformTrust.pins) {
+                            KeyPins.None -> Unit
+                            // Working the path out may hold its thread.
+                            is KeyPins.AnyOf -> withContext(Dispatchers.IO) { requirePinned(verdict.path(), pins) }
+                        }
                     is SystemTrustVerdict.Refused ->
                         throw TransportException(TransportFailure.Tls.ServerCertificateRejected(verdict.rejection))
                     is SystemTrustVerdict.Untrusted ->
@@ -161,6 +176,21 @@ private suspend fun judge(
             }
         }
     }
+}
+
+/** One of the keys of [path] is one of [pins]. A certificate whose key cannot be told has none. */
+private fun requirePinned(
+    path: List<ReadBuffer>,
+    pins: KeyPins.AnyOf,
+) {
+    val keys =
+        publicKeysIn(path).map { key ->
+            val digest = BufferFactory.managed().allocate(SHA256_DIGEST_BYTES.bytes)
+            Sha256Digest().update(key).digestInto(digest)
+            digest.resetForRead()
+            KeyPin.ofDigest(digest)
+        }
+    if (keys.none { it in pins.pins }) throw TransportException(TransportFailure.Tls.KeyNotPinned(keys, pins.pins))
 }
 
 /** What [verifier] says of [chain]; one that throws has not said that it trusts the server. */
@@ -231,7 +261,7 @@ private suspend fun readChain(
  * of the check is handed must not hold [this] chain's pooled runs: a slice of a pooled buffer keeps its run out of the
  * pool until the slice is freed, and a verifier is never asked to free what it was lent.
  */
-private fun PlatformBuffer.managedCopy(): PlatformBuffer {
+internal fun PlatformBuffer.managedCopy(): PlatformBuffer {
     val copy = BufferFactory.managed().allocate(remaining().bytes)
     copyRemainingTo(copy)
     copy.resetForRead()

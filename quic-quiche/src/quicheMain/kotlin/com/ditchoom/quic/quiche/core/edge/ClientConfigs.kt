@@ -6,14 +6,15 @@ import com.ditchoom.quic.Grease
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
+import com.ditchoom.quic.quiche.CheckInHandshake
 import com.ditchoom.quic.quiche.MultipathId
 import com.ditchoom.quic.quiche.QuicConfigCalls
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.ReceiveCeiling
+import com.ditchoom.quic.quiche.checkInHandshake
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
-import com.ditchoom.quic.quiche.loadTrustAnchors
-import com.ditchoom.quic.quiche.namedAnchors
+import com.ditchoom.quic.quiche.giveCheck
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -61,12 +62,12 @@ internal data class ConfigCall(
 
 /**
  * Everything a client's quiche config is built from, as a value: the config calls the options make, the protocols
- * offered, the pinned trust anchors and the initial RTT. Connects with equal plans on one api share one config.
+ * offered, the check of the server that is made in the handshake and the initial RTT. Connects with equal plans on one api share one config.
  */
 internal data class ClientConfigPlan(
     val calls: List<ConfigCall>,
     val alpn: List<ApplicationProtocol>,
-    val pinnedCas: List<String>,
+    val check: CheckInHandshake,
     val initialRttNanos: Long,
 )
 
@@ -78,7 +79,7 @@ internal fun clientConfigPlan(
 ): ClientConfigPlan {
     val recording = RecordedCalls()
     applyClientOptions(options.forQuiche(), recording, ceiling)
-    return ClientConfigPlan(recording.calls(), offeredAlpn(options), namedAnchors(options), handshake.priorNanos())
+    return ClientConfigPlan(recording.calls(), offeredAlpn(options), checkInHandshake(options), handshake.priorNanos())
 }
 
 /** A new client config from [options] and [handshake]; freed again if a step fails. */
@@ -94,7 +95,7 @@ internal fun buildClientConfig(
         encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
         applyClientOptions(options.forQuiche(), ApiQuicConfigCalls(api, config), ceiling)
         handshake.applyTo(api, config)
-        loadTrustAnchors(api, config, options, factory)
+        giveCheck(api, config, checkInHandshake(options), factory)
         config
     }.onFailure { api.configFree(config) }.getOrThrow()
 }

@@ -3395,15 +3395,6 @@ public final class com/ditchoom/transport/TlsFault$NotATlsWireVersion : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/TlsFault$NotBuiltYet : com/ditchoom/transport/TlsFault {
-	public static final field INSTANCE Lcom/ditchoom/transport/TlsFault$NotBuiltYet;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getDescription ()Ljava/lang/String;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/transport/TlsFault$Platform : com/ditchoom/transport/TlsFault {
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -4388,6 +4379,7 @@ public final class com/ditchoom/transport/tls/CertificateCheck$VerifiersOnly$Com
 
 public final class com/ditchoom/transport/tls/CertificateDerKt {
 	public static final fun parsePinnedLeafFieldsDer (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/transport/tls/X509PinFields;
+	public static final fun publicKeysIn (Ljava/util/List;)Ljava/util/List;
 }
 
 public final class com/ditchoom/transport/tls/CertificateHash {
@@ -4405,6 +4397,10 @@ public final class com/ditchoom/transport/tls/CertificateHash$Companion {
 
 public abstract interface class com/ditchoom/transport/tls/ChainJudge {
 	public abstract fun judge (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/tls/ChainJudgeKt {
+	public static final fun eitherTrusts (Lcom/ditchoom/transport/tls/ChainJudge;Lcom/ditchoom/transport/tls/ChainJudge;)Lcom/ditchoom/transport/tls/ChainJudge;
 }
 
 public final class com/ditchoom/transport/tls/CheckedPathKt {
@@ -4490,6 +4486,7 @@ public final class com/ditchoom/transport/tls/InvalidApplicationProtocolExceptio
 
 public final class com/ditchoom/transport/tls/KeyPin {
 	public static final field Companion Lcom/ditchoom/transport/tls/KeyPin$Companion;
+	public final fun digest ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -4823,7 +4820,9 @@ public final class com/ditchoom/transport/tls/TlsVersion$Companion {
 public final class com/ditchoom/transport/tls/TrustManagerJudgeKt {
 	public static final field CHECK_THREADS I
 	public static final fun defaultTrustManagers ()[Ljavax/net/ssl/TrustManager;
-	public static final fun trustManagerJudge (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/tls/ChainJudge;
+	public static final fun trustManagerJudge (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/tls/ChainJudge;
+	public static synthetic fun trustManagerJudge$default (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/tls/ChainJudge;
+	public static final fun trustManagersOver (Ljava/util/List;)[Ljavax/net/ssl/TrustManager;
 }
 
 public abstract interface class com/ditchoom/transport/tls/TrustedRoots {

@@ -3657,17 +3657,6 @@ sealed interface com.ditchoom.transport/TlsFault : com.ditchoom.transport/Transp
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.ApplicationProtocolUnrecognised.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.ApplicationProtocolUnrecognised.toString|toString(){}[0]
     }
-
-    final object NotBuiltYet : com.ditchoom.transport/TlsFault { // com.ditchoom.transport/TlsFault.NotBuiltYet|null[0]
-        final val description // com.ditchoom.transport/TlsFault.NotBuiltYet.description|{}description[0]
-            final fun <get-description>(): kotlin/String // com.ditchoom.transport/TlsFault.NotBuiltYet.description.<get-description>|<get-description>(){}[0]
-        final val kind // com.ditchoom.transport/TlsFault.NotBuiltYet.kind|{}kind[0]
-            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/TlsFault.NotBuiltYet.kind.<get-kind>|<get-kind>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsFault.NotBuiltYet.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsFault.NotBuiltYet.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/TlsFault.NotBuiltYet.toString|toString(){}[0]
-    }
 }
 
 sealed interface com.ditchoom.transport/TransportFailure : com.ditchoom.outcome/Failure { // com.ditchoom.transport/TransportFailure|null[0]
@@ -4654,6 +4643,7 @@ final class com.ditchoom.transport.tls/InvalidApplicationProtocolException : kot
 }
 
 final class com.ditchoom.transport.tls/KeyPin { // com.ditchoom.transport.tls/KeyPin|null[0]
+    final fun digest(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport.tls/KeyPin.digest|digest(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/KeyPin.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/KeyPin.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport.tls/KeyPin.toString|toString(){}[0]
@@ -5908,7 +5898,9 @@ final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/on(com
 final fun (com.ditchoom.transport/TransportFailure.Closed.NetworkLost).com.ditchoom.transport/asEnd(): com.ditchoom.outcome/End.Lost // com.ditchoom.transport/asEnd|asEnd@com.ditchoom.transport.TransportFailure.Closed.NetworkLost(){}[0]
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
 final fun com.ditchoom.transport.tls/checkServerCertificatePinConstraints(com.ditchoom.transport.tls/X509PinFields, kotlin.time/Instant): com.ditchoom.transport/CertificateHashPinningFailure? // com.ditchoom.transport.tls/checkServerCertificatePinConstraints|checkServerCertificatePinConstraints(com.ditchoom.transport.tls.X509PinFields;kotlin.time.Instant){}[0]
+final fun com.ditchoom.transport.tls/eitherTrusts(com.ditchoom.transport.tls/ChainJudge, com.ditchoom.transport.tls/ChainJudge): com.ditchoom.transport.tls/ChainJudge // com.ditchoom.transport.tls/eitherTrusts|eitherTrusts(com.ditchoom.transport.tls.ChainJudge;com.ditchoom.transport.tls.ChainJudge){}[0]
 final fun com.ditchoom.transport.tls/parsePinnedLeafFieldsDer(com.ditchoom.buffer/ReadBuffer): com.ditchoom.transport.tls/X509PinFields? // com.ditchoom.transport.tls/parsePinnedLeafFieldsDer|parsePinnedLeafFieldsDer(com.ditchoom.buffer.ReadBuffer){}[0]
+final fun com.ditchoom.transport.tls/publicKeysIn(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.transport.tls/publicKeysIn|publicKeysIn(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
 final fun com.ditchoom.transport/NotBound(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportFailure): com.ditchoom.transport/NotBound // com.ditchoom.transport/NotBound|NotBound(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportFailure){}[0]
 final fun com.ditchoom.transport/NotOpened(com.ditchoom.transport/TransportFailure, com.ditchoom.address/Dialed): com.ditchoom.transport/NotOpened // com.ditchoom.transport/NotOpened|NotOpened(com.ditchoom.transport.TransportFailure;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
@@ -5956,6 +5948,9 @@ final class com.ditchoom.transport.tls/TwoPartyHold { // com.ditchoom.transport.
 // Targets: [apple]
 final val com.ditchoom.transport.tls/appleSystemJudge // com.ditchoom.transport.tls/appleSystemJudge|{}appleSystemJudge[0]
     final fun <get-appleSystemJudge>(): com.ditchoom.transport.tls/ChainJudge // com.ditchoom.transport.tls/appleSystemJudge.<get-appleSystemJudge>|<get-appleSystemJudge>(){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.transport.tls/appleJudge(kotlin.collections/List<kotlin/String>, com.ditchoom.transport.tls/HostnameCheck): com.ditchoom.transport.tls/ChainJudge // com.ditchoom.transport.tls/appleJudge|appleJudge(kotlin.collections.List<kotlin.String>;com.ditchoom.transport.tls.HostnameCheck){}[0]
 
 // Targets: [apple]
 final suspend fun com.ditchoom.transport.tls/evaluateWithSecTrust(kotlin/String, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> = ...): com.ditchoom.transport.tls/SystemTrustVerdict // com.ditchoom.transport.tls/evaluateWithSecTrust|evaluateWithSecTrust(kotlin.String;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]

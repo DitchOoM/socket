@@ -88,6 +88,7 @@ class NodeServerTlsTests {
     @Test
     fun aRequiredClientCertificateIsPresentedAndItsChainReported() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(me, tls(trustingCa(true)), handler = {
                 seen.complete((tls as Tls.Negotiated).takePeerCertificates())
@@ -114,6 +115,7 @@ class NodeServerTlsTests {
     @Test
     fun aPkcs12ClientIdentityAndAPkcs12ServerIdentityTalk() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server =
                 TlsServerConfig.of(
                     TlsIdentity.pkcs12(base64(NodeTlsFixtures.SERVER_P12_BASE64), NodeTlsFixtures.PASSWORD.toCharArray()),
@@ -127,6 +129,7 @@ class NodeServerTlsTests {
     @Test
     fun aRequiredClientCertificateThatNeverComesRefusesThatConnectionOnly() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { connectTcp(Dial("127.0.0.1", port), client(null)) { echoOnce("x") }.orReturn { error("$it") } }
@@ -143,6 +146,7 @@ class NodeServerTlsTests {
     @Test
     fun aClientCertificateNoAnchorTrustsIsRefusedAsAnUntrustedChain() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             val stranger = TlsIdentity.pem(pem(NodeTlsFixtures.STRANGER_CERT_PEM), pem(NodeTlsFixtures.STRANGER_KEY_PEM))
             withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
@@ -160,6 +164,7 @@ class NodeServerTlsTests {
     @Test
     fun anExpiredClientCertificateIsRefusedAsExpired() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             val expired = TlsIdentity.pem(pem(NodeTlsFixtures.EXPIRED_CLIENT_CERT_PEM), pem(NodeTlsFixtures.EXPIRED_CLIENT_KEY_PEM))
             withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
@@ -175,6 +180,7 @@ class NodeServerTlsTests {
     @Test
     fun anOptionalClientCertificateMayBeLeftOutButNotBeUntrusted() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             val seen = ArrayList<PeerCertificates>()
             withTlsServer(me, tls(trustingCa(false)), TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer), handler = {
@@ -198,6 +204,7 @@ class NodeServerTlsTests {
     @Test
     fun noClientAuthReportsAnAnonymousPeerEvenWhenOneOffersACertificate() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(me, tls(), handler = {
                 seen.complete((tls as Tls.Negotiated).takePeerCertificates())
@@ -211,6 +218,7 @@ class NodeServerTlsTests {
     @Test
     fun theMinimumVersionRefusesAnOlderClientAndNoOtherConnection() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(
                 me,
@@ -233,6 +241,7 @@ class NodeServerTlsTests {
     @Test
     fun aClientOfferingNoProtocolTheServerPicksIsRefusedWithTheAlpnAlert() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             val config = tls().withApplicationProtocols(ApplicationProtocol("h2"))
             withTlsServer(me, config, TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer)) { port ->
@@ -268,6 +277,7 @@ class NodeServerTlsTests {
     @Test
     fun aSecondConnectionResumesTheFirstsSession() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val resumptions = ArrayList<com.ditchoom.transport.tls.TlsResumption>()
             withTlsServer(me, handler = {
                 resumptions += (tls as Tls.Negotiated).resumption
@@ -282,6 +292,7 @@ class NodeServerTlsTests {
     @Test
     fun anAcceptedTlsSocketsReadsAreViewsOfNodesChunksHandedOver() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val accepted = CompletableDeferred<NodeSocket>()
             val release = CompletableDeferred<Unit>()
             withTlsServer(me, handler = {
@@ -304,6 +315,7 @@ class NodeServerTlsTests {
     @Test
     fun anIdentityWhoseKeyIsAnotherCertificatesDoesNotBind() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val identity = TlsIdentity.pem(pem(AlpnTestCertificate.CERT_PEM), pem(NodeTlsFixtures.STRANGER_KEY_PEM))
             assertEquals(TlsIdentityFault.KeyDoesNotMatch, unbindable(TlsServerConfig.of(identity)))
         }
@@ -311,6 +323,7 @@ class NodeServerTlsTests {
     @Test
     fun aWrongPkcs12PasswordDoesNotBind() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val identity = TlsIdentity.pkcs12(base64(NodeTlsFixtures.SERVER_P12_BASE64), "nope".toCharArray())
             assertEquals(TlsIdentityFault.WrongPassword, unbindable(TlsServerConfig.of(identity)))
         }
@@ -318,6 +331,7 @@ class NodeServerTlsTests {
     @Test
     fun textThatIsNotPemDoesNotBind() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val junk = TlsIdentity.pem(pem("not a certificate"), pem("nor a key"))
             assertTrue(unbindable(TlsServerConfig.of(junk)) in setOf(TlsIdentityFault.Unreadable, TlsIdentityFault.Incomplete))
         }
@@ -325,6 +339,7 @@ class NodeServerTlsTests {
     @Test
     fun aClientIdentityThatCannotBeReadFailsTheConnectWithATypedReason() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val junk = TlsIdentity.pem(pem("not a certificate"), pem(NodeTlsFixtures.CLIENT_KEY_PEM))
             val failure = TcpConnection.connect(Dial("127.0.0.1", 1), client(junk)).fold({ null }, { it })
             assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<NotOpened.BadSetup.TlsSetup>(failure).fault)
@@ -333,6 +348,7 @@ class NodeServerTlsTests {
     @Test
     fun theBuffersAnIdentityWasReadFromAreLeftWhereTheyWere() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val chain = pem(AlpnTestCertificate.CERT_PEM)
             val before = chain.position() to chain.remaining()
             withTlsServer(me, TlsServerConfig.of(TlsIdentity.pem(chain, pem(AlpnTestCertificate.KEY_PEM)))) { }

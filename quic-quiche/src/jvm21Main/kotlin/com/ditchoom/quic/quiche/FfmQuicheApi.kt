@@ -167,6 +167,23 @@ internal class FfmQuicheApi private constructor(
         ConfigCalls.hVerifyPeer.invokeExact(config.handle, v)
     }
 
+    override fun configTrustOwnRoots(
+        config: QuicheConfig,
+        pemAddr: Long,
+        pemLen: Int,
+    ): Int = ConfigCalls.hTrustOwnRoots.invokeExact(config.handle, pemAddr, pemLen.toLong()) as Int
+
+    override fun configPinPeerKeys(
+        config: QuicheConfig,
+        hashesAddr: Long,
+        count: Int,
+        ownCertificateAlone: Boolean,
+    ): Boolean = ConfigCalls.hPinPeerKeys.invokeExact(config.handle, hashesAddr, count.toLong(), ownCertificateAlone) as Boolean
+
+    override fun configSkipServerName(config: QuicheConfig) {
+        ConfigCalls.hSkipServerName.invokeExact(config.handle)
+    }
+
     override fun configRequireClientCert(config: QuicheConfig): Boolean {
         val requireCert = ConfigCalls.hRequireClientCert
         if (requireCert.isEmpty) return false
@@ -466,6 +483,12 @@ internal class FfmQuicheApi private constructor(
             }
             len
         }
+
+    override fun connPeerRefusal(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+    ): Int = (ConnCalls.hPeerRefusal.invokeExact(conn.handle, buf, bufLen.toLong()) as Long).toInt()
 
     override fun connPeerCertChainAt(
         conn: QuicheConn,

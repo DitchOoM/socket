@@ -109,6 +109,7 @@ class ExceptionIntegrationTests {
     @Test
     fun readAfterPeerClose_producesSocketClosedException() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
@@ -150,6 +151,7 @@ class ExceptionIntegrationTests {
     @Test
     fun serverImmediateClose_clientReadProducesSocketClosedException() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)

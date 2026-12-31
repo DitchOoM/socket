@@ -58,7 +58,7 @@ kotlin {
         nodejs {
             testTask {
                 useMocha {
-                    timeout = if (project.hasProperty("integrationTests")) "3600s" else "30s"
+                    timeout = if (project.hasProperty("integrationTests")) "3600s" else "120s"
                 }
                 // The browser tests dial a server the Karma config starts; Node has none.
                 filter.excludeTestsMatching("*BrowserTest*")

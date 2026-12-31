@@ -63,6 +63,9 @@ internal fun currentThreadName(): String = Worker.current.name
 /** A new, empty directory, as an absolute path. */
 internal fun scratchDirectory(tag: String): String = NativeTestFiles.newDirectory(tag)
 
+/** Removes what [scratchDirectory] made, with its files. */
+internal fun removeScratchDirectory(dir: String) = NativeTestFiles.removeDirectory(dir)
+
 /** Every regular file directly in [dir], by name, with its text. */
 internal fun filesByName(dir: String): Map<String, String> = NativeTestFiles.filesIn(dir)
 

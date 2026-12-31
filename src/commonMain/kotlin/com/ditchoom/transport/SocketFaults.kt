@@ -355,18 +355,6 @@ sealed interface TlsFault : TransportFailure.Tls {
         override fun toString(): String = "Failure/Socket/Tls/ServerNameNotTaken(name=$name)"
     }
 
-    /**
-     * This platform's TLS cannot make the [CertificateCheck][com.ditchoom.transport.tls.CertificateCheck] that was asked for, because its engine
-     * does not have it yet: nothing was resolved or dialled. It exists only while the engines are being built; no release has it.
-     */
-    @InternalSocketApi
-    data object NotBuiltYet : TlsFault {
-        override val description: String get() = "The TLS of this platform cannot make this certificate check yet"
-        override val kind: FailureKind get() = FailureKind.wrongCall
-
-        override fun toString(): String = "Failure/Socket/Tls/NotBuiltYet"
-    }
-
     /** The TLS stack failed and said [detail]. */
     @Value
     class Platform(

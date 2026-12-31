@@ -9,6 +9,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
+import com.ditchoom.quic.quiche.RefusedInHandshake
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.KeptTicket
@@ -42,6 +43,8 @@ internal class ClientWiring(
     /** The connection's session: its first source id, which names its qlog and key log. */
     val session: QuicSessionId,
     val options: QuicClientOptions,
+    /** What the connection says of a server that its handshake refuses. */
+    val refused: RefusedInHandshake,
     val memory: EdgeMemory,
     val running: RunningLoop,
     val socket: StackSocket,

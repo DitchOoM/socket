@@ -60,21 +60,14 @@ suspend fun fetch(owner: ConnectionScope) {
 
 ## Which servers it trusts
 
-Set a client certificate with `HttpSettings.withTls`, for every origin or for one. The same setting says how to check the server.
-Both `withHttp3` and `withHttp3Only` throw `HttpSettingOutOfRange` if their `QuicClientOptions` specify a client identity or a certificate check.
-
-QUIC supports client certificates directly. The HTTP client currently uses TCP for an origin that asks for a client certificate or for
-chain verification without a name check (`HostnameCheck.Skipped`). With `withHttp3Only`, the call fails with `TlsNotPossible`.
-If the TCP attempt also fails with `withHttp3`, `NeitherConnected.http3` gives that same reason.
-
-The other way round, QUIC can be limited to an authority of your own, a pin or a verifier, and TCP cannot. `withHttp3Check` says that, and an origin
-with such a check is reached over HTTP/3 alone:
+`HttpSettings.withTls` says how a server is checked, for every origin or for one, and it holds for HTTP/1.1, HTTP/2 and HTTP/3 alike: an
+authority of your own, a pinned key, a verifier. No network that keeps QUIC back brings the client to a server checked in another way.
 
 ```kotlin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.quic.withHttp3
-import com.ditchoom.http.quic.withHttp3Check
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TrustedRoots
 
@@ -84,10 +77,14 @@ fun settings(
 ): HttpSettings =
     HttpSettings.Default
         .withHttp3(Quiche)
-        .withHttp3Check(internal, CertificateCheck.Required.Default.withRoots(ourAuthority))
+        .withTls(internal, TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withRoots(ourAuthority)))
 ```
 
-`withTls` and `withHttp3Check` are two ways to say one thing: for every origin and for each, the last word is the only one.
+The last word is the only one, for every origin and for each. `withHttp3` and `withHttp3Only` throw `HttpSettingOutOfRange` if their
+`QuicClientOptions` have a check or a client certificate of their own.
+
+A client certificate (`TlsConfig.withClientIdentity`) is shown over TCP only for now, so an origin with one is reached over HTTP/2 or HTTP/1.1.
+With `withHttp3Only` the call fails with `TlsNotPossible`; with `withHttp3`, `NeitherConnected.http3` gives that reason if TCP fails too.
 
 ## Switch it off
 

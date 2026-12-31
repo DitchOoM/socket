@@ -493,6 +493,23 @@ static int ssl_ctx_trust_only(SSL_CTX *ctx, const char *pem, int length) {
     return count;
 }
 
+// Adds the PEM certificates given to the context's store, beside the roots that are in it. Clients are told no issuers: a client whose
+// certificate the system vouches for would hold it back on a list of the app's alone. How many were read.
+static int ssl_ctx_trust_too(SSL_CTX *ctx, const char *pem, int length) {
+    BIO *bio = BIO_new_mem_buf(pem, length);
+    int count = 0;
+    if (bio != NULL) {
+        X509 *cert;
+        while ((cert = PEM_read_bio_X509(bio, NULL, NULL, NULL)) != NULL) {
+            if (X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx), cert) == 1) count++;
+            X509_free(cert);
+        }
+        BIO_free(bio);
+    }
+    ERR_clear_error();
+    return count;
+}
+
 // ALPN, server side: the preference list (wire form: length-prefixed names, most preferred first) the context picks from.
 typedef struct { unsigned length; unsigned char *wire; } alpn_preference;
 

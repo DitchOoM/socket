@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.TransportException
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -21,20 +24,12 @@ class WasmJsSocketSmokeTests {
     }
 
     @Test
-    fun clientSocketAllocate_throwsUnsupportedOnWasm() {
-        val ex = assertFailsWith<UnsupportedOperationException> { TcpConnection.allocate() }
-        assertTrue(
-            ex.message?.contains("not supported in WASM") == true,
-            "expected the documented WASM message, got: ${ex.message}",
-        )
+    fun clientSocketAllocate_saysThatThereAreNoSockets() {
+        assertEquals<Any>(IoFault.NoSockets, assertFailsWith<TransportException> { TcpConnection.allocate() }.failure)
     }
 
     @Test
-    fun serverSocketAllocate_throwsUnsupportedOnWasm() {
-        val ex = assertFailsWith<UnsupportedOperationException> { PlatformTcpListener.allocate() }
-        assertTrue(
-            ex.message?.contains("not supported in WASM") == true,
-            "expected the documented WASM message, got: ${ex.message}",
-        )
+    fun serverSocketAllocate_saysThatThereAreNoSockets() {
+        assertEquals<Any>(IoFault.NoSockets, assertFailsWith<TransportException> { PlatformTcpListener.allocate() }.failure)
     }
 }

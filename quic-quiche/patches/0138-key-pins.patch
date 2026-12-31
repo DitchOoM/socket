@@ -1,0 +1,418 @@
+Patch:  key-pins
+For:    A pin of a public key, beside the chain or in its place.
+Proof:  cargo test -p quiche --lib: tls::peer_check::tests; QuicCertificateTableTests
+Kind:   our need: KeyPins and CertificateCheck.PinnedKey
+Order:  after 0137-name-not-looked-at.patch
+
+Details:
+
+  Beside a chain, the keys that count are those of the path X509_verify_cert has just verified (X509_STORE_CTX_get0_chain), from the server's own to
+  the root's. RFC 7469 section 2.6 demands it: a false server can send a copy of the pinned certificate along. In place of a chain, only the key of
+  the server's own certificate counts, and nothing else is looked at. A refusal is `bad_certificate` (42).
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -264,6 +264,25 @@ pub extern "C" fn quiche_config_require_client_cert(config: &mut Config) -> bool
+     config.tls_ctx.require_client_cert()
+ }
+ 
++// socket-key-pins: `count` SHA-256 hashes of public keys, 32 bytes each, one of which has to be the peer's: on the path that was verified, or
++// of its own certificate alone, with no chain, name or date looked at. False when there is none, and then no peer is accepted.
++#[no_mangle]
++pub extern "C" fn quiche_config_pin_peer_keys(
++    config: &mut Config, hashes: *const u8, count: size_t,
++    own_certificate_alone: bool,
++) -> bool {
++    let hashes: Vec<[u8; 32]> = unsafe { given(hashes, count * 32) }
++        .chunks_exact(32)
++        .filter_map(|hash| hash.try_into().ok())
++        .collect();
++    let scope = if own_certificate_alone {
++        tls::PinScope::OwnCertificateAlone
++    } else {
++        tls::PinScope::VerifiedPath
++    };
++    config.pin_peer_keys(&hashes, scope)
++}
++
+ // socket-name-not-looked-at: the server's certificate may be for any name; the name dialled is still sent.
+ #[no_mangle]
+ pub extern "C" fn quiche_config_skip_server_name(config: &mut Config) {
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -831,6 +831,15 @@ impl Config {
+         self.tls_ctx.set_verify(verify);
+     }
+ 
++    /// socket-key-pins: a verified peer has to have one of `hashes`, each the
++    /// SHA-256 of a public key (SubjectPublicKeyInfo), where `scope` says. False
++    /// when there is none: no peer is accepted then.
++    pub fn pin_peer_keys(
++        &mut self, hashes: &[[u8; 32]], scope: tls::PinScope,
++    ) -> bool {
++        self.tls_ctx.pin_peer_keys(hashes, scope)
++    }
++
+     /// socket-name-not-looked-at: a client tells the server the name it dials,
+     /// and takes a certificate for any name. The rest of the check stays.
+     pub fn skip_server_name(&mut self) {
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -483,6 +483,13 @@ impl Context {
+         };
+     }
+ 
++    /// socket-key-pins: one of the peer's keys has to be of `hashes`.
++    pub fn pin_peer_keys(
++        &mut self, hashes: &[KeyHash], scope: PinScope,
++    ) -> bool {
++        self.1.set_pins(hashes, scope)
++    }
++
+     /// socket-name-not-looked-at: the peer's certificate need not name it.
+     pub fn skip_name(&mut self) {
+         self.1.skip_name();
+@@ -1568,6 +1575,7 @@ mod boringssl;
+ use boringssl::*;
+ 
+ mod peer_check;
++pub use peer_check::PinScope;
+ use peer_check::*;
+ 
+ // socket-common-name-is-no-name
+diff --git a/quiche/src/tls/peer_check.rs b/quiche/src/tls/peer_check.rs
+--- a/quiche/src/tls/peer_check.rs
++++ b/quiche/src/tls/peer_check.rs
+@@ -15,8 +15,30 @@ const X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT: c_int = 18;
+ const X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN: c_int = 19;
+ const X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY: c_int = 20;
+ const X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE: c_int = 21;
++const X509_V_ERR_CERT_REJECTED: c_int = 28;
+ const X509_V_ERR_APPLICATION_VERIFICATION: c_int = 50;
+ 
++/// The SHA-256 of a public key, as a certificate has it (SubjectPublicKeyInfo).
++pub(super) type KeyHash = [u8; 32];
++
++/// What refuses a peer.
++enum Refusal {
++    /// Its chain, with BoringSSL's `X509_V_ERR_*`.
++    Chain(c_int),
++    /// None of the keys that count is pinned.
++    Key,
++}
++
++impl Refusal {
++    /// What the alert to the peer is made of.
++    fn code(&self) -> c_int {
++        match self {
++            Refusal::Chain(code) => *code,
++            Refusal::Key => X509_V_ERR_CERT_REJECTED,
++        }
++    }
++}
++
+ /// Where a connection's SSL has the [`PeerCheck`] of its [`Handshake`].
+ pub(super) static PEER_CHECK_INDEX: LazyLock<c_int> =
+     LazyLock::new(|| unsafe {
+@@ -30,6 +52,52 @@ pub(super) struct PeerCheck {
+     roots: Option<Arc<OwnRoots>>,
+     /// Whether the certificate has to name the server.
+     name: NameRule,
++    pins: Option<Arc<Pins>>,
++}
++
++/// Which keys of a peer a pin may be of.
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub enum PinScope {
++    /// Those on the path that was verified, from the peer's own to the root's. A
++    /// certificate that the peer sent and that is not on it does not count.
++    VerifiedPath,
++    /// That of the peer's own certificate. Nothing else of it is looked at: no
++    /// chain, no name, no date.
++    OwnCertificateAlone,
++}
++
++/// One of `hashes` has to be a key of the peer's.
++struct Pins {
++    hashes: Vec<KeyHash>,
++    scope: PinScope,
++}
++
++impl Pins {
++    fn judge(
++        &self, certs: impl Iterator<Item = *mut X509>,
++    ) -> std::result::Result<(), Refusal> {
++        let keys: Vec<KeyHash> = certs.filter_map(key_hash).collect();
++        if keys.iter().any(|key| self.hashes.contains(key)) {
++            Ok(())
++        } else {
++            Err(Refusal::Key)
++        }
++    }
++}
++
++/// None when the key cannot be told: it is then nobody's.
++fn key_hash(cert: *mut X509) -> Option<KeyHash> {
++    let mut der = ptr::null_mut();
++    let mut hash = KeyHash::default();
++    unsafe {
++        let len = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(cert), &mut der);
++        if len > 0 {
++            SHA256(der, len as usize, hash.as_mut_ptr());
++        }
++        OPENSSL_free(der as *mut c_void);
++        ERR_clear_error();
++        (len > 0).then_some(hash)
++    }
+ }
+ 
+ #[derive(Clone, Copy, Default, PartialEq, Eq)]
+@@ -40,6 +108,12 @@ enum NameRule {
+     NotLookedAt,
+ }
+ 
++#[allow(non_camel_case_types)]
++#[repr(transparent)]
++struct X509_PUBKEY {
++    _unused: c_void,
++}
++
+ /// Certificates that the application named as authorities.
+ struct OwnRoots(NonNull<X509_STORE>);
+ 
+@@ -83,12 +157,15 @@ impl OwnRoots {
+ 
+     /// Judges the chain of `asked` by these roots alone, with everything else
+     /// that `asked` is held to: the purpose, the name, the time.
+-    fn judge(&self, asked: *mut X509_STORE_CTX) -> c_int {
++    fn judge(
++        &self, asked: *mut X509_STORE_CTX, pins: Option<&Pins>,
++    ) -> std::result::Result<(), Refusal> {
++        const FAILED: Refusal =
++            Refusal::Chain(X509_V_ERR_APPLICATION_VERIFICATION);
+         unsafe {
+-            let Some(own) = NonNull::new(X509_STORE_CTX_new()).map(StoreCtx)
+-            else {
+-                return X509_V_ERR_APPLICATION_VERIFICATION;
+-            };
++            let own = NonNull::new(X509_STORE_CTX_new())
++                .map(StoreCtx)
++                .ok_or(FAILED)?;
+             let ctx = own.0.as_ptr();
+             if X509_STORE_CTX_init(
+                 ctx,
+@@ -101,23 +178,30 @@ impl OwnRoots {
+                     X509_STORE_CTX_get0_param(asked),
+                 ) != 1
+             {
+-                return X509_V_ERR_APPLICATION_VERIFICATION;
++                return Err(FAILED);
+             }
+             X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_PARTIAL_CHAIN);
+-            verified(ctx)
++            verified(ctx, pins)
+         }
+     }
+ }
+ 
+-/// `X509_V_OK`, or why the chain of `ctx` leads to none of its roots.
+-fn verified(ctx: *mut X509_STORE_CTX) -> c_int {
+-    if unsafe { X509_verify_cert(ctx) } == 1 {
+-        return X509_V_OK;
++/// The chain of `ctx` leads to one of its roots, and the path has one of `pins`.
++fn verified(
++    ctx: *mut X509_STORE_CTX, pins: Option<&Pins>,
++) -> std::result::Result<(), Refusal> {
++    if unsafe { X509_verify_cert(ctx) } != 1 {
++        return match unsafe { X509_STORE_CTX_get_error(ctx) } {
++            // It failed without a reason.
++            X509_V_OK =>
++                Err(Refusal::Chain(X509_V_ERR_APPLICATION_VERIFICATION)),
++            code => Err(Refusal::Chain(code)),
++        };
+     }
+-    match unsafe { X509_STORE_CTX_get_error(ctx) } {
+-        // It failed without a reason.
+-        X509_V_OK => X509_V_ERR_APPLICATION_VERIFICATION,
+-        code => code,
++    let Some(pins) = pins else { return Ok(()) };
++    unsafe {
++        let path = X509_STORE_CTX_get0_chain(ctx);
++        pins.judge((0..sk_num(path)).map(|i| sk_value(path, i) as *mut X509))
+     }
+ }
+ 
+@@ -150,19 +234,39 @@ impl PeerCheck {
+         Ok(())
+     }
+ 
+-    /// `X509_V_OK`, or what refuses the peer's chain. The context's store and
+-    /// the application's are asked one after the other: a certificate of one is
+-    /// no link of a path that ends in the other. When both refuse, the one that
+-    /// knew the root says more.
+-    fn judge(&self, ctx: *mut X509_STORE_CTX) -> c_int {
+-        let first = verified(ctx);
+-        let Some(own) = self.roots.as_ref().filter(|_| first != X509_V_OK)
+-        else {
+-            return first;
++    /// `hashes` in place of any pinned before; false when there is none.
++    pub(super) fn set_pins(&mut self, hashes: &[KeyHash], scope: PinScope) -> bool {
++        self.pins = Some(Arc::new(Pins {
++            hashes: hashes.to_vec(),
++            scope,
++        }));
++        !hashes.is_empty()
++    }
++
++    /// The context's store and the application's are asked one after the other: a
++    /// certificate of one is no link of a path that ends in the other. When both
++    /// refuse, the one that knew the root says more.
++    fn judge(
++        &self, ctx: *mut X509_STORE_CTX,
++    ) -> std::result::Result<(), Refusal> {
++        let pins = self.pins.as_deref();
++        if let Some(pins) =
++            pins.filter(|p| p.scope == PinScope::OwnCertificateAlone)
++        {
++            let own = unsafe { X509_STORE_CTX_get0_cert(ctx) };
++            return pins.judge(std::iter::once(own));
++        }
++        let first = match verified(ctx, pins) {
++            Err(Refusal::Chain(code)) => code,
++            settled => return settled,
++        };
++        let Some(own) = &self.roots else {
++            return Err(Refusal::Chain(first));
+         };
+-        match own.judge(ctx) {
+-            code if code != X509_V_OK && !is_unknown_root(first) => first,
+-            code => code,
++        match own.judge(ctx, pins) {
++            Err(Refusal::Chain(_)) if !is_unknown_root(first) =>
++                Err(Refusal::Chain(first)),
++            settled => settled,
+         }
+     }
+ }
+@@ -180,7 +284,7 @@ pub(super) unsafe extern "C" fn verify_peer(
+     let check =
+         get_ex_data_from_ptr::<PeerCheck>(ssl as *const SSL, *PEER_CHECK_INDEX);
+     let code = match check {
+-        Some(check) => check.judge(ctx),
++        Some(check) => check.judge(ctx).err().map_or(X509_V_OK, |r| r.code()),
+         // Nobody knows what was asked for.
+         None => X509_V_ERR_APPLICATION_VERIFICATION,
+     };
+@@ -206,6 +310,10 @@ extern "C" {
+         ctx: *mut X509_STORE_CTX,
+     ) -> *mut X509_VERIFY_PARAM;
+     fn X509_STORE_CTX_get0_cert(ctx: *mut X509_STORE_CTX) -> *mut X509;
++    fn X509_STORE_CTX_get0_chain(ctx: *mut X509_STORE_CTX) -> *mut STACK_OF;
++    fn X509_get_X509_PUBKEY(x509: *const X509) -> *mut X509_PUBKEY;
++    fn i2d_X509_PUBKEY(key: *const X509_PUBKEY, out: *mut *mut u8) -> c_int;
++    fn SHA256(data: *const u8, len: usize, out: *mut u8) -> *mut u8;
+     fn X509_STORE_CTX_get0_untrusted(ctx: *mut X509_STORE_CTX) -> *mut STACK_OF;
+     fn X509_STORE_CTX_get_error(ctx: *mut X509_STORE_CTX) -> c_int;
+     fn X509_STORE_CTX_set_error(ctx: *mut X509_STORE_CTX, code: c_int);
+@@ -235,6 +343,7 @@ mod tests {
+     use boring::x509::X509Name;
+     use boring::x509::X509;
+ 
++    use super::PinScope;
+     use crate::test_utils::Pipe;
+     use crate::Config;
+     use crate::PROTOCOL_VERSION;
+@@ -421,6 +530,89 @@ mod tests {
+         }
+     }
+ 
++    fn key_of(party: &Party) -> super::KeyHash {
++        let der = party.key.public_key_to_der().unwrap();
++        boring::hash::hash(MessageDigest::sha256(), &der)
++            .unwrap()
++            .as_ref()
++            .try_into()
++            .unwrap()
++    }
++
++    /// A pin may be of the server's own key, of one between, or of the root's.
++    /// The store's roots and the application's alike.
++    #[test]
++    fn a_pin_is_of_any_key_on_the_path() {
++        let root = party("root", None, None);
++        let middle = party("middle", None, Some(&root));
++        let own = party("server", Some(DIALED), Some(&middle));
++        let other = party("server", Some(DIALED), Some(&middle));
++        for ours in [false, true] {
++            for pinned in [&own, &middle, &root, &other] {
++                let in_store = [&root];
++                let mut config = client(&in_store[usize::from(ours)..]);
++                if ours {
++                    config.trust_own_roots(&pem(&[&root])).unwrap();
++                }
++                assert!(config
++                    .pin_peer_keys(&[key_of(pinned)], PinScope::VerifiedPath));
++                assert_eq!(
++                    accepts(&mut config, &own, &[&middle]),
++                    !std::ptr::eq(pinned, &other)
++                );
++            }
++        }
++    }
++
++    #[test]
++    fn a_pinned_certificate_that_is_only_sent_does_not_count() {
++        let root = party("root", None, None);
++        let pinned = party("server", Some(DIALED), Some(&root));
++        let own = party("server", Some(DIALED), Some(&root));
++        let mut config = client(&[&root]);
++        config.pin_peer_keys(&[key_of(&pinned)], PinScope::VerifiedPath);
++        assert!(accepts(&mut config, &pinned, &[]));
++        assert!(!accepts(&mut config, &own, &[&pinned]));
++        // Nor does it where the key alone decides.
++        let mut alone = client(&[&root]);
++        alone.pin_peer_keys(&[key_of(&pinned)], PinScope::OwnCertificateAlone);
++        assert!(!accepts(&mut alone, &own, &[&pinned]));
++    }
++
++    #[test]
++    fn a_pin_is_beside_the_chain_and_not_in_its_place() {
++        let root = party("root", None, None);
++        let own = party("server", Some(DIALED), Some(&root));
++        let mut config = client(&[]);
++        config.pin_peer_keys(&[key_of(&own)], PinScope::VerifiedPath);
++        assert!(!accepts(&mut config, &own, &[&root]));
++        let mut config = client(&[&root]);
++        config.pin_peer_keys(&[key_of(&root)], PinScope::VerifiedPath);
++        let other = party("server", Some("other.test"), Some(&root));
++        assert!(!accepts(&mut config, &other, &[]));
++    }
++
++    #[test]
++    fn the_servers_own_key_alone_needs_no_chain_and_no_name() {
++        let own = party("device", None, None);
++        let mut config = client(&[]);
++        config.pin_peer_keys(&[key_of(&own)], PinScope::OwnCertificateAlone);
++        assert!(accepts(&mut config, &own, &[]));
++        assert!(!accepts(&mut config, &party("device", None, None), &[]));
++        // An authority's key is not the server's.
++        let served = party("server", Some(DIALED), Some(&own));
++        assert!(!accepts(&mut config, &served, &[&own]));
++    }
++
++    #[test]
++    fn no_pin_at_all_accepts_nobody() {
++        let root = party("root", None, None);
++        let own = party("server", Some(DIALED), Some(&root));
++        let mut config = client(&[&root]);
++        assert!(!config.pin_peer_keys(&[], PinScope::VerifiedPath));
++        assert!(!accepts(&mut config, &own, &[]));
++    }
++
+     #[test]
+     fn roots_that_cannot_be_read_are_a_fault() {
+         let ours = pem(&[&party("ours", None, None)]);

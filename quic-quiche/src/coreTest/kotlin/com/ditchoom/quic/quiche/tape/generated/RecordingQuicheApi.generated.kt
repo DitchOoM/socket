@@ -1230,6 +1230,23 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connPeerRefusal(conn: QuicheConn, buf: Long, bufLen: Int): Int {
+        tape.open(TapeOp.connPeerRefusal)
+        tape.arg(conn.handle)
+        tape.arg(buf)
+        tape.arg(bufLen.toLong())
+        var threw = true
+        try {
+            val r = inner.connPeerRefusal(conn, buf, bufLen)
+            tape.segment(SegmentKind.OUT, 1, buf, (if (r > 0) minOf(r, bufLen) else 0))
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connPeerCertChainAt(conn: QuicheConn, index: Int, buf: Long, bufLen: Int): Int {
         tape.open(TapeOp.connPeerCertChainAt)
         tape.arg(conn.handle)
@@ -1989,6 +2006,51 @@ internal class RecordingQuicheApi(
             tape.answer(r)
             threw = false
             return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun configTrustOwnRoots(config: QuicheConfig, pemAddr: Long, pemLen: Int): Int {
+        tape.open(TapeOp.configTrustOwnRoots)
+        tape.arg(config.handle)
+        tape.arg(pemAddr)
+        tape.arg(pemLen.toLong())
+        var threw = true
+        try {
+            val r = inner.configTrustOwnRoots(config, pemAddr, pemLen)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun configPinPeerKeys(config: QuicheConfig, hashesAddr: Long, count: Int, ownCertificateAlone: Boolean): Boolean {
+        tape.open(TapeOp.configPinPeerKeys)
+        tape.arg(config.handle)
+        tape.arg(hashesAddr)
+        tape.arg(count.toLong())
+        tape.arg(if (ownCertificateAlone) 1L else 0L)
+        var threw = true
+        try {
+            val r = inner.configPinPeerKeys(config, hashesAddr, count, ownCertificateAlone)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun configSkipServerName(config: QuicheConfig): Unit {
+        tape.open(TapeOp.configSkipServerName)
+        tape.arg(config.handle)
+        var threw = true
+        try {
+            inner.configSkipServerName(config)
+            threw = false
         } finally {
             tape.close(threw)
         }

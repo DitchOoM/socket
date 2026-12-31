@@ -2,9 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.InternalSocketApi
@@ -21,26 +18,29 @@ import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
+import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import com.ditchoom.transport.tls.TrustedRoots
 import kotlin.time.Duration
+import kotlin.time.Instant
 
 /** What a Node `tls.Server` needs from a [TlsServerConfig], and what it reports about a connection that finished or failed its handshake. */
 internal object NodeServerTls {
     /**
      * The options of `tls.createServer`: the identity (read once, here, by Node), the ALPN preference, the minimum version, and
      * the client-certificate policy. A required client certificate is checked by Node itself (`requestCert` and
-     * `rejectUnauthorized`) against the anchors only; an optional one is requested and judged after the handshake
-     * ([refusalAfterHandshake]), because a client without one must still be served. Throws
+     * `rejectUnauthorized`); an optional one is requested and judged after the handshake, because a client without one must still be served.
+     * What [judge] has to say comes after the handshake for both ([refusalAfterHandshake]). Throws
      * [com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable] for an identity Node cannot use.
      */
     fun options(
         config: TlsServerConfig,
         handshakeTimeout: Duration,
+        judge: ClientJudge,
     ): dynamic {
         val options: dynamic = js("({})")
-        val roots = trustRoots(config.clientAuth)
+        val roots = trustOf(config.clientAuth)?.let(::trustRoots)
         // The identity is found unusable here, at bind, not at the first connection.
         // tls.Server builds its own context from these options (it takes no `secureContext`): checked once by a context made here.
         NodeIdentity.context(config.identity) { if (roots != null) it.ca = roots }
@@ -48,6 +48,7 @@ internal object NodeServerTls {
         if (roots != null) options.ca = roots
         stateMinimumTlsVersion(options, config.minimumVersion)
         refuseRenegotiation(options)
+        if (judge is ClientJudge.Walk) resumeNothing(options)
         options.allowHalfOpen = true
         // On the raw socket from its accept, so the handshake's own records leave at once too.
         options.noDelay = true
@@ -69,14 +70,14 @@ internal object NodeServerTls {
         return options
     }
 
-    /** The CAs a client's certificate is checked against: the authorities the config names, this process's, or both. */
-    private fun trustRoots(auth: ClientAuth): Array<String>? =
+    private fun trustOf(auth: ClientAuth): TrustedRoots? =
         when (auth) {
             ClientAuth.None -> null
-            is ClientAuth.Optional -> trustRoots(auth.trust)
-            is ClientAuth.Required -> trustRoots(auth.trust)
+            is ClientAuth.Optional -> auth.trust
+            is ClientAuth.Required -> auth.trust
         }
 
+    /** The CAs a client's certificate is checked against: the authorities the config names, this process's, or both. */
     private fun trustRoots(trust: TrustedRoots): Array<String>? =
         when (trust) {
             TrustedRoots.System -> systemCaCertificates
@@ -84,21 +85,50 @@ internal object NodeServerTls {
             is TrustedRoots.SystemAnd -> (systemCaCertificates ?: tlsRootCertificates()) + trust.certificates
         }
 
+    /** Who decides that a client's certificate leads to an authority that [config] names. Asked at bind, as the identity is. */
+    fun judgeFor(config: TlsServerConfig): ClientJudge {
+        val trust = trustOf(config.clientAuth)
+        if (trust == null || config.identity !is TlsIdentity.Pkcs12) return ClientJudge.Node
+        return ClientJudge.Walk(NodeTrust.Process.listed(trust))
+    }
+
+    /** What the client behind [socket] sent, to be asked once ([sentCertificates]); nothing where the server asked for none. */
+    fun sentBy(
+        socket: Socket,
+        auth: ClientAuth,
+    ): List<NodeCertificate> = if (auth == ClientAuth.None) emptyList() else socket.sentCertificates()
+
     /**
-     * The judgement of a connection whose handshake completed with `rejectUnauthorized` false (an [ClientAuth.Optional] server):
-     * a certificate that was presented and not trusted refuses the connection; none presented is served. Null serves it.
+     * The judgement of a client whose handshake Node completed, by what it [sent]. An [ClientAuth.Optional] server serves one that sent
+     * nothing and refuses one whose certificate is not trusted. Null serves it.
      */
     fun refusalAfterHandshake(
         socket: dynamic,
         auth: ClientAuth,
+        sent: List<NodeCertificate>,
+        judge: ClientJudge,
+        now: Instant,
     ): TransportException? {
-        if (auth !is ClientAuth.Optional) return null
-        if (!presented(socket)) return null
-        if (socket.authorized == true) return null
-        return rejection(socket.authorizationError, null, auth)
+        if (auth == ClientAuth.None) return null
+        if (sent.isEmpty()) return if (auth is ClientAuth.Required) noCertificate() else null
+        if (socket.authorized != true) return rejection(socket.authorizationError, null, auth)
+        return when (judge) {
+            ClientJudge.Node -> null
+            is ClientJudge.Walk ->
+                try {
+                    when (CheckedPath.of(sent, judge.roots, now, CertificateUse.Client)) {
+                        is CheckedPath.Found -> null
+                        CheckedPath.None -> rejection(NO_ISSUER, null, auth)
+                    }
+                } catch (e: Throwable) {
+                    // Thrown out of an event of Node's it would end the process; and a client that could not be judged did not pass.
+                    TransportException(TlsFault.Platform(PlatformDetail.Text("the client's certificate could not be judged: $e")))
+                }
+        }
     }
 
-    private fun presented(socket: dynamic): Boolean = socket.getPeerCertificate()?.raw != null
+    private fun noCertificate() =
+        TransportException(TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate))
 
     /** A failed handshake, from Node's `tlsClientError`, as the typed exception the observer is told. */
     fun failure(
@@ -136,9 +166,7 @@ internal object NodeServerTls {
         val message = if (verifyCode != null) "client certificate $verifyCode" else (error?.message as? String).orEmpty()
         val said = "$code $message".lowercase()
         if ("peer_did_not_return_a_certificate" in said || "peer did not return a certificate" in said) {
-            return TransportException(
-                TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
-            )
+            return noCertificate()
         }
         val upper = code.uppercase()
         val fault =
@@ -158,24 +186,18 @@ internal object NodeServerTls {
     }
 
     /** The roots a client's certificate was checked against, as far as Node says: only the anchors the application supplied are named. */
-    private fun trustUsed(auth: ClientAuth): TrustStoreUsed {
-        val trust =
-            when (auth) {
-                ClientAuth.None -> null
-                is ClientAuth.Optional -> auth.trust
-                is ClientAuth.Required -> auth.trust
-            }
-        return when (trust) {
+    private fun trustUsed(auth: ClientAuth): TrustStoreUsed =
+        when (trustOf(auth)) {
             is TrustedRoots.Only -> TrustStoreUsed.SuppliedAnchors
             is TrustedRoots.SystemAnd -> TrustStoreUsed.SystemAndSupplied
             TrustedRoots.System, null -> TrustStoreUsed.NotReported
         }
-    }
 
-    /** What the handshake of [socket] settled, with the client's chain when it was asked for one. */
+    /** What the handshake of [socket] settled, with what the client [sent]. */
     fun negotiated(
         socket: dynamic,
         config: TlsServerConfig,
+        sent: List<NodeCertificate>,
     ): Tls.Negotiated {
         val picked = socket.alpnProtocol as? String
         val alpn =
@@ -198,38 +220,26 @@ internal object NodeServerTls {
                 version == TlsVersion.Tls13 -> TlsResumption.Ticket
                 else -> TlsResumption.Resumed
             }
-        return Tls.Negotiated(alpn, version, resumption, PeerCertificatesHeld.of(peerCertificates(socket, config.clientAuth)))
+        return Tls.Negotiated(alpn, version, resumption, PeerCertificatesHeld.of(peerCertificates(sent)))
     }
 
-    /** The chain the client sent, leaf first, as Node's own DER buffers (views, not copies); anonymous when none, unreported when none was asked for. */
-    private fun peerCertificates(
-        socket: dynamic,
-        auth: ClientAuth,
-    ): PeerCertificates {
-        if (auth == ClientAuth.None) return PeerCertificates.Anonymous
-        var certificate: dynamic = socket.getPeerCertificate(true)
-        if (certificate?.raw == null) return PeerCertificates.Anonymous
-        val chain = ArrayList<ReadBuffer>()
-        var selfSigned = false
-        // `issuerCertificate` links to the next certificate, and a self-signed one to itself.
-        while (certificate?.raw != null && chain.size < MAX_CHAIN) {
-            chain += PlatformBuffer.wrapNodeBuffer(certificate.raw)
-            val issuer: dynamic = certificate.issuerCertificate
-            if (issuer == null || issuer === certificate || issuer.raw == null || sameBytes(issuer.raw, certificate.raw)) {
-                selfSigned = issuer != null && issuer.raw != null
-                break
-            }
-            certificate = issuer
-        }
-        // Node ends the chain with the trust anchor it matched, which the client did not send: reported, it would not be "what it presented".
-        if (selfSigned && chain.size > 1) chain.removeAt(chain.size - 1)
-        return PeerCertificates.Presented(chain)
-    }
+    private fun peerCertificates(sent: List<NodeCertificate>): PeerCertificates =
+        if (sent.isEmpty()) PeerCertificates.Anonymous else PeerCertificates.Presented(sent.map { it.der() })
 
-    private fun sameBytes(
-        a: dynamic,
-        b: dynamic,
-    ): Boolean = js("a.equals(b)") as Boolean
+    /** What Node says of a chain that leads to no authority it was given. */
+    private const val NO_ISSUER = "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+}
 
-    private const val MAX_CHAIN = 16
+/** Who decides that a client's certificate leads to an authority the server names. */
+internal sealed interface ClientJudge {
+    /** Node, which was given these authorities and no other. */
+    data object Node : ClientJudge
+
+    /**
+     * Node and we: it also trusts the authorities in the server's own PKCS#12 store, so the path to one of [roots] is walked here
+     * ([CheckedPath]). A session does not keep what the client sent beside its own certificate, so such a server resumes none.
+     */
+    class Walk(
+        val roots: NodeRoots,
+    ) : ClientJudge
 }

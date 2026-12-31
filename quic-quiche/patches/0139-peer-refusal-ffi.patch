@@ -1,0 +1,336 @@
+Patch:  peer-refusal-ffi
+For:    Why a client refused its server in the handshake: BoringSSL's verdict or the keys it found, and which certificates were sent.
+Proof:  cargo test -p quiche --lib: tls::peer_check::tests; QuicCertificateTableTests, VendoredQuicheHeaderSyncTest
+Kind:   our need: quiche tells only the alert it sent
+Order:  after 0138-key-pins.patch
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -2751,6 +2751,21 @@ pub extern "C" fn quiche_conn_recv_room(conn: &Connection) -> u64 {
+     conn.recv_room()
+ }
+ 
++// socket-peer-refusal: why the check of the peer's certificate refused it (tls::PeerRefusal::to_bytes): its length, 0 unless it did. Written to
++// `out` when `out_len` is enough for it.
++#[no_mangle]
++pub extern "C" fn quiche_conn_peer_refusal(
++    conn: &Connection, out: *mut u8, out_len: size_t,
++) -> size_t {
++    let Some(refusal) = conn.peer_refusal() else { return 0 };
++    if refusal.len() <= out_len {
++        unsafe {
++            ptr::copy_nonoverlapping(refusal.as_ptr(), out, refusal.len())
++        };
++    }
++    refusal.len()
++}
++
+ // socket-peer-cert-chain: the peer's certificate at `index` of its chain (0 = leaf), or out_len = 0 past the end.
+ #[no_mangle]
+ pub extern "C" fn quiche_conn_peer_cert_chain_at(
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -8826,6 +8826,12 @@ impl<F: BufFactory> Connection<F> {
+         self.handshake.peer_cert_chain()
+     }
+ 
++    /// socket-peer-refusal: why the check of the peer's certificate refused it,
++    /// as `tls::PeerRefusal::to_bytes` writes it. None unless it did.
++    pub fn peer_refusal(&self) -> Option<Vec<u8>> {
++        self.handshake.peer_refusal().map(|refusal| refusal.to_bytes())
++    }
++
+     /// Returns the serialized cryptographic session for the connection.
+     ///
+     /// This can be used by a client to cache a connection's session, and resume
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -620,6 +620,11 @@ impl Handshake {
+         }
+     }
+ 
++    /// socket-peer-refusal: why the peer's certificate was refused.
++    pub fn peer_refusal(&self) -> Option<&PeerRefusal> {
++        self.check.and_then(|c| unsafe { c.as_ref() }.refused())
++    }
++
+     fn checking(mut self, check: PeerCheck) -> Result<Handshake> {
+         let check = NonNull::from(Box::leak(Box::new(check)));
+         self.check = Some(check);
+@@ -1575,6 +1580,7 @@ mod boringssl;
+ use boringssl::*;
+ 
+ mod peer_check;
++pub use peer_check::PeerRefusal;
+ pub use peer_check::PinScope;
+ use peer_check::*;
+ 
+diff --git a/quiche/src/tls/peer_check.rs b/quiche/src/tls/peer_check.rs
+--- a/quiche/src/tls/peer_check.rs
++++ b/quiche/src/tls/peer_check.rs
+@@ -4,6 +4,7 @@ use super::*;
+ 
+ use std::sync::Arc;
+ 
++use libc::c_long;
+ use libc::c_ulong;
+ 
+ /// `x509.h`: any certificate of the store ends a path, whoever signed it.
+@@ -22,11 +23,12 @@ const X509_V_ERR_APPLICATION_VERIFICATION: c_int = 50;
+ pub(super) type KeyHash = [u8; 32];
+ 
+ /// What refuses a peer.
++#[derive(Clone)]
+ enum Refusal {
+     /// Its chain, with BoringSSL's `X509_V_ERR_*`.
+     Chain(c_int),
+-    /// None of the keys that count is pinned.
+-    Key,
++    /// None of the keys that count, these, is pinned.
++    Key(Vec<KeyHash>),
+ }
+ 
+ impl Refusal {
+@@ -34,7 +36,7 @@ impl Refusal {
+     fn code(&self) -> c_int {
+         match self {
+             Refusal::Chain(code) => *code,
+-            Refusal::Key => X509_V_ERR_CERT_REJECTED,
++            Refusal::Key(_) => X509_V_ERR_CERT_REJECTED,
+         }
+     }
+ }
+@@ -53,6 +55,86 @@ pub(super) struct PeerCheck {
+     /// Whether the certificate has to name the server.
+     name: NameRule,
+     pins: Option<Arc<Pins>>,
++    /// Why this connection's peer was refused, once it was.
++    refused: Option<PeerRefusal>,
++}
++
++/// A peer that was refused: why, and what it sent.
++#[derive(Clone)]
++pub struct PeerRefusal {
++    why: Refusal,
++    /// The subject and the issuer of each certificate, the peer's own first.
++    sent: Vec<[Vec<u8>; 2]>,
++}
++
++impl PeerRefusal {
++    /// The most certificates that are told of.
++    const MOST_SENT: usize = 16;
++
++    fn of(why: Refusal, ctx: *mut X509_STORE_CTX) -> Self {
++        let sent = unsafe {
++            let sent = X509_STORE_CTX_get0_untrusted(ctx);
++            (0..sk_num(sent).min(Self::MOST_SENT))
++                .map(|i| sk_value(sent, i) as *mut X509)
++                .map(|cert| {
++                    [X509_get_subject_name(cert), X509_get_issuer_name(cert)]
++                        .map(name_text)
++                })
++                .collect()
++        };
++        PeerRefusal { why, sent }
++    }
++
++    /// As bytes, numbers big-endian and every text after its length in two bytes:
++    /// 1 for the chain, with the four bytes of its `X509_V_ERR_*` and BoringSSL's
++    /// text for that; or 2 for the keys, with how many there are, in two bytes,
++    /// and the 32 bytes of each. Then, for both, how many certificates the peer
++    /// sent, in two bytes, and the subject and the issuer of each.
++    pub fn to_bytes(&self) -> Vec<u8> {
++        let mut out = Vec::new();
++        let counted = |out: &mut Vec<u8>, n: usize| {
++            out.extend((n as u16).to_be_bytes());
++        };
++        match &self.why {
++            Refusal::Chain(code) => {
++                out.push(1);
++                out.extend(code.to_be_bytes());
++                let text = unsafe {
++                    ffi::CStr::from_ptr(X509_verify_cert_error_string(
++                        *code as c_long,
++                    ))
++                };
++                counted(&mut out, text.to_bytes().len());
++                out.extend(text.to_bytes());
++            },
++            Refusal::Key(keys) => {
++                out.push(2);
++                counted(&mut out, keys.len());
++                out.extend(keys.iter().flatten());
++            },
++        }
++        counted(&mut out, self.sent.len());
++        for name in self.sent.iter().flatten() {
++            counted(&mut out, name.len());
++            out.extend(name);
++        }
++        out
++    }
++}
++
++/// `name` in BoringSSL's one line, cut at 511 bytes.
++fn name_text(name: *mut X509_NAME) -> Vec<u8> {
++    let mut text = [0u8; 512];
++    unsafe {
++        X509_NAME_oneline(
++            name,
++            text.as_mut_ptr() as *mut c_char,
++            text.len() as c_int,
++        );
++        ERR_clear_error();
++    }
++    let end = text.iter().position(|b| *b == 0).unwrap_or(text.len());
++    text[..end].to_vec()
+ }
+ 
+ /// Which keys of a peer a pin may be of.
+@@ -80,7 +162,7 @@ impl Pins {
+         if keys.iter().any(|key| self.hashes.contains(key)) {
+             Ok(())
+         } else {
+-            Err(Refusal::Key)
++            Err(Refusal::Key(keys))
+         }
+     }
+ }
+@@ -108,6 +190,12 @@ enum NameRule {
+     NotLookedAt,
+ }
+ 
++#[allow(non_camel_case_types)]
++#[repr(transparent)]
++struct X509_NAME {
++    _unused: c_void,
++}
++
+ #[allow(non_camel_case_types)]
+ #[repr(transparent)]
+ struct X509_PUBKEY {
+@@ -218,6 +306,10 @@ fn is_unknown_root(code: c_int) -> bool {
+ }
+ 
+ impl PeerCheck {
++    pub(super) fn refused(&self) -> Option<&PeerRefusal> {
++        self.refused.as_ref()
++    }
++
+     pub(super) fn skip_name(&mut self) {
+         self.name = NameRule::NotLookedAt;
+     }
+@@ -284,7 +376,14 @@ pub(super) unsafe extern "C" fn verify_peer(
+     let check =
+         get_ex_data_from_ptr::<PeerCheck>(ssl as *const SSL, *PEER_CHECK_INDEX);
+     let code = match check {
+-        Some(check) => check.judge(ctx).err().map_or(X509_V_OK, |r| r.code()),
++        Some(check) => match check.judge(ctx) {
++            Ok(()) => X509_V_OK,
++            Err(why) => {
++                let code = why.code();
++                check.refused = Some(PeerRefusal::of(why, ctx));
++                code
++            },
++        },
+         // Nobody knows what was asked for.
+         None => X509_V_ERR_APPLICATION_VERIFICATION,
+     };
+@@ -311,6 +410,12 @@ extern "C" {
+     ) -> *mut X509_VERIFY_PARAM;
+     fn X509_STORE_CTX_get0_cert(ctx: *mut X509_STORE_CTX) -> *mut X509;
+     fn X509_STORE_CTX_get0_chain(ctx: *mut X509_STORE_CTX) -> *mut STACK_OF;
++    fn X509_get_subject_name(x509: *const X509) -> *mut X509_NAME;
++    fn X509_get_issuer_name(x509: *const X509) -> *mut X509_NAME;
++    fn X509_NAME_oneline(
++        name: *const X509_NAME, buf: *mut c_char, size: c_int,
++    ) -> *mut c_char;
++    fn X509_verify_cert_error_string(code: c_long) -> *const c_char;
+     fn X509_get_X509_PUBKEY(x509: *const X509) -> *mut X509_PUBKEY;
+     fn i2d_X509_PUBKEY(key: *const X509_PUBKEY, out: *mut *mut u8) -> c_int;
+     fn SHA256(data: *const u8, len: usize, out: *mut u8) -> *mut u8;
+@@ -613,6 +718,80 @@ mod tests {
+         assert!(!accepts(&mut config, &own, &[]));
+     }
+ 
++    /// The refusal of `own` by `config`, as [`super::PeerRefusal::to_bytes`] has it, and the alert that was raised.
++    fn refusal(
++        config: &mut Config, own: &Party, more: &[&Party],
++    ) -> (Vec<u8>, u64) {
++        let (pipe, done) = shake(config, own, more);
++        assert_eq!(done, Err(crate::Error::TlsFail));
++        assert!(pipe.server.peer_refusal().is_none());
++        let alert = pipe.client.local_error().unwrap().error_code;
++        (pipe.client.peer_refusal().unwrap(), alert)
++    }
++
++    fn text(of: &str) -> Vec<u8> {
++        [&(of.len() as u16).to_be_bytes()[..], of.as_bytes()].concat()
++    }
++
++    fn chain(code: u8, says: &str, sent: &[&str]) -> Vec<u8> {
++        let mut bytes = [&[1, 0, 0, 0, code][..], &text(says)].concat();
++        bytes.extend((sent.len() as u16 / 2).to_be_bytes());
++        bytes.extend(sent.iter().flat_map(|name| text(name)));
++        bytes
++    }
++
++    #[test]
++    fn a_refused_chain_says_why_and_what_was_sent() {
++        let root = party("root", None, None);
++        let ours = party("ours", None, None);
++        let own = party("server", Some(DIALED), Some(&ours));
++        let sent = ["/CN=server", "/CN=ours", "/CN=ours", "/CN=ours"];
++        assert_eq!(
++            refusal(&mut client(&[&root]), &own, &[&ours]),
++            (
++                chain(19, "self signed certificate in certificate chain", &sent),
++                0x100 + 48
++            )
++        );
++        let other = party("server", Some("other.test"), Some(&ours));
++        let wrong_name = chain(62, "Hostname mismatch", &sent[..2]);
++        // Whichever of the two knew the root says it.
++        let mut by_ours = client(&[&root]);
++        by_ours.trust_own_roots(&pem(&[&ours])).unwrap();
++        assert_eq!(refusal(&mut by_ours, &other, &[]).0, wrong_name);
++        let mut by_store = client(&[&ours]);
++        by_store.trust_own_roots(&pem(&[&root])).unwrap();
++        assert_eq!(refusal(&mut by_store, &other, &[]).0, wrong_name);
++    }
++
++    #[test]
++    fn a_key_that_is_not_pinned_is_told() {
++        let root = party("root", None, None);
++        let own = party("server", Some(DIALED), Some(&root));
++        let mut config = client(&[&root]);
++        config.pin_peer_keys(&[[7; 32]], PinScope::VerifiedPath);
++        let mut told = vec![2, 0, 2];
++        told.extend(key_of(&own));
++        told.extend(key_of(&root));
++        told.extend([0, 1]);
++        told.extend(["/CN=server", "/CN=root"].iter().flat_map(|n| text(n)));
++        assert_eq!(refusal(&mut config, &own, &[]), (told, 0x100 + 42));
++    }
++
++    #[test]
++    fn a_peer_that_passed_or_was_not_checked_is_not_refused() {
++        let root = party("root", None, None);
++        let own = party("server", Some(DIALED), Some(&root));
++        let (pipe, done) = shake(&mut client(&[&root]), &own, &[]);
++        assert_eq!(done, Ok(()));
++        assert!(pipe.client.peer_refusal().is_none());
++        let mut unchecked = client(&[]);
++        unchecked.verify_peer(false);
++        let (pipe, done) = shake(&mut unchecked, &own, &[]);
++        assert_eq!(done, Ok(()));
++        assert!(pipe.client.peer_refusal().is_none());
++    }
++
+     #[test]
+     fn roots_that_cannot_be_read_are_a_fault() {
+         let ours = pem(&[&party("ours", None, None)]);

@@ -340,6 +340,10 @@ internal object ConnCalls {
         FfmLibrary.downcall("quiche_conn_peer_cert", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG))
 
     @JvmField
+    val hPeerRefusal: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_peer_refusal", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG))
+
+    @JvmField
     val hConnPeerCertChainAt: MethodHandle =
         // void quiche_conn_peer_cert_chain_at(conn, size_t index, const uint8_t **out, size_t *out_len) — patched-in export
         FfmLibrary.downcall("quiche_conn_peer_cert_chain_at", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG))
@@ -480,6 +484,20 @@ internal object ConfigCalls {
 
     @JvmField
     val hVerifyPeer: MethodHandle = FfmLibrary.downcall("quiche_config_verify_peer", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_BOOLEAN))
+
+    @JvmField
+    val hTrustOwnRoots: MethodHandle =
+        FfmLibrary.downcall("quiche_config_trust_own_roots", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG))
+
+    @JvmField
+    val hPinPeerKeys: MethodHandle =
+        FfmLibrary.downcall(
+            "quiche_config_pin_peer_keys",
+            FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_BOOLEAN),
+        )
+
+    @JvmField
+    val hSkipServerName: MethodHandle = FfmLibrary.downcall("quiche_config_skip_server_name", FunctionDescriptor.ofVoid(JAVA_LONG))
 
     @JvmField
     val hRequireClientCert: Optional<MethodHandle> =

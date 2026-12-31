@@ -7,6 +7,7 @@ class NodeRefusedClientCertificateTests {
     @Test
     fun aRefusedClientCertificateEndsTheFirstReadWithTheAlertAndNoRetryAsItIs() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withTlsServer(NodeRefusedClientCertificateTests::class, serverRequiringAClientCertificate()) { port ->
                 trustingTheTestCertificate { assertTheFirstReadSaysTheCertificateWasRefused(port, it) }
             }

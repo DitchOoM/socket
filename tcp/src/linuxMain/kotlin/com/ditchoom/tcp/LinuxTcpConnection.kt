@@ -167,7 +167,6 @@ internal class LinuxTcpConnection(
     override suspend fun open(to: Dial) {
         val timeout = config.connectTimeout
         val tlsConfig = config.tls
-        if (tlsConfig != null) requireBuilt(tlsConfig.certificateCheck)
 
         try {
             // One moment for the whole dial (connect, then TLS), fixed before either.

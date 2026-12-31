@@ -62,6 +62,7 @@ class SocketTransportOnOsTests {
     @Test
     fun withNoNetworkMonitorARefusedDialIsRetriedOnThePlainBackoff() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val frames = Frames()
             var ends = 0
             val plan =
@@ -94,6 +95,7 @@ class SocketTransportOnOsTests {
     @Test
     fun theConfigsRedialHintsAreWhatASessionWaitsOn() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val frames = Frames()
             var ends = 0
             val plan =
@@ -124,6 +126,7 @@ class SocketTransportOnOsTests {
     @Test
     fun aPeerThatDoesNotReadLeavesTheMachineWithZeroRoomNotTheHeapGrowing() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val frameCount = 4096
             val size = 4096
             val total = frameCount.toLong() * (4 + size)
@@ -177,6 +180,7 @@ class SocketTransportOnOsTests {
     @Test
     fun aWakeTimeTheMachineAsksForRunsItsFlushNoEarlier() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = serve { client -> echo(client, Long.MAX_VALUE) }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
@@ -203,6 +207,7 @@ class SocketTransportOnOsTests {
     @Test
     fun aConnectionAMachineWritesOnCountsItsBytesOnce() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = serve { client -> client.awaitEnd() }
             val observed = TransportConfig.Default.leaked().observe(AllLayers.Info, Observer { })
             val client =

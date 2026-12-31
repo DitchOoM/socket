@@ -961,9 +961,9 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, bool keep_alive,
     return unlimited(listener);
 }
 
-// Has [sec_options] verify the client's chain: it must lead to [anchors] alone (DER), or to the system's roots when nil, under
+// Has [sec_options] verify the client's chain: it must lead to [anchors] (DER), or with [system_too] or without any to the system's roots, under
 // the TLS client policy (no name to check).
-static void check_client_chain(sec_protocol_options_t _Nonnull sec_options, NSArray<NSData *> * _Nullable anchors)
+static void check_client_chain(sec_protocol_options_t _Nonnull sec_options, NSArray<NSData *> * _Nullable anchors, bool system_too)
 {
     sec_protocol_options_set_verify_block(sec_options,
         ^(sec_protocol_metadata_t _Nonnull metadata,
@@ -976,7 +976,7 @@ static void check_client_chain(sec_protocol_options_t _Nonnull sec_options, NSAr
             CFArrayRef anchor_certificates = copy_anchor_certificates(anchors);
             if (anchor_certificates != NULL) {
                 SecTrustSetAnchorCertificates(secTrust, anchor_certificates);
-                SecTrustSetAnchorCertificatesOnly(secTrust, true);
+                SecTrustSetAnchorCertificatesOnly(secTrust, !system_too);
                 CFRelease(anchor_certificates);
             }
             CFErrorRef cfError = NULL;
@@ -994,18 +994,13 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     NSArray<NSString *> * _Nullable alpn,
     int32_t min_minor,
     int32_t client_auth,
-    NSData * _Nullable client_anchors_pem,
+    NSArray<NSData *> * _Nullable client_anchors,
+    bool system_too,
     bool keep_alive,
     const char * _Nullable host,
     int32_t ip_version)
 {
     if (identity_of_holder(identity) == nil) return NULL;
-    NSArray<NSData *> *anchors = nil;
-    if (client_anchors_pem != nil) {
-        NSMutableArray<NSData *> *ders = [NSMutableArray array];
-        if (!pem_blocks(client_anchors_pem, @"CERTIFICATE", ders)) return NULL;
-        anchors = ders;
-    }
     nw_parameters_t params = nw_parameters_create_secure_tcp(
         ^(nw_protocol_options_t _Nonnull tls_options) {
             sec_protocol_options_t sec_options = nw_tls_copy_sec_protocol_options(tls_options);
@@ -1017,7 +1012,7 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
             }
             if (client_auth == ServerClientAuthRequired) {
                 sec_protocol_options_set_peer_authentication_required(sec_options, true);
-                check_client_chain(sec_options, anchors);
+                check_client_chain(sec_options, client_anchors, system_too);
             }
         },
         ^(nw_protocol_options_t _Nonnull tcp_options) {

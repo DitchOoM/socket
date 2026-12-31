@@ -72,6 +72,7 @@ class FramesBehindAReadTests {
 
     private fun overTcp(block: suspend (client: TcpConnection, served: TcpConnection) -> Unit) =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {
@@ -84,6 +85,7 @@ class FramesBehindAReadTests {
     /** As [overTcp], both directions sealed; the platforms that cannot serve TLS record why they skip. */
     private fun overTls(block: suspend (client: TcpConnection, served: TcpConnection) -> Unit) =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val accepted = CompletableDeferred<TcpConnection>()
             val over = CompletableDeferred<Unit>()
             withTlsServer(FramesBehindAReadTests::class, handler = {

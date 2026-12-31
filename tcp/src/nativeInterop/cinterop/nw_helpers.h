@@ -300,15 +300,16 @@ static const int32_t ServerClientAuthRequired = 2;
 
 // A listener whose every connection completes a TLS handshake before it is ready: it presents [identity], picks from [alpn]
 // (NSString names, most preferred first), refuses TLS older than 1.[min_minor] (2 or 3), and asks the client for a
-// certificate as [client_auth] says. [client_anchors_pem]: PEM text of the roots a client certificate must lead to, and
-// only those (no system roots); nil trusts the system's.
+// certificate as [client_auth] says. [client_anchors]: the roots (DER) a client certificate must lead to, and
+// with [system_too] the system's beside them; nil trusts the system's.
 nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t port,
     id _Nonnull identity,
     NSArray<NSString *> * _Nullable alpn,
     int32_t min_minor,
     int32_t client_auth,
-    NSData * _Nullable client_anchors_pem,
+    NSArray<NSData *> * _Nullable client_anchors,
+    bool system_too,
     bool keep_alive,
     const char * _Nullable host,
     int32_t ip_version);

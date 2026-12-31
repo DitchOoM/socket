@@ -7,6 +7,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.crypto.SHA256_DIGEST_BYTES
 import com.ditchoom.buffer.crypto.Sha256Digest
@@ -41,7 +42,9 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.SystemTrust
 import com.ditchoom.quic.quiche.core.testing.testCertBytes
+import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
@@ -58,13 +61,17 @@ import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsLoss
+import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.KeyPin
+import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.tls.TrustedRoots
+import com.ditchoom.transport.tls.publicKeysIn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -89,13 +96,19 @@ internal class TestIdentity(
     private val key = BufferFactory.Default.wrap(testCertBytes("$stem.key"))
     val credentials = assertIs<TlsIdentity.Pem>(TlsIdentity.pem(pem.toReadBuffer(), key))
     val anchors = TrustedRoots.only(pem.toReadBuffer()).getOrElse { fail("$it") }
-    val hash: CertificateHash by lazy {
+    val hash: CertificateHash by lazy { CertificateHash.sha256(sha256Of(der())).getOrElse { fail("$it") } }
+    val pin: KeyPin by lazy { KeyPin.ofDigest(sha256Of(publicKeysIn(listOf(der())).single())) }
+
+    private fun der(): ReadBuffer {
         val body = pem.substringAfter("-----BEGIN CERTIFICATE-----").substringBefore("-----END CERTIFICATE-----")
-        val der = BufferFactory.managed().wrap(Base64.Mime.decode(body))
+        return BufferFactory.managed().wrap(Base64.Mime.decode(body))
+    }
+
+    private fun sha256Of(bytes: ReadBuffer): ReadBuffer {
         val digest = BufferFactory.managed().allocate(SHA256_DIGEST_BYTES.bytes)
-        Sha256Digest().update(der).digestInto(digest)
+        Sha256Digest().update(bytes).digestInto(digest)
         digest.resetForRead()
-        CertificateHash.sha256(digest).getOrElse { fail("$it") }
+        return digest
     }
 }
 
@@ -162,6 +175,44 @@ class QuicMutualTlsTests {
                         .fold({ fail("client trusted the wrong server") }, { assertIs<Untrusted>(it) })
                 }
             assertTrue(calls.isEmpty())
+        }
+
+    /** A pin is part of the check that is made in the handshake: a server without the key never sees who the client is. */
+    @Test
+    fun aClientThatPinsShowsItsCertificateToThePinnedServerAlone() =
+        recordedBlocking {
+            val mine = options.withClientIdentity(first.credentials)
+            val roots = CertificateCheck.Required.Default.withRoots(host.anchors)
+            val (right, wrong) = KeyPins.of(host.pin) to KeyPins.of(second.pin)
+            val calls =
+                serving(ClientAuth.Required(first.anchors)) { port ->
+                    for (check in listOf(roots.withPins(right), CertificateCheck.PinnedKey.of(right))) {
+                        verifiedExchange(port, mine.withCertificateCheck(check))
+                    }
+                    for (check in listOf(roots.withPins(wrong), CertificateCheck.PinnedKey.of(wrong))) {
+                        val why =
+                            exchange(
+                                port,
+                                mine.withCertificateCheck(check),
+                            ).fold({ fail("$check passed") }, { assertIs<Untrusted>(it).why })
+                        assertEquals(TrustFailure.Key(listOf(host.pin), wrong.pins), why)
+                    }
+                }
+            assertEquals(listOf(first.hash, first.hash), calls.map { assertIs<QuicPeerLeaf.Presented>(it.peerLeaf).sha256 })
+        }
+
+    /** Where the system hands out its roots, a server's own stand beside them. */
+    @Test
+    fun aServersOwnAuthoritiesStandBesideTheSystems() =
+        recordedBlocking {
+            if (systemTrust is SystemTrust.Judge) return@recordedBlocking
+            val beside = TrustedRoots.systemAnd(first.pem.toReadBuffer()).getOrElse { fail("$it") }
+            val calls =
+                serving(ClientAuth.Required(beside)) { port ->
+                    verifiedExchange(port, options.withClientIdentity(first.credentials))
+                    assertRefusal(port, options.withClientIdentity(second.credentials), TlsAlert.UnknownCa)
+                }
+            assertEquals(listOf(first.hash), calls.map { assertIs<QuicPeerLeaf.Presented>(it.peerLeaf).sha256 })
         }
 
     @Test

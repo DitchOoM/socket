@@ -12,13 +12,16 @@ import org.khronos.webgl.Uint8Array
 import kotlin.js.Date
 import kotlin.time.Instant
 
-/** Node's `crypto.X509Certificate`, as far as a server is judged by it. */
+/** Node's `crypto.X509Certificate`, as far as a peer is judged by it. */
 internal external interface NodeCertificate {
     val subject: String
     val issuer: String
 
     /** Whether its `basicConstraints` say that it may issue others. */
     val ca: Boolean
+
+    /** The object ids of its `extendedKeyUsage`, an array of texts; undefined without one. */
+    val keyUsage: dynamic
     val validFrom: String
     val validTo: String
     val fingerprint256: String
@@ -42,7 +45,7 @@ internal fun nodeCertificateOf(pem: String): NodeCertificate {
 }
 
 /**
- * What the server sent, its own certificate first, in the order it sent them; empty when it sent none. To be asked once in a connection's life:
+ * What the peer sent, its own certificate first, in the order it sent them; empty when it sent none, and only its own on a resumed session. To be asked once in a connection's life:
  * up to Node 26.2 at least, reading the list takes it away from Node. `getPeerCertificate(true)` is another list, put together by names, with
  * roots of this side in it and without what fits no name.
  */
@@ -72,12 +75,27 @@ private fun sha256Of(bytes: Uint8Array): ReadBuffer =
             .unsafeCast<Uint8Array>(),
     )
 
+/** What a peer shows its certificate for, by the names that an `extendedKeyUsage` has for it: an authority with one issues for no other use. */
+internal enum class CertificateUse(
+    private vararg val names: String,
+) {
+    /** The second and third are older names, of Microsoft and Netscape, that OpenSSL still takes. */
+    Server("1.3.6.1.5.5.7.3.1", "1.3.6.1.4.1.311.10.3.3", "2.16.840.1.113730.4.1"),
+    Client("1.3.6.1.5.5.7.3.2"),
+    ;
+
+    fun allowedBy(authority: NodeCertificate): Boolean {
+        val uses = authority.keyUsage
+        return uses == undefined || uses.unsafeCast<Array<String>>().any { it in names }
+    }
+}
+
 /**
- * The path by which a server's own certificate leads to a trusted root, walked here because Node keeps it to itself. A step is taken only to a
- * certificate that is an authority, valid now, fits by name and signed the one before it.
+ * The path by which a peer's own certificate leads to a trusted root, walked here because Node keeps it to itself. A step is taken only to a
+ * certificate that is an authority for this use, valid now, fits by name and signed the one before it.
  */
 internal sealed interface CheckedPath {
-    /** From the server's own certificate to the root. */
+    /** From the peer's own certificate to the root. */
     class Found(
         val certificates: List<NodeCertificate>,
     ) : CheckedPath
@@ -90,9 +108,10 @@ internal sealed interface CheckedPath {
             sent: List<NodeCertificate>,
             roots: NodeRoots,
             now: Instant,
-        ): CheckedPath = PathWalk(sent, roots, now).from(listOf(sent.first()))
+            use: CertificateUse,
+        ): CheckedPath = PathWalk(sent, roots, now, use).from(listOf(sent.first()))
 
-        /** The most issuers above a server's own certificate, and the most signatures looked at: what a server sends must not keep this side busy. */
+        /** The most issuers above a peer's own certificate, and the most signatures looked at: what a peer sends must not keep this side busy. */
         const val MOST_ISSUERS = 9
         const val MOST_SIGNATURES = 64
     }
@@ -102,6 +121,7 @@ private class PathWalk(
     sent: List<NodeCertificate>,
     private val roots: NodeRoots,
     private val now: Instant,
+    private val use: CertificateUse,
 ) {
     private val issuers = roots.certificates + sent.drop(1)
     private var signatures = 0
@@ -122,7 +142,7 @@ private class PathWalk(
         certificate: NodeCertificate,
         by: NodeCertificate,
     ): Boolean {
-        if (!by.ca || !by.isValidAt(now) || !certificate.checkIssued(by)) return false
+        if (!by.ca || !use.allowedBy(by) || !by.isValidAt(now) || !certificate.checkIssued(by)) return false
         return signatures++ < CheckedPath.MOST_SIGNATURES && certificate.isSignedBy(by)
     }
 }

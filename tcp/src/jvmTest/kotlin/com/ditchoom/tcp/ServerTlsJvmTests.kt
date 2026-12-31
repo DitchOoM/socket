@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.Socket
 import java.security.KeyStore
@@ -240,6 +241,28 @@ class ServerTlsJvmTests {
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
                 // A stranger with the anchor's own subject name fails the signature check; one with another name has no issuer.
                 assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
+            }
+        }
+
+    /** The two authorities have the same name, so that a JSSE client offers its certificate to a server that asks for the other's. */
+    @Test
+    fun theAuthorityInTheServersStoreVouchesForNoClient() =
+        runUnit {
+            val yesterday = "-1d"
+            val (own, ownAuthority) = TestKeys.issued(yesterday, validityDays = 30)
+            val (known, named) = TestKeys.issued(yesterday, validityDays = 30)
+            val store = ByteArrayOutputStream().also { own.keyStore().store(it, TestKeys.PASSWORD.toCharArray()) }.toByteArray()
+            val server = TlsServerConfig.of(TlsIdentity.pkcs12(TestKeys.buffer(store), TestKeys.PASSWORD.toCharArray()))
+            for (required in listOf(true, false)) {
+                serving(server.withClientAuth(named.trustedAsClient(required))) { port, events ->
+                    assertFails { jsse(ownAuthority, presenting = own).dial(port).roundTrip("x") }
+                    val why =
+                        assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                            assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                        )
+                    assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection).let { }
+                    jsse(ownAuthority, presenting = known).dial(port).use { assertEquals("ok", it.roundTrip("ok")) }
+                }
             }
         }
 

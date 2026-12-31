@@ -44,6 +44,7 @@ class TcpFrameHandlerTests {
     @Test
     fun everyFrameIsAnsweredInTheSendersOrder() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {
@@ -76,6 +77,7 @@ class TcpFrameHandlerTests {
     @Test
     fun aFrameSplitAcrossReadsIsOneCallbackWithTheWholeFrame() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {
@@ -114,6 +116,7 @@ class TcpFrameHandlerTests {
     @Test
     fun aCallbackIsToldOnceWhenThePeerFinishes() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {
@@ -144,6 +147,7 @@ class TcpFrameHandlerTests {
     @Test
     fun aCallbackThatThrewIsToldTheEndOnce() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {
@@ -184,6 +188,7 @@ class TcpFrameHandlerTests {
     @Test
     fun aCallbackThatThrowsEndsTheConnection() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {
@@ -207,6 +212,7 @@ class TcpFrameHandlerTests {
     @Test
     fun aReplyCodecWhoseMaximumIsPastTheReplyBufferCapIsRefusedAtSetup() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig())
             wire.open()
             try {

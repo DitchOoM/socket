@@ -4,6 +4,7 @@ import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
+import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
@@ -124,7 +125,7 @@ public class ConnectorOf(
      * Made for the owner of the client, the config its connections dial with ([HttpSettings.connect] applied) and what the client's settings
      * say of each origin's TLS, which holds for this version too.
      */
-    public val make: (ConnectionScope, TransportConfig, (Origin.Https) -> OriginTls) -> ClientConnector,
+    public val make: (ConnectionScope, TransportConfig, (Origin.Https) -> TlsConfig) -> ClientConnector,
 ) {
     public constructor(version: HttpVersion, make: (ConnectionScope) -> ClientConnector) : this(version, { owner, _, _ -> make(owner) })
 }
@@ -148,7 +149,7 @@ internal class Connectors(
         version: HttpVersion,
         owner: ConnectionScope,
         config: TransportConfig,
-        tls: (Origin.Https) -> OriginTls,
+        tls: (Origin.Https) -> TlsConfig,
     ): Found {
         for (c in all) if (c.version == version) return Found.One(c.make(owner, config, tls))
         return Found.None

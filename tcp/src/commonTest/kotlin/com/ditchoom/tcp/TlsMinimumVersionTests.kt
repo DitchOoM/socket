@@ -37,6 +37,7 @@ class TlsMinimumVersionTests {
 
     private fun aServerThatSettlesOn(version: Int) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val listener = TcpListener.bindLoopback(0, config).orReturn { error("not bound: $it") }
             coroutineScope {
                 val serving =

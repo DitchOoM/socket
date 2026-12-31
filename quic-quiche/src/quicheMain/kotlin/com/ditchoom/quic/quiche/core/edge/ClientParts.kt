@@ -210,6 +210,7 @@ internal class ClientParts(
                         nativeOf(w.memory.factory()),
                     ),
                     serverCheckedBy(w.options, chainSource),
+                    w.refused,
                     ticket = if (w.tickets is ClientTicketHome.Disabled) TicketSeen.Taken else TicketSeen.NotYet,
                 ),
             address =

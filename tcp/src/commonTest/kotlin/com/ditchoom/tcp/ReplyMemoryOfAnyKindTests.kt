@@ -36,6 +36,7 @@ class ReplyMemoryOfAnyKindTests {
     @Test
     fun aReplyInMemoryTheSocketCannotTakeIsSent() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val wire = Wire(leakedConfig().withBufferFactory(OpaqueReplies))
             wire.open(leakedConfig())
             try {

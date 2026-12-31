@@ -84,6 +84,12 @@ internal fun refuseRenegotiation(options: dynamic) {
     options.secureOptions = SSL_OP_NO_RENEGOTIATION
 }
 
+/** Has every connection of a server made of [options] do the whole handshake: no client resumes a session with it, by a ticket or without one. */
+internal fun resumeNothing(options: dynamic) {
+    val soFar = options.secureOptions
+    options.secureOptions = (if (jsTypeOf(soFar) == "number") soFar.unsafeCast<Int>() else 0) or SSL_OP_NO_TICKET
+}
+
 /**
  * A client certificate is offered only over TLS 1.3. There Node answers the server's Finished, the last of its proof, and all but a
  * verifier that suspends is asked ([NodeServerCheck]) in the same turn, before the client's own flight is written: a server refused then is sent
@@ -105,3 +111,6 @@ internal fun stateMinimumTlsVersion(
 
 /** openssl/ssl.h, `SSL_OP_BIT(30)`: part of OpenSSL's ABI, and `crypto.constants.SSL_OP_NO_RENEGOTIATION` in Node. */
 private const val SSL_OP_NO_RENEGOTIATION = 1 shl 30
+
+/** openssl/ssl.h, `SSL_OP_BIT(14)`. Without tickets a session would have to be found in a cache, and a `tls.Server` has none of its own. */
+private const val SSL_OP_NO_TICKET = 1 shl 14

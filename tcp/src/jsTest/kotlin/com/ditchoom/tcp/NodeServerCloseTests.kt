@@ -17,6 +17,7 @@ class NodeServerCloseTests {
     @Test
     fun closeEndsWhenTheAcceptCollectorWasCancelledJustBefore() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             // The order is forced: on Node's one thread, `cancel` only schedules the collector's end, and `close` runs
             // to its wait for the server's `close` event before that end (the flow's `awaitClose`) runs. That end used to
             // remove every listener of the server, the one `close` waits on included, so `close` waited forever.

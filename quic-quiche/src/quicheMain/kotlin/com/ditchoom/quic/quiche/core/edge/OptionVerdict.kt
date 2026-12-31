@@ -21,9 +21,10 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.quiche.SystemTrust
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
-import com.ditchoom.quic.quiche.isBuilt
 import com.ditchoom.quic.quiche.resolveVerifyPeer
+import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketKeys
@@ -66,7 +67,6 @@ internal fun verdictOn(
     return firstRefused(
         standbyVerdict(options.standbyLink, options.migration, standby),
         earlyDataVerdict(options.resumption, options.applicationProtocols),
-        trustVerdict(options),
         identityVerdict(options),
         transportVerdict(options),
     )
@@ -95,7 +95,13 @@ internal fun clientAuthVerdict(
             }
         }
     return when (trust) {
-        is TrustedRoots.System, is TrustedRoots.SystemAnd -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+        is TrustedRoots.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+        is TrustedRoots.SystemAnd ->
+            when (systemTrust) {
+                is SystemTrust.Roots -> OptionVerdict.Honoured
+                // It answers after the handshake, and a server hands a connection over with it.
+                is SystemTrust.Judge -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+            }
         is TrustedRoots.Only -> OptionVerdict.Honoured
     }
 }
@@ -109,10 +115,6 @@ private fun identityVerdict(options: QuicClientOptions): OptionVerdict {
     }
     return OptionVerdict.Honoured
 }
-
-/** The check is made whole, or the connect is refused. */
-private fun trustVerdict(options: QuicClientOptions): OptionVerdict =
-    if (isBuilt(options.certificateCheck)) OptionVerdict.Honoured else refused(QuicRefusal.Option.Trust.NotBuiltYet)
 
 /**
  * [verdictOn] for a client connect: a handshake it starts offers at least one application protocol (the connect sets it from its

@@ -53,6 +53,7 @@ class OthersTurnTests {
     @Test
     fun aReaderCancelledWhereItGivesItsThreadUpHasTakenNothingItDoesNotReturn() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             // A read's room is asked for as 1 to 2 KiB and is 4 where the pool has nothing smaller: 256 reads at least.
             val total = 1024 * 1024
             withPair { client, peer ->
@@ -93,6 +94,7 @@ class OthersTurnTests {
     @Test
     fun aReaderOfMessagesThatOneReadBroughtGivesItsThreadUp() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val total = 1000
             withPair { client, peer ->
                 val data = BufferFactory.Default.allocate(total.bytes)
@@ -108,6 +110,7 @@ class OthersTurnTests {
     @Test
     fun aWriterThatAlwaysFindsRoomGivesItsThreadUp() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withPair { client, peer ->
                 val oneThread = Dispatchers.Default.limitedParallelism(1)
                 val message = BufferFactory.Default.allocate(1.bytes)

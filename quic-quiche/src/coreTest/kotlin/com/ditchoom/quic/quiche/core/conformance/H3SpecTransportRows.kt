@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.inject.QuicWire.ParameterId
 import com.ditchoom.quic.quiche.core.inject.TransportParameters
 import com.ditchoom.quic.quiche.core.testing.filesByName
 import com.ditchoom.quic.quiche.core.testing.platformMigrationSimEnv
+import com.ditchoom.quic.quiche.core.testing.removeScratchDirectory
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.WorkMeter
@@ -364,6 +365,7 @@ internal object H3SpecTransportRowRunner {
             }
         } finally {
             pair.close()
+            removeScratchDirectory(dir)
         }
     }
 

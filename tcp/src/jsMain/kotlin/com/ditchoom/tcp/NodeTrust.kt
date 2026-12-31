@@ -119,12 +119,22 @@ internal class NodeTrust(
         walked: Boolean,
     ): RootsGiven {
         if (asked == TrustedRoots.System && system == null && !walked) return RootsGiven.None
+        val roots = listed(asked)
+        return if (walked) RootsGiven.Walked(roots) else RootsGiven.ToNode(roots)
+    }
+
+    /**
+     * The authorities [asked] for, as a list.
+     *
+     * @throws TransportException with [TlsFault.SystemRootsNotListed] when the system's have to be on it and are not known.
+     */
+    fun listed(asked: TrustedRoots): NodeRoots {
         val beside = if (asked is TrustedRoots.Only) Unit else systemNow()
         val found =
             kept.firstOrNull { it.asked == asked && it.beside === beside }
                 ?: Kept(asked, beside, made(asked))
         kept = (listOf(found) + kept.filterNot { it.asked == asked }).take(MOST)
-        return if (walked) RootsGiven.Walked(found.roots) else RootsGiven.ToNode(found.roots)
+        return found.roots
     }
 
     private fun made(asked: TrustedRoots): NodeRoots =

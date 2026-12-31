@@ -17,7 +17,7 @@ import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
 import kotlin.time.Instant
 
 /** SHA-256 digest length in bytes — the only algorithm `serverCertificateHashes` defines. */
-private const val SHA256_DIGEST_BYTES = 32
+internal const val SHA256_DIGEST_BYTES = 32
 
 // W3C serverCertificateHashes pins the leaf certificate, which is small; start modest and only grow if
 // quiche reports a larger DER. The cap guards against a pathological/hostile size (a real leaf is < 4 KiB).

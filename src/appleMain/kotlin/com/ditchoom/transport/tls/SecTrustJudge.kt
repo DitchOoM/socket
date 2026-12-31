@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -76,6 +77,32 @@ import kotlin.coroutines.resume
 val appleSystemJudge =
     ChainJudge { serverName, chain -> evaluateWithSecTrust(serverName, chain) }
 
+/** [appleSystemJudge] with the authorities of [pems], a PEM block each, beside the device's roots, and with the server's name as [hostname] says. */
+@InternalSocketApi
+fun appleJudge(
+    pems: List<String>,
+    hostname: HostnameCheck,
+): ChainJudge {
+    if (pems.isEmpty() && hostname == HostnameCheck.Required) return appleSystemJudge
+    val beside = AnchorsAsked.BesideTheSystems(pems.map(::certificateIn))
+    return ChainJudge { serverName, chain -> evaluate(serverName, chain, beside, hostname) }
+}
+
+/** The roots a chain may lead to. */
+private sealed interface AnchorsAsked {
+    val certificates: List<ReadBuffer>
+
+    /** These, in place of the device's. None in production. */
+    class Alone(
+        override val certificates: List<ReadBuffer>,
+    ) : AnchorsAsked
+
+    /** The device's, and these. */
+    class BesideTheSystems(
+        override val certificates: List<ReadBuffer>,
+    ) : AnchorsAsked
+}
+
 /** The Core Foundation objects an evaluation owns, released exactly once by whoever finishes with them. */
 private class OwnedCf {
     private val objects = mutableListOf<CFTypeRef?>()
@@ -132,7 +159,20 @@ suspend fun evaluateWithSecTrust(
     chain: List<ReadBuffer>,
     anchors: List<ReadBuffer> = emptyList(),
 ): SystemTrustVerdict =
-    when (val prepared = prepare(serverName, chain, anchors)) {
+    evaluate(
+        serverName,
+        chain,
+        if (anchors.isEmpty()) AnchorsAsked.BesideTheSystems(anchors) else AnchorsAsked.Alone(anchors),
+        HostnameCheck.Required,
+    )
+
+private suspend fun evaluate(
+    serverName: String,
+    chain: List<ReadBuffer>,
+    anchors: AnchorsAsked,
+    hostname: HostnameCheck,
+): SystemTrustVerdict =
+    when (val prepared = prepare(serverName, chain, anchors, hostname)) {
         is Prepared.Refused -> prepared.verdict
         is Prepared.Ready ->
             suspendCancellableCoroutine { continuation ->
@@ -175,10 +215,12 @@ suspend fun evaluateWithSecTrust(
             }
     }
 
+@OptIn(InsecureTlsApi::class) // HostnameCheck.Skipped is one of the answers
 private fun prepare(
     serverName: String,
     chain: List<ReadBuffer>,
-    anchors: List<ReadBuffer>,
+    anchors: AnchorsAsked,
+    hostname: HostnameCheck,
 ): Prepared {
     val owned = OwnedCf()
     return memScoped {
@@ -198,7 +240,12 @@ private fun prepare(
             owned.keep(certificate)
             CFArrayAppendValue(certificates, certificate)
         }
-        val host = owned.keep(CFStringCreateWithCString(null, serverName, kCFStringEncodingUTF8))
+        // A policy without a name holds the certificate to everything else.
+        val host =
+            when (hostname) {
+                HostnameCheck.Required -> owned.keep(CFStringCreateWithCString(null, serverName, kCFStringEncodingUTF8))
+                HostnameCheck.Skipped -> null
+            }
         val policy = owned.keep(SecPolicyCreateSSL(true, host))
         val trust = alloc<SecTrustRefVar>()
         val created = SecTrustCreateWithCertificates(certificates, policy, trust.ptr)
@@ -208,9 +255,9 @@ private fun prepare(
             return@memScoped Prepared.Refused(untrusted(SystemTrustFailure.TrustCreationFailed(created)))
         }
         owned.keep(made)
-        if (anchors.isNotEmpty()) {
-            val roots = owned.keep(CFArrayCreateMutable(null, anchors.size.convert(), kCFTypeArrayCallBacks.ptr))
-            for ((index, der) in anchors.withIndex()) {
+        if (anchors.certificates.isNotEmpty()) {
+            val roots = owned.keep(CFArrayCreateMutable(null, anchors.certificates.size.convert(), kCFTypeArrayCallBacks.ptr))
+            for ((index, der) in anchors.certificates.withIndex()) {
                 val data = cfData(der)
                 val root = data?.let { SecCertificateCreateWithData(null, it) }
                 data?.let { CFRelease(it) }
@@ -221,10 +268,11 @@ private fun prepare(
                 owned.keep(root)
                 CFArrayAppendValue(roots, root)
             }
-            // Roots given: the verdict is the name check's alone, so no revocation or intermediate fetch is made.
-            SecTrustSetNetworkFetchAllowed(made, false)
+            val alone = anchors is AnchorsAsked.Alone
+            // Roots alone: the verdict is the name check's, so no revocation or intermediate fetch is made.
+            if (alone) SecTrustSetNetworkFetchAllowed(made, false)
             val set = SecTrustSetAnchorCertificates(made, roots)
-            if (set != errSecSuccess || SecTrustSetAnchorCertificatesOnly(made, true) != errSecSuccess) {
+            if (set != errSecSuccess || SecTrustSetAnchorCertificatesOnly(made, alone) != errSecSuccess) {
                 owned.release()
                 return@memScoped Prepared.Refused(untrusted(SystemTrustFailure.TrustCreationFailed(set)))
             }

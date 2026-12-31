@@ -1,0 +1,181 @@
+Patch:  name-not-looked-at
+For:    A client that takes a certificate for any name still sends the name it dials (SNI).
+Proof:  cargo test -p quiche --lib: tls::peer_check::tests (a_name_that_is_not_looked_at_is_still_said, an_address_is_not_looked_at_either)
+Kind:   our need: HostnameCheck.Skipped; quiche's set_host_name sends the name and asks for it, both or neither
+Order:  after 0136-own-roots-from-memory.patch, whose check it adds to
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -264,6 +264,12 @@ pub extern "C" fn quiche_config_require_client_cert(config: &mut Config) -> bool
+     config.tls_ctx.require_client_cert()
+ }
+ 
++// socket-name-not-looked-at: the server's certificate may be for any name; the name dialled is still sent.
++#[no_mangle]
++pub extern "C" fn quiche_config_skip_server_name(config: &mut Config) {
++    config.skip_server_name();
++}
++
+ // socket-own-roots: the certificates of a PEM text in memory, as authorities: 0, or the number of an IdentityFault.
+ #[no_mangle]
+ pub extern "C" fn quiche_config_trust_own_roots(
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -831,6 +831,12 @@ impl Config {
+         self.tls_ctx.set_verify(verify);
+     }
+ 
++    /// socket-name-not-looked-at: a client tells the server the name it dials,
++    /// and takes a certificate for any name. The rest of the check stays.
++    pub fn skip_server_name(&mut self) {
++        self.tls_ctx.skip_name();
++    }
++
+     /// socket-own-roots: the certificates of the PEM text `pem` are trusted as
+     /// authorities, beside what was loaded and in place of those of an earlier
+     /// call. Each ends a path, whoever signed it.
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -483,6 +483,11 @@ impl Context {
+         };
+     }
+ 
++    /// socket-name-not-looked-at: the peer's certificate need not name it.
++    pub fn skip_name(&mut self) {
++        self.1.skip_name();
++    }
++
+     /// socket-own-roots: the authorities of `pem`, beside those of the store.
+     pub fn trust_own_roots(
+         &mut self, pem: &[u8],
+@@ -685,9 +690,15 @@ impl Handshake {
+     }
+ 
+     pub fn set_host_name(&mut self, name: &str) -> Result<()> {
++        // socket-name-not-looked-at: without a check made here, as ever.
++        let looked_at =
++            self.check.map_or(true, |c| unsafe { c.as_ref() }.looks_at_name());
+         // socket-ip-literal-host-name: an IP address is no SNI (RFC 6066 section 3) and is matched against IP SANs.
+         let literal = name.strip_prefix('[').and_then(|n| n.strip_suffix(']')).unwrap_or(name);
+         if let Ok(address) = literal.parse::<std::net::IpAddr>() {
++            if !looked_at {
++                return Ok(());
++            }
+             let param = unsafe { SSL_get0_param(self.as_mut_ptr()) };
+             let rc = match address {
+                 std::net::IpAddr::V4(v4) => {
+@@ -706,6 +717,10 @@ impl Handshake {
+             unsafe { SSL_set_tlsext_host_name(self.as_mut_ptr(), cstr.as_ptr()) };
+         self.map_result_ssl(rc)?;
+ 
++        if !looked_at {
++            return Ok(());
++        }
++
+         let param = unsafe { SSL_get0_param(self.as_mut_ptr()) };
+ 
+         // socket-common-name-is-no-name: only the subject alternative names name a server (RFC 9525 section 2).
+diff --git a/quiche/src/tls/peer_check.rs b/quiche/src/tls/peer_check.rs
+--- a/quiche/src/tls/peer_check.rs
++++ b/quiche/src/tls/peer_check.rs
+@@ -28,6 +28,16 @@ pub(super) static PEER_CHECK_INDEX: LazyLock<c_int> =
+ pub(super) struct PeerCheck {
+     /// Authorities beside those of the context's store.
+     roots: Option<Arc<OwnRoots>>,
++    /// Whether the certificate has to name the server.
++    name: NameRule,
++}
++
++#[derive(Clone, Copy, Default, PartialEq, Eq)]
++enum NameRule {
++    #[default]
++    Checked,
++    /// The server is told the name that is dialled, and may be another.
++    NotLookedAt,
+ }
+ 
+ /// Certificates that the application named as authorities.
+@@ -124,6 +134,14 @@ fn is_unknown_root(code: c_int) -> bool {
+ }
+ 
+ impl PeerCheck {
++    pub(super) fn skip_name(&mut self) {
++        self.name = NameRule::NotLookedAt;
++    }
++
++    pub(super) fn looks_at_name(&self) -> bool {
++        self.name == NameRule::Checked
++    }
++
+     /// The authorities of `pem` in place of any named before.
+     pub(super) fn set_own_roots(
+         &mut self, pem: &[u8],
+@@ -300,6 +318,12 @@ mod tests {
+     /// Both ends after the handshake with a server that sends `own` and then `more`.
+     fn shake(
+         client: &mut Config, own: &Party, more: &[&Party],
++    ) -> (Pipe, crate::Result<()>) {
++        shake_with(DIALED, client, own, more)
++    }
++
++    fn shake_with(
++        dialed: &str, client: &mut Config, own: &Party, more: &[&Party],
+     ) -> (Pipe, crate::Result<()>) {
+         let mut server = SslContextBuilder::new(SslMethod::tls()).unwrap();
+         server.set_certificate(&own.cert).unwrap();
+@@ -310,6 +334,16 @@ mod tests {
+         let mut pipe =
+             Pipe::with_client_and_server_config(client, &mut config(server))
+                 .unwrap();
++        // `Pipe` dials a name of its own.
++        let scid = crate::ConnectionId::from_ref(&[7; 16]);
++        pipe.client = crate::connect(
++            Some(dialed),
++            &scid,
++            Pipe::client_addr(),
++            Pipe::server_addr(),
++            client,
++        )
++        .unwrap();
+         let done = pipe.handshake();
+         (pipe, done)
+     }
+@@ -359,6 +393,34 @@ mod tests {
+         assert!(!accepts(&mut named, &other, &[]));
+     }
+ 
++    #[test]
++    fn a_name_that_is_not_looked_at_is_still_said() {
++        let ours = party("ours", None, None);
++        let other = party("server", Some("other.test"), Some(&ours));
++        let mut any_name = client(&[]);
++        any_name.trust_own_roots(&pem(&[&ours])).unwrap();
++        any_name.skip_server_name();
++        let (pipe, done) = shake(&mut any_name, &other, &[]);
++        assert_eq!(done, Ok(()));
++        assert_eq!(pipe.server.server_name(), Some(DIALED));
++        // The chain is checked all the same.
++        let unknown = party("server", Some(DIALED), Some(&party("no", None, None)));
++        assert!(!accepts(&mut any_name, &unknown, &[]));
++    }
++
++    #[test]
++    fn an_address_is_not_looked_at_either() {
++        let ours = party("ours", None, None);
++        let other = party("server", Some("other.test"), Some(&ours));
++        for address in ["192.0.2.7", "[2001:db8::7]"] {
++            let mut config = client(&[]);
++            config.trust_own_roots(&pem(&[&ours])).unwrap();
++            assert!(shake_with(address, &mut config, &other, &[]).1.is_err());
++            config.skip_server_name();
++            assert_eq!(shake_with(address, &mut config, &other, &[]).1, Ok(()));
++        }
++    }
++
+     #[test]
+     fn roots_that_cannot_be_read_are_a_fault() {
+         let ours = pem(&[&party("ours", None, None)]);

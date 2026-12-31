@@ -265,6 +265,23 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConfigRequireClientCert)(
     return (jboolean)quiche_config_require_client_cert((quiche_config *)(uintptr_t)config);
 }
 
+JNIEXPORT jint JNICALL JNI_FN(nConfigTrustOwnRoots)(
+    JNIEnv *env, jclass cls, jlong config, jlong pem_addr, jint pem_len) {
+    return (jint)quiche_config_trust_own_roots(
+        (quiche_config *)(uintptr_t)config, (const uint8_t *)(uintptr_t)pem_addr, (size_t)pem_len);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nConfigPinPeerKeys)(
+    JNIEnv *env, jclass cls, jlong config, jlong hashes_addr, jint count, jboolean own_certificate_alone) {
+    return (jboolean)quiche_config_pin_peer_keys(
+        (quiche_config *)(uintptr_t)config, (const uint8_t *)(uintptr_t)hashes_addr, (size_t)count, (bool)own_certificate_alone);
+}
+
+JNIEXPORT void JNICALL JNI_FN(nConfigSkipServerName)(
+    JNIEnv *env, jclass cls, jlong config) {
+    quiche_config_skip_server_name((quiche_config *)(uintptr_t)config);
+}
+
 JNIEXPORT void JNICALL JNI_FN(nConfigEnablePacing)(
     JNIEnv *env, jclass cls, jlong config, jboolean v) {
     quiche_config_enable_pacing((quiche_config *)(uintptr_t)config, (bool)v);
@@ -501,6 +518,13 @@ JNIEXPORT jint JNICALL JNI_FN(nConnPeerCertChainAt)(
         memcpy((void *)(uintptr_t)buf, out, out_len);
     }
     return (jint)out_len;
+}
+
+/* Why the peer's certificate was refused in the handshake. 0 = it was not. Copied when it fits. */
+JNIEXPORT jint JNICALL JNI_FN(nConnPeerRefusal)(
+    JNIEnv *env, jclass cls, jlong conn, jlong buf, jint buf_len) {
+    return (jint)quiche_conn_peer_refusal(
+        (const quiche_conn *)(uintptr_t)conn, (uint8_t *)(uintptr_t)buf, (size_t)buf_len);
 }
 
 /* Negotiated ALPN protocol (RFC 7301). 0 = no protocol negotiated. */

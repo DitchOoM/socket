@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.within
 import com.ditchoom.sansio.Clock
@@ -43,7 +42,6 @@ import com.ditchoom.transport.tls.ProtocolNegotiation
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
-import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.alloc
@@ -67,14 +65,14 @@ import kotlin.time.Duration
 internal class AppleServerTls private constructor(
     val config: TlsServerConfig,
     private val identity: Any,
-    private val clientAnchorsPem: NSData?,
+    private val clientRoots: TrustAnchors,
 ) {
     /** Whether a client that presents no certificate is refused. */
     val requiresClientCertificate: Boolean get() = config.clientAuth is ClientAuth.Required
 
     /** The roots a client certificate is checked against. */
     val clientTrust: TrustStoreUsed
-        get() = if (clientAnchorsPem == null) TrustStoreUsed.SystemAnchors else TrustStoreUsed.SuppliedAnchors
+        get() = clientRoots.used
 
     fun createListener(
         port: Int,
@@ -88,7 +86,8 @@ internal class AppleServerTls private constructor(
             alpn = config.applicationProtocols.map { it.name },
             min_minor = config.minimumVersion.minor,
             client_auth = if (requiresClientCertificate) ServerClientAuthRequired else ServerClientAuthNone,
-            client_anchors_pem = clientAnchorsPem,
+            client_anchors = clientRoots.given,
+            system_too = clientRoots is TrustAnchors.BesideTheSystems,
             keep_alive = options.keepAlive,
             host = host,
             ip_version = ipVersion,
@@ -139,9 +138,9 @@ internal class AppleServerTls private constructor(
             limit: Duration,
             security: AsksSecurity = AsksSecurity.Itself,
         ): AppleServerTls {
-            val anchors =
+            val roots =
                 when (val auth = config.clientAuth) {
-                    ClientAuth.None -> null
+                    ClientAuth.None -> TrustAnchors.System
                     is ClientAuth.Optional ->
                         throw TransportException(
                             TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported),
@@ -149,22 +148,13 @@ internal class AppleServerTls private constructor(
                                 "ClientAuth.Optional is not available through Network.framework; use None or Required",
                             ),
                         )
-                    is ClientAuth.Required ->
-                        when (val trust = auth.trust) {
-                            TrustedRoots.System -> null
-                            is TrustedRoots.Only ->
-                                trust.certificates
-                                    .joinToString("")
-                                    .toReadBuffer()
-                                    .toNSData()
-                            is TrustedRoots.SystemAnd -> throw TransportException(TlsFault.NotBuiltYet)
-                        }
+                    is ClientAuth.Required -> TrustAnchors.of(auth.trust, TrustAnchors.System)
                 }
             val identity =
                 clock.within(limit, {
                     throw TransportException(TlsFault.IdentityNotMade(PlatformDetail.Text("Security.framework gave no answer in $limit")))
                 }) { config.identity.toNwIdentity(security) }
-            return AppleServerTls(config, identity, anchors)
+            return AppleServerTls(config, identity, roots)
         }
     }
 }

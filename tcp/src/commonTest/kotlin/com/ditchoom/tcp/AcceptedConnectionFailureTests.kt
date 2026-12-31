@@ -131,6 +131,7 @@ class AcceptedConnectionFailureTests {
     @Test
     fun aClientThatResetsBeforeItIsAcceptedDoesNotTakeTheServerDown() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server =
                 PlatformTcpListener.allocate(
                     TcpConfig.server(TransportConfig.Default.leaked()),

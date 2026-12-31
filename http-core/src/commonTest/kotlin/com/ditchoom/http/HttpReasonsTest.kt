@@ -83,7 +83,7 @@ class HttpReasonsTest {
             "BadCall" to UnreadableContentLength,
             "BadCall" to ExtendedConnectNotEnabled,
             "BadCall" to VersionNotSpoken(HttpVersion.Http11),
-            "BadCall" to TlsNotPossible(TlsDemand.AnyName),
+            "BadCall" to TlsNotPossible(TlsDemand.ClientCertificate),
             "BadCall" to HeadTooLarge(Limit.MessageBytes, 10, 5),
             "AllBusy" to RequestNotSent.AllBusy(BusyKind(1)),
             "ClientClosed" to RequestNotSent.ClientClosed,

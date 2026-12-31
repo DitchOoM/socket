@@ -13,9 +13,9 @@ import com.ditchoom.quic.quiche.ReceiveCeiling
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.applySessionTicketKeys
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
-import com.ditchoom.quic.quiche.loadNamedAnchors
-import com.ditchoom.quic.quiche.namedAnchors
+import com.ditchoom.quic.quiche.giveRoots
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.TrustedRoots
 
 /** Applies the certificate, ALPN, options, the authorities a client's certificate is checked against, handshake rule and session ticket keys to [quicheConfig]; an unusable identity is refused. */
 internal fun configureServer(
@@ -36,9 +36,10 @@ internal fun configureServer(
     val calls = ApiQuicConfigCalls(api, quicheConfig)
     applyQuicOptions(options.forQuiche(), calls, ceiling)
     // Only a server that names authorities asks: without them nothing could vouch for a certificate.
-    if (tls.clientAuth != ClientAuth.None) {
-        calls.verifyPeer(true)
-        loadNamedAnchors(api, quicheConfig, namedAnchors(tls.clientAuth), factory)
+    when (val auth = tls.clientAuth) {
+        ClientAuth.None -> Unit
+        is ClientAuth.Optional -> askClients(api, quicheConfig, auth.trust, factory)
+        is ClientAuth.Required -> askClients(api, quicheConfig, auth.trust, factory)
     }
     handshake.applyTo(api, quicheConfig)
     if (tls.clientAuth is ClientAuth.Required) {
@@ -47,4 +48,14 @@ internal fun configureServer(
     } else {
         api.applySessionTicketKeys(quicheConfig, tls.sessionTicketKeys, factory)
     }
+}
+
+private fun askClients(
+    api: QuicheApi,
+    config: QuicheConfig,
+    trust: TrustedRoots,
+    factory: BufferFactory,
+) {
+    api.configVerifyPeer(config, true)
+    giveRoots(api, config, trust, factory)
 }

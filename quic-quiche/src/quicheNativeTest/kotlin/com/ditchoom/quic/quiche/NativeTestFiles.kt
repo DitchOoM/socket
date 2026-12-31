@@ -22,6 +22,8 @@ import platform.posix.getenv
 import platform.posix.mkdtemp
 import platform.posix.opendir
 import platform.posix.readdir
+import platform.posix.rmdir
+import platform.posix.unlink
 
 /** POSIX file access for native test members that inspect what a connection left on disk. */
 internal object NativeTestFiles {
@@ -49,6 +51,12 @@ internal object NativeTestFiles {
             closedir(stream)
         }
         return names
+    }
+
+    /** Removes [dir] and the regular files directly in it. */
+    fun removeDirectory(dir: String) {
+        for (name in namesIn(dir)) unlink("$dir/$name").let { }
+        rmdir(dir).let { }
     }
 
     /** Writes [text] to the file at [path], replacing what was there. */

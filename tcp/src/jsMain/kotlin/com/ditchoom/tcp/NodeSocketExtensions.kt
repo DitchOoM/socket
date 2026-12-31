@@ -103,6 +103,9 @@ internal suspend fun connect(
                     is NodeVerdict.UpToTheApp -> {
                         // A server that goes away meanwhile ends the wait: an error does so below, and this is an end without one.
                         secure.on("close") { _ -> failed(secure, TransportFailure.Closed.EndOfStream) }
+                        // Linux tells some resets as an end: a write took the error, and the read after it finds nothing. A server that has only
+                        // said all it had to say is still there, and the verifier goes on.
+                        secure.on("end") { _ -> if (secure.hasLostItsPeer()) failed(secure, TransportFailure.Closed.ConnectionReset()) }
                         // From this turn on, so that a verifier that does not suspend refuses before this side's last flight is written.
                         CoroutineScope(asking + Dispatchers.Default).launch(start = CoroutineStart.UNDISPATCHED) { end(verdict.ask()) }
                     }
@@ -488,6 +491,16 @@ internal fun nodeVerifyError(
 
 /** Whether libuv cancelled the call because its socket was closed under it: [error] says nothing of why it was closed. */
 internal fun isCancelled(error: dynamic): Boolean = errorCode(error) == "ECANCELED"
+
+/**
+ * Whether the system no longer knows whom the TCP socket under this one is connected to: the connection is gone, and not only finished by the
+ * peer. Node keeps the peer's address of its own properties, so its handle is asked; one that cannot be asked has not lost anybody.
+ */
+private fun Socket.hasLostItsPeer(): Boolean {
+    val handle = asDynamic()[TRANSPORT]?._handle
+    if (handle == null || handle.getpeername == undefined) return false
+    return handle.getpeername(js("({})")) != 0
+}
 
 private fun isResetAtConnect(e: dynamic): Boolean = errorCode(e) == "ECONNRESET" && e.syscall == "connect"
 

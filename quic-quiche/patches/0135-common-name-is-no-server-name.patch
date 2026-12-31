@@ -14,7 +14,69 @@ Details:
 diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
 --- a/quiche/src/tests.rs
 +++ b/quiche/src/tests.rs
-@@ -16456,10 +16456,8 @@ fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
+@@ -311,27 +311,44 @@ fn version_negotiation() {
+ 
+ #[test]
+ fn verify_custom_root() {
+-    let mut config = Config::new(PROTOCOL_VERSION).unwrap();
+-    config.verify_peer(true);
+-    config
+-        .load_verify_locations_from_file("examples/rootca.crt")
++    // The example certificate has a common name and no other, so it names no
++    // server: these two are made with the name that `Pipe` dials.
++    let identity = tls::socket_name_tests::Files::of_an_identity("quic.tech");
++    let mut client = Config::new(PROTOCOL_VERSION).unwrap();
++    client.verify_peer(true);
++    client
++        .load_verify_locations_from_file(&identity.cert)
+         .unwrap();
+-    config
++    client
++        .set_application_protos(&[b"proto1", b"proto2"])
++        .unwrap();
++    let mut server = Config::new(PROTOCOL_VERSION).unwrap();
++    server
++        .load_cert_chain_from_pem_file(&identity.cert)
++        .unwrap();
++    server.load_priv_key_from_pem_file(&identity.key).unwrap();
++    server
+         .set_application_protos(&[b"proto1", b"proto2"])
+         .unwrap();
+ 
+-    let mut pipe = test_utils::Pipe::with_client_config(&mut config).unwrap();
++    let mut pipe = test_utils::Pipe::with_client_and_server_config(
++        &mut client,
++        &mut server,
++    )
++    .unwrap();
+     assert_eq!(pipe.handshake(), Ok(()));
+ }
+ 
+ #[test]
+ fn verify_client_invalid() {
++    // As above.
++    let identity = tls::socket_name_tests::Files::of_an_identity("quic.tech");
+     let mut server_config = Config::new(PROTOCOL_VERSION).unwrap();
+     server_config
+-        .load_cert_chain_from_pem_file("examples/cert.crt")
++        .load_cert_chain_from_pem_file(&identity.cert)
+         .unwrap();
+     server_config
+-        .load_priv_key_from_pem_file("examples/cert.key")
++        .load_priv_key_from_pem_file(&identity.key)
+         .unwrap();
+     server_config
+         .set_application_protos(&[b"proto1", b"proto2"])
+@@ -363,7 +380,7 @@ fn verify_client_invalid() {
+     // The client is able to verify the server's certificate with the
+     // appropriate CA.
+     client_config
+-        .load_verify_locations_from_file("examples/rootca.crt")
++        .load_verify_locations_from_file(&identity.cert)
+         .unwrap();
+     client_config.verify_peer(true);
+ 
+@@ -16456,10 +16473,8 @@ fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
      server.set_application_protos(&[b"proto1"]).unwrap();
      let mut client = Config::new(PROTOCOL_VERSION).unwrap();
      client.set_application_protos(&[b"proto1"]).unwrap();
@@ -27,7 +89,7 @@ diff --git a/quiche/src/tests.rs b/quiche/src/tests.rs
      let mut pipe = test_utils::Pipe::with_client_and_server_config(
          &mut client,
          &mut server,
-@@ -16470,8 +16468,8 @@ fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
+@@ -16470,8 +16485,8 @@ fn handshake_with(chain: &[u8], key: &[u8]) -> test_utils::Pipe {
  }
  
  #[test]
@@ -71,14 +133,14 @@ diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
      fn X509_VERIFY_PARAM_set1_host(
          param: *mut X509_VERIFY_PARAM, name: *const c_char, namelen: usize,
      ) -> c_int;
-@@ -1490,3 +1499,96 @@ extern "C" {
+@@ -1490,3 +1499,132 @@ extern "C" {
  
  mod boringssl;
  use boringssl::*;
 +
 +// socket-common-name-is-no-name
 +#[cfg(all(test, feature = "boringssl-boring-crate"))]
-+mod socket_name_tests {
++pub(crate) mod socket_name_tests {
 +    use boring::asn1::Asn1Time;
 +    use boring::bn::BigNum;
 +    use boring::ec::EcGroup;
@@ -126,6 +188,42 @@ diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
 +        }
 +        cert.sign(&key, MessageDigest::sha256()).unwrap();
 +        (cert.build(), key)
++    }
++
++    /// An [`identity`] for the tests that load one from files, which go with it.
++    pub(crate) struct Files {
++        pub(crate) cert: String,
++        pub(crate) key: String,
++    }
++
++    impl Files {
++        pub(crate) fn of_an_identity(name: &str) -> Self {
++            let (cert, key) = identity("test", Some(name));
++            let at = std::env::temp_dir().join(format!(
++                "quiche-{}-{:?}",
++                std::process::id(),
++                std::thread::current().id()
++            ));
++            let at = at.to_str().unwrap();
++            let files = Files {
++                cert: format!("{at}.crt"),
++                key: format!("{at}.key"),
++            };
++            std::fs::write(&files.cert, cert.to_pem().unwrap()).unwrap();
++            std::fs::write(
++                &files.key,
++                key.private_key_to_pem_pkcs8().unwrap(),
++            )
++            .unwrap();
++            files
++        }
++    }
++
++    impl Drop for Files {
++        fn drop(&mut self) {
++            let _ = std::fs::remove_file(&self.cert);
++            let _ = std::fs::remove_file(&self.key);
++        }
 +    }
 +
 +    fn config(tls: SslContextBuilder) -> Config {

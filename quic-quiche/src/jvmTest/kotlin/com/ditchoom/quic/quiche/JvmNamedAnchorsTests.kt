@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.NoTrustAnchorsException
+import com.ditchoom.transport.tls.TrustedRoots
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -53,7 +54,7 @@ class JvmNamedAnchorsTests : NamedAnchorsTestSuite() {
             System.setProperty(TRUST_STORE, store)
             val config = env.api.configNew(1)
             try {
-                val refusal = assertFailsWith<NoTrustAnchorsException> { loadTrustAnchors(env.api, config, options, leakedMemory()) }
+                val refusal = assertFailsWith<NoTrustAnchorsException> { giveRoots(env.api, config, TrustedRoots.System, leakedMemory()) }
                 assertEquals(store, refusal.searched.first())
             } finally {
                 env.api.configFree(config)

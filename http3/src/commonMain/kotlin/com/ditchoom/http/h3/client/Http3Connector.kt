@@ -10,12 +10,9 @@ import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Scheme
-import com.ditchoom.http.TlsDemand
-import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.requestNotSent
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.transport.ConnectionScope
@@ -27,22 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** How a connection of HTTP/3 to one origin checks its server. */
-@InternalHttpApi
-public sealed interface Http3OriginCheck {
-    /** As [check] says. */
-    @Value
-    public class By(
-        public val check: CertificateCheck,
-    ) : Http3OriginCheck
-
-    /** Not at all: what the client's settings ask of the origin's TLS cannot be done over QUIC, so it is not dialled, for [why]. */
-    @Value
-    public class NotPossible(
-        public val why: TlsDemand,
-    ) : Http3OriginCheck
-}
-
 /** What `HttpSettings.withHttp3` installs: dials `https` origins with [engine] on connections that belong to [owner], the client's own. */
 @ExperimentalHttpApi
 @InternalHttpApi
@@ -53,18 +34,14 @@ public class Http3Connector(
     /** What the connect is bounded by: the owner's config unless the client chose a connect limit of its own. */
     private val config: TransportConfig = owner.config,
     /** What the client's settings say of each origin; [options]' own check where a connector is used without a client. */
-    private val checks: (Origin.Https) -> Http3OriginCheck = { Http3OriginCheck.By(options.certificateCheck) },
+    private val checks: (Origin.Https) -> CertificateCheck = { options.certificateCheck },
 ) : ClientConnector {
     override val version: HttpVersion get() = HttpVersion.Http3
 
     override suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent> =
         when (origin) {
             is Origin.Http -> Outcome.failed(Unsupported(HttpVersion.Http3))
-            is Origin.Https ->
-                when (val how = checks(origin)) {
-                    is Http3OriginCheck.By -> connect(origin, options.withCertificateCheck(how.check))
-                    is Http3OriginCheck.NotPossible -> Outcome.failed(TlsNotPossible(how.why))
-                }
+            is Origin.Https -> connect(origin, options.withCertificateCheck(checks(origin)))
         }
 
     private suspend fun connect(

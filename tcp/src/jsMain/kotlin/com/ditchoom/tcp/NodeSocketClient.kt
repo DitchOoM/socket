@@ -141,7 +141,7 @@ internal val systemCaCertificates: Array<String>? by lazy {
 }
 
 /** The certificates of a PEM [content], each as its own PEM text. */
-private fun pemCertificates(content: String): List<String> =
+internal fun pemCertificates(content: String): List<String> =
     content
         .split("-----END CERTIFICATE-----")
         .map { it.trim() }

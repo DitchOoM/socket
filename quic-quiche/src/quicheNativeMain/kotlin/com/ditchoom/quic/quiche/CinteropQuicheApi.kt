@@ -24,6 +24,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_load_verify_locati
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_log_keys
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_new
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_offer_multipath
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_pin_peer_keys
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_require_client_cert
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_active_connection_id_limit
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_application_protos
@@ -45,6 +46,8 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_max_send_udp_p
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_max_stream_window
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_stateless_reset_token
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_set_ticket_key
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_skip_server_name
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_trust_own_roots
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_use_pem_identity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_use_pkcs12_identity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_verify_peer
@@ -90,6 +93,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_cert
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_cert_chain_at
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_close_frame_type
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_error
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_refusal
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_streams_left_bidi
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_streams_left_uni
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_peer_transport_params
@@ -277,6 +281,21 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         config: QuicheConfig,
         v: Boolean,
     ) = quiche_config_verify_peer(config.handle.toCPointer()!!, v)
+
+    override fun configTrustOwnRoots(
+        config: QuicheConfig,
+        pemAddr: Long,
+        pemLen: Int,
+    ): Int = quiche_config_trust_own_roots(config.handle.toCPointer()!!, pemAddr.toCPointer(), pemLen.convert())
+
+    override fun configPinPeerKeys(
+        config: QuicheConfig,
+        hashesAddr: Long,
+        count: Int,
+        ownCertificateAlone: Boolean,
+    ): Boolean = quiche_config_pin_peer_keys(config.handle.toCPointer()!!, hashesAddr.toCPointer(), count.convert(), ownCertificateAlone)
+
+    override fun configSkipServerName(config: QuicheConfig) = quiche_config_skip_server_name(config.handle.toCPointer()!!)
 
     override fun configRequireClientCert(config: QuicheConfig): Boolean = quiche_config_require_client_cert(config.handle.toCPointer()!!)
 
@@ -531,6 +550,12 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
                 len
             }
         }
+
+    override fun connPeerRefusal(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+    ): Int = quiche_conn_peer_refusal(conn.handle.toCPointer()!!, buf.toCPointer(), bufLen.convert()).toInt()
 
     override fun connPeerCertChainAt(
         conn: QuicheConn,

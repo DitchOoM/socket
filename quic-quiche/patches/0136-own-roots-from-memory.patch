@@ -1,0 +1,646 @@
+Patch:  own-roots-from-memory
+For:    The authorities that an app names, from PEM in memory. They stand beside the system's roots and are asked on their own.
+Proof:  cargo test -p quiche --lib: tls::peer_check::tests; QuicCertificateTableTests
+Kind:   our need: TrustedRoots.Only and TrustedRoots.SystemAnd, as TLS over TCP has them
+Order:  after 0135-common-name-is-no-server-name.patch
+
+Details:
+
+  SSL_CTX_set_cert_verify_callback has BoringSSL ask `verify_peer` (tls/peer_check.rs) in place of X509_verify_cert, wherever a config verifies
+  its peer: in the handshake, before this side's next flight. It runs X509_verify_cert with the context's store, as before, and when that refuses,
+  once more with a store of the app's authorities, for the same purpose, name and time. There, any certificate of the store ends a path: the app
+  named an authority, and who signed that one does not matter. In the context's store only a self-signed one does.
+  The check is copied from the config to each connection, so a config may be freed before them.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -264,6 +264,18 @@ pub extern "C" fn quiche_config_require_client_cert(config: &mut Config) -> bool
+     config.tls_ctx.require_client_cert()
+ }
+ 
++// socket-own-roots: the certificates of a PEM text in memory, as authorities: 0, or the number of an IdentityFault.
++#[no_mangle]
++pub extern "C" fn quiche_config_trust_own_roots(
++    config: &mut Config, pem: *const u8, pem_len: size_t,
++) -> c_int {
++    match config.trust_own_roots(unsafe { given(pem, pem_len) }) {
++        Ok(_) => 0,
++
++        Err(fault) => fault as c_int,
++    }
++}
++
+ #[no_mangle]
+ pub extern "C" fn quiche_config_grease(config: &mut Config, v: bool) {
+     config.grease(v);
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -831,6 +831,15 @@ impl Config {
+         self.tls_ctx.set_verify(verify);
+     }
+ 
++    /// socket-own-roots: the certificates of the PEM text `pem` are trusted as
++    /// authorities, beside what was loaded and in place of those of an earlier
++    /// call. Each ends a path, whoever signed it.
++    pub fn trust_own_roots(
++        &mut self, pem: &[u8],
++    ) -> std::result::Result<(), tls::IdentityFault> {
++        self.tls_ctx.trust_own_roots(pem)
++    }
++
+     /// Configures whether to do path MTU discovery.
+     ///
+     /// PMTUD-driven packet limit updates are reported to the application
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -94,6 +94,12 @@ struct X509_STORE_CTX {
+     _unused: c_void,
+ }
+ 
++#[allow(non_camel_case_types)]
++#[repr(transparent)]
++struct X509_STORE {
++    _unused: c_void,
++}
++
+ #[repr(transparent)]
+ struct X509 {
+     _unused: c_void,
+@@ -193,6 +199,30 @@ impl Drop for Bio<'_> {
+ 
+ struct Certificates(Vec<NonNull<X509>>);
+ 
++impl Certificates {
++    /// Every certificate of the text `pem`, which may have none. One that is
++    /// damaged is a fault: the text is never cut short silently.
++    fn from_pem(pem: &[u8]) -> std::result::Result<Self, IdentityFault> {
++        let mut certs = Certificates(Vec::new());
++        let bio = Bio::over(pem)?;
++        loop {
++            let cert = unsafe {
++                PEM_read_bio_X509(
++                    bio.0.as_ptr(),
++                    ptr::null_mut(),
++                    ptr::null(),
++                    ptr::null_mut(),
++                )
++            };
++            match NonNull::new(cert) {
++                Some(cert) => certs.0.push(cert),
++                None if pem_ran_out() => return Ok(certs),
++                None => return Err(IdentityFault::Unreadable),
++            }
++        }
++    }
++}
++
+ impl Drop for Certificates {
+     fn drop(&mut self) {
+         for cert in &self.0 {
+@@ -218,7 +248,8 @@ impl Drop for Pkcs12 {
+     }
+ }
+ 
+-pub struct Context(NonNull<SSL_CTX>);
++/// With the check that each of its handshakes makes of the peer.
++pub struct Context(NonNull<SSL_CTX>, PeerCheck);
+ 
+ impl Context {
+     // Note: some vendor-specific methods are implemented in the boringssl
+@@ -228,7 +259,7 @@ impl Context {
+             let ctx_raw =
+                 NonNull::new(SSL_CTX_new(TLS_method())).ok_or(Error::TlsFail)?;
+ 
+-            let mut ctx = Context(ctx_raw);
++            let mut ctx = Context(ctx_raw, PeerCheck::default());
+ 
+             ctx.set_session_callback();
+ 
+@@ -247,7 +278,7 @@ impl Context {
+         let ctx_raw = NonNull::new(ssl_ctx_builder.build().into_ptr() as _)
+             .ok_or(Error::TlsFail)?;
+ 
+-        let mut ctx = Context(ctx_raw);
++        let mut ctx = Context(ctx_raw, PeerCheck::default());
+         ctx.set_session_callback();
+ 
+         Ok(ctx)
+@@ -258,7 +289,7 @@ impl Context {
+             let ssl =
+                 NonNull::new(SSL_new(self.as_mut_ptr())).ok_or(Error::TlsFail)?;
+ 
+-            Ok(Handshake::new(ssl))
++            Handshake::new(ssl).checking(self.1.clone())
+         }
+     }
+ 
+@@ -306,28 +337,7 @@ impl Context {
+     pub fn use_pem_identity(
+         &mut self, chain: &[u8], key: &[u8],
+     ) -> std::result::Result<(), IdentityFault> {
+-        let mut certs = Certificates(Vec::new());
+-        let bio = Bio::over(chain)?;
+-        loop {
+-            let cert = unsafe {
+-                PEM_read_bio_X509(
+-                    bio.0.as_ptr(),
+-                    ptr::null_mut(),
+-                    ptr::null(),
+-                    ptr::null_mut(),
+-                )
+-            };
+-            if let Some(cert) = NonNull::new(cert) {
+-                certs.0.push(cert);
+-                continue;
+-            }
+-            // The text ran out of certificates, or one of them is damaged: a
+-            // chain is never cut short silently.
+-            if !pem_ran_out() {
+-                return Err(IdentityFault::Unreadable);
+-            }
+-            break;
+-        }
++        let certs = Certificates::from_pem(chain)?;
+ 
+         let bio = Bio::over(key)?;
+         let pkey = unsafe {
+@@ -458,6 +468,26 @@ impl Context {
+         unsafe {
+             SSL_CTX_set_verify(self.as_mut_ptr(), mode, None);
+         }
++        self.ask_peer_check(verify);
++    }
++
++    /// socket-own-roots: a chain that is verified is judged by [`PeerCheck`].
++    fn ask_peer_check(&mut self, asked: bool) {
++        let callback: Option<PeerCallback> = asked.then_some(verify_peer);
++        unsafe {
++            SSL_CTX_set_cert_verify_callback(
++                self.as_mut_ptr(),
++                callback,
++                ptr::null_mut(),
++            )
++        };
++    }
++
++    /// socket-own-roots: the authorities of `pem`, beside those of the store.
++    pub fn trust_own_roots(
++        &mut self, pem: &[u8],
++    ) -> std::result::Result<(), IdentityFault> {
++        self.1.set_own_roots(pem)
+     }
+ 
+     // A verified, freshly presented certificate is mandatory. A resumed
+@@ -468,6 +498,7 @@ impl Context {
+         const SSL_OP_NO_TICKET: u32 = 0x0000_4000;
+ 
+         let mode = SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
++        self.ask_peer_check(true);
+         let ctx = self.as_mut_ptr();
+         unsafe {
+             SSL_CTX_set_verify(ctx, mode, None);
+@@ -554,6 +585,9 @@ pub struct Handshake {
+     /// SSL_process_quic_post_handshake should be called when whenever
+     /// SSL_provide_quic_data is called to process the provided data.
+     provided_data_outstanding: bool,
++    /// Owned; `ptr` has its address, to be found by when the peer is judged.
++    /// None for an SSL that was made elsewhere.
++    check: Option<NonNull<PeerCheck>>,
+ }
+ 
+ impl Handshake {
+@@ -570,9 +604,17 @@ impl Handshake {
+         Handshake {
+             ptr,
+             provided_data_outstanding: false,
++            check: None,
+         }
+     }
+ 
++    fn checking(mut self, check: PeerCheck) -> Result<Handshake> {
++        let check = NonNull::from(Box::leak(Box::new(check)));
++        self.check = Some(check);
++        self.set_ex_data(*PEER_CHECK_INDEX, check.as_ptr())?;
++        Ok(self)
++    }
++
+     pub fn get_error(&self, ret_code: c_int) -> c_int {
+         unsafe { SSL_get_error(self.as_ptr(), ret_code) }
+     }
+@@ -904,7 +946,12 @@ unsafe impl Sync for Handshake {}
+ 
+ impl Drop for Handshake {
+     fn drop(&mut self) {
+-        unsafe { SSL_free(self.as_mut_ptr()) }
++        unsafe {
++            SSL_free(self.as_mut_ptr());
++            if let Some(check) = self.check {
++                drop(Box::from_raw(check.as_ptr()));
++            }
++        }
+     }
+ }
+ 
+@@ -1371,6 +1418,11 @@ extern "C" {
+         >,
+     );
+ 
++    fn SSL_CTX_set_cert_verify_callback(
++        ctx: *mut SSL_CTX,
++        cb: Option<PeerCallback>, arg: *mut c_void,
++    );
++
+     fn SSL_CTX_set_keylog_callback(
+         ctx: *mut SSL_CTX,
+         cb: Option<unsafe extern "C" fn(ssl: *const SSL, line: *const c_char)>,
+@@ -1500,6 +1552,9 @@ extern "C" {
+ mod boringssl;
+ use boringssl::*;
+ 
++mod peer_check;
++use peer_check::*;
++
+ // socket-common-name-is-no-name
+ #[cfg(all(test, feature = "boringssl-boring-crate"))]
+ pub(crate) mod socket_name_tests {
+diff --git a/quiche/src/tls/peer_check.rs b/quiche/src/tls/peer_check.rs
+new file mode 100644
+--- /dev/null
++++ b/quiche/src/tls/peer_check.rs
+@@ -0,0 +1,372 @@
++//! What a config asks of its peer's certificate chain beyond BoringSSL's store.
++
++use super::*;
++
++use std::sync::Arc;
++
++use libc::c_ulong;
++
++/// `x509.h`: any certificate of the store ends a path, whoever signed it.
++const X509_V_FLAG_PARTIAL_CHAIN: c_ulong = 0x80000;
++
++const X509_V_OK: c_int = 0;
++const X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT: c_int = 2;
++const X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT: c_int = 18;
++const X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN: c_int = 19;
++const X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY: c_int = 20;
++const X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE: c_int = 21;
++const X509_V_ERR_APPLICATION_VERIFICATION: c_int = 50;
++
++/// Where a connection's SSL has the [`PeerCheck`] of its [`Handshake`].
++pub(super) static PEER_CHECK_INDEX: LazyLock<c_int> =
++    LazyLock::new(|| unsafe {
++        SSL_get_ex_new_index(0, ptr::null(), ptr::null(), ptr::null(), ptr::null())
++    });
++
++/// The check of one config; each of its connections has a copy.
++#[derive(Clone, Default)]
++pub(super) struct PeerCheck {
++    /// Authorities beside those of the context's store.
++    roots: Option<Arc<OwnRoots>>,
++}
++
++/// Certificates that the application named as authorities.
++struct OwnRoots(NonNull<X509_STORE>);
++
++// The store counts its references atomically, locks itself, and is not changed
++// once it is made.
++unsafe impl Send for OwnRoots {}
++unsafe impl Sync for OwnRoots {}
++
++impl Drop for OwnRoots {
++    fn drop(&mut self) {
++        unsafe { X509_STORE_free(self.0.as_ptr()) };
++    }
++}
++
++struct StoreCtx(NonNull<X509_STORE_CTX>);
++
++impl Drop for StoreCtx {
++    fn drop(&mut self) {
++        unsafe { X509_STORE_CTX_free(self.0.as_ptr()) };
++    }
++}
++
++impl OwnRoots {
++    /// Every certificate of `pem`; none is left out silently.
++    fn from_pem(pem: &[u8]) -> std::result::Result<Self, IdentityFault> {
++        let certs = Certificates::from_pem(pem)?;
++        if certs.0.is_empty() {
++            return Err(IdentityFault::Incomplete);
++        }
++        let store = NonNull::new(unsafe { X509_STORE_new() })
++            .map(OwnRoots)
++            .ok_or_else(|| cleared(IdentityFault::Unreadable))?;
++        for cert in &certs.0 {
++            if unsafe { X509_STORE_add_cert(store.0.as_ptr(), cert.as_ptr()) } != 1
++            {
++                return Err(cleared(IdentityFault::Unreadable));
++            }
++        }
++        Ok(store)
++    }
++
++    /// Judges the chain of `asked` by these roots alone, with everything else
++    /// that `asked` is held to: the purpose, the name, the time.
++    fn judge(&self, asked: *mut X509_STORE_CTX) -> c_int {
++        unsafe {
++            let Some(own) = NonNull::new(X509_STORE_CTX_new()).map(StoreCtx)
++            else {
++                return X509_V_ERR_APPLICATION_VERIFICATION;
++            };
++            let ctx = own.0.as_ptr();
++            if X509_STORE_CTX_init(
++                ctx,
++                self.0.as_ptr(),
++                X509_STORE_CTX_get0_cert(asked),
++                X509_STORE_CTX_get0_untrusted(asked),
++            ) != 1 ||
++                X509_VERIFY_PARAM_set1(
++                    X509_STORE_CTX_get0_param(ctx),
++                    X509_STORE_CTX_get0_param(asked),
++                ) != 1
++            {
++                return X509_V_ERR_APPLICATION_VERIFICATION;
++            }
++            X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_PARTIAL_CHAIN);
++            verified(ctx)
++        }
++    }
++}
++
++/// `X509_V_OK`, or why the chain of `ctx` leads to none of its roots.
++fn verified(ctx: *mut X509_STORE_CTX) -> c_int {
++    if unsafe { X509_verify_cert(ctx) } == 1 {
++        return X509_V_OK;
++    }
++    match unsafe { X509_STORE_CTX_get_error(ctx) } {
++        // It failed without a reason.
++        X509_V_OK => X509_V_ERR_APPLICATION_VERIFICATION,
++        code => code,
++    }
++}
++
++/// Whether `code` says no more than that the root is not known.
++fn is_unknown_root(code: c_int) -> bool {
++    matches!(
++        code,
++        X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT |
++            X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT |
++            X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN |
++            X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY |
++            X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE
++    )
++}
++
++impl PeerCheck {
++    /// The authorities of `pem` in place of any named before.
++    pub(super) fn set_own_roots(
++        &mut self, pem: &[u8],
++    ) -> std::result::Result<(), IdentityFault> {
++        self.roots = Some(Arc::new(OwnRoots::from_pem(pem)?));
++        Ok(())
++    }
++
++    /// `X509_V_OK`, or what refuses the peer's chain. The context's store and
++    /// the application's are asked one after the other: a certificate of one is
++    /// no link of a path that ends in the other. When both refuse, the one that
++    /// knew the root says more.
++    fn judge(&self, ctx: *mut X509_STORE_CTX) -> c_int {
++        let first = verified(ctx);
++        let Some(own) = self.roots.as_ref().filter(|_| first != X509_V_OK)
++        else {
++            return first;
++        };
++        match own.judge(ctx) {
++            code if code != X509_V_OK && !is_unknown_root(first) => first,
++            code => code,
++        }
++    }
++}
++
++pub(super) type PeerCallback =
++    unsafe extern "C" fn(*mut X509_STORE_CTX, *mut c_void) -> c_int;
++
++/// BoringSSL's question whether a peer's chain is accepted, in the middle of the
++/// handshake: before this side makes its next flight.
++pub(super) unsafe extern "C" fn verify_peer(
++    ctx: *mut X509_STORE_CTX, _arg: *mut c_void,
++) -> c_int {
++    let ssl =
++        X509_STORE_CTX_get_ex_data(ctx, SSL_get_ex_data_X509_STORE_CTX_idx());
++    let check =
++        get_ex_data_from_ptr::<PeerCheck>(ssl as *const SSL, *PEER_CHECK_INDEX);
++    let code = match check {
++        Some(check) => check.judge(ctx),
++        // Nobody knows what was asked for.
++        None => X509_V_ERR_APPLICATION_VERIFICATION,
++    };
++    X509_STORE_CTX_set_error(ctx, code);
++    c_int::from(code == X509_V_OK)
++}
++
++extern "C" {
++    fn SSL_get_ex_data_X509_STORE_CTX_idx() -> c_int;
++
++    fn X509_STORE_new() -> *mut X509_STORE;
++    fn X509_STORE_free(store: *mut X509_STORE);
++    fn X509_STORE_add_cert(store: *mut X509_STORE, x509: *mut X509) -> c_int;
++
++    fn X509_STORE_CTX_new() -> *mut X509_STORE_CTX;
++    fn X509_STORE_CTX_free(ctx: *mut X509_STORE_CTX);
++    fn X509_STORE_CTX_init(
++        ctx: *mut X509_STORE_CTX, store: *mut X509_STORE, x509: *mut X509,
++        chain: *mut STACK_OF,
++    ) -> c_int;
++    fn X509_STORE_CTX_set_flags(ctx: *mut X509_STORE_CTX, flags: c_ulong);
++    fn X509_STORE_CTX_get0_param(
++        ctx: *mut X509_STORE_CTX,
++    ) -> *mut X509_VERIFY_PARAM;
++    fn X509_STORE_CTX_get0_cert(ctx: *mut X509_STORE_CTX) -> *mut X509;
++    fn X509_STORE_CTX_get0_untrusted(ctx: *mut X509_STORE_CTX) -> *mut STACK_OF;
++    fn X509_STORE_CTX_get_error(ctx: *mut X509_STORE_CTX) -> c_int;
++    fn X509_STORE_CTX_set_error(ctx: *mut X509_STORE_CTX, code: c_int);
++    fn X509_STORE_CTX_get_ex_data(
++        ctx: *mut X509_STORE_CTX, idx: c_int,
++    ) -> *mut c_void;
++    fn X509_VERIFY_PARAM_set1(
++        to: *mut X509_VERIFY_PARAM, from: *const X509_VERIFY_PARAM,
++    ) -> c_int;
++    fn X509_verify_cert(ctx: *mut X509_STORE_CTX) -> c_int;
++}
++
++#[cfg(all(test, feature = "boringssl-boring-crate"))]
++mod tests {
++    use boring::asn1::Asn1Time;
++    use boring::bn::BigNum;
++    use boring::ec::EcGroup;
++    use boring::ec::EcKey;
++    use boring::hash::MessageDigest;
++    use boring::nid::Nid;
++    use boring::pkey::PKey;
++    use boring::pkey::Private;
++    use boring::ssl::SslContextBuilder;
++    use boring::ssl::SslMethod;
++    use boring::x509::extension::BasicConstraints;
++    use boring::x509::extension::SubjectAlternativeName;
++    use boring::x509::X509Name;
++    use boring::x509::X509;
++
++    use crate::test_utils::Pipe;
++    use crate::Config;
++    use crate::PROTOCOL_VERSION;
++
++    /// The name that `Pipe` dials.
++    const DIALED: &str = "quic.tech";
++
++    /// A certificate and its key.
++    struct Party {
++        cert: X509,
++        key: PKey<Private>,
++    }
++
++    fn name(common_name: &str) -> X509Name {
++        let mut name = X509Name::builder().unwrap();
++        name.append_entry_by_text("CN", common_name).unwrap();
++        name.build()
++    }
++
++    /// Signed by `issuer`, or by itself; an authority has no name of a host.
++    fn party(common_name: &str, host: Option<&str>, issuer: Option<&Party>) -> Party {
++        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
++        let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
++        let serial = BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap();
++        let subject = name(common_name);
++        let mut cert = X509::builder().unwrap();
++        cert.set_version(2).unwrap();
++        cert.set_serial_number(&serial).unwrap();
++        cert.set_subject_name(&subject).unwrap();
++        cert.set_issuer_name(
++            issuer.map_or(&*subject, |by| by.cert.subject_name()),
++        )
++        .unwrap();
++        cert.set_pubkey(&key).unwrap();
++        cert.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
++        cert.set_not_after(&Asn1Time::days_from_now(1).unwrap()).unwrap();
++        match host {
++            Some(host) => {
++                let mut names = SubjectAlternativeName::new();
++                names.dns(host);
++                let names =
++                    names.build(&cert.x509v3_context(None, None)).unwrap();
++                cert.append_extension(names).unwrap();
++            },
++            None => {
++                let ca = BasicConstraints::new().critical().ca().build().unwrap();
++                cert.append_extension(ca).unwrap();
++            },
++        }
++        cert.sign(issuer.map_or(&key, |by| &by.key), MessageDigest::sha256())
++            .unwrap();
++        Party {
++            cert: cert.build(),
++            key,
++        }
++    }
++
++    fn pem(certs: &[&Party]) -> Vec<u8> {
++        certs.iter().flat_map(|c| c.cert.to_pem().unwrap()).collect()
++    }
++
++    /// A client that verifies, with the certificates of `store` as BoringSSL's own roots.
++    fn client(store: &[&Party]) -> Config {
++        let mut tls = SslContextBuilder::new(SslMethod::tls()).unwrap();
++        for root in store {
++            tls.cert_store_mut().add_cert(root.cert.clone()).unwrap();
++        }
++        let mut config = config(tls);
++        config.verify_peer(true);
++        config
++    }
++
++    fn config(tls: SslContextBuilder) -> Config {
++        let mut config =
++            Config::with_boring_ssl_ctx_builder(PROTOCOL_VERSION, tls).unwrap();
++        config.set_application_protos(&[b"proto1"]).unwrap();
++        config.set_initial_max_data(30);
++        config
++    }
++
++    /// Both ends after the handshake with a server that sends `own` and then `more`.
++    fn shake(
++        client: &mut Config, own: &Party, more: &[&Party],
++    ) -> (Pipe, crate::Result<()>) {
++        let mut server = SslContextBuilder::new(SslMethod::tls()).unwrap();
++        server.set_certificate(&own.cert).unwrap();
++        server.set_private_key(&own.key).unwrap();
++        for cert in more {
++            server.add_extra_chain_cert(cert.cert.clone()).unwrap();
++        }
++        let mut pipe =
++            Pipe::with_client_and_server_config(client, &mut config(server))
++                .unwrap();
++        let done = pipe.handshake();
++        (pipe, done)
++    }
++
++    fn accepts(client: &mut Config, own: &Party, more: &[&Party]) -> bool {
++        shake(client, own, more).1.is_ok()
++    }
++
++    #[test]
++    fn own_roots_stand_beside_the_store() {
++        let (public, ours, stranger) = (
++            party("public", None, None),
++            party("ours", None, None),
++            party("stranger", None, None),
++        );
++        let served = |by| party("server", Some(DIALED), Some(by));
++        let mut both = client(&[&public]);
++        both.trust_own_roots(&pem(&[&ours])).unwrap();
++        assert!(accepts(&mut both, &served(&public), &[]));
++        assert!(accepts(&mut both, &served(&ours), &[]));
++        assert!(!accepts(&mut both, &served(&stranger), &[]));
++        let mut only = client(&[]);
++        only.trust_own_roots(&pem(&[&ours])).unwrap();
++        assert!(accepts(&mut only, &served(&ours), &[]));
++        assert!(!accepts(&mut only, &served(&public), &[]));
++        assert!(!accepts(&mut client(&[&public]), &served(&ours), &[]));
++    }
++
++    /// The application names an authority that another one signed: it ends the path. The store's do not.
++    #[test]
++    fn an_own_root_need_not_have_signed_itself() {
++        let far = party("far", None, None);
++        let ours = party("ours", None, Some(&far));
++        let own = party("server", Some(DIALED), Some(&ours));
++        let mut named = client(&[]);
++        named.trust_own_roots(&pem(&[&ours])).unwrap();
++        assert!(accepts(&mut named, &own, &[]));
++        assert!(!accepts(&mut client(&[&ours]), &own, &[]));
++    }
++
++    #[test]
++    fn an_own_root_is_held_to_the_name() {
++        let ours = party("ours", None, None);
++        let mut named = client(&[]);
++        named.trust_own_roots(&pem(&[&ours])).unwrap();
++        let other = party("server", Some("other.test"), Some(&ours));
++        assert!(!accepts(&mut named, &other, &[]));
++    }
++
++    #[test]
++    fn roots_that_cannot_be_read_are_a_fault() {
++        let ours = pem(&[&party("ours", None, None)]);
++        let mut client = client(&[]);
++        assert!(client.trust_own_roots(b"").is_err());
++        assert!(client.trust_own_roots(b"no certificate").is_err());
++        assert!(client.trust_own_roots(&ours[..ours.len() / 2]).is_err());
++        let damaged = [&ours[..], &ours[..60], b"\n-----END CERTIFICATE-----\n"];
++        assert!(client.trust_own_roots(&damaged.concat()).is_err());
++    }
++}

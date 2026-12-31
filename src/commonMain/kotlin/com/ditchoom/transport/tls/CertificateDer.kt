@@ -99,6 +99,30 @@ fun parsePinnedLeafFieldsDer(der: ReadBuffer): X509PinFields? =
         null
     }
 
+/**
+ * The key of each of [certificates], DER, as the certificate has it (SubjectPublicKeyInfo), a view of it: what a [KeyPin] is the hash of. A certificate
+ * that cannot be walked has none here. No signature is looked at: ask only about certificates that something else vouches for, or whose key alone counts.
+ */
+@InternalSocketApi
+fun publicKeysIn(certificates: List<ReadBuffer>): List<ReadBuffer> =
+    buildList {
+        for (der in certificates) {
+            val (from, to) = der.position() to der.limit()
+            try {
+                walkLeaf(der)?.let { leaf ->
+                    der.position(leaf.key)
+                    der.setLimit(leaf.afterKey)
+                    add(der.slice())
+                }
+            } catch (_: Exception) {
+                // As in [parsePinnedLeafFieldsDer]: a certificate cut short.
+            } finally {
+                der.setLimit(to)
+                der.position(from)
+            }
+        }
+    }
+
 /** Whether a certificate may sign others. */
 internal enum class AuthorityFlag {
     /** Its `basicConstraints` say `CA:TRUE` (RFC 5280 section 4.2.1.9). */
@@ -125,9 +149,10 @@ internal fun authorityFlagOf(der: ReadBuffer): AuthorityFlag =
         AuthorityFlag.Unreadable
     }
 
-/** What a walk of a certificate up to its key came to; what follows the key is between [afterKey] and [end]. */
+/** What a walk of a certificate up to its key came to: the key is between [key] and [afterKey], what follows it up to [end]. */
 private class WalkedLeaf(
     val fields: X509PinFields,
+    val key: Int,
     val afterKey: Int,
     val end: Int,
 )
@@ -246,6 +271,7 @@ private fun walkLeaf(der: ReadBuffer): WalkedLeaf? {
             isEcP256 = isEcP256,
             keyDescription = keyDescription,
         ),
+        key = i,
         afterKey = spki.end,
         end = tbsEnd,
     )

@@ -5,25 +5,28 @@ import com.ditchoom.transport.tls.TrustedRoots
 import platform.Foundation.NSData
 import platform.Foundation.create
 
-/** The roots a TLS client's certificate chain must lead to, as Security.framework takes them. */
+/** The roots a peer's certificate chain must lead to, as Security.framework takes them. */
 internal sealed interface TrustAnchors {
     val used: TrustStoreUsed
+
+    /** What the C helpers are given: DER certificates, nil for the system's roots, which count beside them with `system_too`. */
+    val given: List<NSData>? get() = null
 
     /** The system's. */
     data object System : TrustAnchors {
         override val used: TrustStoreUsed get() = TrustStoreUsed.SystemAnchors
     }
 
-    /** These DER [certificates] alone. A connection given them resumes no session and offers none to others. */
+    /** These, [given], alone. A connection given them resumes no session and offers none to others. */
     class Only(
-        val certificates: List<NSData>,
+        override val given: List<NSData>,
     ) : TrustAnchors {
         override val used: TrustStoreUsed get() = TrustStoreUsed.SuppliedAnchors
     }
 
-    /** These DER [certificates] beside the system's roots, with the sessions of [Only]. */
+    /** These, [given], beside the system's roots, with the sessions of [Only]. */
     class BesideTheSystems(
-        val certificates: List<NSData>,
+        override val given: List<NSData>,
     ) : TrustAnchors {
         override val used: TrustStoreUsed get() = TrustStoreUsed.SystemAndSupplied
     }

@@ -108,6 +108,7 @@ class TlsPeerRulesTests {
     @Test
     fun aClientOffersNoVersionBelowTls12() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val listener = TcpListener.bindLoopback(0, config).orReturn { error("not bound: $it") }
             val heard = CompletableDeferred<ByteArray>()
             coroutineScope {

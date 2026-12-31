@@ -1,6 +1,7 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.SystemTrustFailure
@@ -43,3 +44,33 @@ sealed interface SystemTrustVerdict {
         override fun toString(): String = "Refused($rejection)"
     }
 }
+
+/**
+ * Asks [first], and [second] about a chain that [first] does not trust: each on its own, so a certificate that one of them trusts is no link of a
+ * path that ends in the other. When both refuse, the answer is the one that says more than that the root is not known, else the second's.
+ */
+@InternalSocketApi
+fun eitherTrusts(
+    first: ChainJudge,
+    second: ChainJudge,
+): ChainJudge =
+    ChainJudge { serverName, chain ->
+        when (val said = first.judge(serverName, chain)) {
+            is SystemTrustVerdict.Trusted -> said
+            is SystemTrustVerdict.Untrusted, is SystemTrustVerdict.Refused ->
+                when (val other = second.judge(serverName, chain)) {
+                    is SystemTrustVerdict.Trusted -> other
+                    is SystemTrustVerdict.Untrusted, is SystemTrustVerdict.Refused -> if (said.knewTheRoot()) said else other
+                }
+        }
+    }
+
+private fun SystemTrustVerdict.knewTheRoot(): Boolean =
+    when (this) {
+        is SystemTrustVerdict.Refused ->
+            when (val why = rejection) {
+                is PeerCertificateRejection.ChainNotVerified -> why.verdict.fault != ChainFault.UntrustedIssuer
+                else -> false
+            }
+        is SystemTrustVerdict.Trusted, is SystemTrustVerdict.Untrusted -> false
+    }

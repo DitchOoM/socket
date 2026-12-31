@@ -78,9 +78,6 @@ enum class TableAnswer {
 
     /** [TrustFailure.Pin]. */
     Hash,
-
-    /** The engine cannot make this check yet; no release has such an engine. */
-    NotBuiltYet,
     ;
 
     companion object {
@@ -212,18 +209,14 @@ object CertificateCheckTable {
         )
     }
 
-    /** Runs every row against every server on [engine]; a row that [notBuiltYet] names answers that for all of them. */
-    suspend fun run(
-        engine: TrustTableEngine,
-        notBuiltYet: Set<String> = emptySet(),
-    ) {
+    /** Runs every row against every server on [engine]. */
+    suspend fun run(engine: TrustTableEngine) {
         val rows = rows()
-        check(rows.map { it.name }.containsAll(notBuiltYet)) { "not in the table: ${notBuiltYet - rows.map { it.name }.toSet()}" }
         val wrong = mutableListOf<String>()
         for (server in TableServer.entries) {
             engine.serving(server.identity) { port ->
                 for (row in rows) {
-                    val expected = if (row.name in notBuiltYet) TableAnswer.NotBuiltYet else row.answers[server.ordinal]
+                    val expected = row.answers[server.ordinal]
                     // Twice: a session that the first connection won must not answer for the check.
                     repeat(2) { turn ->
                         val answer = engine.dial(port, row.check)
@@ -239,11 +232,8 @@ object CertificateCheckTable {
      * No session crosses two checks: against each server, each check is asked right after each other one, so a session that either won is there to
      * be offered. An engine that offers it opens a connection that the check refuses.
      */
-    suspend fun runEveryPair(
-        engine: TrustTableEngine,
-        notBuiltYet: Set<String> = emptySet(),
-    ) {
-        val rows = rows().filterNot { it.name in notBuiltYet }
+    suspend fun runEveryPair(engine: TrustTableEngine) {
+        val rows = rows()
         val wrong = mutableListOf<String>()
         for (server in TableServer.entries) {
             val open = rows.filter { it.answers[server.ordinal] == TableAnswer.Opens }

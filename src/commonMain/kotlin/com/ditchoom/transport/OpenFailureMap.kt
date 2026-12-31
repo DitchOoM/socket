@@ -197,7 +197,6 @@ private fun tlsFaultCase(
         is TlsFault.IdentityNotMade,
         is TlsFault.CertificateTooLarge,
         is TlsFault.ServerNameNotTaken,
-        TlsFault.NotBuiltYet,
         -> NotOpened.BadSetup.TlsSetup(dialed, why)
     }
 
@@ -293,7 +292,6 @@ fun NotBound(
                 is TlsFault.IdentityNotMade,
                 is TlsFault.CertificateTooLarge,
                 is TlsFault.ServerNameNotTaken,
-                TlsFault.NotBuiltYet,
                 -> NotBound.BadSetup.TlsSetup(at, why)
                 is TransportFailure.Tls.NoApplicationProtocol,
                 is TransportFailure.Tls.ServerCertificateRejected,

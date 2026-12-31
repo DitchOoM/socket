@@ -3116,13 +3116,6 @@ public final class com/ditchoom/quic/QuicRefusal$Option$NoApplicationProtocol : 
 public abstract interface class com/ditchoom/quic/QuicRefusal$Option$Trust : com/ditchoom/quic/QuicRefusal$Option {
 }
 
-public final class com/ditchoom/quic/QuicRefusal$Option$Trust$NotBuiltYet : com/ditchoom/quic/QuicRefusal$Option$Trust {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$Trust$NotBuiltYet;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/quic/QuicRefusal$Option$Trust$RootsNotRead : com/ditchoom/quic/QuicRefusal$Option$Trust {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Option$Trust$RootsNotRead;
 	public fun equals (Ljava/lang/Object;)Z

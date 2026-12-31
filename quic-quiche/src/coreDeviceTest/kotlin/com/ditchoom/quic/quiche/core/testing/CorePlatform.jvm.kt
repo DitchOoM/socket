@@ -57,6 +57,11 @@ internal fun scratchDirectory(tag: String): String =
         .toFile()
         .absolutePath
 
+/** Removes what [scratchDirectory] made, with its files. A row of a table that leaves one makes thousands a day on a developer's machine. */
+internal fun removeScratchDirectory(dir: String) {
+    java.io.File(dir).deleteRecursively().let { }
+}
+
 /** Every regular file directly in [dir], by name, with its text. */
 internal fun filesByName(dir: String): Map<String, String> =
     java.io

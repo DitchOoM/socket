@@ -25,6 +25,7 @@ class AcceptLogTests {
     @Test
     fun aServerThatFailsOnAStrangerSaysItWasNotThisTestsClient() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val elsewhere = PlatformTcpListener.allocate()

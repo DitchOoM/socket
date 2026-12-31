@@ -8,9 +8,14 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PresentedChain
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.AskPlainManager
+import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.SystemTrustVerdict
+import com.ditchoom.transport.tls.eitherTrusts
+import com.ditchoom.transport.tls.publicKeysIn
 import com.ditchoom.transport.tls.trustManagerJudge
+import com.ditchoom.transport.tls.trustManagersOver
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,6 +39,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The chain check that asks a trust manager, with the JDK's own manager over one test root and with managers that misbehave. */
 class TrustManagerChainTrustTests {
+    private fun pem(name: String): String = checkNotNull(javaClass.classLoader.getResource("certs/trust/$name")) { name }.readText()
+
     private fun certificate(name: String): X509Certificate =
         checkNotNull(javaClass.classLoader.getResourceAsStream("certs/trust/$name")) { name }.use {
             CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
@@ -57,7 +64,7 @@ class TrustManagerChainTrustTests {
         serverName: String,
         chain: List<ReadBuffer>,
         managers: () -> Array<TrustManager>,
-    ): SystemTrustVerdict = recordedBlocking { trustManagerJudge(KEY_EXCHANGE, chainAlone, managers).judge(serverName, chain) }
+    ): SystemTrustVerdict = recordedBlocking { trustManagerJudge(KEY_EXCHANGE, chainAlone, managers = managers).judge(serverName, chain) }
 
     private fun fault(verdict: SystemTrustVerdict): ChainFault =
         assertIs<PeerCertificateRejection.ChainNotVerified>(assertIs<SystemTrustVerdict.Refused>(verdict).rejection).verdict.fault
@@ -77,6 +84,47 @@ class TrustManagerChainTrustTests {
         assertEquals(ChainFault.UntrustedIssuer, fault(refused))
         val rejection = (refused as SystemTrustVerdict.Refused).rejection as PeerCertificateRejection.ChainNotVerified
         assertEquals(2, assertIs<PresentedChain.Certificates>(rejection.chain).certificates.size)
+    }
+
+    @Test
+    fun aNameThatIsNotLookedAtLeavesTheChain() {
+        val anyName = trustManagerJudge(KEY_EXCHANGE, chainAlone, HostnameCheck.Skipped) { managersOver("app.ca.crt") }
+        recordedBlocking {
+            assertIs<SystemTrustVerdict.Trusted>(anyName.judge("other.test", chain("app.crt")))
+            assertEquals(ChainFault.UntrustedIssuer, fault(anyName.judge("other.test", chain("user.crt"))))
+        }
+    }
+
+    /** Android asks its own trust and then the app's roots. The path is of the one that trusted, and of two refusals the one that knew the root is told. */
+    @Test
+    fun rootsOfTheAppsOwnStandBesideTheSystems() {
+        fun over(root: String) =
+            trustManagerJudge(KEY_EXCHANGE, chainAlone, used = TrustStoreUsed.SystemAndSupplied) {
+                trustManagersOver(listOf(pem(root)))
+            }
+        recordedBlocking {
+            for (both in listOf(
+                eitherTrusts(over("app.ca.crt"), over("user.ca.crt")),
+                eitherTrusts(over("user.ca.crt"), over("app.ca.crt")),
+            )) {
+                val trusted = assertIs<SystemTrustVerdict.Trusted>(both.judge("anchored.test", chain("app.crt", "user.ca.crt")))
+                assertEquals(listOf("app.crt", "app.ca.crt").map { der(certificate(it).encoded) }, trusted.path())
+                assertEquals(ChainFault.NameMismatch, fault(both.judge("other.test", chain("app.crt"))))
+                assertEquals(
+                    ChainFault.UntrustedIssuer,
+                    fault(eitherTrusts(over("user.ca.crt"), over("user.ca.crt")).judge("anchored.test", chain("app.crt"))),
+                )
+            }
+        }
+    }
+
+    /** The key a pin is made of, walked out of the certificate, is Java's reading of it. */
+    @Test
+    fun theKeyInACertificateIsTheOneJavaReads() {
+        for (name in listOf("app.crt", "app.ca.crt", "user.crt", "user.ca.crt")) {
+            val certificate = certificate(name)
+            assertEquals(listOf(der(certificate.publicKey.encoded)), publicKeysIn(listOf(der(certificate.encoded))), name)
+        }
     }
 
     @Test

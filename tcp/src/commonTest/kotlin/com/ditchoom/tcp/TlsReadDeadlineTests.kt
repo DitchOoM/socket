@@ -36,6 +36,7 @@ class TlsReadDeadlineTests {
     @Test
     fun aReadOnASilentTlsPeerAnswersWithinItsOwnDeadlineNotTheConnectTimeout() =
         runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
             withTlsServer(TlsReadDeadlineTests::class, handler = { delay(1.hours) }) { port ->
                 connectTcp(Dial(LOOPBACK, port), client) {
                     // The first read after the handshake, and a later one, each within less than the connect timeout.

@@ -29,6 +29,7 @@ import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.AskAsConscrypt
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -114,7 +115,7 @@ class AndroidSystemTrustTests {
 
     private fun faultFor(name: String): ChainFault =
         recordedBlocking {
-            val judge = systemTrust as SystemTrust.Judge
+            val judge = (systemTrust as SystemTrust.Judge).over(emptyList(), HostnameCheck.Required)
             val chain =
                 certificates("app").map { certificate ->
                     val der = certificate.encoded
@@ -123,7 +124,7 @@ class AndroidSystemTrustTests {
                         resetForRead()
                     }
                 }
-            val refused = judge.check.judge.judge(name, chain) as SystemTrustVerdict.Refused
+            val refused = judge.judge(name, chain) as SystemTrustVerdict.Refused
             (refused.rejection as PeerCertificateRejection.ChainNotVerified).verdict.fault
         }
 

@@ -3532,12 +3532,6 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
         }
 
         sealed interface Trust : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.Trust|null[0]
-            final object NotBuiltYet : com.ditchoom.quic/QuicRefusal.Option.Trust { // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet|null[0]
-                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet.equals|equals(kotlin.Any?){}[0]
-                final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet.hashCode|hashCode(){}[0]
-                final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.Trust.NotBuiltYet.toString|toString(){}[0]
-            }
-
             final object RootsNotRead : com.ditchoom.quic/QuicRefusal.Option.Trust { // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead|null[0]
                 final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead.equals|equals(kotlin.Any?){}[0]
                 final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.Trust.RootsNotRead.hashCode|hashCode(){}[0]
