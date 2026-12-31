@@ -165,9 +165,10 @@ class FullDescriptorTableTests {
             repeat(3) {
                 connect(port).use { client ->
                     assertEquals(client.localPort, servedPort(), "$seen")
-                    // The child closed it: its descriptor is free for the next once our end is read.
                     assertEquals(-1, client.getInputStream().read(), "$seen")
                 }
+                // Our end is closed now, so the child gives the descriptor back; Darwin closes a client that comes before it has.
+                next("FREED")
             }
             say("END")
         }

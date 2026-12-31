@@ -207,10 +207,11 @@ class RouteDecidersAgreeTests {
         for (turn in listOf(Turn.OnMyOwn, BY_OFFER)) {
             val unseen = ArrayList<String>()
             for ((name, wrong) in wrongDeciders(turn)) {
-                var found = 0
-                stories(turn, wrong) { if (it.difference.isNotEmpty()) found++ }
-                println("[deciders] $name: $found of $STORIES stories")
-                if (found == 0) unseen += name
+                // The first story that shows it is enough: only what no story shows is told all of them.
+                val shows = { seed: Int -> Story(seed, turn, choiceOf(turn), wrong).tell().difference.isNotEmpty() }
+                val first = (0 until STORIES).firstOrNull(shows)
+                println("[deciders] $name: ${if (first == null) "in none of $STORIES stories" else "first in story $first"}")
+                if (first == null) unseen += name
             }
             val others = if (turn is Turn.OnMyOwn) OF_OFFERS else NEVER_BY_OFFER
             assertEquals(others, unseen.toSet())

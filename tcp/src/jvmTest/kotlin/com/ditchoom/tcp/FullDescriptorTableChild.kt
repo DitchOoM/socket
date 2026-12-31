@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import java.io.File
 import java.io.FileInputStream
 import java.nio.channels.ServerSocketChannel
@@ -104,21 +105,35 @@ object FullDescriptorTableChild {
         return held
     }
 
-    private fun CoroutineScope.serve(flow: Flow<TcpConnection>) =
-        launch(Dispatchers.Default) {
+    /** Waits until one descriptor is free: a closed connection keeps its own until the peer has closed too, or its time is over. */
+    private suspend fun oneIsFree() {
+        while (true) {
             try {
-                flow.collect { connection ->
-                    println("SERVED ${connection.remotePort().number()}")
-                    connection.close()
-                }
-            } catch (ended: Throwable) {
-                // The main thread sits in readLine and would never hear of it: the parent reads why the listener's flow ended.
-                println("Exception: the listener's flow ended")
-                ended.printStackTrace(System.out)
-                System.out.flush()
-                Runtime.getRuntime().halt(FLOW_ENDED_EXIT)
+                return FileInputStream("/dev/null").close()
+            } catch (_: java.io.IOException) {
+                yield()
             }
         }
+    }
+
+    private fun CoroutineScope.serve(
+        flow: Flow<TcpConnection>,
+        afterEach: suspend () -> Unit = {},
+    ) = launch(Dispatchers.Default) {
+        try {
+            flow.collect { connection ->
+                println("SERVED ${connection.remotePort().number()}")
+                connection.close()
+                afterEach()
+            }
+        } catch (ended: Throwable) {
+            // The main thread sits in readLine and would never hear of it: the parent reads why the listener's flow ended.
+            println("Exception: the listener's flow ended")
+            ended.printStackTrace(System.out)
+            System.out.flush()
+            Runtime.getRuntime().halt(FLOW_ENDED_EXIT)
+        }
+    }
 
     /** `TABLE t`, `JMX true`, `TLS true`: what the process can still do after the shortage. */
     private fun sayWhatStillWorks() {
@@ -159,7 +174,7 @@ object FullDescriptorTableChild {
         serving.cancelAndJoin()
     }
 
-    /** Each connection takes the last descriptor, so the loop whose turn it is can never be made: `PORT n`, `ONE`, then `SERVED p` for each. */
+    /** Each connection takes the last descriptor, so the loop whose turn it is can never be made: `PORT n`, `ONE`, then `SERVED p` and `FREED` for each. */
     private suspend fun CoroutineScope.oneForTheConnection(input: java.io.BufferedReader) {
         SocketChannel.open().close()
         val server = allocate()
@@ -167,7 +182,11 @@ object FullDescriptorTableChild {
         val held = ArrayList(fill())
         held.removeAt(held.size - 1).close()
         println("PORT ${server.port().number}")
-        val serving = serve(flow)
+        val serving =
+            serve(flow) {
+                oneIsFree()
+                println("FREED")
+            }
         println("ONE")
         check(input.readLine() == "END")
         held.forEach { it.close() }
