@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.address.Host
 import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.requireCertificateNames
 import com.ditchoom.transport.tls.CertificateCheck
@@ -62,6 +63,8 @@ internal class NodeServerCheck(
                     HostnameCheck.Skipped -> Unit
                     HostnameCheck.Required -> requireCertificateNames(namesOf(certificate), host.certificateHost)
                 }
+            is CertificateCheck.PinnedKey, is CertificateCheck.ShortLivedCertificate, is CertificateCheck.VerifiersOnly ->
+                throw TransportException(TlsFault.NotBuiltYet)
         }
     }
 

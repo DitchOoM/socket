@@ -3,11 +3,12 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.tls.SystemTrustVerdict
+import com.ditchoom.transport.tls.evaluateWithSecTrust
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,7 +32,7 @@ class AppleSecTrustHostTests {
                     val chain = pemChainOf("$stem.crt")
                     val answer = withTimeout(60.seconds) { evaluateWithSecTrust(host.certificateHost, chain, anchors = chain) }
                     if (trusted) {
-                        assertEquals(SystemTrustVerdict.Trusted, answer, "$stem certificate for host $host")
+                        assertIs<SystemTrustVerdict.Trusted>(answer, "$stem certificate for host $host")
                     } else {
                         assertIs<SystemTrustVerdict.Untrusted>(answer, "$stem certificate for host $host")
                     }

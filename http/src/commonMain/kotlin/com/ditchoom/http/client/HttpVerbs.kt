@@ -6,11 +6,11 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.outcome.Failure
 
 // The verbs of a client and of one of its origins. Each is one line over the same call; what they do not cover is an [HttpRequest].
 
@@ -189,7 +189,7 @@ public suspend inline fun <T> HttpClient.head(
 @ExperimentalHttpApi
 @InternalHttpApi
 public fun HttpClient.notSent(
-    why: Failure,
+    why: RequestNotSent,
     track: CallTracking,
 ): HttpResult<Nothing> = caller.notSent(why, track)
 
@@ -197,7 +197,7 @@ public fun HttpClient.notSent(
 @ExperimentalHttpApi
 @InternalHttpApi
 public fun HttpOrigin.notSent(
-    why: Failure,
+    why: RequestNotSent,
     track: CallTracking,
 ): HttpResult<Nothing> = caller.notSent(why, track)
 

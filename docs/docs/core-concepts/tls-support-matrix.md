@@ -46,14 +46,14 @@ val negotiated = connectTcp(Dial("example.com", 443), tlsConfig) {
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
+| `certificateCheck` | `CertificateCheck.Required.Default` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
 | `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. It goes only to a server whose certificate passed `certificateCheck`. On Node.js it is offered only over TLS 1.3 (see [Node.js](#nodejs)). An identity that cannot be used answers `TransportFailure.Tls.IdentityUnusable`. On Apple both forms are built in process memory (PKCS#12 with `SecPKCS12Import` and `kSecImportToMemoryOnly`; PEM, an RSA or EC key, with `SecKeyCreateWithData` and `SecIdentityCreate`): no keychain is read or written |
 
 ```kotlin
 // Chain checked, name not
 @OptIn(InsecureTlsApi::class)
-val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))
 // Nothing checked (a self-signed or expired certificate is accepted)
 @OptIn(InsecureTlsApi::class)
 val anything = TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped)
@@ -165,7 +165,7 @@ Browser environments only support WebSocket connections. Direct TCP/TLS sockets 
 ### Certificate Validation Caveats
 
 1. **Self-signed and expired certificates** require `CertificateCheck.Skipped`
-2. **Hostname mismatch** requires `CertificateCheck.Required(HostnameCheck.Skipped)`; the chain is still checked
+2. **Hostname mismatch** requires `CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)`; the chain is still checked
 
 ### Platform-Specific Behaviors
 

@@ -40,6 +40,8 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.Http2Protocol
 import com.ditchoom.http.h2.Http2Session
+import com.ditchoom.http.h2.client.Http2NotOpened
+import com.ditchoom.http.h2.client.http2NotOpened
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Droppable
 import com.ditchoom.io.letGo
@@ -111,7 +113,7 @@ internal class Http2Shared(
 
     /** What callers ask of the lane other than a call's own place: taken at its next flush. */
     private val asks = Channel<Ask>(Channel.UNLIMITED)
-    private val up = CompletableDeferred<Outcome<Unit, Failure>>()
+    private val up = CompletableDeferred<Outcome<Unit, Http2NotOpened>>()
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
     private val machined = AtomicReference<Machined>(Machined.Never)
 
@@ -197,7 +199,7 @@ internal class Http2Shared(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,
         holds: Droppable,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, Http2NotOpened> {
         var last: Failure = End.WeFinished
         pump.store(
             scope.startOwed(holds, pumpOf(dispatcher), Begins.Always, work = {
@@ -217,7 +219,7 @@ internal class Http2Shared(
         // A link that reached the machine ended it, and the machine gave its memory back then. No link did: it is given back here.
         if (machined.load() === Machined.Never) protocol.neverRan(end, transport.clock.now())
         stands(ConnectionStanding.Ended(end))
-        up.complete(Outcome.failed(end))
+        up.complete(Outcome.failed(http2NotOpened(end)))
         asks.close()
         while (true) {
             val ask = asks.tryReceive().getOrNull() ?: break

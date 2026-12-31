@@ -122,7 +122,7 @@ internal class NWTcpListener(
         // must be cancelled"), so a socket that never reaches a consumer is closed rather than dropped.
         val channel = Channel<NWSocketWrapper>(waiting, onUndeliveredElement = { it.closeInternal() })
         // The identity is made (and a config this platform cannot serve refused) before anything listens.
-        tls = config.serverTls?.let { AppleServerTls.of(it) }
+        tls = config.serverTls?.let { AppleServerTls.of(it, config.clocks.monotonic, config.connectTimeout) }
         acceptChannel = channel
         val ephemeral = port <= 0
         val on = listenOn(at)

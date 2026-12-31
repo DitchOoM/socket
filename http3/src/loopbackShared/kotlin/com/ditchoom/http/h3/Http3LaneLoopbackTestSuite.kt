@@ -27,6 +27,7 @@ import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Silent
 import com.ditchoom.http.SilentWait
@@ -410,7 +411,9 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
             assertEquals(200, statusOf(http(one).get(Url.Https(origin), Bodies.Discard)))
             val strictHere = HttpSettings.Default.withTls(TlsConfig.Insecure).withTls(origin, TlsConfig.Default)
             assertIs<Untrusted>(
-                assertIs<HttpResult.NotSent>(http(strictHere.withHttp3Only(Quiche)).get(Url.Https(origin), Bodies.Discard)).why,
+                assertIs<RequestNotSent.NoConnection>(
+                    assertIs<HttpResult.NotSent>(http(strictHere.withHttp3Only(Quiche)).get(Url.Https(origin), Bodies.Discard)).why,
+                ).why,
             )
         }
 
@@ -418,7 +421,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
     @Test
     fun whatQuicCannotDoKeepsTheOriginOffHttp3() =
         answersOf(TestAuthorities.other.server()) { http, origin ->
-            val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+            val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))
             val shown = TlsConfig.Insecure.withClientIdentity(TestAuthorities.named.identity())
             for ((tls, asked) in listOf(anyName to TlsDemand.AnyName, shown to TlsDemand.ClientCertificate)) {
                 val only = http(HttpSettings.Default.withTls(tls).withHttp3Only(Quiche)).get(Url.Https(origin), Bodies.Discard)
@@ -445,7 +448,7 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
                 assertIs<NeitherConnected>(
                     assertIs<HttpResult.NotSent>(http(limitedTo(TestAuthorities.named)).get(Url.Https(origin), Bodies.Discard)).why,
                 )
-            assertIs<Untrusted>(refused.http3)
+            assertIs<Untrusted>(assertIs<RequestNotSent.NoConnection>(refused.http3).why)
             assertEquals(TlsDemand.Http3Check, assertIs<TlsNotPossible>(refused.tcp).asked)
             // The session the first client won under its own check, in the process's store, is not the second one's: it was refused above.
             assertEquals(200, statusOf(http(limitedTo(TestAuthorities.other)).get(Url.Https(origin), Bodies.Discard)))

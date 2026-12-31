@@ -197,6 +197,11 @@ sealed interface TrustStoreUsed {
         override val description get() = "the anchors the application supplied"
     }
 
+    /** The certificates the application supplied, beside the system's own (`TrustedRoots.systemAnd`). */
+    data object SystemAndSupplied : TrustStoreUsed {
+        override val description get() = "the system's trust settings and the anchors the application supplied"
+    }
+
     /** The platform did not say. */
     data object NotReported : TrustStoreUsed {
         override val description get() = "roots the platform did not report"

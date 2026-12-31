@@ -24,7 +24,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class NodeServerNameTests {
     private val required = TlsConfig.Default
-    private val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+    private val chainOnly =
+        TlsConfig.Default.withCertificateCheck(
+            CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped),
+        )
 
     @Test
     fun anotherNameIsRefusedWhateverTheProcessAccepts() =

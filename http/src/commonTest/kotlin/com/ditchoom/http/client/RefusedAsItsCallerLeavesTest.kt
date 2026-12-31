@@ -13,6 +13,7 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Versions
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -44,7 +45,7 @@ class RefusedAsItsCallerLeavesTest {
 
         override val version: HttpVersion get() = HttpVersion.Http3
 
-        override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> {
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent> {
             dials++
             return Outcome.ok(Connection(begun))
         }

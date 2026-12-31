@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestNotSent
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -137,3 +139,12 @@ internal fun MachineHarness.requestLine(): String {
     assertTrue(text.isNotEmpty(), "nothing was sent on this link")
     return text.substringBefore("\r\n")
 }
+
+/** What a call's failure says about the link or the interceptor under it: a [ResponseLost.ConnectionEnded] is its end, an `Intercepted` its reason. */
+internal fun Failure.raw(): Failure =
+    when (this) {
+        is ResponseLost.ConnectionEnded -> end
+        is ResponseLost.Intercepted -> why
+        is RequestNotSent.Intercepted -> why
+        else -> this
+    }

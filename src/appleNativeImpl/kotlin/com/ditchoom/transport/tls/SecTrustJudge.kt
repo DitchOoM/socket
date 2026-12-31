@@ -1,9 +1,11 @@
 @file:OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 
-package com.ditchoom.quic.quiche
+package com.ditchoom.transport.tls
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -11,6 +13,7 @@ import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
@@ -19,6 +22,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.CoreFoundation.CFArrayAppendValue
 import platform.CoreFoundation.CFArrayCreateMutable
 import platform.CoreFoundation.CFDataCreate
+import platform.CoreFoundation.CFDataGetBytePtr
+import platform.CoreFoundation.CFDataGetLength
 import platform.CoreFoundation.CFErrorCopyDescription
 import platform.CoreFoundation.CFErrorGetCode
 import platform.CoreFoundation.CFRelease
@@ -27,10 +32,14 @@ import platform.CoreFoundation.CFTypeRef
 import platform.CoreFoundation.kCFStringEncodingUTF8
 import platform.CoreFoundation.kCFTypeArrayCallBacks
 import platform.Foundation.CFBridgingRelease
+import platform.Security.SecCertificateCopyData
 import platform.Security.SecCertificateCreateWithData
+import platform.Security.SecCertificateRef
 import platform.Security.SecPolicyCreateSSL
 import platform.Security.SecTrustCreateWithCertificates
 import platform.Security.SecTrustEvaluateAsyncWithError
+import platform.Security.SecTrustGetCertificateAtIndex
+import platform.Security.SecTrustGetCertificateCount
 import platform.Security.SecTrustRef
 import platform.Security.SecTrustRefVar
 import platform.Security.SecTrustSetAnchorCertificates
@@ -44,7 +53,7 @@ import kotlin.concurrent.AtomicInt
 import kotlin.coroutines.resume
 
 /**
- * [ServerRoots.System]: the chain evaluated by Security.framework against the device trust
+ * [TrustedRoots.System]: the chain evaluated by Security.framework against the device trust
  * store with an SSL policy for the server name.
  *
  * Evaluated with `SecTrustEvaluateAsyncWithError`, called from the dispatch queue it answers on (its
@@ -63,8 +72,9 @@ import kotlin.coroutines.resume
  * Every certificate is copied into a CFData before the call, so nothing here refers to the caller's
  * buffers once it has started.
  */
-internal val appleSystemChainTrust =
-    PlatformChainTrust.AfterHandshake { serverName, chain -> evaluateWithSecTrust(serverName, chain) }
+@InternalSocketApi
+val appleSystemJudge =
+    ChainJudge { serverName, chain -> evaluateWithSecTrust(serverName, chain) }
 
 /** The Core Foundation objects an evaluation owns, released exactly once by whoever finishes with them. */
 private class OwnedCf {
@@ -86,7 +96,8 @@ private class OwnedCf {
  * exactly once. Here the parties are the call into Security.framework and the callback it delivers; they
  * finish on different threads in either order, so the count is the only thing both can agree on.
  */
-internal class TwoPartyHold(
+@InternalSocketApi
+class TwoPartyHold(
     private val release: () -> Unit,
 ) {
     private val holders = AtomicInt(2)
@@ -115,7 +126,8 @@ private sealed interface Prepared {
  * production (the device's trust store decides), are the only roots trusted when given: a test pins its self-signed
  * certificate there to learn what the name check alone says, without touching a keychain or trust store.
  */
-internal suspend fun evaluateWithSecTrust(
+@InternalSocketApi
+suspend fun evaluateWithSecTrust(
     serverName: String,
     chain: List<ReadBuffer>,
     anchors: List<ReadBuffer> = emptyList(),
@@ -139,7 +151,10 @@ internal suspend fun evaluateWithSecTrust(
                             // started it has returned, so it only lets go of its share of the objects.
                             val verdict =
                                 when {
-                                    trusted -> SystemTrustVerdict.Trusted
+                                    trusted -> {
+                                        val path = evaluatedPath(prepared.trust)
+                                        SystemTrustVerdict.Trusted { path }
+                                    }
                                     error == null -> untrusted(SystemTrustFailure.RefusedWithoutError)
                                     else -> {
                                         val description = CFBridgingRelease(CFErrorCopyDescription(error)).toString()
@@ -229,3 +244,23 @@ private fun cfData(der: ReadBuffer) =
         for (i in 0 until length) bytes[i] = der[start + i].toUByte()
         CFDataCreate(null, bytes, length.convert())
     }
+
+/**
+ * The certificates of the path [trust] was evaluated by, the server's own first, the root last. `SecTrustCopyCertificateChain` says the same, from
+ * iOS 15 and macOS 12 on; this one is on every version we run on.
+ */
+private fun evaluatedPath(trust: SecTrustRef): List<ReadBuffer> =
+    (0 until SecTrustGetCertificateCount(trust)).mapNotNull { index ->
+        SecTrustGetCertificateAtIndex(trust, index)?.let(::derOf)
+    }
+
+private fun derOf(certificate: SecCertificateRef): ReadBuffer? {
+    val data = SecCertificateCopyData(certificate) ?: return null
+    val length = CFDataGetLength(data).toInt()
+    val bytes = CFDataGetBytePtr(data)
+    val copy = BufferFactory.managed().allocate(length.bytes)
+    if (bytes != null) for (i in 0 until length) copy.writeByte(bytes[i].toByte()).let { }
+    CFRelease(data)
+    copy.resetForRead()
+    return copy
+}

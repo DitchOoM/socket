@@ -7,6 +7,7 @@ import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.Url
@@ -18,7 +19,6 @@ import com.ditchoom.http.client.ClientRig.Companion.PLAIN
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
@@ -116,7 +116,12 @@ class HttpClientPoolTest {
             runCurrent()
             rig.held.complete(Unit)
             runCurrent()
-            for (call in calls) assertEquals(Unreachable, assertIs<HttpResult.NotSent>(call.await()).why)
+            for (call in calls) {
+                assertEquals(
+                    Unreachable,
+                    assertIs<RequestNotSent.Intercepted>(assertIs<HttpResult.NotSent>(call.await()).why).why,
+                )
+            }
             assertEquals(1, rig.offers.size)
             assertEquals(
                 0,
@@ -275,7 +280,7 @@ class HttpClientPoolTest {
             val second = async { rig.http.get(url, Bodies.Text) }
             runCurrent()
             pass(rig, 3.seconds)
-            assertEquals(HttpBusy.Streams, assertIs<Busy>(assertIs<HttpResult.NotSent>(second.await()).why).what)
+            assertEquals(HttpBusy.Streams, assertIs<RequestNotSent.AllBusy>(assertIs<HttpResult.NotSent>(second.await()).why).what)
             assertEquals(listOf(1), peer.wrote(Http2Peer.HEADERS).map { it.stream })
             peer.head(1, end = true)
             runCurrent()
@@ -409,7 +414,7 @@ class HttpClientPoolTest {
             pass(rig, 999.milliseconds)
             assertTrue(calls.all { it.isActive })
             pass(rig, 1.milliseconds)
-            for (call in calls) assertIs<Busy>(assertIs<HttpResult.NotSent>(call.await()).why)
+            for (call in calls) assertIs<RequestNotSent.AllBusy>(assertIs<HttpResult.NotSent>(call.await()).why)
             // The handshake was late, not lost: the next call goes on its connection.
             rig.held.complete(Unit)
             runCurrent()

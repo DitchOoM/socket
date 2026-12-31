@@ -13,10 +13,13 @@ class AppleRefusedClientCertificateTests {
         TlsIdentity.Pkcs12(BufferFactory.Default.wrap(Base64.decode(CompliantTestCertificatePem.P12)), "test".toCharArray())
 
     @Test
-    fun aRefusedClientCertificateEndsTheFirstReadWithTheAlertAndNoRetryAsItIs() =
+    fun aRefusedClientCertificateEndsTheFirstReadWithTheAlertAndNoRetryAsItIs() {
+        // The system's trust service answers for the first time here, before the test's time runs: a simulator that had just booted took a minute.
+        AppleSecTrustProbe.whyItCannot?.let { println("no trust service here: $it") }
         runTestNoTimeSkipping {
             withTlsServer(AppleRefusedClientCertificateTests::class, serverRequiringAClientCertificate(compliant)) { port ->
                 trustingTheTestCertificate { assertTheFirstReadSaysTheCertificateWasRefused(port, it) }
             }
         }
+    }
 }

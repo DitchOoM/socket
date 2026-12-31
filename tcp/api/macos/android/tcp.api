@@ -1062,6 +1062,13 @@ public final class com/ditchoom/tcp/TlsAsked$ClientCertificate : com/ditchoom/tc
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/tcp/TlsAsked$MoreOfTheServer : com/ditchoom/tcp/TlsAsked {
+	public static final field INSTANCE Lcom/ditchoom/tcp/TlsAsked$MoreOfTheServer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/tcp/TlsAsked$Nothing : com/ditchoom/tcp/TlsAsked {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TlsAsked$Nothing;
 	public fun equals (Ljava/lang/Object;)Z

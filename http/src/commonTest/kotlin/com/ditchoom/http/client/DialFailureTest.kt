@@ -1,6 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -40,7 +41,7 @@ class DialFailureTest {
         o.net.refuse(end)
         val failed = call.await().failure()
         dials(o.net.dials)
-        return failed
+        return if (failed is RequestNotSent.Intercepted) failed.why else failed
     }
 
     @Test

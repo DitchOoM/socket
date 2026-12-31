@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.TooManyInterimHeads
 import com.ditchoom.http.Url
 import com.ditchoom.http.api.HttpResult
@@ -79,7 +80,7 @@ class NotSentTest {
             assertTrue(link.requestLine().startsWith("POST /orders"), "the server has it")
             gives.patience.cancel()
             runCurrent()
-            assertEquals(TooSlow, assertIs<HttpResult.NoResponse>(call.await()).why)
+            assertEquals(TooSlow, assertIs<ResponseLost.Intercepted>(assertIs<HttpResult.NoResponse>(call.await()).why).why)
             rig.cut()
         }
 
@@ -99,7 +100,7 @@ class NotSentTest {
             runCurrent()
             rig.net(A).link.lose()
             runCurrent()
-            assertEquals(TcpRefused, assertIs<HttpResult.NoResponse>(call.await()).why)
+            assertEquals(TcpRefused, assertIs<ResponseLost.Intercepted>(assertIs<HttpResult.NoResponse>(call.await()).why).why)
             rig.cut()
         }
 
@@ -117,7 +118,7 @@ class NotSentTest {
             runCurrent()
             second.rst(3, Http2Peer.REFUSED_STREAM)
             runCurrent()
-            assertIs<NotProcessed>(assertIs<HttpResult.NoResponse>(call.await()).why)
+            assertIs<NotProcessed>(causeOf(assertIs<HttpResult.NoResponse>(call.await()).why))
             rig.cut()
         }
 
@@ -155,7 +156,7 @@ class NotSentTest {
             runCurrent()
             assertEquals(listOf(Repeat.WhenSafe), repeats.said)
             assertEquals(1, first.wrote(Http2Peer.HEADERS).size, "one order")
-            assertIs<NotProcessed>(assertIs<HttpResult.NoResponse>(call.await()).why)
+            assertIs<NotProcessed>(causeOf(assertIs<HttpResult.NoResponse>(call.await()).why))
             rig.cut()
         }
 
@@ -240,7 +241,7 @@ class NotSentTest {
             val link = rig.link(PLAIN)
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: 20000\r\n\r\nfirst")
             runCurrent()
-            assertEquals(TooSlow, assertIs<HttpResult.NoResponse>(call.await()).why)
+            assertEquals(TooSlow, assertIs<ResponseLost.Intercepted>(assertIs<HttpResult.NoResponse>(call.await()).why).why)
             assertEquals(0, ran)
             assertTrue(link.isEnded)
             assertEquals(0, link.keptOutstanding)
@@ -317,4 +318,7 @@ class NotSentTest {
             assertEquals(1, peer.wrote(Http2Peer.RST_STREAM).size, "the one stream goes, the connection stays")
             rig.cut()
         }
+
+    /** A hop after the first was not processed, but the call before it was acted on: the loss says why that hop did not go. */
+    private fun causeOf(why: ResponseLost): Failure = assertIs<ResponseLost.NextNotSent>(why).why
 }

@@ -194,5 +194,5 @@ public interface ClientConnector {
     public val version: HttpVersion
 
     /** A connection to [origin], its handshake done, or why there is none. */
-    public suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure>
+    public suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent>
 }

@@ -8,6 +8,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.transport.tls.SystemTrustVerdict
+import com.ditchoom.transport.tls.evaluateWithSecTrust
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -71,7 +73,7 @@ internal object AppleSecTrustProbe {
                 withTimeoutOrNull(ANSWER_WITHIN_SECONDS.seconds) { evaluateWithSecTrust("localhost", chain, anchors = chain) }
             }
         return when (verdict) {
-            SystemTrustVerdict.Trusted -> Outcome.Works
+            is SystemTrustVerdict.Trusted -> Outcome.Works
             null -> Outcome.CannotEvaluate("no answer within ${ANSWER_WITHIN_SECONDS}s")
             else -> Outcome.CannotEvaluate("a known-good self-anchored certificate was answered $verdict")
         }

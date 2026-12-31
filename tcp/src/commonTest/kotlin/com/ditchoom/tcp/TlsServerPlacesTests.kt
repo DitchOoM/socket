@@ -36,11 +36,12 @@ internal enum class HandshakesSeen {
 /**
  * A TLS server on this platform's real listener with every place taken by a client of `127.0.0.1` that says nothing, and one more
  * client, that dials [host] and is served. The server's clock is held, so no place becomes free by itself: one of the silent clients made room,
- * and the observer is told of one.
+ * and the observer is told of one. [serve] is what the server does with the client; it may still run when the server stops.
  */
 internal suspend fun aClientIsServedWhileSilentOnesHoldEveryPlace(
     host: String,
     seen: HandshakesSeen,
+    serve: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
     listenerOf: (TcpConfig) -> PlatformTcpListener = { PlatformTcpListener.allocate(it) },
 ) = coroutineScope {
     val clock = HandClock()
@@ -49,19 +50,12 @@ internal suspend fun aClientIsServedWhileSilentOnesHoldEveryPlace(
     val config = clock.config().withConnectTimeout(budget).observe(AllLayers.Info, events.observer)
     val server = listenerOf(TcpConfig.server(config, testServerTls()))
     val accepted = server.bind(BindTo.anyAddress(LocalPort.Ephemeral))
-    val serving =
-        launch(Dispatchers.Default) {
-            accepted.collect { connection ->
-                launch {
-                    connection.echoUntilEnd()
-                    connection.close()
-                }
-            }
-        }
+    val serving = launch(Dispatchers.Default) { accepted.serveEach { it.serve() } }
     val port = server.port().number
     val silent = ArrayList<RawTcpPeer>(MAX_PENDING_HANDSHAKES)
     try {
         val limit = budget.inWholeNanoseconds
+        clock.forgetSleeps()
         repeat(MAX_PENDING_HANDSHAKES) {
             silent += connectRawTcpPeer(port)
             // One at a time: the listener's own queue is short, and a system resets the clients it has no room for in there.

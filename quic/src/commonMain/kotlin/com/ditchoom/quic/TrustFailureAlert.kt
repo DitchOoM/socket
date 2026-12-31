@@ -7,7 +7,7 @@ import com.ditchoom.transport.TrustFailure
 @InternalQuicApi val TrustFailure.tlsAlert: Int
     get() =
         when (this) {
-            is TrustFailure.Pin -> TLS_BAD_CERTIFICATE
+            is TrustFailure.Pin, is TrustFailure.Key -> TLS_BAD_CERTIFICATE
             is TrustFailure.Alerted -> alert.number
             is TrustFailure.Chain ->
                 when (rejection) {

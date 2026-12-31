@@ -47,7 +47,6 @@ import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.notPut
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
@@ -644,8 +643,9 @@ internal class NodeTcpConnection internal constructor(
     /** The socket the dial won, its TLS handshake over. */
     private suspend fun dialled(to: Dial): Socket {
         val tls = config.tls
+        if (tls != null) requireBuilt(tls.certificateCheck)
         val wire = if (tls == null) NodeWire.Tcp else NodeWire.Tls(NodeServerCheck(tls.certificateCheck, to.identity))
-        val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
+        val rejectUnauthorized = tls == null || checksTheChain(tls.certificateCheck)
         // A name is resolved here, by the same resolver and in the same RFC 8305 section 4 order as on every platform (Node's
         // `dns.lookup(host, { all: true, verbatim: true })`, see NodeHostResolver), so every attempt below dials one literal address.
         val endpoints = config.transport.endpointsOf(to).map { NodeEndpoint(it) }

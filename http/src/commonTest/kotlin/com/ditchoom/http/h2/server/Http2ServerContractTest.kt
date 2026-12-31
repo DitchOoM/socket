@@ -22,6 +22,7 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Connection
 import com.ditchoom.http.h2.client.Http2Response
@@ -173,7 +174,7 @@ class Http2ServerContractTest {
 
         private fun cutCode(failure: Failure): Long =
             (
-                ((failure as? End.PeerReset)?.code as? WireCode)
+                ((failure.raw() as? End.PeerReset)?.code as? WireCode)
                     ?: fail("neither an answer nor a reset: $failure")
             ).wire
     }

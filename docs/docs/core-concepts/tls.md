@@ -45,7 +45,7 @@ To connect to a server whose certificate has another name, say so for that conne
 
 ```kotlin
 @OptIn(InsecureTlsApi::class) // the name is not checked
-val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))
 connectTcp(Dial("printer.local", 8443), anyName) { }
 ```
 

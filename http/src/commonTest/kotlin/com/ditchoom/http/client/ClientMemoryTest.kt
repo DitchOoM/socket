@@ -16,6 +16,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.ClientRig.Companion.A
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
@@ -23,7 +24,6 @@ import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.Recorder
@@ -357,7 +357,7 @@ class ClientMemoryTest {
                         val waits = async { rig.http.get("$origin/x", Bodies.Text) }
                         runCurrent()
                         pass(rig, 1.seconds)
-                        assertIs<Busy>(assertIs<HttpResult.NotSent>(waits.await()).why)
+                        assertIs<RequestNotSent.AllBusy>(assertIs<HttpResult.NotSent>(waits.await()).why)
                     }
                 assertSteady(held)
                 first.await().let { }

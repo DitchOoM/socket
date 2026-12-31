@@ -35,6 +35,7 @@ internal suspend fun CoroutineScope.aHandshakeUnderWayEndsAtTheBudgetAndTheNextC
             .withConnectTimeout(budget)
             .observe(AllLayers.Info, events.observer)
     withTlsServer(site, config = config) { port ->
+        clock.forgetSleeps()
         val slowClient = connectRawTcpPeer(port)
         // The handshake is under way when something sleeps until the budget; from then on the only clock in play is the test's.
         do {

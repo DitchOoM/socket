@@ -20,6 +20,7 @@ import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Unsupported
 import com.ditchoom.http.VersionNotSpoken
 import com.ditchoom.http.Versions
+import com.ditchoom.http.h2.client.raw
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Droppable
 import com.ditchoom.io.HoldsNothing
@@ -380,7 +381,7 @@ internal class Site(
                 ::http11Only,
             )
         try {
-            return seated(made.open(makings.scope, settings.dispatcher, holds).fold({ Outcome.ok(made) }, { Outcome.failed(it) }))
+            return seated(made.open(makings.scope, settings.dispatcher, holds).fold({ Outcome.ok(made) }, { Outcome.failed(it.raw()) }))
         } catch (e: CancellationException) {
             made.abort()
             throw e

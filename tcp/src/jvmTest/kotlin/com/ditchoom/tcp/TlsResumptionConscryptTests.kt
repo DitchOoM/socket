@@ -43,8 +43,11 @@ class TlsResumptionConscryptTests {
     @Test
     fun aSessionMadeWithoutTheNameCheckIsNotResumedByOneThatChecksIt() =
         runBlocking {
-            val contexts = TlsClientContexts { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
-            val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+            val contexts = TlsClientContexts(Clocks.System.wall) { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
+            val chainOnly =
+                TlsConfig.Default.withCertificateCheck(
+                    CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped),
+                )
             trusting(AlpnTestCertificate.CERT_PEM) {
                 SessionServer("TLSv1.3").use { server ->
                     fun connect() = SocketChannel.open(InetSocketAddress("127.0.0.1", server.port))
@@ -73,8 +76,11 @@ class TlsResumptionConscryptTests {
         runBlocking {
             for (protocol in listOf("TLSv1.3", "TLSv1.2")) {
                 val one = SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider())
-                val contexts = TlsClientContexts { one }
-                val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+                val contexts = TlsClientContexts(Clocks.System.wall) { one }
+                val chainOnly =
+                    TlsConfig.Default.withCertificateCheck(
+                        CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped),
+                    )
                 trusting(AlpnTestCertificate.CERT_PEM) {
                     SessionServer(protocol).use { server ->
                         fun connect() = SocketChannel.open(InetSocketAddress("127.0.0.1", server.port))
@@ -96,7 +102,7 @@ class TlsResumptionConscryptTests {
 
     private fun reconnectingResumes(protocol: String) =
         runBlocking {
-            val contexts = TlsClientContexts { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
+            val contexts = TlsClientContexts(Clocks.System.wall) { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
             SessionServer(protocol).use { server ->
                 val seen =
                     List(4) { SocketChannel.open(InetSocketAddress("127.0.0.1", server.port)).use { say(it, server.port, contexts) } }

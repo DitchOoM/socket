@@ -14,6 +14,7 @@ import com.ditchoom.address.NetworkTraits
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
@@ -90,7 +91,7 @@ class AllowedNetworksHttpTest {
 
     private fun whyNot(answer: HttpResult<*>): NetworkRefusal {
         val end = assertIs<HttpResult.NotSent>(answer).why
-        return assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(end).why
+        return assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(assertIs<RequestNotSent.NoConnection>(end).why).why
     }
 
     /** The request in the pool's open connection still goes when only its network is left; once that goes, the next is not sent over mobile. */

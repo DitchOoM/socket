@@ -486,8 +486,8 @@ public final class com/ditchoom/http/client/HttpVerbsKt {
 	public static final fun head (Lcom/ditchoom/http/client/HttpClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun head-TVjFUcM (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun head-TVjFUcM$default (Lcom/ditchoom/http/client/HttpOrigin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun notSent (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/api/HttpResult;
-	public static final fun notSent (Lcom/ditchoom/http/client/HttpOrigin;Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/api/HttpResult;
+	public static final fun notSent (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/RequestNotSent;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/api/HttpResult;
+	public static final fun notSent (Lcom/ditchoom/http/client/HttpOrigin;Lcom/ditchoom/http/RequestNotSent;Lcom/ditchoom/http/client/CallTracking;)Lcom/ditchoom/http/api/HttpResult;
 	public static final fun openPlain-QKIF_kU (Lcom/ditchoom/http/client/Caller;Ljava/lang/String;Lcom/ditchoom/http/Origin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun openPlain-QKIF_kU$default (Lcom/ditchoom/http/client/Caller;Ljava/lang/String;Lcom/ditchoom/http/Origin;Ljava/lang/String;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun patch (Lcom/ditchoom/http/client/HttpClient;Lcom/ditchoom/http/Url;Lcom/ditchoom/http/client/HttpContent;Lcom/ditchoom/http/client/BodyDecoder;Lcom/ditchoom/http/client/CallTracking;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -758,6 +758,36 @@ public final class com/ditchoom/http/h2/client/Http2ConnectionKt {
 
 public abstract interface class com/ditchoom/http/h2/client/Http2Exchange : com/ditchoom/http/h2/client/Http2Call {
 	public abstract fun getBody ()Lcom/ditchoom/http/h2/client/Http2RequestBody;
+}
+
+public abstract interface class com/ditchoom/http/h2/client/Http2NotOpened : com/ditchoom/outcome/Failure {
+}
+
+public final class com/ditchoom/http/h2/client/Http2NotOpened$ConnectionEnded : com/ditchoom/http/h2/client/Http2NotOpened {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/client/Http2NotOpened$NoTransport : com/ditchoom/http/h2/client/Http2NotOpened {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h2/client/Http2NotOpened$OwnerEnded : com/ditchoom/http/h2/client/Http2NotOpened {
+	public fun <init> (Lcom/ditchoom/sansio/ScopeEnd;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lcom/ditchoom/sansio/ScopeEnd;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/client/Http2Options {

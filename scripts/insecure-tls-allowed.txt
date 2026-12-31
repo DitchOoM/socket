@@ -11,3 +11,6 @@ tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWTcpConnection.kt|1|reads the a
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JvmChainRejection.kt|1|reads the app's check: compares the name unless it says not to
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsServerContexts.kt|1|a server that checks its clients' chains: a client's certificate names no host
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerCheck.kt|1|reads the app's check: compares the name unless it says not to
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/ServerCheckManager.kt|2|reads the app's check: makes every part of it in the handshake
+tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|1|reads the app's check: one that asks a verifier has a context of its own
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/ChecksBuilt.kt|2|reads the app's check: whether it looks at the server at all, and whether this platform's TLS can make it

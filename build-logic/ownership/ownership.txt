@@ -154,7 +154,7 @@ owned com/ditchoom/quic/quiche/BoringSslP256KeyPair close
 owned com/ditchoom/quic/quiche/FfmNetShim close
 owned com/ditchoom/quic/quiche/JcaP256KeyPair close
 owned com/ditchoom/quic/quiche/NetShim close
-owned com/ditchoom/quic/quiche/OwnedCf release
+owned com/ditchoom/transport/tls/OwnedCf release
 owned com/ditchoom/quic/quiche/SecKeyP256KeyPair close
 owned com/ditchoom/quic/quiche/core/conn/ClientSession release
 owned com/ditchoom/quic/quiche/core/conn/Conn release

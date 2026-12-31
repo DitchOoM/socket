@@ -113,6 +113,7 @@ private fun checkOf(tls: OriginTls): Http3OriginCheck =
             when (tls.config.asked()) {
                 TlsAsked.ChainAndName -> Http3OriginCheck.By(QuicCertificateCheck.Required.Default)
                 TlsAsked.Nothing -> Http3OriginCheck.By(QuicCertificateCheck.Skipped)
+                TlsAsked.MoreOfTheServer -> Http3OriginCheck.NotPossible(TlsDemand.ServerCheck)
                 TlsAsked.ChainWithAnyName -> Http3OriginCheck.NotPossible(TlsDemand.AnyName)
                 TlsAsked.ClientCertificate -> Http3OriginCheck.NotPossible(TlsDemand.ClientCertificate)
             }

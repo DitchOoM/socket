@@ -23,6 +23,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
+import com.ditchoom.http.InterimNotSent
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestAuthority
@@ -33,13 +34,16 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.TrailersNotSent
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.RequestKind
+import com.ditchoom.http.interimNotSent
 import com.ditchoom.http.server.ClippedSends
 import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.http.trailersNotSent
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Lent
@@ -53,7 +57,6 @@ import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
@@ -97,7 +100,7 @@ internal sealed interface InterimAsk {
 
     class Head(
         val head: ResponseHead,
-        val answer: CompletableDeferred<Outcome<Unit, Failure>>,
+        val answer: CompletableDeferred<Outcome<Unit, InterimNotSent>>,
     ) : InterimAsk
 }
 
@@ -240,14 +243,14 @@ internal class ServerLane(
     val reads: ScopedReads get() = pipe.reads
     val sends: ScopedSends get() = pipe.sends
 
-    suspend fun closeWrite(fields: Fields): Outcome<Unit, Failure> {
+    suspend fun closeWrite(fields: Fields): Outcome<Unit, TrailersNotSent> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
             if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
         }
-        if (fields.size == 0) return pipe.closeWrite()
+        if (fields.size == 0) return pipe.closeWrite().fold({ Outcome.Ok }, { Outcome.failed(trailersNotSent(it)) })
         pendingTrailers.store(fields)
-        return pipe.closeWrite()
+        return pipe.closeWrite().fold({ Outcome.Ok }, { Outcome.failed(trailersNotSent(it)) })
     }
 
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
@@ -346,13 +349,13 @@ internal class ServerLane(
                 ask.answer.complete(Outcome.failed(FieldNotAllowed(e.name)))
                 return
             }
-        val told: Outcome<Unit, Failure> =
+        val told: Outcome<Unit, InterimNotSent> =
             when (answer) {
                 com.ditchoom.http.h2.H2Answer.Busy -> return // Asked again at the next flush.
                 com.ditchoom.http.h2.H2Answer.Taken -> Outcome.Ok
                 com.ditchoom.http.h2.H2Answer.WrongStatus -> Outcome.failed(StatusNotAllowedHere(ask.head.status))
                 com.ditchoom.http.h2.H2Answer.StreamGone -> Outcome.failed(whyNoInterim(ask.head.status))
-                com.ditchoom.http.h2.H2Answer.Closed -> Outcome.failed(core.endOfConnection())
+                com.ditchoom.http.h2.H2Answer.Closed -> Outcome.failed(interimNotSent(core.endOfConnection()))
             }
         // The place is free before the handler is told: it may ask for its next interim head at once, from another thread.
         interim.store(InterimAsk.None)
@@ -360,14 +363,14 @@ internal class ServerLane(
     }
 
     // No interim head comes after the final one: the caller's mistake, whatever became of the stream since.
-    private fun whyNoInterim(status: Status): Failure {
+    private fun whyNoInterim(status: Status): InterimNotSent {
         if (taken()) return StatusNotAllowedHere(status)
         val now = over.load()
-        return if (now is StreamOver.With) now.end else End.Lost(com.ditchoom.outcome.LossKind.Other)
+        return InterimNotSent.Ended(if (now is StreamOver.With) now.end else End.Lost(com.ditchoom.outcome.LossKind.Other))
     }
 
     /** The handler asks for an interim [head]; [InterimAsk.Head.answer] has what came of it. */
-    suspend fun interim(head: ResponseHead): Outcome<Unit, Failure> {
+    suspend fun interim(head: ResponseHead): Outcome<Unit, InterimNotSent> {
         val ask = InterimAsk.Head(head, CompletableDeferred())
         interim.store(ask)
         pipe.wake()
@@ -571,5 +574,5 @@ internal class ResponseBodyHandle(
 
     override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = lane.pipe.closeWrite()
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = lane.closeWrite(trailers)
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent> = lane.closeWrite(trailers)
 }

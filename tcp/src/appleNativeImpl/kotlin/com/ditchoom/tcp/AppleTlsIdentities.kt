@@ -15,39 +15,66 @@ import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.TlsIdentity
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
 import platform.Foundation.NSData
 
 /**
  * A [TlsIdentity] as a Security identity, made in process memory: no keychain item is added, read or changed, on any Apple
  * platform. PKCS#12 goes through `SecPKCS12Import` with `kSecImportToMemoryOnly`, PEM through `SecKeyCreateWithData` and
- * `SecIdentityCreate`; a system without the latter answers [TlsIdentityFault.PemUnsupportedOnPlatform]. Runs off the
- * caller's thread. Throws for an identity that cannot be used, never a silent plaintext or anonymous fallback, and says whether the
- * identity or the system is at fault.
+ * `SecIdentityCreate`; a system without the latter answers [TlsIdentityFault.PemUnsupportedOnPlatform]. Throws for an identity that
+ * cannot be used, never a silent plaintext or anonymous fallback, and says whether the identity or the system is at fault.
+ *
+ * `SecPKCS12Import` waits for the system's trust service, for as long as that takes, and nothing interrupts it. So [security] is asked in a
+ * scope of its own and the caller only awaits the answer: one that is cancelled, or whose time is up, leaves at once.
  */
 @OptIn(ExperimentalForeignApi::class)
-internal suspend fun TlsIdentity.toNwIdentity(): Any =
-    withContext(Dispatchers.Default) {
-        memScoped {
-            val said = alloc<IntVar>()
-            when (val identity = this@toNwIdentity) {
-                is TlsIdentity.Pem ->
-                    nw_helper_identity_from_pem(identity.chain.toNSData(), identity.privateKey.toNSData(), said.ptr)
-                        ?: throw TransportException(whyNoPemIdentity(said.value))
-                is TlsIdentity.Pkcs12 -> {
-                    val store = identity.store.toNSData()
-                    nw_helper_identity_from_pkcs12(store, identity.password.concatToString(), said.ptr)
-                        ?: throw TransportException(whyNoIdentity(store, said.value))
-                }
+internal suspend fun TlsIdentity.toNwIdentity(security: AsksSecurity = AsksSecurity.Itself): Any {
+    // Read here: the caller may have its buffers back before the system answers.
+    val make: () -> Any =
+        when (this) {
+            is TlsIdentity.Pem -> {
+                val chain = chain.toNSData()
+                val key = privateKey.toNSData()
+
+                fun(): Any = identityOrThrow(::whyNoPemIdentity) { nw_helper_identity_from_pem(chain, key, it) }
+            }
+            is TlsIdentity.Pkcs12 -> {
+                val store = store.toNSData()
+                val password = password.concatToString()
+
+                fun(): Any = identityOrThrow({ whyNoIdentity(store, it) }) { nw_helper_identity_from_pkcs12(store, password, it) }
             }
         }
+    return CoroutineScope(Dispatchers.IO).async { security.ask(make) }.await()
+}
+
+/** Where Security.framework is asked for an identity, on a thread that may block: a test holds its answer back here. */
+internal fun interface AsksSecurity {
+    fun ask(make: () -> Any): Any
+
+    companion object {
+        val Itself = AsksSecurity { make -> make() }
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private inline fun identityOrThrow(
+    why: (Int) -> TransportFailure.Tls,
+    make: (said: CPointer<IntVar>) -> Any?,
+): Any =
+    memScoped {
+        val said = alloc<IntVar>()
+        make(said.ptr) ?: throw TransportException(why(said.value))
     }
 
 /** Why a PEM chain and key gave no identity: the `IdentityFault` that the helper found. */

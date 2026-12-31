@@ -8,6 +8,7 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.tls.TlsIdentity
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsDer
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature

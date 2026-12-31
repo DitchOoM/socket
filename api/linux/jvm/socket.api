@@ -3386,6 +3386,15 @@ public final class com/ditchoom/transport/TlsFault$NotATlsWireVersion : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TlsFault$NotBuiltYet : com/ditchoom/transport/TlsFault {
+	public static final field INSTANCE Lcom/ditchoom/transport/TlsFault$NotBuiltYet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TlsFault$Platform : com/ditchoom/transport/TlsFault {
 	public fun <init> (Lcom/ditchoom/transport/PlatformDetail;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -4043,6 +4052,17 @@ public final class com/ditchoom/transport/TransportFailure$Tls$IdentityUnusable 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TransportFailure$Tls$KeyNotPinned : com/ditchoom/transport/TransportFailure$Tls {
+	public fun <init> (Ljava/util/List;Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getOnThePath ()Ljava/util/List;
+	public final fun getPinned ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TransportFailure$Tls$NoApplicationProtocol : com/ditchoom/transport/TransportFailure$Tls {
 	public fun <init> (Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -4107,6 +4127,15 @@ public final class com/ditchoom/transport/TrustFailure$Chain : com/ditchoom/tran
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TrustFailure$Key : com/ditchoom/transport/TrustFailure {
+	public fun <init> (Ljava/util/List;Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOnThePath ()Ljava/util/List;
+	public final fun getPinned ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TrustFailure$Pin : com/ditchoom/transport/TrustFailure {
 	public fun <init> (Lcom/ditchoom/transport/CertificateHashPinningFailure;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -4167,6 +4196,14 @@ public final class com/ditchoom/transport/TrustStoreUsed$SuppliedAnchors : com/d
 
 public final class com/ditchoom/transport/TrustStoreUsed$SystemAnchors : com/ditchoom/transport/TrustStoreUsed {
 	public static final field INSTANCE Lcom/ditchoom/transport/TrustStoreUsed$SystemAnchors;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TrustStoreUsed$SystemAndSupplied : com/ditchoom/transport/TrustStoreUsed {
+	public static final field INSTANCE Lcom/ditchoom/transport/TrustStoreUsed$SystemAndSupplied;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -4257,17 +4294,58 @@ public final class com/ditchoom/transport/tls/ApplicationProtocol$Companion {
 	public final fun checkedOffer (Ljava/util/List;)Ljava/util/List;
 }
 
+public abstract interface class com/ditchoom/transport/tls/AskPlainManager {
+	public abstract fun ask (Ljavax/net/ssl/X509TrustManager;[Ljava/security/cert/X509Certificate;Ljava/lang/String;Ljava/lang/String;)V
+}
+
 public abstract interface class com/ditchoom/transport/tls/CertificateCheck {
 }
 
-public final class com/ditchoom/transport/tls/CertificateCheck$Required : com/ditchoom/transport/tls/CertificateCheck {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/transport/tls/HostnameCheck;)V
-	public synthetic fun <init> (Lcom/ditchoom/transport/tls/HostnameCheck;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class com/ditchoom/transport/tls/CertificateCheck$PinnedKey : com/ditchoom/transport/tls/CertificateCheck {
+	public static final field Companion Lcom/ditchoom/transport/tls/CertificateCheck$PinnedKey$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getHostname ()Lcom/ditchoom/transport/tls/HostnameCheck;
+	public final fun getPins ()Lcom/ditchoom/transport/tls/KeyPins$AnyOf;
+	public final fun getVerifiers ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withVerifiers (Ljava/util/List;)Lcom/ditchoom/transport/tls/CertificateCheck$PinnedKey;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$PinnedKey$Companion {
+	public final fun of (Lcom/ditchoom/transport/tls/KeyPins$AnyOf;)Lcom/ditchoom/transport/tls/CertificateCheck$PinnedKey;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$Required : com/ditchoom/transport/tls/CertificateCheck {
+	public static final field Companion Lcom/ditchoom/transport/tls/CertificateCheck$Required$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHostname ()Lcom/ditchoom/transport/tls/HostnameCheck;
+	public final fun getPins ()Lcom/ditchoom/transport/tls/KeyPins;
+	public final fun getRoots ()Lcom/ditchoom/transport/tls/TrustedRoots;
+	public final fun getVerifiers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withHostnameCheck (Lcom/ditchoom/transport/tls/HostnameCheck;)Lcom/ditchoom/transport/tls/CertificateCheck$Required;
+	public final fun withPins (Lcom/ditchoom/transport/tls/KeyPins;)Lcom/ditchoom/transport/tls/CertificateCheck$Required;
+	public final fun withRoots (Lcom/ditchoom/transport/tls/TrustedRoots;)Lcom/ditchoom/transport/tls/CertificateCheck$Required;
+	public final fun withVerifiers (Ljava/util/List;)Lcom/ditchoom/transport/tls/CertificateCheck$Required;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$Required$Companion {
+	public final fun getDefault ()Lcom/ditchoom/transport/tls/CertificateCheck$Required;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$ShortLivedCertificate : com/ditchoom/transport/tls/CertificateCheck {
+	public static final field Companion Lcom/ditchoom/transport/tls/CertificateCheck$ShortLivedCertificate$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHashes ()Ljava/util/List;
+	public final fun getVerifiers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withVerifiers (Ljava/util/List;)Lcom/ditchoom/transport/tls/CertificateCheck$ShortLivedCertificate;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$ShortLivedCertificate$Companion {
+	public final fun of (Lcom/ditchoom/transport/tls/CertificateHash;[Lcom/ditchoom/transport/tls/CertificateHash;)Lcom/ditchoom/transport/tls/CertificateCheck$ShortLivedCertificate;
 }
 
 public final class com/ditchoom/transport/tls/CertificateCheck$Skipped : com/ditchoom/transport/tls/CertificateCheck {
@@ -4275,6 +4353,22 @@ public final class com/ditchoom/transport/tls/CertificateCheck$Skipped : com/dit
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$VerifiersOnly : com/ditchoom/transport/tls/CertificateCheck {
+	public static final field Companion Lcom/ditchoom/transport/tls/CertificateCheck$VerifiersOnly$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getVerifiers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/CertificateCheck$VerifiersOnly$Companion {
+	public final fun of (Lcom/ditchoom/transport/tls/ServerCertVerifier;[Lcom/ditchoom/transport/tls/ServerCertVerifier;)Lcom/ditchoom/transport/tls/CertificateCheck$VerifiersOnly;
+}
+
+public final class com/ditchoom/transport/tls/CertificateDerKt {
+	public static final fun parsePinnedLeafFieldsDer (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/transport/tls/X509PinFields;
 }
 
 public final class com/ditchoom/transport/tls/CertificateHash {
@@ -4288,6 +4382,18 @@ public final class com/ditchoom/transport/tls/CertificateHash {
 
 public final class com/ditchoom/transport/tls/CertificateHash$Companion {
 	public final fun sha256-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/tls/ChainJudge {
+	public abstract fun judge (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/tls/CheckedPathKt {
+	public static final fun keyPin (Ljava/security/cert/X509Certificate;)Lcom/ditchoom/transport/tls/KeyPin;
+}
+
+public final class com/ditchoom/transport/tls/CheckedPath_jvmKt {
+	public static final fun checkedPath (Ljavax/net/ssl/X509TrustManager;[Ljava/security/cert/X509Certificate;Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 }
 
 public abstract interface class com/ditchoom/transport/tls/ClientAuth {
@@ -4381,6 +4487,40 @@ public final class com/ditchoom/transport/tls/InvalidApplicationProtocolExceptio
 	public final fun getReason ()Lcom/ditchoom/transport/tls/InvalidApplicationProtocol;
 }
 
+public final class com/ditchoom/transport/tls/KeyPin {
+	public static final field Companion Lcom/ditchoom/transport/tls/KeyPin$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/KeyPin$Companion {
+	public final fun ofDigest (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/transport/tls/KeyPin;
+	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/tls/KeyPins {
+	public static final field Companion Lcom/ditchoom/transport/tls/KeyPins$Companion;
+}
+
+public final class com/ditchoom/transport/tls/KeyPins$AnyOf : com/ditchoom/transport/tls/KeyPins {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPins ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/KeyPins$Companion {
+	public final fun of (Lcom/ditchoom/transport/tls/KeyPin;[Lcom/ditchoom/transport/tls/KeyPin;)Lcom/ditchoom/transport/tls/KeyPins$AnyOf;
+}
+
+public final class com/ditchoom/transport/tls/KeyPins$None : com/ditchoom/transport/tls/KeyPins {
+	public static final field INSTANCE Lcom/ditchoom/transport/tls/KeyPins$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/tls/MinimumTlsVersion : java/lang/Enum {
 	public static final field Tls12 Lcom/ditchoom/transport/tls/MinimumTlsVersion;
 	public static final field Tls13 Lcom/ditchoom/transport/tls/MinimumTlsVersion;
@@ -4396,6 +4536,57 @@ public final class com/ditchoom/transport/tls/NotACertificateHash : com/ditchoom
 	public final fun getSize-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotAKeyPin : com/ditchoom/outcome/Failure {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getLength ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/tls/NotRoots : com/ditchoom/outcome/Failure {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/transport/tls/NotRoots$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/transport/tls/NotRoots;)Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/transport/tls/NotRoots$NoCertificate : com/ditchoom/transport/tls/NotRoots {
+	public static final field INSTANCE Lcom/ditchoom/transport/tls/NotRoots$NoCertificate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotRoots$NotAnAuthority : com/ditchoom/transport/tls/NotRoots {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotRoots$Unreadable : com/ditchoom/transport/tls/NotRoots {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/PeerCertificateChain {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlin/time/Instant;)V
+	public final fun getCertificates ()Ljava/util/List;
+	public final fun getLeaf ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getNow ()Lkotlin/time/Instant;
+	public final fun getServerName ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/transport/tls/PeerCertificates {
@@ -4441,6 +4632,10 @@ public final class com/ditchoom/transport/tls/PeerCertificatesHeld$Companion {
 	public final fun of (Lcom/ditchoom/transport/tls/PeerCertificates;)Lcom/ditchoom/transport/tls/PeerCertificatesHeld;
 }
 
+public final class com/ditchoom/transport/tls/PinnedLeafFields_jvmKt {
+	public static final fun parsePinnedLeafFieldsJvm (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/transport/tls/X509PinFields;
+}
+
 public abstract interface class com/ditchoom/transport/tls/ProtocolNegotiation {
 }
 
@@ -4470,6 +4665,54 @@ public final class com/ditchoom/transport/tls/ProtocolNegotiation$UnsupportedByP
 	public static final field INSTANCE Lcom/ditchoom/transport/tls/ProtocolNegotiation$UnsupportedByPlatform;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/RefusedByCheck : java/security/cert/CertificateException {
+	public fun <init> (Lcom/ditchoom/transport/TransportFailure$Tls;)V
+	public final fun getFailure ()Lcom/ditchoom/transport/TransportFailure$Tls;
+}
+
+public abstract interface class com/ditchoom/transport/tls/ServerCertVerdict {
+}
+
+public final class com/ditchoom/transport/tls/ServerCertVerdict$Rejected : com/ditchoom/transport/tls/ServerCertVerdict {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/ServerCertVerdict$Trusted : com/ditchoom/transport/tls/ServerCertVerdict {
+	public static final field INSTANCE Lcom/ditchoom/transport/tls/ServerCertVerdict$Trusted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/tls/ServerCertVerifier {
+	public abstract fun verify (Lcom/ditchoom/transport/tls/PeerCertificateChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/tls/SystemTrustVerdict {
+}
+
+public final class com/ditchoom/transport/tls/SystemTrustVerdict$Refused : com/ditchoom/transport/tls/SystemTrustVerdict {
+	public fun <init> (Lcom/ditchoom/transport/PeerCertificateRejection;)V
+	public final fun getRejection ()Lcom/ditchoom/transport/PeerCertificateRejection;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/SystemTrustVerdict$Trusted : com/ditchoom/transport/tls/SystemTrustVerdict {
+	public fun <init> (Lkotlin/jvm/functions/Function0;)V
+	public final fun getPath ()Lkotlin/jvm/functions/Function0;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/SystemTrustVerdict$Untrusted : com/ditchoom/transport/tls/SystemTrustVerdict {
+	public fun <init> (Lcom/ditchoom/transport/SystemTrustFailure;)V
+	public final fun getFailure ()Lcom/ditchoom/transport/SystemTrustFailure;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -4574,5 +4817,54 @@ public final class com/ditchoom/transport/tls/TlsVersion : java/lang/Enum {
 
 public final class com/ditchoom/transport/tls/TlsVersion$Companion {
 	public final fun ofWire (I)Lcom/ditchoom/transport/tls/TlsVersion;
+}
+
+public final class com/ditchoom/transport/tls/TrustManagerJudgeKt {
+	public static final field CHECK_THREADS I
+	public static final fun defaultTrustManagers ()[Ljavax/net/ssl/TrustManager;
+	public static final fun trustManagerJudge (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/tls/ChainJudge;
+}
+
+public abstract interface class com/ditchoom/transport/tls/TrustedRoots {
+	public static final field Companion Lcom/ditchoom/transport/tls/TrustedRoots$Companion;
+}
+
+public final class com/ditchoom/transport/tls/TrustedRoots$Companion {
+	public final fun only-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public final fun systemAnd-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/tls/TrustedRoots$Only : com/ditchoom/transport/tls/TrustedRoots {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCertificates ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/TrustedRoots$System : com/ditchoom/transport/tls/TrustedRoots {
+	public static final field INSTANCE Lcom/ditchoom/transport/tls/TrustedRoots$System;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/TrustedRoots$SystemAnd : com/ditchoom/transport/tls/TrustedRoots {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCertificates ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/X509PinFields {
+	public fun <init> (Lkotlin/time/Instant;Lkotlin/time/Instant;ZLjava/lang/String;)V
+	public final fun getKeyDescription ()Ljava/lang/String;
+	public final fun getNotAfter ()Lkotlin/time/Instant;
+	public final fun getNotBefore ()Lkotlin/time/Instant;
+	public final fun isEcP256 ()Z
+}
+
+public final class com/ditchoom/transport/tls/X509PinFieldsKt {
+	public static final fun checkServerCertificatePinConstraints (Lcom/ditchoom/transport/tls/X509PinFields;Lkotlin/time/Instant;)Lcom/ditchoom/transport/CertificateHashPinningFailure;
+	public static final fun getMAX_PINNED_CERTIFICATE_VALIDITY ()J
 }
 

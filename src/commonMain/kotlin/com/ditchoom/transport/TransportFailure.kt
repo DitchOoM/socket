@@ -19,6 +19,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.time.Duration
 
@@ -657,6 +658,23 @@ sealed interface TransportFailure : Failure {
             override val kind: FailureKind get() = FailureKind.notSecure
 
             override fun toString(): String = "Failure/Socket/Tls/CertificateHashPinning(failure=$failure)"
+        }
+
+        /**
+         * The server's certificate is trusted otherwise, but none of the keys that count, [onThePath], is one of [pinned]: with
+         * [CertificateCheck.Required][com.ditchoom.transport.tls.CertificateCheck.Required] those of the path that was checked, with
+         * [PinnedKey][com.ditchoom.transport.tls.CertificateCheck.PinnedKey] that of the server's own certificate alone.
+         */
+        @Value
+        class KeyNotPinned(
+            val onThePath: List<KeyPin>,
+            val pinned: Set<KeyPin>,
+        ) : Tls {
+            override val description: String
+                get() = "The server's keys are ${onThePath.joinToString()}, and none of them is pinned: ${pinned.joinToString()}"
+            override val kind: FailureKind get() = FailureKind.notSecure
+
+            override fun toString(): String = "Failure/Socket/Tls/KeyNotPinned(onThePath=$onThePath, pinned=$pinned)"
         }
 
         /**

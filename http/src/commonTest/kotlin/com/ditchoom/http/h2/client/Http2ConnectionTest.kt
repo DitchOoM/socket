@@ -18,18 +18,20 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.client.Http2Alpn
 import com.ditchoom.http.client.HttpBusy
+import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
+import com.ditchoom.http.h2.client.Http2NotOpened
 import com.ditchoom.io.readEach
 import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -177,7 +179,7 @@ class Http2ConnectionTest {
             rig.peer.data(1, "too big", end = true)
             runCurrent()
             // RFC 9112 §9.5, RFC 9113 §8.1: the answer is the caller's now, and the content that waited is not sent.
-            val end = assertIs<End.WeReset>(writing.await().failure())
+            val end = assertIs<End.WeReset>(writing.await().failure().raw())
             assertEquals(H2Code.NoError, end.code)
             val response = exchange.response().value()
             assertEquals(413, response.head.status.code)
@@ -290,8 +292,16 @@ class Http2ConnectionTest {
             val rst = rig.peer.frames().single { it.type == Http2Peer.RST_STREAM }
             assertEquals(1, rst.stream)
             assertEquals(Http2Peer.CANCEL.toLong(), rst.code)
-            assertEquals(H2Code.Cancel, assertIs<End.WeReset>(exchange.response().failure()).code)
-            assertEquals(H2Code.Cancel, assertIs<End.WeReset>(exchange.body.write { writeText("late") }.failure()).code)
+            assertEquals(H2Code.Cancel, assertIs<End.WeReset>(exchange.response().failure().raw()).code)
+            assertEquals(
+                H2Code.Cancel,
+                assertIs<End.WeReset>(
+                    exchange.body
+                        .write { writeText("late") }
+                        .failure()
+                        .raw(),
+                ).code,
+            )
             endAsTheServerDoes(rig.owner, rig.peer)
         }
 
@@ -345,7 +355,7 @@ class Http2ConnectionTest {
             assertFalse(second.isCompleted)
             rig.net.clock.advance(1.seconds.inWholeNanoseconds)
             runCurrent()
-            assertEquals(HttpBusy.Streams, assertIs<Busy>(second.await().failure()).what)
+            assertEquals(HttpBusy.Streams, assertIs<RequestNotSent.AllBusy>(second.await().failure()).what)
             first.reset(H2StreamCode(H2Code.Cancel))
             endAsTheServerDoes(rig.owner, rig.peer)
         }
@@ -456,7 +466,10 @@ class Http2ConnectionTest {
             val connecting = async { owner.connectHttp2(net, example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)) }
             runCurrent()
             net.refuse(NoCommonProtocol(listOf(Http2Alpn)))
-            assertEquals(listOf(Http2Alpn), assertIs<NoCommonProtocol>(connecting.await().failure()).offered)
+            assertEquals(
+                listOf(Http2Alpn),
+                assertIs<NoCommonProtocol>(assertIs<Http2NotOpened.NoTransport>(connecting.await().failure()).why).offered,
+            )
         }
 
     @Test
@@ -469,7 +482,7 @@ class Http2ConnectionTest {
             runCurrent()
             assertTrue(rig.peer.frames().any { it.type == Http2Peer.GOAWAY }, "GOAWAY goes first: no new streams")
             assertFalse(closing.isCompleted, "the stream in flight is let finish")
-            assertIs<End.WeClosed>(rig.connection.send(request()).failure(), "a request after the close began is refused")
+            assertIs<RequestNotSent.ClientClosed>(rig.connection.send(request()).failure(), "a request after the close began is refused")
             rig.peer.head(1, 200, end = true)
             call.response().value().close()
             runCurrent()
@@ -487,7 +500,7 @@ class Http2ConnectionTest {
             val unfinished = assertIs<HttpUnfinished>(assertIs<ShutdownReport.Incomplete>(report).unfinished.single())
             assertIs<RequestUnfinished.SentNoAck>(unfinished.requests.single())
             assertEquals(1L, unfinished.requests.single().id)
-            assertIs<End>(sent.response().failure())
+            assertIs<End>(sent.response().failure().raw())
         }
 
     /** The injected factory, counting every byte asked of it: what an HTTP/2 connection copies into shows here. */

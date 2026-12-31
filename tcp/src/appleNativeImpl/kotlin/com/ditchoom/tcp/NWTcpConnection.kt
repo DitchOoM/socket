@@ -31,6 +31,7 @@ import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.admitWithin
@@ -42,6 +43,7 @@ import com.ditchoom.transport.notPut
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.Tls
+import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -49,6 +51,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import platform.Foundation.NSNumber
 import platform.Network.nw_connection_t
 import kotlin.concurrent.AtomicReference
+import kotlin.time.Duration
 
 /**
  * Client socket implementation using Apple's Network.framework.
@@ -61,6 +64,7 @@ internal class NWTcpConnection internal constructor(
     config: TcpConfig,
     private val binding: NetworkBinding,
     private val anchors: TrustAnchors,
+    private val security: AsksSecurity = AsksSecurity.Itself,
 ) : NWSocketWrapper(config),
     TcpClientConnection {
     constructor(config: TcpConfig, binding: NetworkBinding) : this(config, binding, TrustAnchors.System)
@@ -74,9 +78,10 @@ internal class NWTcpConnection internal constructor(
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
     override suspend fun open(to: Dial) {
+        config.tls?.let { requireBuilt(it.certificateCheck) }
         val identity =
             when (val presented = config.tls?.clientIdentity) {
-                is ClientIdentityUse.Presents -> presented.identity.toNwIdentity()
+                is ClientIdentityUse.Presents -> identityWithin(config.connectTimeout, presented.identity, to)
                 ClientIdentityUse.None, null -> null
             }
         claim.dialing(letGo = { withRelease { it.abort() } }) {
@@ -107,6 +112,16 @@ internal class NWTcpConnection internal constructor(
         claim.handedOver(SocketOperation.Connect)
         this.connectionReady = true
     }
+
+    /** The system has the connect timeout for it, before the dial has its own, as a name's lookup does. */
+    private suspend fun identityWithin(
+        limit: Duration,
+        identity: TlsIdentity,
+        to: Dial,
+    ): Any =
+        config.clocks.monotonic.within(limit, {
+            throw TransportException(TransportFailure.Timeout.Connect(limit, Dialed.Target(to), LocalStall.Unsupported))
+        }) { identity.toNwIdentity(security) }
 
     private suspend fun connectAll(
         to: Dial,
@@ -329,6 +344,8 @@ private fun connectionSecurity(tls: TlsConfig?): Int =
                     HostnameCheck.Required -> ConnectionSecurityTlsChainAndName
                     HostnameCheck.Skipped -> ConnectionSecurityTlsChainOnly
                 }
+            is CertificateCheck.PinnedKey, is CertificateCheck.ShortLivedCertificate, is CertificateCheck.VerifiersOnly ->
+                throw TransportException(TlsFault.NotBuiltYet)
         }
     }
 

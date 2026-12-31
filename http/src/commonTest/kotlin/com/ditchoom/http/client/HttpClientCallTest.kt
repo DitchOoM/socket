@@ -12,6 +12,8 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.RequestNotSent
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
@@ -31,6 +33,7 @@ import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LengthMismatch
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
@@ -201,7 +204,8 @@ class HttpClientCallTest {
             peer(rig, A).head(1, 303, "location" to "https://b.test/done", end = true)
             runCurrent()
             // The first server took the order: "not sent" would say that sending it again is safe.
-            assertEquals(Unreachable, assertIs<HttpResult.NoResponse>(call.await()).why)
+            val next = assertIs<ResponseLost.NextNotSent>(assertIs<HttpResult.NoResponse>(call.await()).why).why
+            assertEquals(Unreachable, assertIs<RequestNotSent.Intercepted>(next).why)
             rig.cut()
         }
 
@@ -829,7 +833,14 @@ class HttpClientCallTest {
                 runCurrent()
                 if (at == url) peer(rig, A) else rig.link(PLAIN)
                 runCurrent()
-                val why = assertIs<LengthMismatch>(assertIs<HttpResult.NoResponse>(call.await()).why)
+                val why =
+                    assertIs<LengthMismatch>(
+                        assertIs<End.Lost>(
+                            assertIs<ResponseLost.ConnectionEnded>(assertIs<HttpResult.NoResponse>(call.await()).why).end,
+                        ).cause.let {
+                            assertIs<LossCause.Failed>(it).failure
+                        },
+                    )
                 assertEquals(began, currentTime, "the call waited for a piece that nobody has")
                 assertEquals(3L to 4L, why.declared to why.sent)
                 rig.cut()
@@ -857,7 +868,11 @@ class HttpClientCallTest {
                 runCurrent()
                 if (at == url) peer(rig, A) else rig.link(PLAIN)
                 runCurrent()
-                assertSame(disk, assertIs<HttpResult.NoResponse>(call.await()).why, "$at: not a LengthMismatch(10, 4)")
+                assertSame(
+                    disk,
+                    assertIs<ResponseLost.Intercepted>(assertIs<HttpResult.NoResponse>(call.await()).why).why,
+                    "$at: not a LengthMismatch(10, 4)",
+                )
                 rig.cut()
             }
         }
@@ -891,7 +906,11 @@ class HttpClientCallTest {
                     val h2 = if (at == url) peer(rig, A) else null
                     val h1 = if (at == url) null else rig.link(PLAIN)
                     runCurrent()
-                    assertSame(disk, assertIs<HttpResult.NoResponse>(call.await()).why, "$name, $at")
+                    assertSame(
+                        disk,
+                        assertIs<ResponseLost.Intercepted>(assertIs<HttpResult.NoResponse>(call.await()).why).why,
+                        "$name, $at",
+                    )
                     h2?.let { assertTrue(it.wrote(Http2Peer.DATA).none { data -> data.endStream }, "$name: no end of the content") }
                     h1?.let {
                         assertTrue(

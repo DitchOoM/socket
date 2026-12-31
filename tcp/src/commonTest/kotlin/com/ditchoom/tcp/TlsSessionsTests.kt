@@ -41,7 +41,7 @@ class TlsSessionsTests {
         val oneOff =
             listOf(
                 TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped),
-                TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped)),
+                TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)),
             )
         for (config in oneOff) assertNotEquals(peer(), peer(config = config), "$config")
         assertEquals(oneOff.size, oneOff.map { peer(config = it) }.toSet().size)

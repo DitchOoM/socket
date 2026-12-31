@@ -8,12 +8,12 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toHexString
-import com.ditchoom.quic.X509PinFields
-import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.X509PinFields
+import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
 import kotlin.time.Instant
 
 /** SHA-256 digest length in bytes — the only algorithm `serverCertificateHashes` defines. */
@@ -42,8 +42,8 @@ private const val MAX_PEER_CERT_CAPACITY = MAX_CERT_CAPACITY
  *
  * Once the hash matches, the W3C `serverCertificateHashes` certificate constraints (validity ≤ 14 days,
  * currently valid, ECDSA P-256) are enforced with [parseLeafFields]: `java.security` on JVM/Android
- * ([parsePinnedLeafFieldsJvm]), BoringSSL via cinterop on Linux (`parsePinnedLeafFieldsLinux`), and the shared
- * structural DER walk ([parsePinnedLeafFieldsDer]) on Apple. A parser that returns `null` on a leaf that already
+ * (`parsePinnedLeafFieldsJvm`), BoringSSL via cinterop on Linux (`parsePinnedLeafFieldsLinux`), and the shared
+ * structural DER walk (`parsePinnedLeafFieldsDer`) on Apple. A parser that returns `null` on a leaf that already
  * hash-matched is a fail-closed [CertificateHashPinningFailure.CertificateParseFailed].
  */
 internal suspend fun verifyServerCertificateHashes(

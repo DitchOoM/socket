@@ -20,6 +20,7 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Connection
 import com.ditchoom.http.h2.client.connectHttp2
@@ -146,7 +147,7 @@ class Http2ServerLoopbackTest {
                             .value()
                             .response()
                             .failure()
-                    val reset = assertIs<End.PeerReset>(boom)
+                    val reset = assertIs<End.PeerReset>(boom.raw())
                     assertEquals(H2Code.InternalError, reset.code)
                     // The connection and its other streams go on.
                     assertEquals("fine", rig.client.text(Method.Get, "/ok"))

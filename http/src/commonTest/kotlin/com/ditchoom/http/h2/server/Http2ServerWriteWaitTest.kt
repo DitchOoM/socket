@@ -19,6 +19,7 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.WaitOutOfRange
+import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Flood
 import com.ditchoom.http.h2.H2Flooded
 import com.ditchoom.http.h2.H2Refused
@@ -165,10 +166,10 @@ class Http2ServerWriteWaitTest {
                                 response.close()
                                 end to octets
                             },
-                            { (it as End) to 0 },
+                            { (it.raw() as End) to 0 },
                         )
                     },
-                    { (it as End) to 0 },
+                    { (it.raw() as End) to 0 },
                 )
             }
         val (fake, counting) = link.await()

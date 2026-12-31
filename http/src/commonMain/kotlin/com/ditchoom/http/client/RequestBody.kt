@@ -14,7 +14,9 @@ import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.http.TrailersNotSent
 import com.ditchoom.http.Unsupported
+import com.ditchoom.http.trailersNotSent
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -69,7 +71,7 @@ public interface RequestBody : SendStream {
      * caller's again then). A field a trailer may not carry is [FieldNotAllowed]. HTTP/1.1 carries trailers only after content whose size was
      * not declared: with a known size this is [Unsupported], and the content is still to be ended with [closeWrite].
      */
-    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure>
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent>
 
     /**
      * Ends the call because the source of the content failed for [why] (a file that cannot be read, a stream that broke): the call's result is
@@ -94,7 +96,7 @@ internal class Outflow(
     private val on = AtomicReference<Placement>(NotPlaced)
     private val lease = AtomicReference(0L)
     private val trailers = AtomicReference<Fields>(Fields.Empty)
-    private val trailersTaken = CompletableDeferred<Outcome<Unit, Failure>>()
+    private val trailersTaken = CompletableDeferred<Outcome<Unit, TrailersNotSent>>()
 
     /** What a connection answered to an offer. */
     sealed interface LastOffer {
@@ -199,7 +201,7 @@ internal class Outflow(
         // The direction ends first: the writer of a piece that is let go of here finds it ended, and not that the piece went.
         pipe.endWrites(end)
         lastOffer = LastOffer.Taken
-        trailersTaken.complete(Outcome.failed(end))
+        trailersTaken.complete(Outcome.failed(TrailersNotSent.Ended(end)))
     }
 
     // ── the writer ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,15 +213,15 @@ internal class Outflow(
 
     override fun letGo(lent: ReadBuffer) = on.load().letGo(lent)
 
-    suspend fun closeWrite(fields: Fields): Outcome<Unit, Failure> {
+    suspend fun closeWrite(fields: Fields): Outcome<Unit, TrailersNotSent> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
             if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
         }
-        if (fields.size == 0) return pipe.closeWrite()
+        if (fields.size == 0) return pipe.closeWrite().fold({ Outcome.Ok }, { Outcome.failed(trailersNotSent(it)) })
         if (total is TransferTotal.Known && on.load() is Line) return Outcome.failed(Unsupported(HttpVersion.Http11))
         trailers.store(fields)
-        return pipe.closeWrite().fold({ trailersTaken.await() }, { Outcome.failed(it) })
+        return pipe.closeWrite().fold({ trailersTaken.await() }, { Outcome.failed(trailersNotSent(it)) })
     }
 
     // Said here and not only by the throw: a block that catches everything swallows that, and would go on as if its content were whole.
@@ -237,7 +239,7 @@ internal class Outflow(
 
             override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = pipe.closeWrite()
 
-            override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = this@Outflow.closeWrite(trailers)
+            override suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent> = this@Outflow.closeWrite(trailers)
 
             override fun fail(why: Failure): Nothing {
                 givenUp.store(Wrote.Failed(why))

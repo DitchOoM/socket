@@ -15,12 +15,14 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.UrlParse
 import com.ditchoom.http.UrlProblem
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
+import com.ditchoom.http.responseLost
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
@@ -29,7 +31,6 @@ import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.TransferProgress
@@ -122,7 +123,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  *
  * suspend fun upload(http: HttpClient, url: String, file: FilePath): HttpResult<Unit> {
  *     val disk = FileSystem.System
- *     val size = disk.metadata(file).orReturn { return HttpResult.notSent(it) }.size
+ *     val size = disk.metadata(file).orReturn { return HttpResult.notSent(RequestNotSent.Intercepted(it)) }.size
  *     val photo =
  *         HttpContent.streamed("image/jpeg", TransferTotal.Known(size)) {
  *             val out = this
@@ -306,7 +307,7 @@ internal sealed interface Writing : BlockStage {
             if (how is Wrote.Threw) {
                 told.threw(how.error)
             } else if (how is Wrote.Failed) {
-                told.answered(HttpResult.noResponse(how.why))
+                told.answered(HttpResult.noResponse(responseLost(how.why)))
             } else if (came is Came.Result) {
                 told.answered(came.result)
             }
@@ -337,7 +338,7 @@ internal sealed interface Writing : BlockStage {
     /** As [end], and the call's result is [result], or `NoResponse` of what the writer's block failed with ([RequestBody.fail]). */
     suspend fun <T> ended(result: HttpResult<T>): HttpResult<T> {
         val how = gone()
-        return if (how is Wrote.Failed) HttpResult.noResponse(how.why) else result
+        return if (how is Wrote.Failed) HttpResult.noResponse(responseLost(how.why)) else result
     }
 
     private suspend fun gone(): Wrote {
@@ -706,7 +707,7 @@ private fun Caller.notACall(
 
 /** The result of a call that ends in [why] before it is one, which whoever follows it is told too. */
 internal fun Caller.notSent(
-    why: Failure,
+    why: RequestNotSent,
     track: CallTracking,
 ): HttpResult<Nothing> {
     val result = HttpResult.notSent(why)

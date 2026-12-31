@@ -19,6 +19,7 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.SystemTrustFailure
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -94,7 +95,7 @@ class ApplePinBesideTheSystemTests {
     fun anAuthorityOnlyTheSystemKnowsAndTheRightPinPass() =
         recordedBlocking {
             mint().use { served ->
-                val passed = checked(served, besidePinOf(served), SystemTrustVerdict.Trusted)
+                val passed = checked(served, besidePinOf(served), SystemTrustVerdict.Trusted { emptyList() })
                 assertEquals(emptyList(), passed.close)
                 assertContentEquals(bytesOf(served.der()), passed.asked.single(), "the system is asked about the pinned leaf's own chain")
             }
@@ -105,7 +106,7 @@ class ApplePinBesideTheSystemTests {
         recordedBlocking {
             mint().use { served ->
                 mint().use { other ->
-                    val close = checked(served, besidePinOf(other), SystemTrustVerdict.Trusted).close.single()
+                    val close = checked(served, besidePinOf(other), SystemTrustVerdict.Trusted { emptyList() }).close.single()
                     assertIs<TrustFailure.Pin>(assertIs<CheckClose.Refused>(close).refusal).let { }
                 }
             }

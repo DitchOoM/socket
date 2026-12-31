@@ -16,6 +16,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.transport.TransportException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -68,11 +70,13 @@ internal class TlsCutProxy(
     var record = 0
         private set
 
+    @OptIn(DelicateCoroutinesApi::class)
     suspend fun start(scope: CoroutineScope): Job {
         // The loopback address the clients dial, as the TLS server binds it: a wildcard bind can be handed a port another process
         // holds on 127.0.0.1 alone (macOS allows both), and the connect then reaches that process.
         val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-        return scope.launch(Dispatchers.Default) { accepted.collect { front -> launch { serve(front) } } }
+        // ATOMIC: a relay cancelled before its first step still runs [serve], which closes what was accepted.
+        return scope.launch(Dispatchers.Default) { accepted.collect { front -> launch(start = CoroutineStart.ATOMIC) { serve(front) } } }
     }
 
     fun port() = server.port()

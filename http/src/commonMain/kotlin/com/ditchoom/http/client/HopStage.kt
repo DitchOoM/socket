@@ -1,9 +1,9 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.http.CallFailed
 import com.ditchoom.http.RedirectHop
 import com.ditchoom.http.RedirectReply
 import com.ditchoom.http.RedirectRequest
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -18,5 +18,5 @@ internal fun interface HopStage {
     suspend fun send(
         request: RedirectRequest,
         next: RedirectHop,
-    ): Outcome<RedirectReply, Failure>
+    ): Outcome<RedirectReply, CallFailed>
 }

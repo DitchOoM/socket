@@ -53,7 +53,10 @@ class ProcessWideNameCheckInstrumentedTest {
     @Test
     fun aConnectionThatAsksForNoNameHasNone() =
         serving { port ->
-            val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+            val chainOnly =
+                TlsConfig.Default.withCertificateCheck(
+                    CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped),
+                )
             assertEquals(Unit, dial("other.names.test", port, chainOnly).orFail())
             assertEquals(Unit, dial("other.names.test", port, TlsConfig.Insecure).orFail())
         }

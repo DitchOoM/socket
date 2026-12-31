@@ -13,7 +13,8 @@ class InsecureTlsAsksForItsMarkerTest {
         listOf(
             "TlsConfig.Insecure",
             "TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped)",
-            "TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))",
+            "CertificateCheck.VerifiersOnly.of(ServerCertVerifier { ServerCertVerdict.Trusted })",
+            "TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))",
         )
 
     @Test
@@ -21,14 +22,14 @@ class InsecureTlsAsksForItsMarkerTest {
         for (made in insecure) {
             val refused = assertIs<CompileProbe.Result.Refused>(CompileProbe.compile("${prelude}val tls = $made\n"), made)
             assertContains(refused.messages, "switches off the check of the server's certificate")
-            assertContains(refused.messages, "ClientTrust.Anchors")
+            assertContains(refused.messages, "TrustedRoots.only")
         }
     }
 
     @Test
     fun withTheMarkerItCompilesAndSoDoesEveryCheckedOne() {
         for (made in insecure) compiles("@OptIn(InsecureTlsApi::class)\nval tls = $made\n")
-        compiles("val tls = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required())\n")
+        compiles("val tls = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default)\n")
     }
 
     /** An app that only asks whether its config checks needs no marker. */

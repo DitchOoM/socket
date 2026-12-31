@@ -34,6 +34,7 @@ public final class InsecureTlsCheck {
     private static final List<Value> VALUES = List.of(
         new Value("src/commonMain/kotlin/com/ditchoom/transport/tls/CertificateCheck.kt", Pattern.compile("^\\s*Skipped,")),
         new Value("src/commonMain/kotlin/com/ditchoom/transport/tls/CertificateCheck.kt", Pattern.compile("^\\s*data object Skipped\\b")),
+        new Value("src/commonMain/kotlin/com/ditchoom/transport/tls/CertificateCheck.kt", Pattern.compile("^\\s*class VerifiersOnly\\b")),
         new Value("quic/src/commonMain/kotlin/com/ditchoom/quic/trust/QuicCertificateCheck.kt", Pattern.compile("^\\s*data object Skipped\\b")),
         new Value("tcp/src/commonMain/kotlin/com/ditchoom/tcp/TlsConfig.kt", Pattern.compile("^\\s*val Insecure\\b")));
 

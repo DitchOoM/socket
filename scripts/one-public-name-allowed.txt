@@ -34,3 +34,6 @@ Wanted io-loop,sans-io what a lane's cell wants re-armed (:io-loop), and what a 
 WebTransport http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's own WebTransport model, against the neutral one in :webtransport
 ReceivedMessage io,websocket the same idea twice: a message read piece by piece, lent to a block; WebSocket's own (:websocket) is shaped on io's (:io) and one of the two goes when the signatures are applied
 WaitOutOfRange http-core,websocket the same exception twice: a wait that is not above zero; WebSocket's own (:websocket) goes for http-core's when the signatures are applied
+PeerCertificateChain (root),quic the same idea twice: a client's own check of its server, for every protocol (root); QUIC's own goes when QUIC takes CertificateCheck, before alpha21
+ServerCertVerdict (root),quic the same idea twice: a client's own check of its server, for every protocol (root); QUIC's own goes when QUIC takes CertificateCheck, before alpha21
+ServerCertVerifier (root),quic the same idea twice: a client's own check of its server, for every protocol (root); QUIC's own goes when QUIC takes CertificateCheck, before alpha21

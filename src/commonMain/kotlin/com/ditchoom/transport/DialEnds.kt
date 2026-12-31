@@ -27,6 +27,7 @@ fun dialEnd(
             // A certificate that is not trusted is its own leaf: it ends the one dial, and a session looks again, slowly.
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
+            is TransportFailure.Tls.KeyNotPinned -> Untrusted(TrustFailure.Key(failure.onThePath, failure.pinned))
             // The refusal of OUR (the dialing client's) certificate: its typed rejection, as it was said (its words are about the client's chain).
             is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TlsFault.CertificateInvalid ->
@@ -55,6 +56,7 @@ fun acceptEnd(e: Throwable): Failure =
         when (val failure = e.failure) {
             is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(failure.failure))
+            is TransportFailure.Tls.KeyNotPinned -> Untrusted(TrustFailure.Key(failure.onThePath, failure.pinned))
             // The refusal of a CLIENT's, by this server, certificate: its typed rejection, as it was said (its words are about the client's chain).
             is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(failure.rejection))
             is TlsFault.CertificateInvalid ->
@@ -115,8 +117,10 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
         is TlsFault.NotATlsWireVersion,
         is TlsFault.CertificateTooLarge,
         is TlsFault.ServerNameNotTaken,
+        TlsFault.NotBuiltYet,
         is TransportFailure.Tls.NoApplicationProtocol,
         is TransportFailure.Tls.CertificateHashPinning,
+        is TransportFailure.Tls.KeyNotPinned,
         is TransportFailure.Tls.ServerCertificateRejected,
         is TransportFailure.Tls.ClientCertificateRejected,
         is TransportFailure.Tls.IdentityUnusable,

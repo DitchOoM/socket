@@ -57,6 +57,7 @@ import kotlin.time.Duration.Companion.seconds
  *   connect, from the name's resolution through every address tried; `QuicOptions.handshakePolicy` is the other limit there, of one
  *   connection's handshake, and holds on a server too. On Apple also on a TCP bind whose
  *   listener waits for a network: with [Duration.INFINITE] such a bind waits until there is one, or until it is cancelled.
+ *   There the system also has it to make a TLS identity of a client or a server, before the dial or the listener begins.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
  *   caller's [HostResolver] whose candidates are tried in order on every platform.
  * - [connectPacing]: how attempts across those addresses are paced ([ConnectPacing]): RFC 8305 §5 staggered by default.

@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 class TlsAskedTests {
     @Test
     fun eachCheckAndACertificateToShowAreTold() {
-        val anyName = CertificateCheck.Required(HostnameCheck.Skipped)
+        val anyName = CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)
         val identity = TlsIdentity.pem("chain".toReadBuffer(), "key".toReadBuffer())
         assertEquals(TlsAsked.ChainAndName, TlsConfig.Default.asked())
         assertEquals(TlsAsked.ChainWithAnyName, TlsConfig.Default.withCertificateCheck(anyName).asked())

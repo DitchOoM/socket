@@ -153,7 +153,7 @@ class HttpsCutTest {
         val response = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\ncontent"
         assertEquals("content", calls(response, Close.WithNotify).ok())
         val cut = calls(response, Close.WithoutNotify).fold({ error("success with \"$it\"") }, { it })
-        assertEquals(LossKind.EndUnconfirmed, assertIs<End.Lost>(cut).why)
+        assertEquals(LossKind.EndUnconfirmed, assertIs<End.Lost>(cut.raw()).why)
     }
 
     @Test

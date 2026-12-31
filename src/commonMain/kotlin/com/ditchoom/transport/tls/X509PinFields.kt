@@ -1,8 +1,9 @@
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 
-package com.ditchoom.quic
+package com.ditchoom.transport.tls
 
 import com.ditchoom.transport.CertificateHashPinningFailure
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -10,7 +11,7 @@ import kotlin.time.Instant
  * The X.509 leaf-certificate fields the W3C `serverCertificateHashes` constraints need. Extraction is
  * per-backend — `java.security` on JVM/Android, BoringSSL on Linux, and on Apple (which has no usable
  * native option: `SecCertificateCopyValues` is macOS-only and the portable replacement is above K/N's
- * deployment floor) a shared, hand-rolled **structural** DER walk in `quicheMain`.
+ * deployment floor) a shared, hand-rolled **structural** DER walk ([parsePinnedLeafFieldsDer]).
  * That walk reads only the fields below — no signatures, no names, no key material.
  *
  * The walk's correctness evidence is differential, the same standard this repo requires of its
@@ -41,7 +42,8 @@ import kotlin.time.Instant
  *   Linux produces BoringSSL numeric ids (`"EC curve nid=415"`, `"key base_id=6"`). Treat it as text for
  *   a human reading a failure, and branch on [isEcP256] for anything programmatic.
  */
-@InternalQuicApi class X509PinFields(
+@InternalSocketApi
+class X509PinFields(
     val notBefore: Instant,
     val notAfter: Instant,
     val isEcP256: Boolean,
@@ -49,7 +51,8 @@ import kotlin.time.Instant
 )
 
 /** W3C `serverCertificateHashes` maximum leaf validity period (2 weeks). */
-internal val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
+@InternalSocketApi
+val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
 
 /**
  * Apply the W3C `serverCertificateHashes` certificate constraints to the per-platform-extracted [fields]
@@ -60,7 +63,8 @@ internal val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
  * Only called once the leaf's hash has already matched a pin, so [fields] describe the operator's own
  * pinned certificate — this is a policy check on a trusted certificate, not trust establishment.
  */
-@InternalQuicApi fun checkServerCertificatePinConstraints(
+@InternalSocketApi
+fun checkServerCertificatePinConstraints(
     fields: X509PinFields,
     now: Instant,
 ): CertificateHashPinningFailure? {

@@ -230,10 +230,10 @@ public class ConnectionAborted internal constructor(
     }
 }
 
-/** The request was not sent: it breaks a limit the peer announced, as [violation] says; no stream was opened for it. */
+/** The request was held back: it breaks a limit the peer announced, as [violation] says; no stream was opened for it. */
 @ExperimentalHttpApi
 @Value
-public class RequestNotSent internal constructor(
+public class RequestHeldBack internal constructor(
     override val at: Where.Link,
     public val violation: Http3Violation,
 ) : Fact(),

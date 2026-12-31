@@ -27,6 +27,7 @@ import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.ClientTrust
+import com.ditchoom.transport.tls.appleSystemJudge
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,8 @@ class AppleAsksTheSystemsTrustTests {
 
     private val hash = CertificateHash.sha256(BufferFactory.deterministic().fromHexString("00".repeat(32))).fold({ it }, { error("$it") })
 
-    private fun assertAsksTheSystem(options: QuicClientOptions): Unit = assertSame(appleSystemChainTrust, platformChainTrust(options))
+    private fun assertAsksTheSystem(options: QuicClientOptions): Unit =
+        assertSame(appleSystemJudge, assertIs<PlatformChainTrust.AfterHandshake>(platformChainTrust(options)).judge)
 
     private fun assertCheckedInTheHandshake(options: QuicClientOptions): Unit =
         assertSame(PlatformChainTrust.InHandshake, platformChainTrust(options))

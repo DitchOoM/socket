@@ -110,7 +110,7 @@ internal class HandshakeInput(
     val peer: Peerhood = Peerhood(),
     val protocol: String = "TLSv1.3",
     /** Where the client's engine comes from: the JDK's, unless a row brings another provider's. */
-    val contexts: () -> TlsClientContexts = { TlsClientContexts() },
+    val contexts: () -> TlsClientContexts = { TlsClientContexts(Clocks.System.wall) },
 )
 
 /**
@@ -352,8 +352,8 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
         val notDone: String? = null,
     )
 
-    private val required = CertificateCheck.Required(HostnameCheck.Required)
-    private val chainOnly = CertificateCheck.Required(HostnameCheck.Skipped)
+    private val required = CertificateCheck.Required.Default
+    private val chainOnly = CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)
 
     private fun named(name: String) = ServerNameOnWire.Named(name)
 

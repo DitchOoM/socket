@@ -2,6 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.within
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
@@ -56,9 +59,10 @@ import platform.Network.nw_connection_t
 import platform.Network.nw_listener_t
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
+import kotlin.time.Duration
 
 /** What a bound TLS server shares between its connections: its [config] and the Security identity it presents. */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class AppleServerTls private constructor(
     val config: TlsServerConfig,
     private val identity: Any,
@@ -126,9 +130,14 @@ internal class AppleServerTls private constructor(
          * The server TLS of [config], its identity made. Throws [TransportFailure.Tls.IdentityUnusable] for an identity that cannot be used or a
          * config Network.framework cannot serve: [ClientAuth.Optional] has no Network.framework switch (the Security option that
          * would ask for a certificate without requiring one is unavailable on every Apple platform), and it is refused rather
-         * than served as `None` or `Required`.
+         * than served as `None` or `Required`. The system has [limit] on [clock] to make the identity; past it, [TlsFault.IdentityNotMade].
          */
-        suspend fun of(config: TlsServerConfig): AppleServerTls {
+        suspend fun of(
+            config: TlsServerConfig,
+            clock: Clock,
+            limit: Duration,
+            security: AsksSecurity = AsksSecurity.Itself,
+        ): AppleServerTls {
             val anchors =
                 when (val auth = config.clientAuth) {
                     ClientAuth.None -> null
@@ -145,7 +154,11 @@ internal class AppleServerTls private constructor(
                             is ClientTrust.Anchors -> trust.pem.toNSData()
                         }
                 }
-            return AppleServerTls(config, config.identity.toNwIdentity(), anchors)
+            val identity =
+                clock.within(limit, {
+                    throw TransportException(TlsFault.IdentityNotMade(PlatformDetail.Text("Security.framework gave no answer in $limit")))
+                }) { config.identity.toNwIdentity(security) }
+            return AppleServerTls(config, identity, anchors)
         }
     }
 }

@@ -13,8 +13,8 @@ import kotlin.test.assertTrue
 
 /** The names JSSE does not take, and what a connect that has to check them does (the JDK's name check cannot hold them). */
 class JsseServerNameTest {
-    private val named = CertificateCheck.Required(HostnameCheck.Required)
-    private val chainOnly = CertificateCheck.Required(HostnameCheck.Skipped)
+    private val named = CertificateCheck.Required.Default
+    private val chainOnly = CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)
 
     private fun nameOf(text: String) = JsseServerName.of(Host(text) as Host.Name)
 

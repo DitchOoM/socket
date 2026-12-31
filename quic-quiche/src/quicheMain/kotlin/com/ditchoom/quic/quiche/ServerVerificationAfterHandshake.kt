@@ -7,10 +7,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.X509PinFields
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.tls.X509PinFields
 
 /** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */
 internal expect fun platformChainTrust(options: QuicClientOptions): PlatformChainTrust

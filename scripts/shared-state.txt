@@ -215,7 +215,6 @@ quic-quiche/AcceptLine.kt:LineTicket modelled AcceptLineLincheckTest.kt via Acce
 quic-quiche/AcceptLine.kt:Place modelled AcceptLineLincheckTest.kt via AcceptLine.kt
 quic-quiche/AccessGuard.kt:ProbedPeers reason one set that is replaced whole by a compare-and-set loop, whose winner alone has the first turn
 quic-quiche/AddressTokenMemory.kt:AddressTokenMemory modelled AddressTokenMemoryLincheckTest.kt
-quic-quiche/AppleSystemChainTrust.kt:TwoPartyHold reason one count of two holders, and the one that takes it to nought releases
 quic-quiche/CacheAsk.kt:AskedCache reason the ticket is taken by one exchange: by the connect, by its close, or by the ask that finds its answer too late, and by one of them only; CacheAskTests forces the late answer and the close
 quic-quiche/Carried.kt:CarriedCell modelled CarriedCellLincheckTest.kt
 quic-quiche/ChannelHold.kt:Lent reason one compare-and-set from No to Yes, which the first caller wins; nothing else reads or writes it
@@ -400,6 +399,7 @@ socket/ObserverRuntime.kt:LinkEnd owed
 socket/ObserverRuntime.kt:LinkNames owed
 socket/PeerCertificates.kt:PeerCertificatesHeld reason one compare-and-set to NoLongerHeld, whose winner alone has the chain: the caller who takes it, or the end that frees it
 socket/Releases.kt:Releases owed
+socket/SecTrustJudge.kt:TwoPartyHold reason one count of two holders, and the one that takes it to nought releases
 socket/SlotTable.kt:Chunk modelled SlotTableLincheckTest.kt via SlotTable.kt
 socket/SlotTable.kt:SlotTable modelled SlotTableLincheckTest.kt
 socket/SocketReads.kt:On owed

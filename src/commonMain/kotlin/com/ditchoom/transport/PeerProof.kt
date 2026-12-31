@@ -40,18 +40,23 @@ sealed interface PeerProof {
             check: CertificateCheck,
         ): PeerProof =
             when (check) {
-                CertificateCheck.Skipped -> None
+                // What the app's own code looked at, nobody here knows.
+                CertificateCheck.Skipped, is CertificateCheck.VerifiersOnly -> None
+                // The server proved that it holds the key the app named.
+                is CertificateCheck.PinnedKey, is CertificateCheck.ShortLivedCertificate -> finishedIn(version)
                 is CertificateCheck.Required ->
                     when (check.hostname) {
                         // Without a check of the name the certificate does not say which server answered.
                         HostnameCheck.Skipped -> None
-                        HostnameCheck.Required ->
-                            when (version) {
-                                // A 1.3 client is done only after the server's Finished (RFC 8446 section 4.4.4).
-                                TlsVersion.Tls13 -> Made
-                                TlsVersion.Tls10, TlsVersion.Tls11, TlsVersion.Tls12 -> WithFirstData
-                            }
+                        HostnameCheck.Required -> finishedIn(version)
                     }
+            }
+
+        private fun finishedIn(version: TlsVersion): PeerProof =
+            when (version) {
+                // A 1.3 client is done only after the server's Finished (RFC 8446 section 4.4.4).
+                TlsVersion.Tls13 -> Made
+                TlsVersion.Tls10, TlsVersion.Tls11, TlsVersion.Tls12 -> WithFirstData
             }
     }
 }

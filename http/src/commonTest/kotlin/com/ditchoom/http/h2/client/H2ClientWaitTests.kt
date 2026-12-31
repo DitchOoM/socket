@@ -17,6 +17,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.wait.Documented
 import com.ditchoom.io.testkit.wait.PeerScript
@@ -29,7 +30,6 @@ import com.ditchoom.io.testkit.wait.WaitRule
 import com.ditchoom.io.testkit.wait.WaitSubject
 import com.ditchoom.io.testkit.wait.WaitSuite
 import com.ditchoom.io.testkit.wait.WaitWire
-import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -118,7 +118,7 @@ internal object H2ClientHeadWait : WaitSubject {
                 }
                 return exchange.response().fold(
                     { WaitAnswer.Answered(listOf(it.head.status.code)) },
-                    { if (it is DeadlinePassed) WaitAnswer.Passed else WaitAnswer.Ended("$it") },
+                    { if (it is ResponseLost.NoAnswer.WaitPassed) WaitAnswer.Passed else WaitAnswer.Ended("$it") },
                 )
             }
         }

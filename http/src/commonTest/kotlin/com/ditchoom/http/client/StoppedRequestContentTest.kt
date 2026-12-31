@@ -16,6 +16,8 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestNotSent
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.Silent
 import com.ditchoom.http.SilentWait
 import com.ditchoom.http.Versions
@@ -58,7 +60,7 @@ class StoppedRequestContentTest {
         override val version: HttpVersion get() = HttpVersion.Http3
         override val standing: ConnectionStanding get() = ConnectionStanding.Open
 
-        override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> = Outcome.ok(this)
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent> = Outcome.ok(this)
 
         override fun begin(
             request: RequestHead,
@@ -147,7 +149,7 @@ class StoppedRequestContentTest {
                 assertFalse(s.call.isCompleted)
                 s.events.ended(end, Fields.Empty)
                 runCurrent()
-                assertEquals<Any>(end, assertIs<HttpResult.NoResponse>(s.call.await()).why)
+                assertEquals<Any>(end, assertIs<ResponseLost.ConnectionEnded>(assertIs<HttpResult.NoResponse>(s.call.await()).why).end)
                 s.rig.cut()
             }
         }

@@ -8,6 +8,9 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PresentedChain
+import com.ditchoom.transport.tls.AskPlainManager
+import com.ditchoom.transport.tls.SystemTrustVerdict
+import com.ditchoom.transport.tls.trustManagerJudge
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -54,14 +57,15 @@ class TrustManagerChainTrustTests {
         serverName: String,
         chain: List<ReadBuffer>,
         managers: () -> Array<TrustManager>,
-    ): SystemTrustVerdict = recordedBlocking { trustManagerChainTrust(KEY_EXCHANGE, chainAlone, managers).evaluate(serverName, chain) }
+    ): SystemTrustVerdict = recordedBlocking { trustManagerJudge(KEY_EXCHANGE, chainAlone, managers).judge(serverName, chain) }
 
     private fun fault(verdict: SystemTrustVerdict): ChainFault =
         assertIs<PeerCertificateRejection.ChainNotVerified>(assertIs<SystemTrustVerdict.Refused>(verdict).rejection).verdict.fault
 
     @Test
-    fun aChainToATrustedRootForItsNameIsTrusted() =
-        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { managersOver("app.ca.crt") })
+    fun aChainToATrustedRootForItsNameIsTrusted() {
+        assertIs<SystemTrustVerdict.Trusted>(verdict("anchored.test", chain("app.crt")) { managersOver("app.ca.crt") })
+    }
 
     @Test
     fun aNameTheCertificateDoesNotHaveIsRefused() =
@@ -96,14 +100,14 @@ class TrustManagerChainTrustTests {
                 seen += engine.sslParameters.endpointIdentificationAlgorithm
                 seen += "${engine.handshakeSession.peerCertificates.contentEquals(chain)}"
             }
-        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { arrayOf(asking) })
+        assertIs<SystemTrustVerdict.Trusted>(verdict("anchored.test", chain("app.crt")) { arrayOf(asking) })
         assertEquals(listOf("anchored.test", "HTTPS", "true"), seen)
     }
 
     @Test
     fun aTrustedChainStillHasToNameTheServer() {
         val accepting = arrayOf<TrustManager>(Manager { _, _ -> })
-        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { accepting })
+        assertIs<SystemTrustVerdict.Trusted>(verdict("anchored.test", chain("app.crt")) { accepting })
         assertEquals(ChainFault.NameMismatch, fault(verdict("other.test", chain("app.crt")) { accepting }))
         assertEquals(ChainFault.NameMismatch, fault(verdict("127.0.0.1", chain("app.crt")) { accepting }))
     }
@@ -119,7 +123,7 @@ class TrustManagerChainTrustTests {
                     over.checkServerTrusted(chain, keyExchange)
                 },
             )
-        assertEquals(SystemTrustVerdict.Trusted, verdict("anchored.test", chain("app.crt")) { plain })
+        assertIs<SystemTrustVerdict.Trusted>(verdict("anchored.test", chain("app.crt")) { plain })
         assertEquals(ChainFault.NameMismatch, fault(verdict("other.test", chain("app.crt")) { plain }))
         assertEquals(ChainFault.UntrustedIssuer, fault(verdict("anchored.test", chain("user.crt")) { plain }))
         assertEquals(List(3) { KEY_EXCHANGE }, said)
@@ -139,7 +143,7 @@ class TrustManagerChainTrustTests {
             recordedBlocking {
                 val asked =
                     async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
-                        trustManagerChainTrust(KEY_EXCHANGE, chainAlone) { arrayOf(blocking) }.evaluate("anchored.test", chain("app.crt"))
+                        trustManagerJudge(KEY_EXCHANGE, chainAlone) { arrayOf(blocking) }.judge("anchored.test", chain("app.crt"))
                     }
                 inside.await()
                 assertNotNull(withTimeoutOrNull(10.seconds) { asked.cancelAndJoin() }, "the cancelled check waited for the manager")

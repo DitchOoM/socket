@@ -23,13 +23,16 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
+import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.PeerCertificates
 import com.ditchoom.transport.tls.PeerCertificatesHeld
 import com.ditchoom.transport.tls.ProtocolNegotiation
+import com.ditchoom.transport.tls.RefusedByCheck
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsResumption
 import com.ditchoom.transport.tls.TlsVersion
+import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -309,7 +312,7 @@ internal class JvmTlsHandler(
     /** A refused chain as this end's typed rejection, or null when [failure] is not one. */
     private fun refusedChain(failure: Throwable): TransportException? =
         when (side) {
-            is TlsSide.Client -> chainRejection(failure, side.host)
+            is TlsSide.Client -> refusedByCheck(failure) ?: chainRejection(failure, side.host)
             is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
         }
 
@@ -336,7 +339,7 @@ internal class JvmTlsHandler(
         version: TlsVersion,
     ): CheckedServer =
         try {
-            CheckedServer.of(engine.session, to.host, config.certificateCheck, version)
+            CheckedServer.of(engine.session, to.host, config.certificateCheck, version, contexts.calendar.now())
         } catch (e: GeneralSecurityException) {
             refusedAfterItsHandshake()
             throw e
@@ -382,13 +385,28 @@ internal class JvmTlsHandler(
         return null
     }
 
+    /** What a pin or a verifier refused the server for, or null when neither did. */
+    private fun refusedByCheck(failure: Throwable): TransportException? =
+        generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }
+            .take(MAX_CAUSES)
+            .firstNotNullOfOrNull { it as? RefusedByCheck }
+            ?.let { TransportException(it.failure, failure) }
+
+    /** The roots of the app's own that [TlsConfig.certificateCheck] names, or null where the system's decide alone. */
+    private fun suppliedRoots(): TrustStoreUsed? =
+        when ((config.certificateCheck as? CertificateCheck.Required)?.roots) {
+            is TrustedRoots.Only -> TrustStoreUsed.SuppliedAnchors
+            is TrustedRoots.SystemAnd -> TrustStoreUsed.SystemAndSupplied
+            TrustedRoots.System, null -> null
+        }
+
     /** [failure] as a refused certificate chain, or null when it is another failure. Reads the trust store file, so it runs where blocking is allowed. */
     private fun chainRejection(
         failure: Throwable,
         host: Host,
     ): TransportException? =
         JvmChainRejection
-            .of(failure, host.certificateHost)
+            .of(failure, host.certificateHost, suppliedRoots())
             ?.let { TransportException(TransportFailure.Tls.ServerCertificateRejected(it), failure) }
 
     private fun negotiation(): ProtocolNegotiation =

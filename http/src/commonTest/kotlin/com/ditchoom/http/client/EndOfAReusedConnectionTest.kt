@@ -104,7 +104,7 @@ class EndOfAReusedConnectionTest {
             o.net.link.end(end)
             runCurrent()
             assertEquals(1, o.net.dials, "sent once with $end")
-            val why: Failure = call.await().failure()
+            val why: Failure = call.await().failure().raw()
             assertTrue(why !is End.ByUs && why !is NotProcessed, "$end was told as $why")
         }
 
@@ -131,7 +131,7 @@ class EndOfAReusedConnectionTest {
             runCurrent()
             o.http.endNow()
             runCurrent()
-            assertIs<End.ByUs>(call.await().failure())
+            assertIs<End.ByUs>(call.await().failure().raw())
             assertEquals(1, o.net.dials)
         }
 }

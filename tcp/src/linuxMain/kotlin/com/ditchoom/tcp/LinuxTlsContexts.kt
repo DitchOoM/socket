@@ -30,7 +30,6 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef
@@ -184,7 +183,7 @@ internal class LinuxTlsContext(
         }
         // A write that waits may go on from a copy of its bytes.
         SSL_CTX_set_mode(pointer, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER.convert()).let { }
-        ssl_ctx_set_verify_peer(pointer, if (config.certificateCheck is CertificateCheck.Required) 1 else 0)
+        ssl_ctx_set_verify_peer(pointer, if (checksTheChain(config.certificateCheck)) 1 else 0)
         SSL_CTX_set_session_cache_mode(pointer, SSL_SESS_CACHE_CLIENT)
         SSL_CTX_sess_set_new_cb(pointer, staticCFunction(::sessionMade))
     }

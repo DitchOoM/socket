@@ -3,7 +3,6 @@ package com.ditchoom.http
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Nanos
@@ -43,7 +42,7 @@ class RedirectFollowerTest {
     private suspend fun RedirectFollower.failure(
         request: RedirectRequest,
         policy: Redirects = Redirects.Default,
-    ): Failure = send(request, policy).fold(ok = { fail("answered ${it.head}") }, no = { it })
+    ): CallFailed = send(request, policy).fold(ok = { fail("answered ${it.head}") }, no = { it })
 
     private fun following(hops: Int): Redirects = assertIs<Redirects.Follow.Made.Ok>(Redirects.Follow.of(hops)).follow
 
@@ -69,7 +68,7 @@ class RedirectFollowerTest {
             val rig = Rig()
             val lost = End.Lost(com.ditchoom.outcome.LossKind.Other)
             rig.on("http://a.test/x", Script.Fail(lost))
-            assertSame(lost, follower(rig).failure(get("http://a.test/x")))
+            assertSame(lost, assertIs<ResponseLost.ConnectionEnded>(follower(rig).failure(get("http://a.test/x"))).end)
         }
 
     // ── the method table ──────────────────────────────────────────────────────────────────────────────────────
@@ -547,7 +546,7 @@ class RedirectFollowerTest {
             rig.on("http://c.test/c", ok())
             rig.refuseDial(Origin("http://c.test"))
             val failure = follower(rig).failure(get("http://a.test/a"))
-            assertIs<End.Lost>(failure)
+            assertIs<NotProcessed>(failure)
             assertEquals(2, rig.replies.size)
             rig.assertAllClosedOnce()
         }

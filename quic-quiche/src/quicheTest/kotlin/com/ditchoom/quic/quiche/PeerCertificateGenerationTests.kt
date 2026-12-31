@@ -3,11 +3,12 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.toHexString
-import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.trust.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.trust.PeerCertificateValidity
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsDer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals

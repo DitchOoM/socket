@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche
+package com.ditchoom.transport.tls
 
 import java.security.AlgorithmParameters
 import java.security.spec.ECGenParameterSpec

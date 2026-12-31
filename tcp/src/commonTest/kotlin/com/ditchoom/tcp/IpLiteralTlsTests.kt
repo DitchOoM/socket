@@ -19,7 +19,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +122,7 @@ class IpLiteralTlsTests {
             val server = startTrustedNameServer(TlsVersion.Tls13)
             try {
                 trustingTheTestCertificate { trusted ->
-                    val check = CertificateCheck.Required(HostnameCheck.Required)
+                    val check = CertificateCheck.Required.Default
                     val config = anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))
                     assertEquals(HandshakeSeen.Full, trusted.client(config).handshakeAs("127.0.0.1", server.port))
                 }
@@ -141,7 +140,7 @@ class IpLiteralTlsTests {
     fun anIpv6LiteralInBracketsOrWithAZoneIsMatchedOnTheAddressWhenTheNameIsChecked() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcp() || cannotCheckTlsChainHere(IpLiteralTlsTests::class)) return@runTestNoTimeSkipping
-            val check = CertificateCheck.Required(HostnameCheck.Required)
+            val check = CertificateCheck.Required.Default
             val config = anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))
             // A server of its own per form: the three are one address, and a session cache keys a session by the peer's
             // address and port, so a second form dialing the first's server would (correctly) resume its session and

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
@@ -20,11 +21,14 @@ import kotlin.test.assertIs
  * trust manager, whose default verifier is what `HttpsURLConnection`'s is on a device.
  */
 class ProcessWideNameCheckTests {
-    private val required = CertificateCheck.Required(HostnameCheck.Required)
-    private val chainOnly = CertificateCheck.Required(HostnameCheck.Skipped)
+    private val required = CertificateCheck.Required.Default
+    private val chainOnly = CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)
 
     @Test
-    fun theJdksTlsRefusesAnotherNameWhateverTheProcessAccepts() = acceptingAnyName { refusesAnotherName { TlsClientContexts() } }
+    fun theJdksTlsRefusesAnotherNameWhateverTheProcessAccepts() =
+        acceptingAnyName {
+            refusesAnotherName { TlsClientContexts(Clocks.System.wall) }
+        }
 
     @Test
     fun androidsTlsRefusesAnotherNameWhateverTheProcessAccepts() =
@@ -70,7 +74,7 @@ class ProcessWideNameCheckTests {
         contexts: () -> TlsClientContexts,
     ) = HandshakeRig.run(HandshakeInput(host, check, contexts = contexts))
 
-    private fun androidsContexts() = TlsClientContexts { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
+    private fun androidsContexts() = TlsClientContexts(Clocks.System.wall) { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
 
     /** The process accepts any name, as `HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }` in an app says; put back after [block]. */
     private fun acceptingAnyName(block: () -> Unit) {

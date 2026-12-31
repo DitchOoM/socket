@@ -1,8 +1,7 @@
-package com.ditchoom.quic.quiche
+package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.X509PinFields
-import com.ditchoom.quic.checkServerCertificatePinConstraints
+import com.ditchoom.transport.InternalSocketApi
 import java.math.BigInteger
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -22,7 +21,8 @@ import kotlin.time.Instant
  * Returns `null` if the DER cannot be parsed as an X.509 certificate; the verifier maps that to a
  * fail-closed [com.ditchoom.transport.CertificateHashPinningFailure.CertificateParseFailed].
  */
-internal fun parsePinnedLeafFieldsJvm(der: ReadBuffer): X509PinFields? {
+@InternalSocketApi
+fun parsePinnedLeafFieldsJvm(der: ReadBuffer): X509PinFields? {
     // java.security parses from bytes; this is the sanctioned ByteArray at the java.security boundary
     // (the leaf is small — already read + hashed). The buffer is positioned at the DER start.
     @Suppress("NoByteArrayInProd") // java.security CertificateFactory requires a byte[]/InputStream

@@ -13,6 +13,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InterimNotSent
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
@@ -165,7 +166,7 @@ internal class ServerExchangeHandle(
         return lane.responded.await()
     }
 
-    override suspend fun interim(head: ResponseHead): Outcome<Unit, Failure> {
+    override suspend fun interim(head: ResponseHead): Outcome<Unit, InterimNotSent> {
         // 100 Continue is the connection's own (sent when the content is first read).
         if (head.status == com.ditchoom.http.Status.Continue) return Outcome.failed(com.ditchoom.http.StatusNotAllowedHere(head.status))
         return lane.interim(head)

@@ -71,7 +71,7 @@ import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ReceiveAbandoned
 import com.ditchoom.http.h3.ReceivedSection
-import com.ditchoom.http.h3.RequestNotSent
+import com.ditchoom.http.h3.RequestHeldBack
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SectionToSend
@@ -824,7 +824,7 @@ public class Http3Connection private constructor(
             Http3MessageRules.checkSendable(head, fields, request = true)
             checkFieldSectionSendable(head, fields, peerFieldSectionLimit)
         } catch (refused: Http3StreamException) {
-            link.watch.tell { RequestNotSent(it, refused.violation) }
+            link.watch.tell { RequestHeldBack(it, refused.violation) }
             throw refused
         }
     }

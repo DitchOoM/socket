@@ -10,6 +10,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -250,7 +251,9 @@ class ClientOverTlsTest {
                     }.fold({ it }, { error("$it") })
                 val origin = Origin.Https("127.0.0.1", server.port.number)
                 val url = Url.Https(origin, RequestTarget("/x"))
-                assertIs<Untrusted>(assertIs<HttpResult.NotSent>(httpClient().get(url, Bodies.Text)).why)
+                assertIs<Untrusted>(
+                    assertIs<RequestNotSent.NoConnection>(assertIs<HttpResult.NotSent>(httpClient().get(url, Bodies.Text)).why).why,
+                )
                 // The same server, trusted for this one origin.
                 httpClient(HttpSettings.Default.withTls(origin, TlsConfig.Insecure)).get(url, Bodies.Text).success().let { }
             }

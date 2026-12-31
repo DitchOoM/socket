@@ -9,6 +9,7 @@ import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
+import com.ditchoom.transport.tls.KeyPin
 
 /** A server took no connection from a peer, for [why]: the connection was prepared and failed, or the peer was already gone. */
 class NotAccepted
@@ -48,7 +49,7 @@ class Untrusted
     }
 
 /**
- * Why a peer's certificate was not trusted: its chain ([Chain]), a pinned leaf ([Pin]), or the TLS library's own check
+ * Why a peer's certificate was not trusted: its chain ([Chain]), a pinned key ([Key]) or certificate ([Pin]), or the TLS library's own check
  * during the handshake ([Alerted]).
  */
 sealed interface TrustFailure : RefusalEvidence.OurVerdict {
@@ -76,6 +77,24 @@ sealed interface TrustFailure : RefusalEvidence.OurVerdict {
             override fun hashCode(): Int = failure.hashCode()
 
             override fun toString(): String = "Pin($failure)"
+        }
+
+    /**
+     * The certificate passed the rest, and none of the keys that count is pinned. [onThePath] are the server's: of the path that was checked, its
+     * own first, or its own alone where nothing else counts. [pinned] are those asked for. Both print as `KeyPin.parse` reads them, so the right
+     * one can be copied once it is known to be right.
+     */
+    class Key
+        @InternalSocketApi
+        constructor(
+            val onThePath: List<KeyPin>,
+            val pinned: Set<KeyPin>,
+        ) : TrustFailure {
+            override fun equals(other: Any?): Boolean = other is Key && onThePath == other.onThePath && pinned == other.pinned
+
+            override fun hashCode(): Int = 31 * onThePath.hashCode() + pinned.hashCode()
+
+            override fun toString(): String = "Key(onThePath=$onThePath, pinned=$pinned)"
         }
 
     /**

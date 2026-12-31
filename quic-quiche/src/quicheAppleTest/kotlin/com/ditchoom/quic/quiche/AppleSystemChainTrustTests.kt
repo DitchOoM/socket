@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.tls.SystemTrustVerdict
+import com.ditchoom.transport.tls.appleSystemJudge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,8 +29,7 @@ import kotlin.time.TimeSource
  * [SystemTrustVerdict.Untrusted] is the expected answer wherever the evaluation completes.
  */
 class AppleSystemChainTrustTests {
-    private suspend fun evaluate() =
-        (appleSystemChainTrust as PlatformChainTrust.AfterHandshake).evaluate("localhost", pemChainOf("cert.crt"))
+    private suspend fun evaluate() = appleSystemJudge.judge("localhost", pemChainOf("cert.crt"))
 
     /**
      * The first evaluation in a fresh simulator waits on the host's trust daemon, and run 48051550910 saw none come

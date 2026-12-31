@@ -6,6 +6,8 @@ import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Base64
 import javax.inject.Inject
 
@@ -274,6 +276,115 @@ abstract class AppleTestCertificate
         }
     }
 
+/**
+ * The certificates of the table of server checks (test-shared/trust-table), made with the build JDK's `keytool` and compiled into the tests as
+ * constants, so that every platform has the same ones and no key is in the repository. Pins and hashes are worked out here, apart from the code
+ * under test. Made again each week: the good one is valid for 14 days, from the day before.
+ */
+@DisableCachingByDefault(because = "It makes private keys, which belong into no cache.")
+abstract class TrustTableCertificates : DefaultTask() {
+    @get:Input
+    abstract val week: Property<Long>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    private val pass = "changeit"
+
+    private fun keytool(
+        vararg args: String,
+        input: ByteArray = ByteArray(0),
+    ): ByteArray {
+        val errors = File(temporaryDir, "keytool.err")
+        val process =
+            ProcessBuilder(listOf(File(System.getProperty("java.home"), "bin/keytool").path) + args).redirectError(errors).start()
+        process.outputStream.use { it.write(input) }
+        val out = process.inputStream.readBytes()
+        if (process.waitFor() != 0) throw GradleException("keytool ${args.first()} failed: ${String(out)}${errors.readText()}")
+        return out
+    }
+
+    @TaskAction
+    fun make() {
+        val store = File(temporaryDir, "table.p12").apply { delete() }
+        val at = arrayOf("-keystore", store.path, "-storetype", "PKCS12", "-storepass", pass)
+
+        fun pair(
+            alias: String,
+            name: String,
+            vararg more: String,
+        ) = keytool("-genkeypair", "-alias", alias, "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=$name", *more, *at)
+
+        fun signed(
+            alias: String,
+            by: String,
+            host: String,
+            from: String,
+            days: Int,
+        ) {
+            pair(alias, host)
+            val request = keytool("-certreq", "-alias", alias, *at)
+            val certificate =
+                keytool(
+                    *arrayOf("-gencert", "-alias", by, "-rfc", "-startdate", from, "-validity", "$days"),
+                    *arrayOf("-ext", "san=dns:$host", "-ext", "eku=serverAuth", "-ext", "ku:c=digitalSignature"),
+                    *at,
+                    input = request,
+                )
+            keytool("-importcert", "-alias", alias, "-noprompt", *at, input = certificate)
+        }
+        val authority = arrayOf("-ext", "bc:c", "-ext", "ku:c=keyCertSign,cRLSign", "-validity", "3650")
+        pair("authority", "socket test table authority", *authority)
+        pair("stranger", "socket test table stranger", *authority)
+        signed("good", "authority", "table.test", "-1d", 14)
+        signed("wrong_name", "authority", "other.test", "-1d", 14)
+        signed("expired", "authority", "table.test", "-20d", 10)
+        signed("unknown_authority", "stranger", "table.test", "-1d", 14)
+        signed("another_key", "authority", "table.test", "-1d", 14)
+        signed("ninety_days", "authority", "table.test", "-1d", 90)
+        pair("self_signed", "table.test", "-ext", "san=dns:table.test", "-ext", "bc=ca:false", "-startdate", "-1d", "-validity", "14")
+
+        val keys = KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, pass.toCharArray()) } }
+        val sha256 = { bytes: ByteArray -> MessageDigest.getInstance("SHA-256").digest(bytes) }
+        val pin = { alias: String -> "sha256/" + Base64.getEncoder().encodeToString(sha256(keys.getCertificate(alias).publicKey.encoded)) }
+
+        fun pem(
+            label: String,
+            der: ByteArray,
+        ) = "-----BEGIN $label-----\\n" +
+            Base64
+                .getEncoder()
+                .encodeToString(der)
+                .chunked(64)
+                .joinToString("\\n") +
+            "\\n-----END $label-----\\n"
+
+        val made =
+            keys.aliases().toList().filter { it != "authority" && it != "stranger" }.sorted().joinToString("\n\n") { alias ->
+                val own = keys.getCertificate(alias)
+                "    val ${alias.uppercase()} =\n        TableIdentity(\n            \"${pem("CERTIFICATE", own.encoded)}\",\n" +
+                    "            \"${pem("PRIVATE KEY", keys.getKey(alias, pass.toCharArray()).encoded)}\",\n" +
+                    "            \"${pin(
+                        alias,
+                    )}\",\n            \"${sha256(own.encoded).joinToString("") { "%02x".format(it) }}\",\n        )"
+            }
+        store.delete()
+        outputDir.get().asFile.resolve("com/ditchoom/trusttable").apply { mkdirs() }.resolve("TableCertificates.kt").writeText(
+            "package com.ditchoom.trusttable\n\n/** Made by the build's generateTrustTableCertificates task (tcp/build.gradle.kts). */\n" +
+                "object TableCertificates {\n    const val AUTHORITY_PEM: String = \"${pem(
+                    "CERTIFICATE",
+                    keys.getCertificate("authority").encoded,
+                )}\"\n\n" +
+                "    fun authorityPin() = TableIdentity(\"\", \"\", \"${pin("authority")}\", \"\").keyPin()\n\n$made\n}\n",
+        )
+    }
+}
+
+val generateTrustTableCertificates by tasks.registering(TrustTableCertificates::class) {
+    week.set(providers.provider { System.currentTimeMillis() / (7L * 24 * 60 * 60 * 1000) })
+    outputDir.set(layout.buildDirectory.dir("generated/trustTableCertificates/kotlin"))
+}
+
 val generateAppleTestCertificate by tasks.registering(AppleTestCertificate::class) {
     week.set(providers.provider { System.currentTimeMillis() / (7L * 24 * 60 * 60 * 1000) })
     outputDir.set(layout.buildDirectory.dir("generated/appleTestCertificate/kotlin"))
@@ -469,6 +580,8 @@ kotlin {
             implementation(libs.buffer)
             implementation(libs.kotlinx.coroutines.core)
         }
+        commonTest.get().kotlin.srcDir(generateTrustTableCertificates)
+        commonTest.get().kotlin.srcDir(rootProject.file("test-shared/trust-table/kotlin"))
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.core)

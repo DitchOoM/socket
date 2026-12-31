@@ -154,6 +154,7 @@ private fun tlsCase(
         is TransportFailure.Tls.NoApplicationProtocol -> NoCommonProtocol(why.offered)
         is TransportFailure.Tls.ServerCertificateRejected -> Untrusted(TrustFailure.Chain(why.rejection))
         is TransportFailure.Tls.CertificateHashPinning -> Untrusted(TrustFailure.Pin(why.failure))
+        is TransportFailure.Tls.KeyNotPinned -> Untrusted(TrustFailure.Key(why.onThePath, why.pinned))
         is TransportFailure.Tls.ClientCertificateRejected -> Untrusted(TrustFailure.Chain(why.rejection))
         is TransportFailure.Tls.IdentityUnusable -> NotOpened.BadSetup.TlsSetup(dialed, why)
         is TlsFault -> tlsFaultCase(why, dialed)
@@ -195,6 +196,7 @@ private fun tlsFaultCase(
         is TlsFault.IdentityNotMade,
         is TlsFault.CertificateTooLarge,
         is TlsFault.ServerNameNotTaken,
+        TlsFault.NotBuiltYet,
         -> NotOpened.BadSetup.TlsSetup(dialed, why)
     }
 
@@ -288,10 +290,12 @@ fun NotBound(
                 is TlsFault.IdentityNotMade,
                 is TlsFault.CertificateTooLarge,
                 is TlsFault.ServerNameNotTaken,
+                TlsFault.NotBuiltYet,
                 -> NotBound.BadSetup.TlsSetup(at, why)
                 is TransportFailure.Tls.NoApplicationProtocol,
                 is TransportFailure.Tls.ServerCertificateRejected,
                 is TransportFailure.Tls.CertificateHashPinning,
+                is TransportFailure.Tls.KeyNotPinned,
                 is TransportFailure.Tls.ClientCertificateRejected,
                 is TlsFault.RefusedByPeer,
                 is TlsFault.RefusedByPeerAs,

@@ -1,6 +1,8 @@
 package com.ditchoom.http.okhttp
 
 import com.ditchoom.http.BadUrl
+import com.ditchoom.http.RequestNotSent
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.Silent
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -64,7 +66,7 @@ internal fun ioFailure(
     sent: Sent,
 ): IOException {
     val own = if (sent == Sent.Never) HttpCallFailure.NotSent(why) else HttpCallFailure.NoResponse(why)
-    return when (why) {
+    return when (val why = named(why)) {
         is Untrusted -> trust(why.why, own)
         is NotOpened -> notOpened(why, own)
         is Silent -> SocketTimeoutException("timeout").apply { initCause(own) }
@@ -75,20 +77,33 @@ internal fun ioFailure(
     }
 }
 
+/** What the HTTP client's own reason names of the transport's or the interceptor's failure under it; any other failure names itself. */
+private fun named(why: Failure): Failure =
+    when (why) {
+        is RequestNotSent.NoConnection -> why.why
+        is RequestNotSent.Intercepted -> why.why
+        is ResponseLost.Intercepted -> why.why
+        is ResponseLost.ConnectionEnded -> why.end
+        is ResponseLost.NextNotSent -> named(why.why)
+        is ResponseLost.NoAnswer.WaitPassed -> why.passed
+        is RequestNotSent.BadCall.ContentLength -> why.why
+        else -> why
+    }
+
 /**
  * The exception for a request that left and has no answer. A connection that just ended is what OkHttp's callers know as this text and class: an
  * [IOException] that a retry may be made for, not the [ProtocolException] of a server that broke the rules.
  */
 internal fun noAnswer(
-    why: Failure,
+    answer: Failure,
     url: HttpUrl,
 ): IOException =
-    when (why) {
+    when (val why = named(answer)) {
         End.PeerFinished, is End.PeerClosed, is End.Truncated -> {
             val ended = EOFException("the connection ended before the answer").apply { initCause(HttpCallFailure.NoResponse(why)) }
             IOException("unexpected end of stream on ${url.redact()}", ended)
         }
-        else -> ioFailure(why, Sent.Maybe)
+        else -> ioFailure(answer, Sent.Maybe)
     }
 
 /** The exception for a content that ended [end] before its last byte: what a read of a cut response throws. */
@@ -146,7 +161,12 @@ private fun tls(
     own: HttpCallFailure,
 ): IOException =
     when (why) {
-        is TransportFailure.Tls.CertificateHashPinning -> SSLPeerUnverifiedException(why.description).apply { initCause(own) }
+        is TransportFailure.Tls.CertificateHashPinning, is TransportFailure.Tls.KeyNotPinned ->
+            SSLPeerUnverifiedException(
+                why.description,
+            ).apply {
+                initCause(own)
+            }
         is TransportFailure.Tls.ServerCertificateRejected ->
             if (namesWrongHost(
                     why.rejection,
@@ -164,7 +184,7 @@ private fun trust(
     own: HttpCallFailure,
 ): IOException =
     when (why) {
-        is TrustFailure.Pin -> SSLPeerUnverifiedException(why.toString()).apply { initCause(own) }
+        is TrustFailure.Pin, is TrustFailure.Key -> SSLPeerUnverifiedException(why.toString()).apply { initCause(own) }
         is TrustFailure.Chain ->
             if (namesWrongHost(why.rejection)) {
                 unverified(why.rejection.description, own)

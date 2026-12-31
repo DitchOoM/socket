@@ -4,12 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsDer
 
 /**
  * Apple K/Native member of [QuicCertificateHashPinningTestSuite] — the Apple counterpart of

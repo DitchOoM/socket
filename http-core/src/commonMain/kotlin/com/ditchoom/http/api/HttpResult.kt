@@ -10,7 +10,9 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.ResponseTooLarge
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
@@ -23,7 +25,6 @@ import com.ditchoom.http.retryAfter
 import com.ditchoom.http.wait
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
@@ -556,7 +557,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
      */
     @Value
     public class NotSent internal constructor(
-        public val why: Failure,
+        public val why: RequestNotSent,
     ) : HttpResult<Nothing>,
         Unsuccessful {
         /** [why]'s. */
@@ -566,7 +567,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
     /** The request left and no usable response came; the server may have acted on it, so sending it again may do it twice. */
     @Value
     public class NoResponse internal constructor(
-        public val why: Failure,
+        public val why: ResponseLost,
     ) : HttpResult<Nothing>,
         Unsuccessful {
         /** [why]'s. It does not say that sending it again is safe: that is the request's to say. */
@@ -607,10 +608,10 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
         ): HttpResult<Nothing> = Unreadable(head, why)
 
         /** [NotSent] for [why]. */
-        public fun notSent(why: Failure): HttpResult<Nothing> = NotSent(why)
+        public fun notSent(why: RequestNotSent): HttpResult<Nothing> = NotSent(why)
 
         /** [NoResponse] for [why]. */
-        public fun noResponse(why: Failure): HttpResult<Nothing> = NoResponse(why)
+        public fun noResponse(why: ResponseLost): HttpResult<Nothing> = NoResponse(why)
 
         /**
          * The result for a response with [head]: [value] is called only for a 2xx, to make the content; any other status is the case

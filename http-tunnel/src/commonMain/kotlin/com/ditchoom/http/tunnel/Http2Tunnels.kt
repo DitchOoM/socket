@@ -13,6 +13,7 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.OriginParse
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.client.HttpBusy
 import com.ditchoom.http.h2.ExtendedConnect
@@ -20,6 +21,7 @@ import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.client.Http2Connection
+import com.ditchoom.http.h2.client.Http2NotOpened
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.Http2Response
 import com.ditchoom.http.h2.client.Http2Tunnel
@@ -119,7 +121,8 @@ public class Http2Tunnels private constructor(
         val connect = ExtendedConnect(request.protocol, request.scheme, request.authority, request.path, request.fields)
         var connection = source.connection(request, scope).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
         var asked = connection.tunnel(connect)
-        val isUnsent = asked.fold({ false }, { it is End || it is NotProcessed })
+        // An end before the request left is a NotProcessed (or the client's own close): the tunnel may go on another connection.
+        val isUnsent = asked.fold({ false }, { it is NotProcessed || it === RequestNotSent.ClientClosed })
         if (isUnsent && source.isOver(connection)) {
             // The connection had ended or takes no more, and nothing was sent on it for this tunnel: another one may carry it, asked for once.
             connection = source.connection(request, scope).orReturn { return TunnelOpen.Refused(refusalOf(it)) }
@@ -154,7 +157,7 @@ public class Http2Tunnels private constructor(
     private fun refusalOf(failure: Failure): TunnelRefusal =
         when {
             failure === ExtendedConnectNotEnabled -> TunnelRefusal.ExtendedConnectNotEnabled
-            failure is Busy && failure.what == HttpBusy.Streams -> TunnelRefusal.Busy
+            failure is RequestNotSent.AllBusy && failure.what == HttpBusy.Streams -> TunnelRefusal.Busy
             else -> TunnelRefusal.Unavailable(failure)
         }
 
@@ -174,7 +177,7 @@ public class Http2Tunnels private constructor(
         suspend fun connection(
             request: TunnelRequest.Upgrade,
             scope: CoroutineScope,
-        ): Outcome<Http2Connection, Failure>
+        ): Outcome<Http2Connection, Http2NotOpened>
 
         /** [connection] has ended: whether this source has another one to give. */
         fun isOver(connection: Http2Connection): Boolean
@@ -187,7 +190,7 @@ public class Http2Tunnels private constructor(
             override suspend fun connection(
                 request: TunnelRequest.Upgrade,
                 scope: CoroutineScope,
-            ): Outcome<Http2Connection, Failure> = Outcome.ok(connection)
+            ): Outcome<Http2Connection, Http2NotOpened> = Outcome.ok(connection)
 
             override fun isOver(connection: Http2Connection): Boolean = false
 
@@ -204,7 +207,7 @@ public class Http2Tunnels private constructor(
             /** Answers every open that waits for [started]. A dial that failed is nobody's after them: the next open dials again. */
             private fun settle(
                 started: Dial.Started,
-                came: Outcome<Http2Connection, Failure>,
+                came: Outcome<Http2Connection, Http2NotOpened>,
             ) {
                 // The end of the work after its dial was answered: that connection is served from here on.
                 if (started.answer.isCompleted) return
@@ -215,19 +218,19 @@ public class Http2Tunnels private constructor(
             override suspend fun connection(
                 request: TunnelRequest.Upgrade,
                 scope: CoroutineScope,
-            ): Outcome<Http2Connection, Failure> {
+            ): Outcome<Http2Connection, Http2NotOpened> {
                 while (true) {
                     when (val now = dial.load()) {
                         is Dial.Started -> return now.answer.await()
                         Dial.Not -> {
-                            val answer = CompletableDeferred<Outcome<Http2Connection, Failure>>()
+                            val answer = CompletableDeferred<Outcome<Http2Connection, Http2NotOpened>>()
                             val started = Dial.Started(answer)
                             if (!dial.compareAndSet(now, started)) continue
                             val origin =
                                 when (val parsed = Origin.parse("${request.scheme.text}://${request.authority.text}")) {
                                     is OriginParse.Parsed -> parsed.origin
                                     is OriginParse.Invalid -> {
-                                        settle(started, Outcome.failed(End.Lost(LossKind.Other)))
+                                        settle(started, Outcome.failed(Http2NotOpened.ConnectionEnded(End.Lost(LossKind.Other))))
                                         return answer.await()
                                     }
                                 }
@@ -240,10 +243,10 @@ public class Http2Tunnels private constructor(
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (t: Throwable) {
-                                        Outcome.failed(End.Threw(t))
+                                        Outcome.failed(Http2NotOpened.ConnectionEnded(End.Threw(t)))
                                     },
                                 )
-                            }) { settle(started, Outcome.failed(End.WeClosed(EndCode.None))) }
+                            }) { settle(started, Outcome.failed(Http2NotOpened.ConnectionEnded(End.WeClosed(EndCode.None)))) }
                             return answer.await()
                         }
                     }
@@ -267,7 +270,7 @@ public class Http2Tunnels private constructor(
         object Not : Dial
 
         class Started(
-            val answer: CompletableDeferred<Outcome<Http2Connection, Failure>>,
+            val answer: CompletableDeferred<Outcome<Http2Connection, Http2NotOpened>>,
         ) : Dial {
             @OptIn(ExperimentalCoroutinesApi::class)
             fun has(connection: Http2Connection): Boolean =

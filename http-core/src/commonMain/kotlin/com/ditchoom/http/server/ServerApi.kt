@@ -5,6 +5,7 @@ package com.ditchoom.http.server
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InterimNotSent
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead
@@ -12,6 +13,7 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.TrailersNotSent
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -66,7 +68,7 @@ public interface ServerResponseBody : SendStream {
      * Ends the response with a trailing field section after every byte written before it, and answers when the connection took
      * [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in [trailers] is `FieldNotAllowed`.
      */
-    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure>
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent>
 }
 
 /**
@@ -129,7 +131,7 @@ public interface ServerExchange {
      * An interim head (103 Early Hints) before the final response. `100 Continue` is the connection's own (sent when the request's content is first read, and only to a request that expects it), so it is refused here too. A final, 100 or 101 status, and any status once the final response began, is [com.ditchoom.http.StatusNotAllowedHere]; a stream that
      * is over is the end it came to.
      */
-    public suspend fun interim(head: ResponseHead): Outcome<Unit, Failure>
+    public suspend fun interim(head: ResponseHead): Outcome<Unit, InterimNotSent>
 }
 
 /** A server that accepts connections, whatever the HTTP version it speaks. */

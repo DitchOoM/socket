@@ -4,10 +4,8 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -70,35 +68,41 @@ class NetworkBufferFactoryTests {
         buffer.freeNativeMemory()
     }
 
+    /**
+     * Owners hold many buffers at once, so one handed out twice carries another's stamp whatever the scheduler does. No owner yields inside
+     * the loop: beside other work of the machine each yield can cost a time slice, and there are thousands. However the test ends, its threads do too.
+     */
     @Test
     fun aBufferFreedOnAnotherThreadIsReturnedAndNeverHandedOutTwice() {
-        val threads = 4
-        val rounds = 20_000
-        val executor = Executors.newFixedThreadPool(threads * 2)
-        val done = CountDownLatch(threads)
-        val failure = AtomicReference<Throwable?>(null)
-        repeat(threads) { id ->
-            executor.execute {
-                try {
-                    val sizes = intArrayOf(64, 1350, 4096, 65_536)
-                    repeat(rounds) { round ->
-                        val buffer = factory.allocate((sizes[(id + round) % sizes.size]).bytes)
-                        val stamp = (id * rounds + round).toLong()
-                        buffer.writeLong(stamp)
-                        Thread.yield()
-                        buffer.resetForRead()
-                        assertEquals(stamp, buffer.readLong(), "another owner wrote into a live buffer")
-                        executor.submit { buffer.freeNativeMemory() }.get()
+        val sizes = intArrayOf(64, 1350, 4096, 65_536)
+        val owners = Executors.newFixedThreadPool(OWNERS)
+        val freeing = Executors.newFixedThreadPool(OWNERS)
+        try {
+            val owning =
+                List(OWNERS) { id ->
+                    owners.submit {
+                        repeat(BATCHES) { batch ->
+                            val stamps = List(HELD) { ((id * BATCHES + batch) * HELD + it).toLong() }
+                            val held =
+                                stamps.map { stamp ->
+                                    factory.allocate(sizes[(stamp % sizes.size).toInt()].bytes).apply { writeLong(stamp) }
+                                }
+                            held.forEach { it.resetForRead() }
+                            assertEquals(stamps, held.map { it.readLong() }, "another owner wrote into a live buffer")
+                            freeing.submit { held.forEach { it.freeNativeMemory() } }.get()
+                        }
                     }
-                } catch (t: Throwable) {
-                    failure.set(t)
-                } finally {
-                    done.countDown()
                 }
-            }
+            owning.forEach { it.get(120, TimeUnit.SECONDS) }
+        } finally {
+            owners.shutdownNow()
+            freeing.shutdownNow()
         }
-        assertTrue(done.await(120, TimeUnit.SECONDS))
-        executor.shutdown()
-        failure.get()?.let { throw it }
+    }
+
+    private companion object {
+        const val OWNERS = 4
+        const val HELD = 32
+        const val BATCHES = 625
     }
 }

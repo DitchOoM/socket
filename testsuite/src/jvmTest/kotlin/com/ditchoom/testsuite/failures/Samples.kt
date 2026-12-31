@@ -7,6 +7,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Status
 import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.End
@@ -231,6 +232,8 @@ internal object Samples {
         val of = type.classifier as KClass<*>
         given[of]?.let { return listOf(Sample("given", it)) }
         if (of == Failure::class) return inner
+        // A part that is a request that was not sent is one the layer above made of what the layer below said: it has the kind of that.
+        if (of == RequestNotSent::class) return inner.map { Sample(it.name, RequestNotSent.Intercepted(it.value as Failure)) }
         if (of == End::class) return listOf(Sample("reset", End.PeerReset(EndCode.None)), Sample("ours", End.WeFinished))
         plain(of)?.let { return listOf(Sample("$it", it)) }
         if (depth == DEEPEST) return emptyList() // a type that holds itself: another of its cases does

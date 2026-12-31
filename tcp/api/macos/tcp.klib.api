@@ -691,6 +691,12 @@ sealed interface com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked|null[0
         final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.ClientCertificate.toString|toString(){}[0]
     }
 
+    final object MoreOfTheServer : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.MoreOfTheServer|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.MoreOfTheServer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.MoreOfTheServer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp/TlsAsked.MoreOfTheServer.toString|toString(){}[0]
+    }
+
     final object Nothing : com.ditchoom.tcp/TlsAsked { // com.ditchoom.tcp/TlsAsked.Nothing|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp/TlsAsked.Nothing.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.tcp/TlsAsked.Nothing.hashCode|hashCode(){}[0]

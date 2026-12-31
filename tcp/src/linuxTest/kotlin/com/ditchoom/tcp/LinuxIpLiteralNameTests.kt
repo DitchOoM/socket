@@ -14,7 +14,6 @@ import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
  * refused for an IP literal (X509_V_ERR_IP_ADDRESS_MISMATCH), which no DNS SAN can stand in for.
  */
 class LinuxIpLiteralNameTests {
-    private val check = CertificateCheck.Required(HostnameCheck.Required)
+    private val check = CertificateCheck.Required.Default
 
     private suspend fun echoVia(
         trust: TestTrust,

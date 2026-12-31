@@ -8,6 +8,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Silent
 import com.ditchoom.http.SilentWait
 import com.ditchoom.http.Status
@@ -537,8 +538,8 @@ abstract class CallStatesSuite {
             server.pass(19.seconds)
             assertFalse(waits.isCompleted)
             server.pass(1.seconds)
-            assertIs<Busy>(assertIs<HttpResult.NotSent>(waits.await()).why)
-            assertIs<Busy>(assertIs<CallState.Ended.Failed>(seen.now).why)
+            assertIs<RequestNotSent.AllBusy>(assertIs<HttpResult.NotSent>(waits.await()).why)
+            assertIs<RequestNotSent.AllBusy>(assertIs<CallState.Ended.Failed>(seen.now).why)
             running.cancel()
             server.pass()
         }
@@ -642,9 +643,9 @@ abstract class StreamStatesSuite : CallStatesSuite() {
             server.pass(1.seconds)
             assertTrue(waits.isCompleted, "no call here has a stream that could end: the wait is the server's, and it would never end")
             val notSent = assertIs<HttpResult.NotSent>(waits.await())
-            assertEquals(HttpBusy.Streams, assertIs<Busy>(notSent.why).what)
+            assertEquals(HttpBusy.Streams, assertIs<RequestNotSent.AllBusy>(notSent.why).what)
             assertSame(Wait.Unstated, assertIs<FailureKind.Busy>(notSent.kind).wait, "nobody told a time")
-            assertIs<Busy>(assertIs<CallState.Ended.Failed>(seen.now).why)
+            assertIs<RequestNotSent.AllBusy>(assertIs<CallState.Ended.Failed>(seen.now).why)
         }
 
     @Test

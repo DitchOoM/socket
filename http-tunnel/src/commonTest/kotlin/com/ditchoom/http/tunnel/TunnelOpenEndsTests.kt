@@ -9,6 +9,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.Authority
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.h2.client.Http2NotOpened
 import com.ditchoom.http.tunnel.testkit.Http2Peer
 import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
@@ -96,7 +97,8 @@ class TunnelOpenEndsTests {
 
     private fun assertClosedByUs(answer: TunnelOpen) {
         val why = assertIs<TunnelRefusal.Unavailable>(assertIs<TunnelOpen.Refused>(answer).why)
-        assertIs<End.WeClosed>(why.failure)
+        // HTTP/2 names the end of the connection in its own type, HTTP/1 answers the end itself.
+        assertIs<End.WeClosed>((why.failure as? Http2NotOpened.ConnectionEnded)?.end ?: why.failure)
     }
 
     @Test

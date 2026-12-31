@@ -6,11 +6,13 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InterimNotSent
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.StatusNotAllowedHere
+import com.ditchoom.http.TrailersNotSent
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.asFailure
 import com.ditchoom.http.server.ClippedSends
@@ -20,6 +22,7 @@ import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
 import com.ditchoom.http.server.headWithLength
 import com.ditchoom.http.server.noContentFor
+import com.ditchoom.http.trailersNotSent
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -129,7 +132,7 @@ internal class H3ServerExchange(
     // A final answer is not an interim head: nothing of it is written (RFC 9114 section 4.1).
     private fun refused(head: ResponseHead): Responded = Responded.NotSent(StatusNotAllowedHere(head.status))
 
-    override suspend fun interim(head: ResponseHead): Outcome<Unit, Failure> = response.interim(head.status, head.fields)
+    override suspend fun interim(head: ResponseHead): Outcome<Unit, InterimNotSent> = response.interim(head.status, head.fields)
 
     override suspend fun reset(code: QuicAppErrorCode): Responded = response.reset(code.value)
 
@@ -167,8 +170,11 @@ internal class H3ResponseBody(
     override suspend fun closeWrite(): Outcome<Unit, TransferFailed> =
         flushOwed().fold({ response.endOf(response.finish()) }, { Outcome.failed(it) })
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> =
-        flushOwed().fold({ response.endOf(response.finish(trailers)) }, { Outcome.failed(it) })
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent> =
+        flushOwed().fold(
+            { response.endOf(response.finish(trailers)).fold({ Outcome.Ok }, { Outcome.failed(trailersNotSent(it)) }) },
+            { Outcome.failed(trailersNotSent(it)) },
+        )
 
     /** Each write is the DATA frames of its bytes; the stream's own flow control is the wait. */
     private class Frames(

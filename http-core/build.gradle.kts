@@ -99,6 +99,8 @@ kotlin {
             // api: the server types (ServerExchange and friends) name SendStream and ReceiveStream. :io brings kotlinx-coroutines, so the
             // machine side stays free of it by a SOURCE rule (CoreDefaultsCheck `http-machine-coroutines`), not by the classpath.
             api(project(":io"))
+            // api: NotOpened, which RequestNotSent.NoConnection holds, is in the root module's signatures.
+            api(project(":"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

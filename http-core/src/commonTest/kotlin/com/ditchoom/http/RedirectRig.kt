@@ -115,7 +115,7 @@ internal class Rig(
         RedirectHops { origin ->
             dialed.add(origin)
             if (origin == dialFails) {
-                Outcome.failed(End.Lost(com.ditchoom.outcome.LossKind.Other))
+                Outcome.failed(NotProcessed(com.ditchoom.outcome.EndCode.None))
             } else {
                 Outcome.ok(hop(origin))
             }
@@ -156,7 +156,7 @@ internal class Rig(
                     Outcome.ok(reply)
                 }
                 Script.Hang -> kotlinx.coroutines.awaitCancellation()
-                is Script.Fail -> Outcome.failed(script.failure)
+                is Script.Fail -> Outcome.failed(ResponseLost.ConnectionEnded(script.failure))
             }
         }
 

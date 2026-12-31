@@ -21,8 +21,8 @@ import kotlin.time.Duration.Companion.seconds
  * does not hold ([OTHER_NAME], resolved to loopback), by a client that trusts that certificate and by one that does not.
  */
 class HostnameCheckTests {
-    private val chainAndName = CertificateCheck.Required(HostnameCheck.Required)
-    private val chainOnly = CertificateCheck.Required(HostnameCheck.Skipped)
+    private val chainAndName = CertificateCheck.Required.Default
+    private val chainOnly = CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped)
 
     @Test
     fun aTrustedChainForAnotherNameIsRefusedWhenTheNameIsChecked() =

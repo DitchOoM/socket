@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.BodySent
 import com.ditchoom.http.HttpUnfinished
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestUnfinished
-import com.ditchoom.outcome.End
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.ownerOnTheTest
 import com.ditchoom.testkit.testConfig
@@ -45,7 +45,7 @@ class HttpOwnerTest {
             val ending = async { o.http.shutdown(Shutdown.Graceful()) }
             runCurrent()
             assertFalse(ending.isCompleted, "the call under way is let finish")
-            assertIs<End.WeClosed>(o.get("/b").failure(), "a call made after the end began is refused")
+            assertIs<RequestNotSent.ClientClosed>(o.get("/b").failure(), "a call made after the end began is refused")
             link.feed(Origin.ok("done"))
             assertEquals("done", call.await().value())
             runCurrent()
@@ -248,7 +248,10 @@ class HttpOwnerTest {
             link.finish()
             assertSame(ShutdownReport.Clean, o.owner.shutdown(Shutdown.Graceful()))
             val late = o.get("/b").failure()
-            assertIs<ScopeEnded>(late, "the owner ended: this call fails the way every open on it does")
+            assertIs<ScopeEnded>(
+                assertIs<RequestNotSent.NoConnection>(late).why,
+                "the owner ended: this call fails the way every open on it does",
+            )
         }
 
     @Test
@@ -269,7 +272,7 @@ class HttpOwnerTest {
                 )
             val ex = http.begin(Origin.GET)
             ex.path("/a")
-            assertIs<ScopeEnded>(BuiltRequest(ex).read(Bodies.Text).failure())
+            assertIs<ScopeEnded>(assertIs<RequestNotSent.NoConnection>(BuiltRequest(ex).read(Bodies.Text).failure()).why)
         }
 
     @Test

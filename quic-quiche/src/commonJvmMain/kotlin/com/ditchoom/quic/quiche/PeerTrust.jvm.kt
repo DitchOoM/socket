@@ -2,8 +2,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.trust.ServerRoots
+import com.ditchoom.transport.tls.X509PinFields
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsJvm
 
 /**
  * With anchors of the caller's own, or no check asked for, BoringSSL has the chain in the handshake. Otherwise the system's trust

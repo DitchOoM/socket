@@ -1,10 +1,9 @@
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 
-package com.ditchoom.quic.quiche
+package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.quic.X509PinFields
-import com.ditchoom.quic.serverCertificateConstraintSupport
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.time.Instant
 
 /** DER tag bytes this walk recognises. Anything else in a structural slot is a parse failure. */
@@ -13,8 +12,12 @@ private const val TAG_OID = 0x06
 private const val TAG_EXPLICIT_VERSION = 0xA0 // [0] EXPLICIT Version, TBSCertificate's optional first field
 private const val TAG_UTC_TIME = 0x17
 private const val TAG_GENERALIZED_TIME = 0x18
+private const val TAG_BOOLEAN = 0x01
+private const val TAG_OCTET_STRING = 0x04
+private const val TAG_EXTENSIONS = 0xA3 // [3] EXPLICIT Extensions, TBSCertificate's last field
 
 private const val OID_EC_PUBLIC_KEY = "1.2.840.10045.2.1" // id-ecPublicKey
+private const val OID_BASIC_CONSTRAINTS = "2.5.29.19" // id-ce-basicConstraints
 private const val OID_PRIME256V1 = "1.2.840.10045.3.1.7" // secp256r1 / NIST P-256
 
 /** RFC 5280 4.1.2.5.1: a UTCTime `YY` of 50..99 means 19YY, 00..49 means 20YY. */
@@ -43,20 +46,20 @@ private const val OID_ARC2_LIMIT = 80L
 /**
  * Shared, allocation-free extraction of the W3C `serverCertificateHashes` constraint fields
  * ([X509PinFields]) from a leaf certificate's DER — a **structural** ASN.1 walk with no platform
- * dependencies, so every quiche backend (including the Apple targets, which have no usable native
- * X.509 parser: see [serverCertificateConstraintSupport]) can enforce the constraints.
+ * dependencies, so every TLS engine (including those of the Apple targets, which have no usable native
+ * X.509 parser) can enforce the constraints.
  *
  * It reads only what the three W3C constraints need — `notBefore`, `notAfter`, and the SPKI
  * algorithm/curve OIDs — and deliberately does **not** verify signatures, decode names, or enter the
  * `subjectPublicKey` BIT STRING. It is not a general X.509 parser and must never be used as one: this
  * is a policy read over a leaf whose SHA-256 already matched an operator-supplied pin
- * ([verifyServerCertificateHashes] hashes and matches *before* calling this), never trust
+ * (its caller hashes and matches *before* calling this), never trust
  * establishment. All calendar arithmetic is delegated to [Instant.parseOrNull]; only the DER framing
  * is hand-rolled.
  *
  * Correctness evidence is differential, the same standard this repo applies to its hand-rolled
  * HTTP/3 + QPACK codec: `PinnedLeafFieldsDerDifferentialTest` asserts field-for-field agreement with
- * `java.security` ([parsePinnedLeafFieldsJvm]) over the roots of the JDK's own trust
+ * `java.security` (`parsePinnedLeafFieldsJvm`) over the roots of the JDK's own trust
  * store and the six generated test fixtures — and `PinnedLeafFieldsDerTests` pins frozen-hex positive
  * and malformed-input vectors on every target.
  *
@@ -86,14 +89,84 @@ private const val OID_ARC2_LIMIT = 80L
  *
  * Returns `null` if the DER cannot be walked.
  */
-internal fun parsePinnedLeafFieldsDer(der: ReadBuffer): X509PinFields? =
+@InternalSocketApi
+fun parsePinnedLeafFieldsDer(der: ReadBuffer): X509PinFields? =
     try {
-        walkLeaf(der)
+        walkLeaf(der)?.fields
     } catch (_: Exception) {
         // A malformed/truncated leaf can drive ReadBuffer.get past the buffer; fail closed like a
         // structural reject rather than surfacing a buffer exception out of the verifier.
         null
     }
+
+/** Whether a certificate may sign others. */
+internal enum class AuthorityFlag {
+    /** Its `basicConstraints` say `CA:TRUE` (RFC 5280 section 4.2.1.9). */
+    Authority,
+
+    /** It has no `basicConstraints`, or they do not say so. */
+    NotAnAuthority,
+
+    /** It is no certificate. */
+    Unreadable,
+}
+
+/** What the certificate [der], one the app named itself, says of being an authority. Only that is read: no signature, no name. */
+internal fun authorityFlagOf(der: ReadBuffer): AuthorityFlag =
+    try {
+        // The certificate is the whole of it: bytes after its end are no part of what the app would trust.
+        if (header(der, der.position(), der.limit())?.end != der.limit()) {
+            AuthorityFlag.Unreadable
+        } else {
+            walkLeaf(der)?.let { authorityFlagIn(der, it) } ?: AuthorityFlag.Unreadable
+        }
+    } catch (_: Exception) {
+        // As in [parsePinnedLeafFieldsDer].
+        AuthorityFlag.Unreadable
+    }
+
+/** What a walk of a certificate up to its key came to; what follows the key is between [afterKey] and [end]. */
+private class WalkedLeaf(
+    val fields: X509PinFields,
+    val afterKey: Int,
+    val end: Int,
+)
+
+/** Looks for `basicConstraints` among the extensions; null when what is there cannot be walked. */
+private fun authorityFlagIn(
+    der: ReadBuffer,
+    leaf: WalkedLeaf,
+): AuthorityFlag? {
+    var i = leaf.afterKey
+    while (i < leaf.end) {
+        val field = header(der, i, leaf.end) ?: return null
+        i = field.end
+        if (field.tag != TAG_EXTENSIONS) continue // the unique identifiers of a version 2 certificate
+        val extensions = header(der, field.start, field.end) ?: return null
+        if (extensions.tag != TAG_SEQUENCE) return null
+        var at = extensions.start
+        // per-byte: a handful of tags and lengths of one certificate, read once when an app makes its roots
+        while (at < extensions.end) {
+            // Extension ::= SEQUENCE { extnID OBJECT IDENTIFIER, critical BOOLEAN DEFAULT FALSE, extnValue OCTET STRING }
+            val extension = header(der, at, extensions.end) ?: return null
+            at = extension.end
+            val id = header(der, extension.start, extension.end) ?: return null
+            if (id.tag != TAG_OID) return null
+            if (readOid(der, id.start, id.end) != OID_BASIC_CONSTRAINTS) continue
+            var value = header(der, id.end, extension.end) ?: return null
+            if (value.tag == TAG_BOOLEAN) value = header(der, value.end, extension.end) ?: return null
+            if (value.tag != TAG_OCTET_STRING) return null
+            // BasicConstraints ::= SEQUENCE { cA BOOLEAN DEFAULT FALSE, pathLenConstraint INTEGER OPTIONAL }
+            val constraints = header(der, value.start, value.end) ?: return null
+            if (constraints.tag != TAG_SEQUENCE) return null
+            if (constraints.start == constraints.end) return AuthorityFlag.NotAnAuthority
+            val flag = header(der, constraints.start, constraints.end) ?: return null
+            val says = flag.tag == TAG_BOOLEAN && flag.end == flag.start + 1 && der[flag.start].toInt() != 0
+            return if (says) AuthorityFlag.Authority else AuthorityFlag.NotAnAuthority
+        }
+    }
+    return AuthorityFlag.NotAnAuthority
+}
 
 /**
  * A definite-length DER TLV: its [tag] byte, the absolute index its content starts at, and the
@@ -110,7 +183,7 @@ private class Tlv(
  * Walk `Certificate → TBSCertificate → {validity, subjectPublicKeyInfo}` (RFC 5280 4.1), skipping
  * every field the constraints do not read. Returns `null` on any structural mismatch.
  */
-private fun walkLeaf(der: ReadBuffer): X509PinFields? {
+private fun walkLeaf(der: ReadBuffer): WalkedLeaf? {
     val certificate = header(der, der.position(), der.limit()) ?: return null
     if (certificate.tag != TAG_SEQUENCE) return null
     val tbs = header(der, certificate.start, certificate.end) ?: return null
@@ -166,11 +239,15 @@ private fun walkLeaf(der: ReadBuffer): X509PinFields? {
         }
     }
 
-    return X509PinFields(
-        notBefore = notBefore,
-        notAfter = notAfter,
-        isEcP256 = isEcP256,
-        keyDescription = keyDescription,
+    return WalkedLeaf(
+        X509PinFields(
+            notBefore = notBefore,
+            notAfter = notAfter,
+            isEcP256 = isEcP256,
+            keyDescription = keyDescription,
+        ),
+        afterKey = spki.end,
+        end = tbsEnd,
     )
 }
 
@@ -188,8 +265,7 @@ private fun walkLeaf(der: ReadBuffer): X509PinFields? {
  * encoding; this accepts BER-shaped long forms too (`0x81 0x05`, `0x82 0x00 0x05` — a 5-byte content
  * spelled in one or two length octets), so it is a structural walk over BER-shaped lengths rather than
  * a DER validator. That is safe here and tightening it would be a net loss: this parser only ever sees
- * a certificate whose SHA-256 has *already* matched an operator-supplied pin — [verifyServerCertificateHashes]
- * hashes and compares before it calls in — so a non-minimal length is the operator's own certificate,
+ * a certificate whose SHA-256 has *already* matched an operator-supplied pin, or that the app named as an authority of its own, so a non-minimal length is the operator's own certificate,
  * byte-identical to the one they pinned, not attacker-chosen input. Rejecting it would turn a working
  * pin into a `CertificateParseFailed` on some CA's unusual-but-harmless encoding, widening the
  * behavioural break for no security gain. Nothing downstream re-encodes or canonicalises these bytes,

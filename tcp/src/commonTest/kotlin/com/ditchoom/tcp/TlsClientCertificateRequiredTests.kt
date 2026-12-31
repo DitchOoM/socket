@@ -37,7 +37,7 @@ internal suspend fun assertTheFirstReadSaysTheCertificateWasRefused(
     port: Int,
     checking: TestClients,
 ) {
-    val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+    val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))
     if (!cannotCheckTlsChainHere(TestClients::class)) {
         firstReadIsRefused(port, checking, TlsConfig.Default, Retry.NotAsIs)
         firstReadIsRefused(port, checking, chainOnly, Retry.Soon)

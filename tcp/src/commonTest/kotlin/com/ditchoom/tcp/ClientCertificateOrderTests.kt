@@ -6,7 +6,6 @@ import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TlsVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -84,7 +83,7 @@ class ClientCertificateOrderTests {
     private suspend fun TestClients.handshake(
         server: AskingTlsServer,
         name: String,
-        check: CertificateCheck = CertificateCheck.Required(HostnameCheck.Required),
+        check: CertificateCheck = CertificateCheck.Required.Default,
     ): HandshakeSeen =
         client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check).withClientIdentity(testServerIdentity())))
             .handshakeAs(name, server.port)

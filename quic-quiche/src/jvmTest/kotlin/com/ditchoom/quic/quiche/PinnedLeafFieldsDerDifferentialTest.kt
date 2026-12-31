@@ -6,8 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.pem
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsDer
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsJvm
 import java.security.KeyStore
 import java.util.Base64
 import javax.net.ssl.TrustManagerFactory

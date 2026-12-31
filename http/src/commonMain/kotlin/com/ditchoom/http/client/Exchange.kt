@@ -4,6 +4,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.CallFailed
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
@@ -18,12 +19,16 @@ import com.ditchoom.http.RedirectReply
 import com.ditchoom.http.RedirectRequest
 import com.ditchoom.http.Redirects
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.Silent
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
+import com.ditchoom.http.callFailed
 import com.ditchoom.http.h2.H2Code
+import com.ditchoom.http.requestNotSent
+import com.ditchoom.http.responseLost
 import com.ditchoom.http.valueBytes
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Renewal
@@ -549,7 +554,7 @@ internal class Exchange(
 
     /** The call's answer as an outcome, which whoever follows it is told; the exchange goes back to its pool. */
     @PublishedApi
-    internal fun take(): Outcome<Any, Failure> {
+    internal fun take(): Outcome<Any, CallFailed> {
         val told = tracking
         if (told === CallMeter.Off) return taken()
         val status = if (answeredStatus != 0) answeredStatus else answeredWith()
@@ -558,11 +563,16 @@ internal class Exchange(
         return answer
     }
 
-    private fun taken(): Outcome<Any, Failure> {
+    private fun taken(): Outcome<Any, CallFailed> {
         val answered = result
         result = NO_RESULT
+        val sent = acted
         recycle()
-        return answered.outcome()
+        // Not a fold of the outcome: that lends a failure's evidence to its block and takes it back when the block ends.
+        return when (answered) {
+            is CallResult.Ok<Any> -> Outcome.ok(answered.value)
+            is CallResult.Failed -> Outcome.failed(callFailed(answered.failure, sent))
+        }
     }
 
     private fun prepare(decoder: BodyDecoder<*>) {
@@ -742,7 +752,7 @@ internal class Exchange(
         return RedirectFollower({ Outcome.ok(hop) }, buffers, core.dials.clock, redirects, core::withheld)
     }
 
-    private suspend fun arrived(outcome: Outcome<RedirectReply, Failure>): CallResult<Any> =
+    private suspend fun arrived(outcome: Outcome<RedirectReply, CallFailed>): CallResult<Any> =
         outcome.fold(
             { reply ->
                 journey.arrived(reply)
@@ -755,7 +765,7 @@ internal class Exchange(
         )
 
     /** One hop of [request], whichever origin it goes to: what the follower and the stages end in. */
-    internal suspend fun send(request: RedirectRequest): Outcome<RedirectReply, Failure> {
+    internal suspend fun send(request: RedirectRequest): Outcome<RedirectReply, CallFailed> {
         if (request.fields !== draft.fields) {
             journey.hop(request, draft)
             carry(if (reception.isReusable) reception else freshReception(), draft.content)
@@ -763,9 +773,11 @@ internal class Exchange(
         retried = false
         hop()
         return when (val end = last) {
-            is HopEnd.NoConnection -> Outcome.failed(end.why)
+            is HopEnd.NoConnection -> Outcome.failed(requestNotSent(end.why))
             HopEnd.Answered, HopEnd.Cut, HopEnd.Begun -> Outcome.ok(HopReply(this))
-            HopEnd.NotMade, HopEnd.NotProcessed, HopEnd.Unanswered, HopEnd.Left -> Outcome.failed(answers.unanswered(reception))
+            // Whether the server may have acted on the attempt is the hop's end: it names the type of the answer.
+            HopEnd.NotMade, HopEnd.NotProcessed -> Outcome.failed(requestNotSent(answers.unanswered(reception)))
+            HopEnd.Unanswered, HopEnd.Left -> Outcome.failed(responseLost(answers.unanswered(reception)))
         }
     }
 
@@ -985,7 +997,7 @@ internal class Exchange(
     private fun notLent(): HttpResult<Nothing> =
         when (val answer = resulted(false, emptyMap()) as HttpResult<Any>) {
             // An interceptor's own value has no response for the block to read.
-            is HttpResult.Success -> HttpResult.noResponse(End.Threw(IllegalStateException(NOTHING_TO_READ)))
+            is HttpResult.Success -> HttpResult.noResponse(ResponseLost.ConnectionEnded(End.Threw(IllegalStateException(NOTHING_TO_READ))))
             else -> answer as HttpResult<Nothing>
         }
 

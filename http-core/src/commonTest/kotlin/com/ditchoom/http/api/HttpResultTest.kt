@@ -13,12 +13,15 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.NoCodecFor
 import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.UrlProblem
-import com.ditchoom.outcome.Busy
+import com.ditchoom.http.requestNotSent
+import com.ditchoom.http.responseLost
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -272,9 +275,10 @@ class HttpResultTest {
         assertEquals(HttpResult.success(1), HttpResult.success(1))
         assertNotEquals(HttpResult.success(1), HttpResult.success(2))
         assertNotEquals(HttpResult.success(1), HttpResult.success(1, SuccessStatus.Created))
-        val why = NotEncoded(IllegalStateException())
-        assertEquals(HttpResult.notSent(why), HttpResult.notSent(why))
-        assertNotEquals(HttpResult.notSent(why), HttpResult.noResponse(why))
+        val notSent = RequestNotSent.BadCall.ContentNotEncoded(NotEncoded(IllegalStateException()))
+        val lost = ResponseLost.Intercepted(notSent.why)
+        assertEquals(HttpResult.notSent(notSent), HttpResult.notSent(notSent))
+        assertNotEquals(HttpResult.notSent(notSent), HttpResult.noResponse(lost))
         assertEquals(HttpResultOr.Refused(h, "gone"), HttpResultOr.Refused(h, "gone"))
         assertNotEquals(HttpResultOr.Refused(h, "gone"), HttpResultOr.Refused(h, "here"))
         assertEquals(WithHead(h, 1), WithHead(h, 1))
@@ -381,30 +385,33 @@ class HttpResultTest {
                 BadUrl(UrlProblem.NoScheme),
                 NoCodecFor("User"),
                 FieldNotAllowed(FieldNames.ContentLength),
-                End.WeClosed(EndCode.None),
-                NeitherConnected(BadUrl(UrlProblem.NoScheme), End.WeClosed(EndCode.None)),
+                RequestNotSent.ClientClosed,
+                NeitherConnected(BadUrl(UrlProblem.NoScheme), RequestNotSent.ClientClosed),
             )
         val later =
             listOf(
                 NotProcessed(EndCode.None),
-                Busy(BusyKind(1)),
-                End.Lost(LossKind.Other),
+                RequestNotSent.AllBusy(BusyKind(1)),
+                requestNotSent(End.Lost(LossKind.Other)),
                 NeitherConnected(never[0], NotProcessed(EndCode.None)),
             )
         for (why in never) assertEquals<Retry>(Retry.NotAsIs, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).kind.retry, "$why")
         for (why in later) assertEquals<Retry>(Retry.Soon, assertIs<HttpResult.NotSent>(HttpResult.notSent(why)).kind.retry, "$why")
         assertEquals<Retry>(
             Retry.Soon,
-            assertIs<HttpResult.NoResponse>(HttpResult.noResponse(End.PeerClosed(EndCode.None, PeerReason.None))).kind.retry,
+            assertIs<HttpResult.NoResponse>(HttpResult.noResponse(responseLost(End.PeerClosed(EndCode.None, PeerReason.None)))).kind.retry,
         )
         val broken = End.Threw(IllegalStateException())
-        assertEquals<Retry>(Retry.NotAsIs, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(broken)).kind.retry)
+        assertEquals<Retry>(Retry.NotAsIs, assertIs<HttpResult.NoResponse>(HttpResult.noResponse(responseLost(broken))).kind.retry)
         val says =
             @OptIn(ProtocolAuthor::class)
             object : Failure {
                 override val kind = FailureKind.offline
             }
-        assertEquals<Retry>(Retry.WhenNetworkChanges, assertIs<HttpResult.NotSent>(HttpResult.notSent(says)).kind.retry)
+        assertEquals<Retry>(
+            Retry.WhenNetworkChanges,
+            assertIs<HttpResult.NotSent>(HttpResult.notSent(RequestNotSent.Intercepted(says))).kind.retry,
+        )
     }
 
     @Test

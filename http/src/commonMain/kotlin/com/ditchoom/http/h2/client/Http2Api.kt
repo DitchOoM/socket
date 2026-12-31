@@ -2,16 +2,17 @@
 
 package com.ditchoom.http.h2.client
 
+import com.ditchoom.http.CallFailed
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.TrailersNotSent
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Fields
@@ -33,7 +34,7 @@ public interface Http2Call {
      * (a GOAWAY below this stream, REFUSED_STREAM: safe to send again whatever the method), `End.PeerReset(code)`, `End.Lost`, an
      * `H2Violation`. Every call answers the same response.
      */
-    public suspend fun response(interim: InterimHeads = InterimHeads.Ignore): Outcome<Http2Response, Failure>
+    public suspend fun response(interim: InterimHeads = InterimHeads.Ignore): Outcome<Http2Response, CallFailed>
 
     /** RST_STREAM([code]): BOTH directions end (RFC 9113 sections 5.1 and 6.4). Never suspends; the first end wins. */
     public fun reset(code: H2StreamCode)
@@ -75,7 +76,7 @@ public interface Http2RequestBody : SendStream {
      * answers when the connection took [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in
      * [trailers] is `FieldNotAllowed`.
      */
-    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure>
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent>
 }
 
 /**

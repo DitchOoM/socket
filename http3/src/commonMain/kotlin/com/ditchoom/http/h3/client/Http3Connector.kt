@@ -8,11 +8,12 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.TlsDemand
 import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Unsupported
-import com.ditchoom.outcome.Failure
+import com.ditchoom.http.requestNotSent
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicClientOptions
@@ -56,7 +57,7 @@ public class Http3Connector(
 ) : ClientConnector {
     override val version: HttpVersion get() = HttpVersion.Http3
 
-    override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> =
+    override suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent> =
         when (origin) {
             is Origin.Http -> Outcome.failed(Unsupported(HttpVersion.Http3))
             is Origin.Https ->
@@ -69,7 +70,7 @@ public class Http3Connector(
     private suspend fun connect(
         origin: Origin.Https,
         options: QuicClientOptions,
-    ): Outcome<ClientConnection, Failure> =
+    ): Outcome<ClientConnection, RequestNotSent> =
         owner.connectHttp3(engine, origin, options, config).fold(
             { connection ->
                 val job = SupervisorJob()
@@ -82,6 +83,6 @@ public class Http3Connector(
                 }
                 Outcome.ok<ClientConnection>(lane)
             },
-            { Outcome.failed(it) },
+            { Outcome.failed(requestNotSent(it)) },
         )
 }

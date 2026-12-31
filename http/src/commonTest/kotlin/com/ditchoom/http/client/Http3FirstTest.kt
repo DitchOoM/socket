@@ -14,6 +14,7 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.TlsDemand
 import com.ditchoom.http.TlsNotPossible
@@ -80,7 +81,7 @@ class Http3FirstTest {
 
         override val version: HttpVersion get() = HttpVersion.Http3
 
-        override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> {
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection, RequestNotSent> {
             val dial = CompletableDeferred<Outcome<Unit, Failure>>()
             dials.add(dial)
             val answer =
@@ -91,7 +92,7 @@ class Http3FirstTest {
                     withContext(NonCancellable) { dying.await() }
                     throw e
                 }
-            answer.fold({}, { return Outcome.failed(it) })
+            answer.fold({}, { return Outcome.failed(RequestNotSent.Intercepted(it)) })
             val made =
                 Http2Shared(rig().net(QUIC), H2Settings.Default, Scheme.Https, Replaying.Off, HttpWatch.Off, FieldHiding.Off, 10.seconds) {}
             made.open(scope, Dispatchers.Unconfined, HoldsNothing).let { }
@@ -388,8 +389,8 @@ class Http3FirstTest {
             r.quic.fails(NoAnswer)
             runCurrent()
             val neither = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(lost.await()).why)
-            assertEquals(NoAnswer, neither.http3)
-            assertEquals(TcpRefused, neither.tcp)
+            assertEquals(NoAnswer, assertIs<RequestNotSent.Intercepted>(neither.http3).why)
+            assertEquals(TcpRefused, assertIs<RequestNotSent.Intercepted>(neither.tcp).why)
             r.rig.cut()
         }
 
@@ -466,7 +467,7 @@ class Http3FirstTest {
                 r.quic.fails(TcpRefused)
                 runCurrent()
                 val neither = assertIs<NeitherConnected>(assertIs<HttpResult.NotSent>(fails.await()).why)
-                assertEquals<Failure>(TcpRefused, neither.http3)
+                assertEquals<Failure>(TcpRefused, assertIs<RequestNotSent.Intercepted>(neither.http3).why)
                 assertEquals(TlsDemand.Http3Check, assertIs<TlsNotPossible>(neither.tcp).asked)
             }
             // QUIC later than its head start still wins: there is nothing beside it.

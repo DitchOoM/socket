@@ -16,13 +16,13 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Der
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeyMaterialPart
-import com.ditchoom.quic.MAX_PINNED_CERTIFICATE_VALIDITY
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
 import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.buildOffTheCallersThread
 import com.ditchoom.quic.pem
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.MAX_PINNED_CERTIFICATE_VALIDITY
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration

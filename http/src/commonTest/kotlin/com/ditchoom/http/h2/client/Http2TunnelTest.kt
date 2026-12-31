@@ -13,6 +13,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.client.HttpBusy
@@ -20,7 +21,6 @@ import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -184,7 +184,7 @@ class Http2TunnelTest {
             assertFalse(second.isCompleted, "the peer allows one stream: the tunnel waits")
             rig.net.clock.advance(1.seconds.inWholeNanoseconds)
             runCurrent()
-            assertEquals(HttpBusy.Streams, assertIs<Busy>(second.await().failure()).what)
+            assertEquals(HttpBusy.Streams, assertIs<RequestNotSent.AllBusy>(second.await().failure()).what)
             first.reset(
                 com.ditchoom.http.h2
                     .H2StreamCode(com.ditchoom.http.h2.H2Code.Cancel),

@@ -4,9 +4,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.quic.X509PinFields
-import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_x509_pin_fields
+import com.ditchoom.transport.tls.X509PinFields
+import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.UByteVar

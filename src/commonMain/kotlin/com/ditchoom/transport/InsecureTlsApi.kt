@@ -1,7 +1,7 @@
 package com.ditchoom.transport
 
 /**
- * Marks what switches the check of a server's certificate off, wholly or for its name: anybody on the way can answer for the server then.
+ * Marks what switches the check of a server's certificate off, wholly or for its name, or leaves it to the app's own code alone: anybody on the way can answer for the server then.
  *
  * A project that needs it in its tests opts its test source sets in, once:
  *
@@ -17,8 +17,8 @@ package com.ditchoom.transport
     level = RequiresOptIn.Level.ERROR,
     message =
         "This switches off the check of the server's certificate (its chain, its validity or its name): anybody on the way can answer " +
-            "for the server. Trust an authority of your own instead (withRoots(ClientTrust.Anchors(pem)) for QUIC, the system's or the " +
-            "JVM's trust store for TCP) or pin the certificate (QuicCertificateCheck.PinnedOnly). Tests opt in to InsecureTlsApi.",
+            "for the server. Trust an authority of your own instead (CertificateCheck.Required.Default.withRoots, " +
+            "TrustedRoots.only) or pin the server's key (CertificateCheck.PinnedKey). Tests opt in to InsecureTlsApi.",
 )
 @MustBeDocumented
 @Retention(AnnotationRetention.BINARY)

@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.http.InterimNotSent
 import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
@@ -19,6 +20,7 @@ import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SectionToSend
 import com.ditchoom.http.h3.asFailure
 import com.ditchoom.http.h3.requestAnswered
+import com.ditchoom.http.interimNotSent
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -158,7 +160,7 @@ internal class Http3ServerResponse(
     suspend fun interim(
         status: Status,
         fields: Fields,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, InterimNotSent> {
         if (status.code !in 100..199 || status.code == 101) return Outcome.failed(StatusNotAllowedHere(status))
         // No interim head comes after the final one: the caller's mistake, whatever became of the stream since.
         if (headersSent) return Outcome.failed(StatusNotAllowedHere(status))
@@ -168,15 +170,15 @@ internal class Http3ServerResponse(
             encodeSection(listOf(QpackHeaderField(":status", status.code.toString())), fields).sendOn(stream, SendEnd.More)
             Outcome.Ok
         } catch (e: Http3TransportException) {
-            Outcome.failed(e.asFailure())
+            Outcome.failed(interimNotSent(e.asFailure()))
         }
     }
 
     // Why nothing more goes out after this, which sent no head.
-    private fun Responded.whyOver(asked: Status): Failure =
+    private fun Responded.whyOver(asked: Status): InterimNotSent =
         when (this) {
-            is Responded.Reset -> End.WeReset(code)
-            is Responded.NotSent -> why
+            is Responded.Reset -> InterimNotSent.Ended(End.WeReset(code))
+            is Responded.NotSent -> interimNotSent(why)
             else -> StatusNotAllowedHere(asked)
         }
 

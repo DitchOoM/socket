@@ -4,15 +4,19 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.AnsweredLater
 import com.ditchoom.http.AnsweredNo
+import com.ditchoom.http.CallFailed
 import com.ditchoom.http.ContentUnreadable
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.RedirectChain
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.Status
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.SuccessStatus
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.http.callFailed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
@@ -27,7 +31,7 @@ import com.ditchoom.sansio.call.CallResult
  */
 @PublishedApi
 internal fun httpResultOf(
-    outcome: Outcome<Any, Failure>,
+    outcome: Outcome<Any, CallFailed>,
     head: ResponseHead,
     withHead: Boolean,
     declared: Map<Int, DeclaredStatus<Any>>,
@@ -49,7 +53,7 @@ internal fun httpResultOf(
 /** The success [outcome] of a call answered with the 2xx [status], as the one [HttpResult.Success] it is. */
 @PublishedApi
 internal fun plainSuccessOf(
-    outcome: Outcome<Any, Failure>,
+    outcome: Outcome<Any, CallFailed>,
     status: Int,
 ): Any =
     outcome.fold(
@@ -64,11 +68,11 @@ internal fun plainSuccessOf(
  */
 @PublishedApi
 internal fun unansweredResultOf(
-    outcome: Outcome<Any, Failure>,
+    outcome: Outcome<Any, CallFailed>,
     sent: Boolean,
 ): Any =
     outcome.fold(
-        ok = { HttpResult.noResponse(End.Threw(IllegalStateException(NO_STATUS))) },
+        ok = { HttpResult.noResponse(ResponseLost.ConnectionEnded(End.Threw(IllegalStateException(NO_STATUS)))) },
         no = { failure -> notAnswered(failure, sent) },
     )
 
@@ -92,7 +96,11 @@ public fun <R> CallInfo.answered(
 private fun notAnswered(
     failure: Failure,
     sent: Boolean,
-): HttpResult<Nothing> = if (sent) HttpResult.noResponse(failure) else HttpResult.notSent(failure)
+): HttpResult<Nothing> =
+    when (val named = callFailed(failure, sent)) {
+        is RequestNotSent -> HttpResult.notSent(named)
+        is ResponseLost -> HttpResult.noResponse(named)
+    }
 
 private fun byStatus(
     head: ResponseHead,

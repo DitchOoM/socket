@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.X509PinFields
-import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.transport.CertificateHashPinningFailure
+import com.ditchoom.transport.tls.X509PinFields
+import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNull

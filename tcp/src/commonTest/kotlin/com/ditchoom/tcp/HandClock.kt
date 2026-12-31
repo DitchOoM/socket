@@ -27,6 +27,11 @@ internal class HandClock : Clock {
     /** Every instant a sleeper asked to be woken at, in the order they asked: what a test says the code under test waited for. */
     val sleeps = Channel<Nanos>(Channel.UNLIMITED)
 
+    /** From here on [sleeps] tells of new sleepers only: what came before, such as a bind's own limit, is over. */
+    fun forgetSleeps() {
+        while (sleeps.tryReceive().isSuccess) Unit
+    }
+
     private val time = AtomicLong(0L)
     private val sleepers = AtomicReference<List<Sleeper>>(emptyList())
 

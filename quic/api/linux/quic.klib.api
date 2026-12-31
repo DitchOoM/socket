@@ -6256,19 +6256,6 @@ final class com.ditchoom.quic/TimerFired : com.ditchoom.quic/QuicObserved, com.d
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/TimerFired.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.quic/X509PinFields { // com.ditchoom.quic/X509PinFields|null[0]
-    constructor <init>(kotlin.time/Instant, kotlin.time/Instant, kotlin/Boolean, kotlin/String) // com.ditchoom.quic/X509PinFields.<init>|<init>(kotlin.time.Instant;kotlin.time.Instant;kotlin.Boolean;kotlin.String){}[0]
-
-    final val isEcP256 // com.ditchoom.quic/X509PinFields.isEcP256|{}isEcP256[0]
-        final fun <get-isEcP256>(): kotlin/Boolean // com.ditchoom.quic/X509PinFields.isEcP256.<get-isEcP256>|<get-isEcP256>(){}[0]
-    final val keyDescription // com.ditchoom.quic/X509PinFields.keyDescription|{}keyDescription[0]
-        final fun <get-keyDescription>(): kotlin/String // com.ditchoom.quic/X509PinFields.keyDescription.<get-keyDescription>|<get-keyDescription>(){}[0]
-    final val notAfter // com.ditchoom.quic/X509PinFields.notAfter|{}notAfter[0]
-        final fun <get-notAfter>(): kotlin.time/Instant // com.ditchoom.quic/X509PinFields.notAfter.<get-notAfter>|<get-notAfter>(){}[0]
-    final val notBefore // com.ditchoom.quic/X509PinFields.notBefore|{}notBefore[0]
-        final fun <get-notBefore>(): kotlin.time/Instant // com.ditchoom.quic/X509PinFields.notBefore.<get-notBefore>|<get-notBefore>(){}[0]
-}
-
 final value class <#A: out kotlin/Any?> com.ditchoom.quic/ScopedRead { // com.ditchoom.quic/ScopedRead|null[0]
     constructor <init>(kotlin/Any?) // com.ditchoom.quic/ScopedRead.<init>|<init>(kotlin.Any?){}[0]
 
@@ -6732,7 +6719,6 @@ final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.quic/quicBufferF
 final fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.quic/QuicStream).com.ditchoom.quic/receiveFrames(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.quic/NonSuspendingQuicFrameHandler<#A>): com.ditchoom.quic/StreamReceive // com.ditchoom.quic/receiveFrames|receiveFrames@com.ditchoom.quic.QuicStream(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.NonSuspendingQuicFrameHandler<0:0>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnect<#A>).com.ditchoom.quic/answer(com.ditchoom.quic/Alpn, com.ditchoom.address/Dialed): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/NotOpened> // com.ditchoom.quic/answer|answer@com.ditchoom.quic.QuicConnect<0:0>(com.ditchoom.quic.Alpn;com.ditchoom.address.Dialed){0§<kotlin.Any?>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicServe<#A>).com.ditchoom.quic/answer(com.ditchoom.address/BindTo): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/NotBound> // com.ditchoom.quic/answer|answer@com.ditchoom.quic.QuicServe<0:0>(com.ditchoom.address.BindTo){0§<kotlin.Any?>}[0]
-final fun com.ditchoom.quic/checkServerCertificatePinConstraints(com.ditchoom.quic/X509PinFields, kotlin.time/Instant): com.ditchoom.transport/CertificateHashPinningFailure? // com.ditchoom.quic/checkServerCertificatePinConstraints|checkServerCertificatePinConstraints(com.ditchoom.quic.X509PinFields;kotlin.time.Instant){}[0]
 final fun com.ditchoom.quic/encodeAlpnList(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.quic/encodeAlpnList|encodeAlpnList(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.quic/pem(kotlin/String, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.quic/pem|pem(kotlin.String;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.quic/quicMigrationOf(com.ditchoom.quic/OwnMigration, com.ditchoom.quic/MigrationSupport, com.ditchoom.quic/PeerMigration): com.ditchoom.quic/QuicMigration // com.ditchoom.quic/quicMigrationOf|quicMigrationOf(com.ditchoom.quic.OwnMigration;com.ditchoom.quic.MigrationSupport;com.ditchoom.quic.PeerMigration){}[0]

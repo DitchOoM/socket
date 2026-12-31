@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
@@ -119,13 +118,13 @@ public abstract class RedirectReplyBase : RedirectReply {
 @InternalHttpApi
 public fun interface RedirectHop {
     /** Sends [request]; the reply, or why there is none (a dial, an end, a refusal). */
-    public suspend fun send(request: RedirectRequest): Outcome<RedirectReply, Failure>
+    public suspend fun send(request: RedirectRequest): Outcome<RedirectReply, CallFailed>
 }
 
 /** Where a request for an origin goes: the hop to it (reused when there is one), or why there is none. */
 @InternalHttpApi
 public fun interface RedirectHops {
-    public suspend fun hopTo(origin: Origin): Outcome<RedirectHop, Failure>
+    public suspend fun hopTo(origin: Origin): Outcome<RedirectHop, RequestNotSent>
 }
 
 /**
@@ -154,7 +153,7 @@ public class RedirectFollower(
         request: RedirectRequest,
         policy: Redirects = redirects,
         fragment: Fragment = Fragment.None,
-    ): Outcome<RedirectReply, Failure> {
+    ): Outcome<RedirectReply, CallFailed> {
         val hop = hops.hopTo(request.url.origin).orReturn { return Outcome.failed(it) }
         val first = hop.send(request).orReturn { return Outcome.failed(it) }
         // Asked here too: a call that is no redirect takes no further frame.
@@ -168,7 +167,7 @@ public class RedirectFollower(
         request: RedirectRequest,
         policy: Redirects = redirects,
         fragment: Fragment = Fragment.None,
-    ): Outcome<RedirectReply, Failure> {
+    ): Outcome<RedirectReply, CallFailed> {
         if (first.head.status.statusClass != StatusClass.Redirection) return Outcome.ok(first)
         return when (policy) {
             Redirects.Off -> {
@@ -184,7 +183,7 @@ public class RedirectFollower(
         request: RedirectRequest,
         policy: Redirects.Follow,
         fragment: Fragment,
-    ): Outcome<RedirectReply, Failure> {
+    ): Outcome<RedirectReply, CallFailed> {
         // What this call holds lives in one object, so the one `finally` gives back exactly what was not handed up or released.
         val holding = Holding(first)
         var current = request
@@ -240,9 +239,9 @@ public class RedirectFollower(
                     )
                 visited.add(current)
                 val hop = hopOrFailure(next.to.origin)
-                if (hop is Failure) return Outcome.failed(hop)
+                if (hop is RequestNotSent) return Outcome.failed(hop)
                 val reply = replyOrFailure(hop as RedirectHop, current)
-                if (reply is Failure) return Outcome.failed(reply)
+                if (reply is CallFailed) return Outcome.failed(reply)
                 holding.take(reply as RedirectReply)
             }
         } finally {

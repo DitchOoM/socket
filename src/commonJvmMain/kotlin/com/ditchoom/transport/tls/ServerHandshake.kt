@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche
+package com.ditchoom.transport.tls
 
 import java.nio.ByteBuffer
 import java.security.Principal
@@ -13,8 +13,8 @@ import javax.net.ssl.SSLSessionContext
 
 /**
  * A client's handshake with [serverName], whose server presented [chain], as far as a trust manager looks at one: its session with
- * the peer's name and certificates, and parameters that ask for the name check of HTTPS. quiche runs the handshake; this only tells the
- * manager of it.
+ * the peer's name and certificates, and parameters that ask for the name check of HTTPS. Another TLS library runs the handshake; this only
+ * tells the manager of it.
  */
 internal class ServerHandshake(
     private val serverName: String,

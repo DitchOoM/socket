@@ -4657,18 +4657,6 @@ public final class com/ditchoom/quic/WaitEnd$Companion {
 	public final fun of-Q__1hbM (JLcom/ditchoom/sansio/Clock;)J
 }
 
-public final class com/ditchoom/quic/X509PinFields {
-	public fun <init> (Lkotlin/time/Instant;Lkotlin/time/Instant;ZLjava/lang/String;)V
-	public final fun getKeyDescription ()Ljava/lang/String;
-	public final fun getNotAfter ()Lkotlin/time/Instant;
-	public final fun getNotBefore ()Lkotlin/time/Instant;
-	public final fun isEcP256 ()Z
-}
-
-public final class com/ditchoom/quic/X509PinFieldsKt {
-	public static final fun checkServerCertificatePinConstraints (Lcom/ditchoom/quic/X509PinFields;Lkotlin/time/Instant;)Lcom/ditchoom/transport/CertificateHashPinningFailure;
-}
-
 public abstract interface class com/ditchoom/quic/session/QuicEarlyDataChange {
 }
 

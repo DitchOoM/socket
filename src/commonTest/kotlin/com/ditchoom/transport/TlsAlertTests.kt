@@ -185,12 +185,12 @@ class TlsAlertTests {
     @Test
     fun theProofAtTheHandshakesEndAndAfterTheFirstData() {
         for (version in TlsVersion.entries) {
-            for (check in listOf(CertificateCheck.Skipped, CertificateCheck.Required(HostnameCheck.Skipped))) {
+            for (check in listOf(CertificateCheck.Skipped, CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped))) {
                 val skipped = PeerProof.atHandshakeEnd(version, check)
                 assertEquals(PeerProof.None, skipped, "$version, $check")
                 assertEquals(PeerProof.None, skipped.opened(), "$version, $check")
             }
-            val checked = PeerProof.atHandshakeEnd(version, CertificateCheck.Required(HostnameCheck.Required))
+            val checked = PeerProof.atHandshakeEnd(version, CertificateCheck.Required.Default)
             assertEquals(if (version == TlsVersion.Tls13) PeerProof.Made else PeerProof.WithFirstData, checked, "$version")
             assertEquals(PeerProof.Made, checked.opened(), "$version")
         }

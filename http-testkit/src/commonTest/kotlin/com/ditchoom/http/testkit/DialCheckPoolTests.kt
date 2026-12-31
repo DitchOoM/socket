@@ -1,5 +1,6 @@
 package com.ditchoom.http.testkit
 
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.client.http
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.net.FakeNetwork
@@ -38,7 +39,7 @@ class DialCheckPoolTests {
             assertEquals(1, net.dials(ShopOrigin.host.toString()), "the first client keeps its connection")
 
             val failure = checked.orders(1).fold({ error("answered over a connection the check did not see") }, { it })
-            assertIs<NotOpened.NotAllowed.DialRefused>(failure)
+            assertIs<NotOpened.NotAllowed.DialRefused>(assertIs<RequestNotSent.NoConnection>(failure).why)
             assertEquals(1, net.dials(ShopOrigin.host.toString()))
         }
 }

@@ -71,7 +71,7 @@ class TlsConfig private constructor(
          * the file `SSL_CERT_FILE` names when it is readable (and `SSL_CERT_DIR` for the hashed directory), read once when
          * the process makes its first connection, otherwise the distribution's CA bundle.
          */
-        val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList())
+        val Default: TlsConfig = TlsConfig(CertificateCheck.Required.Default, emptyList())
 
         /** Nothing checked; no application protocol offered. For development/testing only. */
         @InsecureTlsApi
@@ -101,6 +101,9 @@ sealed interface TlsAsked {
     /** Nothing is checked. */
     data object Nothing : TlsAsked
 
+    /** Roots of the app's own, a pin or a verifier. */
+    data object MoreOfTheServer : TlsAsked
+
     /** The client shows a certificate, whatever is checked besides. */
     data object ClientCertificate : TlsAsked
 }
@@ -114,10 +117,10 @@ fun TlsConfig.asked(): TlsAsked =
         ClientIdentityUse.None ->
             when (val check = certificateCheck) {
                 CertificateCheck.Skipped -> TlsAsked.Nothing
-                is CertificateCheck.Required ->
-                    when (check.hostname) {
-                        HostnameCheck.Required -> TlsAsked.ChainAndName
-                        HostnameCheck.Skipped -> TlsAsked.ChainWithAnyName
-                    }
+                CertificateCheck.Required.Default -> TlsAsked.ChainAndName
+                CertificateCheck.Required.Default.withHostnameCheck(HostnameCheck.Skipped) -> TlsAsked.ChainWithAnyName
+                is CertificateCheck.Required, is CertificateCheck.PinnedKey, is CertificateCheck.ShortLivedCertificate,
+                is CertificateCheck.VerifiersOnly,
+                -> TlsAsked.MoreOfTheServer
             }
     }

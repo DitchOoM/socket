@@ -105,7 +105,7 @@ class ApplePeerResetTests {
     fun aTlsPeerIsToldAsARefusedHandshake() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val config = TcpConfig.server(transport, testServerTls())
-            val tls = AppleServerTls.of(testServerTls())
+            val tls = AppleServerTls.of(testServerTls(), config.clocks.monotonic, config.connectTimeout)
             val handshakes = AppleServerHandshakes(config) { 0 }
             val waiting = Channel<NWSocketWrapper>(Channel.UNLIMITED)
             val listener = assertNotNull(tls.createListener(0, config.options, "127.0.0.1", 0))

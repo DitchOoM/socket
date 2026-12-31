@@ -1792,7 +1792,7 @@ final class com.ditchoom.http.h3.client/Http3Connector : com.ditchoom.http/Clien
     final val version // com.ditchoom.http.h3.client/Http3Connector.version|{}version[0]
         final fun <get-version>(): com.ditchoom.http/HttpVersion // com.ditchoom.http.h3.client/Http3Connector.version.<get-version>|<get-version>(){}[0]
 
-    final suspend fun connect(com.ditchoom.http/Origin): com.ditchoom.outcome/Outcome<com.ditchoom.http/ClientConnection, com.ditchoom.outcome/Failure> // com.ditchoom.http.h3.client/Http3Connector.connect|connect(com.ditchoom.http.Origin){}[0]
+    final suspend fun connect(com.ditchoom.http/Origin): com.ditchoom.outcome/Outcome<com.ditchoom.http/ClientConnection, com.ditchoom.http/RequestNotSent> // com.ditchoom.http.h3.client/Http3Connector.connect|connect(com.ditchoom.http.Origin){}[0]
 }
 
 final class com.ditchoom.http.h3.client/Http3Request { // com.ditchoom.http.h3.client/Http3Request|null[0]
@@ -2696,17 +2696,17 @@ final class com.ditchoom.http.h3/RequestAnswered : com.ditchoom.http.h3/Http3Obs
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/RequestAnswered.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.http.h3/RequestNotSent : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/RequestNotSent|null[0]
-    final val at // com.ditchoom.http.h3/RequestNotSent.at|{}at[0]
-        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/RequestNotSent.at.<get-at>|<get-at>(){}[0]
-    final val level // com.ditchoom.http.h3/RequestNotSent.level|{}level[0]
-        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/RequestNotSent.level.<get-level>|<get-level>(){}[0]
-    final val violation // com.ditchoom.http.h3/RequestNotSent.violation|{}violation[0]
-        final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/RequestNotSent.violation.<get-violation>|<get-violation>(){}[0]
+final class com.ditchoom.http.h3/RequestHeldBack : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/RequestHeldBack|null[0]
+    final val at // com.ditchoom.http.h3/RequestHeldBack.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/RequestHeldBack.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/RequestHeldBack.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/RequestHeldBack.level.<get-level>|<get-level>(){}[0]
+    final val violation // com.ditchoom.http.h3/RequestHeldBack.violation|{}violation[0]
+        final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/RequestHeldBack.violation.<get-violation>|<get-violation>(){}[0]
 
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/RequestNotSent.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/RequestNotSent.hashCode|hashCode(){}[0]
-    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/RequestNotSent.write|write(com.ditchoom.sansio.FactWriter){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/RequestHeldBack.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/RequestHeldBack.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/RequestHeldBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.http.h3/RequestStarted : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/RequestStarted|null[0]

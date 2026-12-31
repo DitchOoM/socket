@@ -4,6 +4,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.NeitherConnected
 import com.ditchoom.http.Origin
+import com.ditchoom.http.requestNotSent
 import com.ditchoom.io.Begins
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.Failure
@@ -195,7 +196,10 @@ internal class Http3Race(
         val fromQuic = http3.await()
         return when {
             fromQuic === Came.Up -> RaceEnd.Http3
-            fromTcp is Came.Failed && fromQuic is Came.Failed -> RaceEnd.Neither(NeitherConnected(fromQuic.why, fromTcp.why))
+            fromTcp is Came.Failed && fromQuic is Came.Failed ->
+                RaceEnd.Neither(
+                    NeitherConnected(requestNotSent(fromQuic.why), requestNotSent(fromTcp.why)),
+                )
             fromTcp is Came.Failed -> RaceEnd.Neither(fromTcp.why)
             else -> RaceEnd.Closed
         }

@@ -21,6 +21,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
@@ -314,7 +315,7 @@ class Http2ServerTunnelTests {
             // The handler threw before it answered: that stream is reset (a refusal with the code), the connection is not.
             val first = assertIs<TunnelOpen.Refused>(rig.open())
             val lost = assertIs<TunnelRefusal.Unavailable>(first.why).failure
-            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(lost).code)
+            assertEquals(H2Code.InternalError, assertIs<End.PeerReset>(assertIs<ResponseLost.ConnectionEnded>(lost).end).code)
             val second = rig.stream()
             second.write { writeText("again") }.ok()
             assertEquals("again", second.readExactly(5))

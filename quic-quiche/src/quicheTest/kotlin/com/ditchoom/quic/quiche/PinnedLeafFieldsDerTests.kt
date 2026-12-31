@@ -6,8 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.fold
+import com.ditchoom.transport.tls.checkServerCertificatePinConstraints
+import com.ditchoom.transport.tls.parsePinnedLeafFieldsDer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

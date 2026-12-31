@@ -14,9 +14,9 @@ import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The SHA-256 of a server's own certificate (its DER), by which a client accepts exactly that certificate: the `serverCertificateHashes` of
- * W3C WebTransport, for a QUIC connection and a WebTransport session alike. Made by [sha256].
+ * W3C WebTransport ([CertificateCheck.ShortLivedCertificate]). Made by [sha256].
  *
- * It names the certificate itself, not an authority that signed it ([ClientTrust.Anchors] does that), so it can vouch for a self-signed or
+ * It names the certificate itself, not an authority that signed it ([TrustedRoots] do that), and not a key ([KeyPin]), so it can vouch for a self-signed or
  * short-lived certificate with no authority at all.
  */
 class CertificateHash

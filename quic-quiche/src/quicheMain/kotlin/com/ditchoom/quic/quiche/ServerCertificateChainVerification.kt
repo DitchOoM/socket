@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
@@ -21,11 +20,12 @@ import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.PeerCertificateRejection
-import com.ditchoom.transport.SystemTrustFailure
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
+import com.ditchoom.transport.tls.ChainJudge
+import com.ditchoom.transport.tls.SystemTrustVerdict
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -46,13 +46,9 @@ internal sealed interface PlatformChainTrust {
 
     /**
      * A store outside BoringSSL evaluates the whole chain (DER, leaf first) after the handshake.
-     *
-     * [evaluate] must suspend rather than block its thread: the connect bounds it with the handshake's
-     * remaining budget, and a blocked thread cannot be interrupted, so a slow store would hold the
-     * connect past its deadline and past its cancellation.
      */
     class AfterHandshake(
-        val evaluate: suspend (serverName: String, chain: List<ReadBuffer>) -> SystemTrustVerdict,
+        val judge: ChainJudge,
     ) : PlatformChainTrust
 }
 
@@ -76,20 +72,6 @@ internal class HandshakeBudget(
 internal class ServerCheckOutlastedHandshake(
     val total: Duration,
 ) : RuntimeException("QUIC handshake did not complete within $total: the server's certificate chain was still being checked")
-
-/** A platform trust store's answer for one chain. */
-internal sealed interface SystemTrustVerdict {
-    data object Trusted : SystemTrustVerdict
-
-    data class Untrusted(
-        val failure: SystemTrustFailure,
-    ) : SystemTrustVerdict
-
-    /** Refused with a [rejection] of the platform's own making, the one its TLS would have given. */
-    class Refused(
-        val rejection: PeerCertificateRejection,
-    ) : SystemTrustVerdict
-}
 
 /**
  * Read the server's chain through the driver and put it to [platformTrust], then to each of [verifiers],
@@ -154,9 +136,9 @@ private suspend fun judge(
             is PlatformChainTrust.AfterHandshake ->
                 when (
                     val verdict =
-                        reportingStall(WaitKind.CertificateCheck) { platformTrust.evaluate(serverName, chain.map { it.managedCopy() }) }
+                        reportingStall(WaitKind.CertificateCheck) { platformTrust.judge.judge(serverName, chain.map { it.managedCopy() }) }
                 ) {
-                    SystemTrustVerdict.Trusted -> Unit
+                    is SystemTrustVerdict.Trusted -> Unit
                     is SystemTrustVerdict.Refused ->
                         throw TransportException(TransportFailure.Tls.ServerCertificateRejected(verdict.rejection))
                     is SystemTrustVerdict.Untrusted ->

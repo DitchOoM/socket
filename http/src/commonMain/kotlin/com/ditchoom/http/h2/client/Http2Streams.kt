@@ -12,6 +12,7 @@ package com.ditchoom.http.h2.client
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.http.CallFailed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
@@ -25,11 +26,14 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Trailers
+import com.ditchoom.http.TrailersNotSent
+import com.ditchoom.http.answerFailed
 import com.ditchoom.http.h2.ExtendedConnect
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.stopsRequestContent
+import com.ditchoom.http.trailersNotSent
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
@@ -183,7 +187,7 @@ internal class StreamLane(
 
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
-    private val trailersTaken = CompletableDeferred<Outcome<Unit, Failure>>()
+    private val trailersTaken = CompletableDeferred<Outcome<Unit, TrailersNotSent>>()
 
     /** What the lane runs the request's content from: this stream's writes, or none (HEADERS carries END_STREAM). */
     val content: MessageContent = if (withBody) this else MessageContent.None
@@ -219,7 +223,7 @@ internal class StreamLane(
 
     // ── the callers' side ────────────────────────────────────────────────────────────────────────────────────────────
 
-    suspend fun response(told: InterimHeads): Outcome<Http2Response, Failure> {
+    suspend fun response(told: InterimHeads): Outcome<Http2Response, CallFailed> {
         interim.store(told)
         // The option is read twice and held in no local: a local would be kept in this suspension's state (8 bytes a spilled duration).
         val got =
@@ -232,13 +236,13 @@ internal class StreamLane(
     }
 
     /** The final head of the answer to a tunnel, waited for at most [wait] in all: the opener's own, whatever the read policy is. */
-    suspend fun answer(wait: Deadline): Outcome<Http2Response, Failure> =
+    suspend fun answer(wait: Deadline): Outcome<Http2Response, CallFailed> =
         answered(core.clock.within(wait.toDuration(), { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() })
 
-    private fun answered(got: HeadResult): Outcome<Http2Response, Failure> =
+    private fun answered(got: HeadResult): Outcome<Http2Response, CallFailed> =
         when (got) {
             is HeadResult.Arrived -> Outcome.ok(responseOf(got.head))
-            is HeadResult.Failed -> Outcome.failed(got.failure)
+            is HeadResult.Failed -> Outcome.failed(answerFailed(got.failure))
         }
 
     private fun responseOf(head: ResponseHead): Http2Response {
@@ -316,7 +320,7 @@ internal class StreamLane(
         pipe.endWrites(end)
         // Over before the writer of trailers hears it: a stream that left the connection is not reset by whoever releases it.
         halves.store(Halves.Over)
-        trailersTaken.complete(Outcome.failed(end))
+        trailersTaken.complete(Outcome.failed(TrailersNotSent.Ended(end)))
     }
 
     /** A tunnel's goodbye: the peer's end within [bound], or the stream reset with CANCEL and the reads ended `Lost(EndUnconfirmed)`; then released. */
@@ -335,14 +339,14 @@ internal class StreamLane(
     }
 
     /** `closeWrite(trailers)`: the fields are lent to the lane, which answers when it wrote them. */
-    suspend fun closeWrite(fields: Fields): Outcome<Unit, Failure> {
+    suspend fun closeWrite(fields: Fields): Outcome<Unit, TrailersNotSent> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
             if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
         }
-        if (fields.size == 0) return pipe.closeWrite()
+        if (fields.size == 0) return pipe.closeWrite().fold({ Outcome.Ok }, { Outcome.failed(trailersNotSent(it)) })
         pendingTrailers.store(fields)
-        return pipe.closeWrite().fold({ trailersTaken.await() }, { Outcome.failed(it) })
+        return pipe.closeWrite().fold({ trailersTaken.await() }, { Outcome.failed(trailersNotSent(it)) })
     }
 
     // ── the stream's ends, for the pipe: a write that cannot be taken back resets the stream ───────────────────────
@@ -390,7 +394,7 @@ internal class StreamLane(
         freeBuilt()
         responseEnded()
         // A response that ended whole leaves our direction open (the upload may go on, and its trailers with it); any other end ends it.
-        if (end !== End.PeerFinished) trailersTaken.complete(Outcome.failed(end))
+        if (end !== End.PeerFinished) trailersTaken.complete(Outcome.failed(TrailersNotSent.Ended(end)))
         pipe.readsEnded(end)
     }
 
@@ -485,7 +489,7 @@ internal open class CallHandle(
 ) : Http2Call {
     override val stream: H2Stream get() = lane.id
 
-    override suspend fun response(interim: InterimHeads): Outcome<Http2Response, Failure> = lane.response(interim)
+    override suspend fun response(interim: InterimHeads): Outcome<Http2Response, CallFailed> = lane.response(interim)
 
     override fun reset(code: H2StreamCode): Unit = lane.resetBoth(code.code)
 }
@@ -502,7 +506,7 @@ internal class TunnelHandle(
     override suspend fun goodbye(bound: Duration): Goodbye = lane.goodbye(bound)
 
     /** The server's answer, waited for at most [wait] in all. */
-    suspend fun answer(wait: Deadline): Outcome<Http2Response, Failure> = lane.answer(wait)
+    suspend fun answer(wait: Deadline): Outcome<Http2Response, CallFailed> = lane.answer(wait)
 
     override fun close(): Unit = lane.release()
 }
@@ -529,7 +533,7 @@ private class RequestBodyHandle(
 
     override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = lane.pipe.closeWrite()
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = lane.closeWrite(trailers)
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, TrailersNotSent> = lane.closeWrite(trailers)
 }
 
 @ExperimentalHttpApi

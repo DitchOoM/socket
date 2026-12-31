@@ -7,6 +7,7 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpBindingApi
@@ -101,7 +102,7 @@ internal class Readers private constructor(
         return Answers(
             listOf(
                 "${failure.kind}",
-                httpRetry(HttpResult.notSent(failure)),
+                httpRetry(HttpResult.notSent(sent(failure))),
                 word(http.repeat(failure)),
                 word(dialRepeat(failure)),
                 Answers.NONE,
@@ -115,8 +116,11 @@ internal class Readers private constructor(
         )
     }
 
+    /** Any failure as a request that was not sent: its own type where it is one, else what an interceptor ended the call with, which has the kind it names. */
+    private fun sent(failure: Failure): RequestNotSent = failure as? RequestNotSent ?: RequestNotSent.Intercepted(failure)
+
     private fun short(failure: Failure): String =
-        "${httpRetry(HttpResult.notSent(failure))}/${word(http.repeat(failure))}/${planFor(failure)}"
+        "${httpRetry(HttpResult.notSent(sent(failure)))}/${word(http.repeat(failure))}/${planFor(failure)}"
 
     private fun whole(failure: Failure): String =
         "${failure.kind}/${short(failure)}/${dialsIn(failure, 1.minutes, asking = true)}/${levels(failure)}"

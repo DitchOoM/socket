@@ -1,6 +1,6 @@
 @file:OptIn(InternalSocketApi::class, ExperimentalCoroutinesApi::class)
 
-package com.ditchoom.quic.quiche
+package com.ditchoom.transport.tls
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toNativeData
@@ -29,14 +29,16 @@ import javax.net.ssl.X509TrustManager
 import javax.security.auth.x500.X500Principal
 
 /** The trust managers of the system's default trust. */
-internal fun defaultTrustManagers(): Array<TrustManager> =
+@InternalSocketApi
+fun defaultTrustManagers(): Array<TrustManager> =
     TrustManagerFactory
         .getInstance(TrustManagerFactory.getDefaultAlgorithm())
         .apply { init(null as KeyStore?) }
         .trustManagers
 
 /** How a platform's own TLS asks a trust manager that is no [X509ExtendedTrustManager]. It returns for a chain that is trusted and throws for any other. */
-internal fun interface AskPlainManager {
+@InternalSocketApi
+fun interface AskPlainManager {
     fun ask(
         manager: X509TrustManager,
         chain: Array<X509Certificate>,
@@ -54,13 +56,14 @@ internal fun interface AskPlainManager {
  *
  * The manager blocks its thread, so it runs on one of [CHECK_THREADS] and the connect, which bounds it, only awaits it.
  */
-internal fun trustManagerChainTrust(
+@InternalSocketApi
+fun trustManagerJudge(
     keyExchange: String,
     askPlain: AskPlainManager,
     managers: () -> Array<TrustManager>,
-): PlatformChainTrust.AfterHandshake {
+): ChainJudge {
     val threads = Dispatchers.IO.limitedParallelism(CHECK_THREADS)
-    return PlatformChainTrust.AfterHandshake { serverName, chain ->
+    return ChainJudge { serverName, chain ->
         val running = CoroutineScope(threads).async { verdictOf(managers, keyExchange, askPlain, serverName, chain) }
         try {
             running.await()
@@ -85,9 +88,9 @@ private fun verdictOf(
             PresentedChain.Certificates(
                 certificates.map { PresentedCertificate(it.subjectX500Principal.text(), it.issuerX500Principal.text()) },
             )
-        checkChain(managers(), certificates, keyExchange, askPlain, serverName)
+        val asked = checkChain(managers(), certificates, keyExchange, askPlain, serverName)
         requireCertificateNames(certificates.first(), serverName)
-        SystemTrustVerdict.Trusted
+        SystemTrustVerdict.Trusted { checkedPath(asked, certificates, keyExchange, serverName).map { it.der() } }
     } catch (e: Throwable) {
         // An Error too (a provider that does not link, say): the connect owes its caller a typed failure, and the check gave no answer.
         SystemTrustVerdict.Refused(
@@ -102,14 +105,17 @@ private fun checkChain(
     keyExchange: String,
     askPlain: AskPlainManager,
     serverName: String,
-) {
+): X509TrustManager {
     val asked = managers.filterIsInstance<X509TrustManager>()
-    when (val manager = asked.firstOrNull { it is X509ExtendedTrustManager } ?: asked.firstOrNull()) {
+    val manager =
+        asked.firstOrNull { it is X509ExtendedTrustManager } ?: asked.firstOrNull()
+            ?: throw CertificateException("the default trust has no manager for X.509 certificates")
+    when (manager) {
         is X509ExtendedTrustManager ->
             manager.checkServerTrusted(certificates, keyExchange, ServerHandshake(serverName, certificates))
-        is X509TrustManager -> askPlain.ask(manager, certificates, keyExchange, serverName)
-        else -> throw CertificateException("the default trust has no manager for X.509 certificates")
+        else -> askPlain.ask(manager, certificates, keyExchange, serverName)
     }
+    return manager
 }
 
 private fun X500Principal.text(): String = getName(X500Principal.RFC2253)
@@ -147,4 +153,5 @@ private class DerInput(
 }
 
 /** Threads a slow trust manager may hold; a check past them waits, and its connect's deadline ends it as not trusted. */
-internal const val CHECK_THREADS = 4
+@InternalSocketApi
+const val CHECK_THREADS = 4

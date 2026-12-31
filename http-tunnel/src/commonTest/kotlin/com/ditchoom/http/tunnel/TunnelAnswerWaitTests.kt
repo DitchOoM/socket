@@ -15,6 +15,7 @@ import com.ditchoom.http.Origin
 import com.ditchoom.http.OriginParse
 import com.ditchoom.http.ProtocolName
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.ResponseLost
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.tunnel.testkit.Http2Peer
@@ -66,7 +67,9 @@ private fun TunnelOpen.asAnswer(): WaitAnswer =
         is TunnelOpen.Opened -> WaitAnswer.Answered(listOf(1)).also { stream.abort() }
         is TunnelOpen.Refused -> {
             val refusal = why
-            val passed = refusal is TunnelRefusal.Unavailable && refusal.failure is DeadlinePassed
+            val passed =
+                refusal is TunnelRefusal.Unavailable &&
+                    (refusal.failure is DeadlinePassed || refusal.failure is ResponseLost.NoAnswer.WaitPassed)
             if (passed) WaitAnswer.Passed else WaitAnswer.Ended("$refusal")
         }
     }

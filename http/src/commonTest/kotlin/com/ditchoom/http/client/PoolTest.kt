@@ -3,6 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.http.AnsweredLater
 import com.ditchoom.http.AnsweredNo
 import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.h1.H1Frame
@@ -141,7 +142,7 @@ class PoolTest {
             val call = async { o.get("/a") }
             runCurrent()
             assertEquals(0, o.net.dials, "a client that was cut dials nothing")
-            assertIs<End.WeClosed>(call.await().failure())
+            assertIs<RequestNotSent.ClientClosed>(call.await().failure())
             o.pool.awaitPumps()
             assertFalse(o.pool.hasConnections(), "the connection is over")
         }
@@ -330,7 +331,7 @@ class PoolTest {
             runCurrent()
             assertEquals("POST /pay HTTP/1.1", link.requestLine())
             link.finish()
-            val cut = assertIs<End.Truncated>(post.await().failure())
+            val cut = assertIs<End.Truncated>(post.await().failure().raw())
             assertEquals(H1Frame.Head, cut.at)
             assertEquals(1, o.net.dials, "never sent again")
             assertEquals(0, o.net.waiting)
@@ -420,7 +421,7 @@ class PoolTest {
             runCurrent()
             o.clock.advance((1.seconds + 1.seconds / 1000).inWholeNanoseconds)
             runCurrent()
-            assertEquals(HttpBusy.Connections, assertIs<Busy>(b.await().failure()).what)
+            assertEquals(HttpBusy.Connections, assertIs<RequestNotSent.AllBusy>(b.await().failure()).what)
             o.open().feed(Origin.ok("a"))
             assertEquals("a", a.await().value())
         }
@@ -529,7 +530,7 @@ class PoolTest {
             val link = o.open()
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n12345")
             link.finish()
-            assertEquals(H1Frame.Content, assertIs<End.Truncated>(a.await().failure()).at)
+            assertEquals(H1Frame.Content, assertIs<End.Truncated>(a.await().failure().raw()).at)
             val b = async { o.get("/b") }
             runCurrent()
             assertEquals(2, o.net.dials)
@@ -556,7 +557,7 @@ class PoolTest {
         runTest {
             val o = Origin()
             o.http.endNow()
-            assertIs<End.WeClosed>(o.get("/a").failure())
+            assertIs<RequestNotSent.ClientClosed>(o.get("/a").failure())
         }
 
     @Test
@@ -671,7 +672,7 @@ class PoolTest {
                 }
             runCurrent()
             o.open().feed(Origin.ok("{}"))
-            val threw = assertIs<End.Threw>(call.await().failure(), "a bug in the decoder is never the peer's content")
+            val threw = assertIs<End.Threw>(call.await().failure().raw(), "a bug in the decoder is never the peer's content")
             assertSame(bug, threw.cause)
             assertEquals(0, o.held(), "the content is back")
         }
@@ -690,7 +691,22 @@ class PoolTest {
                 val refuses = BodyDecoder<String> { _, _ -> throw refused }
                 val undecodable = assertIs<Undecodable.WrongFormat>(body.body(refuses, o.http.buffers).failure())
                 assertSame(refused, undecodable.cause)
-                assertSame(bug, assertIs<End.Threw>(body.body(BodyDecoder<String> { _, _ -> throw bug }, o.http.buffers).failure()).cause)
+                assertSame(
+                    bug,
+                    assertIs<End.Threw>(
+                        body
+                            .body(
+                                BodyDecoder<String> {
+                                    _,
+                                    _,
+                                    ->
+                                    throw bug
+                                },
+                                o.http.buffers,
+                            ).failure()
+                            .raw(),
+                    ).cause,
+                )
             })
         }
 
