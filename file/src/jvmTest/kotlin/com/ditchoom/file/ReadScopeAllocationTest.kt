@@ -12,7 +12,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.runBlocking
@@ -31,19 +30,19 @@ class ReadScopeAllocationTest {
         override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
 
         // One answer, made once: boxing a ReadAt into an Outcome is the engine's cost to avoid, not this verb's.
-        private val answer: Outcome<ReadAt, Failure> = Outcome.ok(ReadAt.got(MESSAGE))
+        private val answer: Outcome<ReadAt, FileNotRead> = Outcome.ok(ReadAt.got(MESSAGE))
 
-        override suspend fun size(): Outcome<ByteCount, Failure> = Outcome.ok(MESSAGE.bytes)
+        override suspend fun size(): Outcome<ByteCount, FileNotRead> = Outcome.ok(MESSAGE.bytes)
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt, Failure> {
+        ): Outcome<ReadAt, FileNotRead> {
             repeat(MESSAGE) { into.writeByte(3) }
             return answer
         }
 
-        override suspend fun close(): Outcome<Unit, Failure> = Outcome.Ok
+        override suspend fun close(): Outcome<Unit, FileNotClosed> = Outcome.Ok
     }
 
     @Test

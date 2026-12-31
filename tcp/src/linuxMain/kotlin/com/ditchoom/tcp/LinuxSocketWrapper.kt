@@ -18,7 +18,6 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.CloseWaits

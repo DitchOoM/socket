@@ -26,7 +26,6 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.Outcome
 import kotlin.contracts.InvocationKind
@@ -136,9 +135,9 @@ internal class FileChunks(
         val want = minOf(left, grown).toInt()
         val chunk =
             file.readChunk(at, want, memory).fold({ it }, {
-                if (it === End.PeerFinished) left = 0
+                if (it === FileFailure.EndOfFile) left = 0
                 return when (it) {
-                    End.PeerFinished -> reach.endAt(at)
+                    FileFailure.EndOfFile -> reach.endAt(at)
                     FileFailure.Closed -> End.WeClosed(EndCode.None)
                     // The file's own failure ends the stream as a lost link: it stays the cause, and its kind is the cause's.
                     else -> End.Lost(FileLoss.ReadFailed, LossCause.Failed(it))
@@ -202,7 +201,7 @@ internal class Reach(
 
 /**
  * Reads up to [length] bytes at [at] and lends them to [block] in place, as `read` lends a stream's: valid while [block]
- * runs. At or past the end there is nothing to lend, and the answer is [End.PeerFinished]. [length] must fit an Int.
+ * runs. At or past the end there is nothing to lend, and the answer is [FileFailure.EndOfFile]. [length] must fit an Int.
  *
  * The bytes are read into a chunk of [memory] (the file system's, when none is named), given back when [block] ends: with a pool, as the default is, no memory is made for a
  * read once the pool is warm.
@@ -213,7 +212,7 @@ suspend inline fun <R> ReadScope.read(
     length: ByteCount,
     memory: BufferFactory = bufferFactory,
     block: Lent.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, FileNotRead> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val want = length.toIntOrThrow()
     val chunk = LentChunks.take(want, memory)
@@ -223,8 +222,8 @@ suspend inline fun <R> ReadScope.read(
         // threads (Kotlin 2.4.21 and 2.5.0: the resumed answer is read back as an Outcome inside an Outcome). The answer here is a
         // failure or nothing, and the position says whether bytes came (none: the end).
         val read = readOrFailure(at, chunk)
-        if (read is Failure) return Outcome.failed(read)
-        if (chunk.position() == 0) return Outcome.failed(End.PeerFinished)
+        if (read is FileNotRead) return Outcome.failed(read)
+        if (chunk.position() == 0) return Outcome.failed(FileFailure.EndOfFile)
         chunk.resetForRead()
         val lease = Leases.lend(chunk, Leases.stripe())
         try {
@@ -261,7 +260,7 @@ internal object LentChunks {
     ) = if (memory is BufferPool) memory.releaseRaw(chunk) else chunk.freeIfNeeded()
 }
 
-/** Reads into [into] at [at]: [ReadDone] when it read (see its position) or reached the end (position unmoved), else the [Failure]. */
+/** Reads into [into] at [at]: [ReadDone] when it read (see its position) or reached the end (position unmoved), else the [FileNotRead]. */
 @PublishedApi
 internal suspend fun ReadScope.readOrFailure(
     at: FilePosition,
@@ -279,7 +278,7 @@ internal suspend fun plainChunk(
     at: FilePosition,
     want: Int,
     memory: BufferFactory,
-): Outcome<PlatformBuffer, Failure> {
+): Outcome<PlatformBuffer, FileNotRead> {
     val chunk = memory.allocate(want.bytes)
     // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
     chunk.setLimit(want)
@@ -291,13 +290,13 @@ internal suspend fun plainChunk(
             chunk.freeIfNeeded()
             throw e
         }
-    if (read is Failure) {
+    if (read is FileNotRead) {
         chunk.freeIfNeeded()
         return Outcome.failed(read)
     }
     if (chunk.position() == 0) {
         chunk.freeIfNeeded()
-        return Outcome.failed(End.PeerFinished)
+        return Outcome.failed(FileFailure.EndOfFile)
     }
     chunk.resetForRead()
     return Outcome.ok(chunk)

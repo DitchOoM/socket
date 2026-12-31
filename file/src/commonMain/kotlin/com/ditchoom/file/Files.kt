@@ -11,7 +11,6 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.jvm.JvmInline
 
@@ -32,7 +31,7 @@ interface ReadScope {
     val bufferFactory: BufferFactory
 
     /** The file's size now. */
-    suspend fun size(): Outcome<ByteCount, Failure>
+    suspend fun size(): Outcome<ByteCount, FileNotRead>
 
     /**
      * Reads at [at] into the room [into] has left (position to limit), moving its position past what was read. May read less than the
@@ -42,11 +41,11 @@ interface ReadScope {
     suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure>
+    ): Outcome<ReadAt, FileNotRead>
 
     /**
      * The next [want] bytes of a stream at [at], read into a chunk from [memory] that the caller owns and frees: ready to read, or
-     * [com.ditchoom.outcome.End.PeerFinished] at the end. An engine may read the following chunk ahead once it sees two reads in
+     * [FileFailure.EndOfFile] at the end. An engine may read the following chunk ahead once it sees two reads in
      * sequence; the default reads just this one.
      */
     @InternalIoApi
@@ -54,14 +53,14 @@ interface ReadScope {
         at: FilePosition,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer, Failure> = plainChunk(this, at, want, memory)
+    ): Outcome<PlatformBuffer, FileNotRead> = plainChunk(this, at, want, memory)
 
     /**
      * Releases the file once the block is over; the scope answers [FileFailure.Closed] after. The file is let go either way: a failure is
      * what the system said about it. Only the first call can fail.
      */
     @InternalIoApi
-    suspend fun close(): Outcome<Unit, Failure>
+    suspend fun close(): Outcome<Unit, FileNotClosed>
 }
 
 /**
@@ -79,27 +78,27 @@ interface WriteScope : ReadScope {
     suspend fun write(
         at: FilePosition,
         from: ReadBuffer,
-    ): Outcome<ByteCount, Failure>
+    ): Outcome<ByteCount, FileNotWritten>
 
     /** Writes each of [from] in order, one after another from [at], as one gather write where the engine has one. */
     suspend fun write(
         at: FilePosition,
         from: List<ReadBuffer>,
-    ): Outcome<ByteCount, Failure> {
+    ): Outcome<ByteCount, FileNotWritten> {
         var place = at
         for (buffer in from) place += write(place, buffer).fold({ it }, { return Outcome.failed(it) })
         return Outcome.ok(place - at)
     }
 
     /** Cuts the file to [to] bytes, or extends it with zeros. */
-    suspend fun truncate(to: ByteCount): Outcome<Unit, Failure>
+    suspend fun truncate(to: ByteCount): Outcome<Unit, FileNotWritten>
 
     /**
      * Makes what was written [durability] durable before it answers, and answers the level it reached: at least the one asked for.
      * [Durability.InSystem] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
-    suspend fun sync(durability: Durability): Outcome<Durability, Failure>
+    suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced>
 }
 
 /**
@@ -121,7 +120,7 @@ interface AppendScope {
     suspend fun append(
         from: ReadBuffer,
         durability: Durability = Durability.InSystem,
-    ): Outcome<FilePosition, Failure>
+    ): Outcome<FilePosition, FileNotAppended>
 
     /**
      * Adds every remaining byte of each of [from], in order, at the end, as one gather write (`writev`): the buffers are not copied
@@ -133,21 +132,21 @@ interface AppendScope {
     suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability = Durability.InSystem,
-    ): Outcome<FilePosition, Failure>
+    ): Outcome<FilePosition, FileNotAppended>
 
     /**
      * Makes what was appended [durability] durable before it answers, and answers the level it reached: at least the one asked for.
      * [Durability.InSystem] answers at once. A volume that keeps less is [FileFailure.NotDurable], and the file goes on. A sync that fails is
      * [FileFailure.SyncFailed], and final for this open file.
      */
-    suspend fun sync(durability: Durability): Outcome<Durability, Failure>
+    suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced>
 
     /**
      * Releases the file once the block is over; the scope answers [FileFailure.Closed] after. The file is let go either way: a failure is
      * what the system said about it. Only the first call can fail.
      */
     @InternalIoApi
-    suspend fun close(): Outcome<Unit, Failure>
+    suspend fun close(): Outcome<Unit, FileNotClosed>
 }
 
 /**

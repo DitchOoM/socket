@@ -103,6 +103,13 @@ internal enum class HostNeed(
 
     /** Sockets of its own: a browser opens none; Node, the JVM and every native target do. TCP tests return where it is missing. */
     Sockets("a process that opens sockets"),
+
+    /**
+     * A system that calls a peer's reset a reset also to calls it meets while a write runs. Windows does not always: of 500 resets in the middle
+     * of writes, 6 were WSAECONNABORTED to the write and to the read after it (plain Java NIO on Windows 11, 2026-12-31), the word it has for
+     * a connection it ended by itself. Nothing tells the two apart, so the library passes on what the system said.
+     */
+    ResetNamedDuringWrites("a system that names a peer's reset to a write it interrupts"),
 }
 
 /** A browser opens no sockets; Node, the JVM and every native target do. TCP tests return where this is false. */
@@ -130,7 +137,7 @@ internal fun cannotRunHere(
         val why = hostLacks(need) ?: continue
         val reason =
             when (need) {
-                HostNeed.NodeTlsServer, HostNeed.Sockets -> SkipReason.TransportUnavailable(why)
+                HostNeed.NodeTlsServer, HostNeed.Sockets, HostNeed.ResetNamedDuringWrites -> SkipReason.TransportUnavailable(why)
                 HostNeed.TrustEvaluation -> SkipReason.SimulatorLacksNetworkServices(why)
             }
         // A lane that promised a trust daemon (a booted simulator) must run these; no lane can give a simulator node.

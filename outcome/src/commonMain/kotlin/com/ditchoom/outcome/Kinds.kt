@@ -93,7 +93,8 @@ public value class LossKind(
         /**
          * The operating system destroyed the socket itself: Android's `netd` closing the sockets of an address that was removed or of
          * an app that lost network access, Linux's `SOCK_DESTROY`, or Apple's defunct sockets. Neither side ended it, and the peer
-         * said nothing.
+         * said nothing. On Windows it can also be the peer's reset: a reset that arrives in the middle of a write is now and then
+         * told in the same word (`WSAECONNABORTED`), and nothing tells the two apart.
          */
         public val DestroyedByOs: LossKind = LossKind(10)
 

@@ -22,7 +22,7 @@ internal class SyncRecord {
     private val state = AtomicReference<State>(State.Sound)
 
     /** [Outcome.Ok], or the failure of the sync that failed. */
-    fun soFar(): Outcome<Unit, Failure> =
+    fun soFar(): Outcome<Unit, FileFailure.SyncFailed> =
         when (val now = state.load()) {
             State.Sound -> Outcome.Ok
             is State.Broken -> Outcome.failed(now.why)
@@ -35,11 +35,11 @@ internal class SyncRecord {
     fun settle(
         asked: Durability,
         answer: Outcome<Durability, Failure>,
-    ): Outcome<Durability, Failure> =
-        answer.fold({ answer.atLeast(asked) }, { why ->
-            if (why === FileFailure.Closed) return@fold Outcome.failed(why)
+    ): Outcome<Durability, FileNotSynced> =
+        answer.fold({ if (it >= asked) Outcome.ok(it) else Outcome.failed(FileFailure.NotDurable(asked, it)) }, { why ->
+            if (why === FileFailure.Closed) return@fold Outcome.failed(FileFailure.Closed)
             state.compareAndSet(State.Sound, State.Broken(FileFailure.SyncFailed(why))).let { }
-            soFar().fold({ answer }, { Outcome.failed(it) })
+            soFar().fold({ Outcome.failed(FileFailure.SyncFailed(why)) }, { Outcome.failed(it) })
         })
 }
 

@@ -7,7 +7,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -152,7 +151,7 @@ class DurabilityPolicyTests {
         override suspend fun append(
             from: ReadBuffer,
             durability: Durability,
-        ): Outcome<FilePosition, Failure> {
+        ): Outcome<FilePosition, FileNotAppended> {
             asked.complete(Unit)
             go.await()
             return file.append(from, durability)

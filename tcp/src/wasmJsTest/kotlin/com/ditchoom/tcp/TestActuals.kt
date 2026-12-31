@@ -47,7 +47,7 @@ internal actual fun hostLacks(need: HostNeed): String? =
         HostNeed.NodeTlsServer ->
             "a browser run: no sockets, no node process"
         HostNeed.Sockets -> "a browser run: no sockets"
-        HostNeed.TrustEvaluation -> null
+        HostNeed.TrustEvaluation, HostNeed.ResetNamedDuringWrites -> null
     }
 
 internal actual fun isAndroidRuntime(): Boolean = false

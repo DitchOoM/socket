@@ -2,7 +2,6 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,7 +16,7 @@ internal fun interface Reads {
     suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure>
+    ): Outcome<ReadAt, FileNotRead>
 }
 
 /**
@@ -85,7 +84,7 @@ internal class CacheFirst(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> {
+    ): Outcome<ReadAt, FileNotRead> {
         // A full buffer is no end of the file, and no read at all.
         if (!into.hasRemaining()) return Outcome.ok(ReadAt.NoRoom)
         if (into.remaining() > inPlace || asking.load() == Asking.Pointless) return misses.read(at, into)
@@ -98,7 +97,7 @@ internal class CacheFirst(
     private suspend fun afterTheOthers(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> {
+    ): Outcome<ReadAt, FileNotRead> {
         yield()
         return here(at, into)
     }
@@ -106,7 +105,7 @@ internal class CacheFirst(
     private suspend fun here(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> {
+    ): Outcome<ReadAt, FileNotRead> {
         var got = 0
         while (into.hasRemaining()) {
             val answer = cache.read(at.fromStart + got, into)
@@ -132,7 +131,7 @@ internal class CacheFirst(
         at: FilePosition,
         into: WriteBuffer,
         got: Int,
-    ): Outcome<ReadAt, Failure> = Outcome.ok(ReadAt.got(got + misses.read(at + got.bytes, into).fold({ it.count }, { 0 })))
+    ): Outcome<ReadAt, FileNotRead> = Outcome.ok(ReadAt.got(got + misses.read(at + got.bytes, into).fold({ it.count }, { 0 })))
 
     private companion object {
         const val READS_IN_A_ROW = 64

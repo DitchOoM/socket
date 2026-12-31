@@ -14,7 +14,6 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.SocketSeat
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -78,7 +77,7 @@ class RingReadsTests {
         override suspend fun read(
             at: FilePosition,
             into: com.ditchoom.buffer.WriteBuffer,
-        ): Outcome<ReadAt, Failure> {
+        ): Outcome<ReadAt, FileNotRead> {
             asked++
             return lane.read(at, into)
         }

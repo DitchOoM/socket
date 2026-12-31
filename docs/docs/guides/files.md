@@ -74,6 +74,37 @@ A volume that cannot promise what you asked for answers `FileFailure.NotDurable`
 
 Every failure is a `FileFailure`, and its text says the path: `Failure/File/NotFound(path=/tmp/a)`.
 
+Each call names the failures it can have, so a `when` over its answer needs no `else` for a case that cannot happen:
+
+| Call | Answers | Its cases |
+|---|---|---|
+| `files.metadata`, `files.listEach` | `PathNotRead` | `NotFound`, `AccessDenied`, `WrongKind`, `OutOfDescriptors`, `Busy`, `Unsupported`, `Os`, `PlatformSaid` |
+| `files.createDirectories`, `files.delete`, `files.move` | `PathNotChanged` | `NotFound`, `AlreadyExists`, `AccessDenied`, `WrongKind`, `NotEmpty`, `CrossDevice`, `ReadOnlyVolume`, `NoSpace`, `Busy`, `Unsupported`, `Os`, `PlatformSaid` |
+| `files.syncDirectory` | `DirectoryNotSynced` | `NotFound`, `AccessDenied`, `WrongKind`, `OutOfDescriptors`, `SyncFailed`, `NotDurable`, `Busy`, `Unsupported`, `Os`, `PlatformSaid` |
+| `files.readWhole` | `WholeFileNotRead` | `NotFound`, `AccessDenied`, `WrongKind`, `OutOfDescriptors`, `Busy`, `Unsupported`, `Os`, `PlatformSaid`, `LargerThanAsked` |
+| `size()`, `read(at, into)`, `read(at, length) { }` in a block | `FileNotRead` | `Closed`, `Busy`, `AccessDenied`, `EndOfFile` (only `read(at, length) { }`), `Os`, `PlatformSaid` |
+| `write(at, bytes)`, `truncate()` | `FileNotWritten` | `Closed`, `Busy`, `NoSpace`, `ReadOnlyVolume`, `AccessDenied`, `SyncFailed`, `Os`, `PlatformSaid` |
+| `append(bytes)` | `FileNotAppended` | the cases of a write, and `AppendFailed`, `NotDurable` |
+| `sync(durability)` | `FileNotSynced` | `Closed`, `Busy`, `SyncFailed`, `NotDurable` |
+
+The blocks themselves (`read { }`, `write { }`, `append { }`, `replace { }`, `lock { }`) run your code beside the file's, so they answer `Failure`: the file's own failure, or yours.
+The bytes of an open file read or written through `reader()`, `writer()` and the stream verbs end the stream as `End.Lost`, with the file's failure as its `cause`.
+
+```kotlin given="files: FileSystem, path: FilePath"
+import com.ditchoom.file.FileFailure
+
+val size = files.metadata(path).fold({ it.size }, { why ->
+    when (why) {
+        is FileFailure.NotFound -> return Outcome.Ok
+        is FileFailure.AccessDenied, is FileFailure.WrongKind -> return Outcome.failed(why)
+        is FileFailure.OutOfDescriptors, FileFailure.Busy -> return Outcome.failed(why)
+        is FileFailure.Unsupported, is FileFailure.Os, is FileFailure.PlatformSaid -> return Outcome.failed(why)
+    }
+})
+```
+
+A block answers `Failure`, which is more than a file can say, so match what you handle and keep an `else` for your block's own failure:
+
 ```kotlin given="why: Failure"
 import com.ditchoom.file.FileFailure
 
@@ -84,6 +115,8 @@ when (why) {
     else -> println("$why")   // your block's own failure
 }
 ```
+
+These types do not grow inside 5.0: a case is never added behind your `when`. A failure the system gave that no case names is `Os` with its number, or `PlatformSaid` with the platform's words.
 
 ## One program at a time
 
@@ -108,4 +141,4 @@ fun aFullDiskIsTold() = runTest {
 }
 ```
 
-`capacity` makes the disk full after so many bytes, `readOnly` refuses every change, `failNext` fails the next calls of one kind, and `syncs` lists what was asked to be on the disk.
+`capacity` makes the disk full after so many bytes, `readOnly` refuses every change, `failNext` fails the next calls of one kind with a failure that call can answer (a `FileCall.Write` cannot be told `NotFound`, and the fake refuses that), and `syncs` lists what was asked to be on the disk.

@@ -227,7 +227,7 @@ abstract class FileContract {
 
     @Test
     @JupiterTest
-    fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished() =
+    fun theLentReadSeesTheBytesInPlaceAndTheEndIsEndOfFile() =
         runTest {
             val rig = rig()
             val path = rig.seed("l", "0123456789")
@@ -238,7 +238,7 @@ abstract class FileContract {
                         read(FilePosition.Start + 3.bytes, 3.bytes) { readString(3) }.fold({ it }, { error("$it") }),
                     )
                     assertSame(
-                        End.PeerFinished,
+                        FileFailure.EndOfFile,
                         read(FilePosition.Start + 10.bytes, 3.bytes) { remaining }.fold({ error("lent at the end") }, { it }),
                     )
                     Outcome.Ok

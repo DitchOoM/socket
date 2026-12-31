@@ -16,7 +16,6 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CancellationException
@@ -75,57 +74,60 @@ internal class JvmFileEngine private constructor(
 
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            guard(path) {
-                val p = path(path)
-                if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                opens.open(path, Opening.Read, lane).fold({
-                    Outcome.ok(JvmReadScope(path, it.channel, lane, memory, it.cache) as ReadScope)
-                }, { Outcome.failed(it) })
-            }
-        }
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                guard(path) {
+                    val p = path(path)
+                    if (Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                    opens.open(path, Opening.Read, lane).fold({
+                        Outcome.ok(JvmReadScope(path, it.channel, lane, memory, it.cache) as ReadScope)
+                    }, { Outcome.failed(it) })
+                }
+            }.asFileNotOpened()
 
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            guard(path) {
-                val p = path(path)
-                if (create != Create.New && Files.isDirectory(p)) {
-                    return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+    ): Outcome<WriteScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                guard(path) {
+                    val p = path(path)
+                    if (create != Create.New && Files.isDirectory(p)) {
+                        return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                    }
+                    madeAs(create, p) { opens.open(path, Opening.ReadWrite(create), lane) }.fold({
+                        Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope)
+                    }, { Outcome.failed(it) })
                 }
-                madeAs(create, p) { opens.open(path, Opening.ReadWrite(create), lane) }.fold({
-                    Outcome.ok(JvmWriteScope(path, it.channel, lane, memory, it.cache) as WriteScope)
-                }, { Outcome.failed(it) })
-            }
-        }
+            }.asFileNotOpened()
 
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            guard(path) {
-                val p = path(path)
-                val old = keptAccess(of).fold({ it }, { return@guard Outcome.failed(it) })
-                when (old) {
-                    is OldFile.Absent ->
-                        Outcome.ok(
-                            JvmWriteScope(
-                                path,
-                                madeNew(p) {
-                                    FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *Create.New.options())
-                                },
-                                lane,
-                                memory,
-                            ) as WriteScope,
-                        )
-                    is OldFile.Kept -> createdLike(path, p, of, old.permissions)
+    ): Outcome<WriteScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                guard(path) {
+                    val p = path(path)
+                    val old = keptAccess(of).fold({ it }, { return@guard Outcome.failed(it) })
+                    when (old) {
+                        is OldFile.Absent ->
+                            Outcome.ok(
+                                JvmWriteScope(
+                                    path,
+                                    madeNew(p) {
+                                        FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE, *Create.New.options())
+                                    },
+                                    lane,
+                                    memory,
+                                ) as WriteScope,
+                            )
+                        is OldFile.Kept -> createdLike(path, p, of, old.permissions)
+                    }
                 }
-            }
-        }
+            }.asFileNotOpened()
 
     /**
      * Creates the new file of a replace with the old file's access (see FileSystem.replace): made with its owner's bits alone (the
@@ -204,64 +206,69 @@ internal class JvmFileEngine private constructor(
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            guard(path) {
-                val p = path(path)
-                if (create != Create.New && Files.isDirectory(p)) {
-                    return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
-                }
-                // This open makes the file as it was asked to, and its failures are typed; the one kept is the stream's, whose cursor
-                // can be read. Both must have opened the same file: a file taken away in between is one that is not there.
-                madeAs(create, p) { FileChannel.open(p, StandardOpenOption.WRITE, *create.options()) }.use {
-                    val made = keyOf(p)
-                    val stream = FileOutputStream(p.toFile(), true)
-                    try {
-                        if (keyOf(p) == made) {
-                            return@guard Outcome.ok(JvmAppendScope(path, stream.channel, lane, StreamCursor(stream), memory) as AppendScope)
-                        }
-                    } catch (e: IOException) {
-                        stream.close()
-                        throw e
+    ): Outcome<AppendScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                guard(path) {
+                    val p = path(path)
+                    if (create != Create.New && Files.isDirectory(p)) {
+                        return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
                     }
-                    stream.close()
-                    Outcome.failed(FileFailure.NotFound(path))
+                    // This open makes the file as it was asked to, and its failures are typed; the one kept is the stream's, whose cursor
+                    // can be read. Both must have opened the same file: a file taken away in between is one that is not there.
+                    madeAs(create, p) { FileChannel.open(p, StandardOpenOption.WRITE, *create.options()) }.use {
+                        val made = keyOf(p)
+                        val stream = FileOutputStream(p.toFile(), true)
+                        try {
+                            if (keyOf(p) == made) {
+                                return@guard Outcome.ok(
+                                    JvmAppendScope(path, stream.channel, lane, StreamCursor(stream), memory) as AppendScope,
+                                )
+                            }
+                        } catch (e: IOException) {
+                            stream.close()
+                            throw e
+                        }
+                        stream.close()
+                        Outcome.failed(FileFailure.NotFound(path))
+                    }
                 }
-            }
-        }
+            }.asFileNotOpened()
 
     /** What tells the file at [at] from any other, where the system has such a thing. */
     private fun keyOf(at: Path): String = "${Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()}"
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
-        lane.run {
-            guard(path) {
-                val a = Files.readAttributes(path(path), BasicFileAttributes::class.java)
-                val kind =
-                    when {
-                        a.isRegularFile -> FileKind.File
-                        a.isDirectory -> FileKind.Directory
-                        else -> FileKind.Other
-                    }
-                val modified = a.lastModifiedTime().toInstant()
-                Outcome.ok(FileMetadata(a.size().bytes, kind, Instant.fromEpochSeconds(modified.epochSecond, modified.nano)))
-            }
-        }
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, PathNotRead> =
+        lane
+            .run {
+                guard(path) {
+                    val a = Files.readAttributes(path(path), BasicFileAttributes::class.java)
+                    val kind =
+                        when {
+                            a.isRegularFile -> FileKind.File
+                            a.isDirectory -> FileKind.Directory
+                            else -> FileKind.Other
+                        }
+                    val modified = a.lastModifiedTime().toInstant()
+                    Outcome.ok(FileMetadata(a.size().bytes, kind, Instant.fromEpochSeconds(modified.epochSecond, modified.nano)))
+                }
+            }.asPathNotRead()
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> =
-        lane.run {
-            guard(path) {
-                val p = path(path)
-                if (Files.exists(p) && !Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
-                Files.createDirectories(p)
-                Outcome.Ok
-            }
-        }
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, PathNotChanged> =
+        lane
+            .run {
+                guard(path) {
+                    val p = path(path)
+                    if (Files.exists(p) && !Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                    Files.createDirectories(p)
+                    Outcome.Ok
+                }
+            }.asPathNotChanged()
 
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit, Failure> = lane.run { deleted(path, missing) }
+    ): Outcome<Unit, PathNotChanged> = lane.run { deleted(path, missing) }.asPathNotChanged()
 
     private fun deleted(
         path: FilePath,
@@ -272,25 +279,30 @@ internal class JvmFileEngine private constructor(
             if (!gone && missing == Missing.Fail) Outcome.failed(FileFailure.NotFound(path)) else Outcome.Ok
         }
 
-    override suspend fun discardReplacement(path: FilePath): Outcome<Unit, Failure> = lane.always { deleted(path, Missing.Ignore) }
+    override suspend fun discardReplacement(path: FilePath): Outcome<Unit, PathNotChanged> =
+        lane
+            .always {
+                deleted(path, Missing.Ignore)
+            }.asPathNotChanged()
 
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit, Failure> = lane.run { guard(from) { moved(path(from), path(to), from, to) } }
+    ): Outcome<Unit, PathNotChanged> = lane.run { guard(from) { moved(path(from), path(to), from, to) } }.asPathNotChanged()
 
     override suspend fun moveReplacement(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit, Failure> = lane.always { guard(from) { moved(path(from), path(to), from, to) } }
+    ): Outcome<Unit, PathNotChanged> = lane.always { guard(from) { moved(path(from), path(to), from, to) } }.asPathNotChanged()
 
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit, Failure> =
-        lane.run {
-            guard(dir) { listing(dir) }.fold({ listing -> listing.use { each(it, dir, block) } }, { Outcome.failed(it) })
-        }
+    ): Outcome<Unit, PathNotRead> =
+        lane
+            .run {
+                guard(dir) { listing(dir) }.fold({ listing -> listing.use { each(it, dir, block) } }, { Outcome.failed(it) })
+            }.asPathNotRead()
 
     private fun each(
         listing: DirectoryStream<Path>,
@@ -368,32 +380,33 @@ internal class JvmFileEngine private constructor(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability, Failure> {
+    ): Outcome<Durability, DirectoryNotSynced> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
-        return lane.run {
-            guard(dir) {
-                val p = path(dir)
-                if (Files.exists(p) && !Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
-                // Windows opens no directory as a file, and has no other call that syncs one. A directory that is not there is still told as
-                // not found, as on every system: the read of its attributes throws the missing name to the `guard`.
-                if (File.separatorChar == '\\') {
-                    Files.readAttributes(p, BasicFileAttributes::class.java)
-                    return@guard Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
-                }
-                FileChannel.open(p, StandardOpenOption.READ).use { channel ->
-                    try {
-                        // Always with the metadata: a directory is nothing else, and fdatasync may leave it out.
-                        channel.force(true)
-                        Outcome.ok(volumeKeeps(p))
-                    } catch (e: IOException) {
-                        Outcome.failed(FileFailure.SyncFailed(e.toFailure(dir)))
+        return lane
+            .run {
+                guard(dir) {
+                    val p = path(dir)
+                    if (Files.exists(p) && !Files.isDirectory(p)) return@guard Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
+                    // Windows opens no directory as a file, and has no other call that syncs one. A directory that is not there is still told as
+                    // not found, as on every system: the read of its attributes throws the missing name to the `guard`.
+                    if (File.separatorChar == '\\') {
+                        Files.readAttributes(p, BasicFileAttributes::class.java)
+                        return@guard Outcome.failed(FileFailure.Unsupported(FileFeature.DirectorySync))
+                    }
+                    FileChannel.open(p, StandardOpenOption.READ).use { channel ->
+                        try {
+                            // Always with the metadata: a directory is nothing else, and fdatasync may leave it out.
+                            channel.force(true)
+                            Outcome.ok(volumeKeeps(p))
+                        } catch (e: IOException) {
+                            Outcome.failed(FileFailure.SyncFailed(e.toFailure(dir)))
+                        }
                     }
                 }
-            }
-        }
+            }.asDirectoryNotSynced()
     }
 
-    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> = locks.lock(path)
+    override suspend fun lock(path: FilePath): Outcome<FileLock, FileNotOpened> = locks.lock(path).asFileNotOpened()
 }
 
 internal fun Create.options(): Array<StandardOpenOption> =
@@ -450,22 +463,23 @@ internal open class JvmHandle(
     /** Called once on the lane, after the channel is closed: lets go of what else has the file open. */
     protected open fun letGo(): Outcome<Unit, Failure> = Outcome.Ok
 
-    suspend fun close(): Outcome<Unit, Failure> {
+    suspend fun close(): Outcome<Unit, FileNotClosed> {
         if (!closed.compareAndSet(false, true)) return Outcome.Ok
         closing()
         // On the lane's threads, since a network volume or shared storage takes what was written now. A read in flight answers Closed.
-        return lane.always {
-            val closed =
-                try {
-                    channel.close()
-                    Outcome.Ok
-                } catch (e: IOException) {
-                    // The descriptor is released either way.
-                    Outcome.failed(e.toFailure(path))
-                }
-            val rest = letGo()
-            closed.fold({ rest }, { closed })
-        }
+        return lane
+            .always {
+                val closed =
+                    try {
+                        channel.close()
+                        Outcome.Ok
+                    } catch (e: IOException) {
+                        // The descriptor is released either way.
+                        Outcome.failed(e.toFailure(path))
+                    }
+                val rest = letGo()
+                closed.fold({ rest }, { closed })
+            }.asFileNotClosed()
     }
 
     protected val syncs = SyncRecord()
@@ -476,7 +490,7 @@ internal open class JvmHandle(
     /** What a sync that did not fail reached on this file's volume; asked of it once. */
     private val reached: Durability by lazy(LazyThreadSafetyMode.PUBLICATION) { volumeKeeps(Paths.get(path.text)) }
 
-    protected fun syncNow(durability: Durability): Outcome<Durability, Failure> =
+    protected fun syncNow(durability: Durability): Outcome<Durability, FileNotSynced> =
         syncs.soFar().fold({
             val answer =
                 openOr {
@@ -501,16 +515,17 @@ internal open class JvmReadScope(
     private val cache: FileCache = FileCache.None,
 ) : JvmHandle(path, channel, lane),
     ReadScope {
-    override suspend fun size(): Outcome<ByteCount, Failure> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
+    override suspend fun size(): Outcome<ByteCount, FileNotRead> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }.asFileNotRead()
 
     private val onLane =
         Reads { at, into ->
-            lane.run {
-                openOr {
-                    val got = intoMemory(into, bufferFactory) { channel.read(it.jvmBytes(), at.fromStart) }
-                    Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
-                }
-            }
+            lane
+                .run {
+                    openOr {
+                        val got = intoMemory(into, bufferFactory) { channel.read(it.jvmBytes(), at.fromStart) }
+                        Outcome.ok(if (got <= 0) ReadAt.End else ReadAt.got(got))
+                    }
+                }.asFileNotRead()
         }
 
     private val reads: Reads =
@@ -522,7 +537,7 @@ internal open class JvmReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> = if (into.hasRemaining()) reads.read(at, into) else Outcome.ok(ReadAt.NoRoom)
+    ): Outcome<ReadAt, FileNotRead> = if (into.hasRemaining()) reads.read(at, into) else Outcome.ok(ReadAt.NoRoom)
 
     override fun letGo(): Outcome<Unit, Failure> =
         when (cache) {
@@ -550,7 +565,7 @@ internal open class JvmReadScope(
         at: FilePosition,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer, Failure> {
+    ): Outcome<PlatformBuffer, FileNotRead> {
         val taken = ahead.getAndUpdate { if (it is Ahead.Closed) it else Ahead.None }
         val answer: Outcome<PlatformBuffer, Failure> =
             if (taken is Ahead.Pending && taken.at == at.fromStart) {
@@ -568,19 +583,19 @@ internal open class JvmReadScope(
                 if (taken is Ahead.Pending) discard(taken)
                 read(at.fromStart, want, memory)
             }
-        return followUp(answer, at.fromStart, want, memory)
+        return followUp(answer, at.fromStart, want, memory).asFileNotRead()
     }
 
     private suspend fun read(
         at: Long,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer, Failure> =
+    ): Outcome<PlatformBuffer, FileNotRead> =
         when (cache) {
             // The chunk may be in memory as a whole or in part, which the read finds out.
             is FileCache.Of if want <= MOST_IN_PLACE -> plainChunk(this, FilePosition.endOf(at.bytes), want, memory)
             else -> lane.make({ it.freeIfNeeded() }) { openOr { fetch(at, want, memory) } }
-        }
+        }.asFileNotRead()
 
     /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
     private fun followUp(
@@ -597,7 +612,7 @@ internal open class JvmReadScope(
         return answer
     }
 
-    private fun reachedEnd(answer: Outcome<PlatformBuffer, Failure>): Boolean = answer.fold({ false }, { it === End.PeerFinished })
+    private fun reachedEnd(answer: Outcome<PlatformBuffer, Failure>): Boolean = answer.fold({ false }, { it === FileFailure.EndOfFile })
 
     private fun startAhead(
         at: Long,
@@ -635,7 +650,7 @@ internal open class JvmReadScope(
             val got = intoMemory(chunk, bufferFactory) { channel.read(it.jvmBytes(), at) }
             if (got <= 0) {
                 chunk.freeIfNeeded()
-                return Outcome.failed(End.PeerFinished)
+                return Outcome.failed(FileFailure.EndOfFile)
             }
             chunk.resetForRead()
             return Outcome.ok(chunk)
@@ -690,35 +705,37 @@ internal class JvmWriteScope(
     override suspend fun write(
         at: FilePosition,
         from: ReadBuffer,
-    ): Outcome<ByteCount, Failure> =
-        lane.run {
-            var done = 0L
-            try {
-                if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
-                syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
-                fromMemory(from, bufferFactory) {
-                    val bytes = it.jvmBytes()
-                    while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
+    ): Outcome<ByteCount, FileNotWritten> =
+        lane
+            .run {
+                var done = 0L
+                try {
+                    if (openOrClosed()) return@run Outcome.failed(FileFailure.Closed)
+                    syncs.soFar().fold({ }, { return@run Outcome.failed(it) })
+                    fromMemory(from, bufferFactory) {
+                        val bytes = it.jvmBytes()
+                        while (bytes.hasRemaining()) done += channel.write(bytes, at.fromStart + done)
+                    }
+                    Outcome.ok(done.bytes)
+                } catch (e: Exception) {
+                    val f = e.toFailure(path)
+                    Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
+                } finally {
+                    forgetAhead()
                 }
-                Outcome.ok(done.bytes)
-            } catch (e: Exception) {
-                val f = e.toFailure(path)
-                Outcome.failed(if (f is FileFailure.NoSpace) FileFailure.NoSpace(done.bytes) else f)
-            } finally {
-                forgetAhead()
-            }
-        }
+            }.asFileNotWritten()
 
     private fun openOrClosed(): Boolean = !channel.isOpen
 
-    override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
-        lane.run {
-            try {
-                openOr { sized(to) }
-            } finally {
-                forgetAhead()
-            }
-        }
+    override suspend fun truncate(to: ByteCount): Outcome<Unit, FileNotWritten> =
+        lane
+            .run {
+                try {
+                    openOr { sized(to) }
+                } finally {
+                    forgetAhead()
+                }
+            }.asFileNotWritten()
 
     private fun sized(to: ByteCount): Outcome<Unit, Failure> {
         syncs.soFar().fold({ }, { return Outcome.failed(it) })
@@ -732,7 +749,11 @@ internal class JvmWriteScope(
         return Outcome.Ok
     }
 
-    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced> =
+        inOrder
+            .run {
+                syncNow(durability)
+            }.asFileNotSynced()
 }
 
 /** Where an append channel's last write ended. The channel's own `position()` is the file's size, which may be somebody else's write. */
@@ -776,19 +797,20 @@ internal class JvmAppendScope(
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
-    ): Outcome<FilePosition, Failure> =
-        inOrder.run {
-            fromMemory(from, memory) {
-                val bytes = it.jvmBytes()
-                stored(durability, bytes.remaining().toLong()) { channel.write(bytes).toLong() }
-            }
-        }
+    ): Outcome<FilePosition, FileNotAppended> =
+        inOrder
+            .run {
+                fromMemory(from, memory) {
+                    val bytes = it.jvmBytes()
+                    stored(durability, bytes.remaining().toLong()) { channel.write(bytes).toLong() }
+                }
+            }.asFileNotAppended()
 
     override suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition, Failure> =
-        inOrder.run { if (allShowMemory(from)) gathered(from, durability) else gatheredThroughCopies(from, durability) }
+    ): Outcome<FilePosition, FileNotAppended> =
+        inOrder.run { if (allShowMemory(from)) gathered(from, durability) else gatheredThroughCopies(from, durability) }.asFileNotAppended()
 
     /** By index: an iterator would be an object for each append. */
     private fun allShowMemory(buffers: List<ReadBuffer>): Boolean {
@@ -869,7 +891,11 @@ internal class JvmAppendScope(
      */
     private fun began(stored: Long): Long = if (channel.size() == end + stored) end else cursor.lastWriteEnd() - stored
 
-    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced> =
+        inOrder
+            .run {
+                syncNow(durability)
+            }.asFileNotSynced()
 
     private companion object {
         val NOTHING: ByteBuffer = ByteBuffer.allocate(0)

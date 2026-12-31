@@ -10,7 +10,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.path.FilePath
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
@@ -152,7 +151,7 @@ class JvmReadAheadTests {
                     readUntilOneIsAhead()
                     truncate(8192.bytes).fold({ }, { error("$it") })
                     val end = readChunk(pos(8192), 4096, BufferFactory.Default)
-                    assertTrue(end.fold({ false }, { it === End.PeerFinished }), "the file ends where it was cut")
+                    assertTrue(end.fold({ false }, { it === FileFailure.EndOfFile }), "the file ends where it was cut")
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
         }
@@ -168,7 +167,7 @@ class JvmReadAheadTests {
                     chunk(4096, 4096, memory)
                     awaitTrue { memory.allocations.get() == 3 }
                     val end = readChunk(pos(8192), 4096, memory)
-                    assertTrue(end.fold({ false }, { it === End.PeerFinished }), "the end is the end")
+                    assertTrue(end.fold({ false }, { it === FileFailure.EndOfFile }), "the end is the end")
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
         }

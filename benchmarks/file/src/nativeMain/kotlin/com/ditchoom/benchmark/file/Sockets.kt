@@ -15,6 +15,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.file.Create
+import com.ditchoom.file.FileNotRead
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.ReadAt
@@ -28,7 +29,6 @@ import com.ditchoom.io.Extent
 import com.ditchoom.io.copy
 import com.ditchoom.io.read
 import com.ditchoom.io.write
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.connectTcp
@@ -223,11 +223,11 @@ private class HandingOver(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> = withContext(lane) { file.read(at, into) }
+    ): Outcome<ReadAt, FileNotRead> = withContext(lane) { file.read(at, into) }
 
     override suspend fun readChunk(
         at: FilePosition,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer, Failure> = withContext(lane) { file.readChunk(at, want, memory) }
+    ): Outcome<PlatformBuffer, FileNotRead> = withContext(lane) { file.readChunk(at, want, memory) }
 }

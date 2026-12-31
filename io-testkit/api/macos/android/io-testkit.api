@@ -166,7 +166,7 @@ public abstract class com/ditchoom/io/testkit/FileContract {
 	public final fun replaceMakesAFileThatWasNotThere ()V
 	public final fun replaceMakesTheNewFileWholeOrLeavesTheOldOne ()V
 	protected abstract fun rig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun theLentReadSeesTheBytesInPlaceAndTheEndIsPeerFinished ()V
+	public final fun theLentReadSeesTheBytesInPlaceAndTheEndIsEndOfFile ()V
 	public final fun theReaderStreamsAFileThroughEveryByteInVerb ()V
 	public final fun theWriterAndTheAppenderTakeSendsInOrder ()V
 	public final fun theWriterTheAppenderAndTheReaderMoveEveryByteOnce ()V

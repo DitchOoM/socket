@@ -6,7 +6,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.OsCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -40,14 +39,14 @@ class CacheFirstTests {
 
     /** The lane, which counts what it is asked. */
     private class Drive(
-        private val answer: () -> Outcome<ReadAt, Failure>,
+        private val answer: () -> Outcome<ReadAt, FileNotRead>,
     ) : Reads {
         var asked = 0
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt, Failure> {
+        ): Outcome<ReadAt, FileNotRead> {
             asked++
             return answer()
         }
@@ -58,11 +57,12 @@ class CacheFirstTests {
     /** A file of ten digits, read on [lane]. */
     private fun digits(lane: FileLane) =
         Reads { at, into ->
-            lane.run {
-                val text = "0123456789".drop(at.fromStart.toInt()).take(into.remaining())
-                text.forEach { into.writeByte(it.code.toByte()) }
-                Outcome.ok(if (text.isEmpty()) ReadAt.End else ReadAt.got(text.length))
-            }
+            lane
+                .run {
+                    val text = "0123456789".drop(at.fromStart.toInt()).take(into.remaining())
+                    text.forEach { into.writeByte(it.code.toByte()) }
+                    Outcome.ok(if (text.isEmpty()) ReadAt.End else ReadAt.got(text.length))
+                }.asFileNotRead()
         }
 
     private val refused = Reads { _, _ -> error("the lane was asked") }

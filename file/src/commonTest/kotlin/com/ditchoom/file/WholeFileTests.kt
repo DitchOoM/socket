@@ -9,7 +9,6 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.TooLarge
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,10 +54,10 @@ class WholeFileTests {
         }
 
     @Test
-    fun aFileOverTheLimitIsTooLargeAndNothingIsRead() =
+    fun aFileOverTheLimitIsLargerThanAskedAndNothingIsRead() =
         runTest {
             holding("0123456789")
-            val why = assertIs<TooLarge>(failure(atMost = 9))
+            val why = assertIs<FileFailure.LargerThanAsked>(failure(atMost = 9))
             assertEquals(10L to 9L, why.size to why.max)
             assertEquals(0, memory.out)
         }
@@ -80,7 +79,7 @@ class WholeFileTests {
             val untold =
                 FileSystem(
                     object : FileEngine by fake {
-                        override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
+                        override suspend fun openRead(path: FilePath): Outcome<ReadScope, FileNotOpened> =
                             fake.openRead(path).fold({ Outcome.ok(Untold(it)) }, { Outcome.failed(it) })
                     },
                 )
@@ -89,13 +88,16 @@ class WholeFileTests {
             assertEquals(content, whole.readText(whole.remaining()))
             whole.freeIfNeeded()
             assertTrue(memory.given - before <= 12, "${memory.given - before} buffers for 1000 bytes")
-            assertEquals(1000L, assertIs<TooLarge>(untold.readWhole(path, 999.bytes).fold({ fail("read") }, { it })).size)
+            assertEquals(
+                1000L,
+                assertIs<FileFailure.LargerThanAsked>(untold.readWhole(path, 999.bytes).fold({ fail("read") }, { it })).size,
+            )
             assertEquals(0, memory.out)
         }
 
     private class Untold(
         private val real: ReadScope,
     ) : ReadScope by real {
-        override suspend fun size(): Outcome<ByteCount, Failure> = Outcome.ok(ByteCount.ZERO)
+        override suspend fun size(): Outcome<ByteCount, FileNotRead> = Outcome.ok(ByteCount.ZERO)
     }
 }

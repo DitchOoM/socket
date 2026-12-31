@@ -488,7 +488,7 @@ and a write the fixed `"Connection reset by peer"`. Those texts are read: `Conne
 any language. Every other read, write, accept and close error is worded by the system (`FormatMessage`), in the user's language. The JDK
 does not hand over the Winsock error number, so on JDK 21 and newer the library asks the system for the text of each number it has a rule
 for, as on Linux, and matches a read's or a write's message against them: a connection the system aborted (`WSAECONNABORTED`) is
-`LinkLost(DestroyedByOs)`, one whose peer went silent (`WSAETIMEDOUT`, `WSAENETRESET`) `LinkLost(PeerUnanswered)`, in any language. What that
+`LinkLost(DestroyedByOs)` (now and then also for the peer's reset, when it arrives in the middle of a write: Windows has one word for both), one whose peer went silent (`WSAETIMEDOUT`, `WSAENETRESET`) `LinkLost(PeerUnanswered)`, in any language. What that
 does not name either, and every such error on JDK 17, is `IoFault.Unmapped` (the exception's class as its code, the JDK's message as its
 detail), unless the exception's type names it (`ConnectException`, `NoRouteToHostException`). At a bind the fixed
 table's `"Address already in use"`, `"Cannot assign requested address"` and `"Permission denied"` are read (`Listen.*`).

@@ -99,47 +99,50 @@ internal class PosixFileEngine(
         ditchoom_file_no_size_signal()
     }
 
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            openFd(
-                path,
-                O_RDONLY,
-            ).fold({ Outcome.ok(PosixReadScope(path, it, lane, memory, readsFor) as ReadScope) }, { Outcome.failed(it) })
-        }
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                openFd(
+                    path,
+                    O_RDONLY,
+                ).fold({ Outcome.ok(PosixReadScope(path, it, lane, memory, readsFor) as ReadScope) }, { Outcome.failed(it) })
+            }.asFileNotOpened()
 
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            openFd(
-                path,
-                O_RDWR or create.flags(),
-            ).fold({ Outcome.ok(PosixWriteScope(path, it, lane, memory, readsFor) as WriteScope) }, { Outcome.failed(it) })
-        }
+    ): Outcome<WriteScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                openFd(
+                    path,
+                    O_RDWR or create.flags(),
+                ).fold({ Outcome.ok(PosixWriteScope(path, it, lane, memory, readsFor) as WriteScope) }, { Outcome.failed(it) })
+            }.asFileNotOpened()
 
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its
-            // owner's and others' bits, then given its owner and group, then the group's bits, so it is never wider.
-            val old = keptAccess(of).fold({ it }, { return@make Outcome.failed(it) })
-            when (old) {
-                is OldFile.Absent -> openFd(path, O_RDWR or O_CREAT or O_EXCL)
-                is OldFile.Kept -> openFd(path, O_RDWR or O_CREAT or O_EXCL, old.permissions.mode and OWNER_BITS)
-            }.fold({ fd ->
-                if (old is OldFile.Kept) {
-                    keepAccess(fd, old.permissions, of).fold({ }, { why ->
-                        close(fd)
-                        unlink(path.text)
-                        return@make Outcome.failed(why)
-                    })
-                }
-                Outcome.ok(PosixWriteScope(path, fd, lane, memory, readsFor) as WriteScope)
-            }, { Outcome.failed(it) })
-        }
+    ): Outcome<WriteScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its
+                // owner's and others' bits, then given its owner and group, then the group's bits, so it is never wider.
+                val old = keptAccess(of).fold({ it }, { return@make Outcome.failed(it) })
+                when (old) {
+                    is OldFile.Absent -> openFd(path, O_RDWR or O_CREAT or O_EXCL)
+                    is OldFile.Kept -> openFd(path, O_RDWR or O_CREAT or O_EXCL, old.permissions.mode and OWNER_BITS)
+                }.fold({ fd ->
+                    if (old is OldFile.Kept) {
+                        keepAccess(fd, old.permissions, of).fold({ }, { why ->
+                            close(fd)
+                            unlink(path.text)
+                            return@make Outcome.failed(why)
+                        })
+                    }
+                    Outcome.ok(PosixWriteScope(path, fd, lane, memory, readsFor) as WriteScope)
+                }, { Outcome.failed(it) })
+            }.asFileNotOpened()
 
     /** The bits, owner and group of the file [old] leads to, to give its replacement; none when it is no plain file or not there. */
     private fun keptAccess(old: FilePath): Outcome<OldFile<Access>, Failure> =
@@ -205,12 +208,13 @@ internal class PosixFileEngine(
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope, Failure> =
-        lane.make({ val _ = it.close() }) {
-            openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
-                Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
-            }, { Outcome.failed(it) })
-        }
+    ): Outcome<AppendScope, FileNotOpened> =
+        lane
+            .make({ val _ = it.close() }) {
+                openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
+                    Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
+                }, { Outcome.failed(it) })
+            }.asFileNotOpened()
 
     private fun Create.flags(): Int =
         when (this) {
@@ -235,43 +239,53 @@ internal class PosixFileEngine(
         return Outcome.ok(fd)
     }
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
-        lane.run {
-            memScoped {
-                val st = alloc<stat>()
-                if (uninterrupted { platform.posix.stat(path.text, st.ptr) } != 0) return@memScoped Outcome.failed(failureOf(errno, path))
-                Outcome.ok(FileMetadata(st.st_size.bytes, kindOf(st.st_mode.toInt()), modified(st)))
-            }
-        }
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, PathNotRead> =
+        lane
+            .run {
+                memScoped {
+                    val st = alloc<stat>()
+                    if (uninterrupted { platform.posix.stat(path.text, st.ptr) } !=
+                        0
+                    ) {
+                        return@memScoped Outcome.failed(failureOf(errno, path))
+                    }
+                    Outcome.ok(FileMetadata(st.st_size.bytes, kindOf(st.st_mode.toInt()), modified(st)))
+                }
+            }.asPathNotRead()
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> =
-        lane.run {
-            var prefix = if (path.isAbsolute) "" else null
-            for (segment in path.segments) {
-                prefix = if (prefix == null) segment else "$prefix/$segment"
-                val here = if (path.isAbsolute) prefix else prefix
-                if (uninterrupted { mkdir(here, 493u.convert()) } != 0) {
-                    val e = errno
-                    if (e == EEXIST) {
-                        if (kindOfPath(here, follow = true) !=
-                            FileKind.Directory
-                        ) {
-                            return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, PathNotChanged> =
+        lane
+            .run {
+                var prefix = if (path.isAbsolute) "" else null
+                for (segment in path.segments) {
+                    prefix = if (prefix == null) segment else "$prefix/$segment"
+                    val here = if (path.isAbsolute) prefix else prefix
+                    if (uninterrupted { mkdir(here, 493u.convert()) } != 0) {
+                        val e = errno
+                        if (e == EEXIST) {
+                            if (kindOfPath(here, follow = true) !=
+                                FileKind.Directory
+                            ) {
+                                return@run Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                            }
+                        } else {
+                            return@run Outcome.failed(failureOf(e, path))
                         }
-                    } else {
-                        return@run Outcome.failed(failureOf(e, path))
                     }
                 }
-            }
-            Outcome.Ok
-        }
+                Outcome.Ok
+            }.asPathNotChanged()
 
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit, Failure> = lane.run { removed(path, missing) }
+    ): Outcome<Unit, PathNotChanged> = lane.run { removed(path, missing) }.asPathNotChanged()
 
-    override suspend fun discardReplacement(path: FilePath): Outcome<Unit, Failure> = lane.always { removed(path, Missing.Ignore) }
+    override suspend fun discardReplacement(path: FilePath): Outcome<Unit, PathNotChanged> =
+        lane
+            .always {
+                removed(path, Missing.Ignore)
+            }.asPathNotChanged()
 
     private fun removed(
         path: FilePath,
@@ -287,12 +301,12 @@ internal class PosixFileEngine(
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit, Failure> = lane.run { renamed(from, to) }
+    ): Outcome<Unit, PathNotChanged> = lane.run { renamed(from, to) }.asPathNotChanged()
 
     override suspend fun moveReplacement(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit, Failure> = lane.always { renamed(from, to) }
+    ): Outcome<Unit, PathNotChanged> = lane.always { renamed(from, to) }.asPathNotChanged()
 
     private fun renamed(
         from: FilePath,
@@ -306,49 +320,56 @@ internal class PosixFileEngine(
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit, Failure> =
-        lane.run {
-            var d = opendir(dir.text)
-            while (d == null && errno == EINTR) d = opendir(dir.text)
-            if (d == null) return@run Outcome.failed(failureOf(errno, dir))
-            try {
-                while (true) {
-                    // Null is the end or an error, and only errno tells which.
-                    set_posix_errno(0)
-                    val entry = readdir(d) ?: break
-                    val name = entry.pointed.d_name.toKString()
-                    if (name == "." || name == "..") continue
-                    val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + name else dir.text + "/" + name)
-                    val path = child.fold({ it }, { return@run Outcome.failed(it) })
-                    val kind = kindOfPath(path.text)
-                    // Deleted since the directory named it: it is not there any more, so it is left out.
-                    if (kind == FileKind.Other && isGone(path.text)) continue
-                    block(path, kind)
+    ): Outcome<Unit, PathNotRead> =
+        lane
+            .run {
+                var d = opendir(dir.text)
+                while (d == null && errno == EINTR) d = opendir(dir.text)
+                if (d == null) return@run Outcome.failed(failureOf(errno, dir))
+                try {
+                    while (true) {
+                        // Null is the end or an error, and only errno tells which.
+                        set_posix_errno(0)
+                        val entry = readdir(d) ?: break
+                        val name = entry.pointed.d_name.toKString()
+                        if (name == "." || name == "..") continue
+                        val child = FilePath.of(if (dir.text.endsWith("/")) dir.text + name else dir.text + "/" + name)
+                        val path = child.fold({ it }, { return@run Outcome.failed(it) })
+                        val kind = kindOfPath(path.text)
+                        // Deleted since the directory named it: it is not there any more, so it is left out.
+                        if (kind == FileKind.Other && isGone(path.text)) continue
+                        block(path, kind)
+                    }
+                    val failed = errno
+                    if (failed != 0) Outcome.failed(failureOf(failed, dir)) else Outcome.Ok
+                } finally {
+                    closedir(d)
                 }
-                val failed = errno
-                if (failed != 0) Outcome.failed(failureOf(failed, dir)) else Outcome.Ok
-            } finally {
-                closedir(d)
-            }
-        }
+            }.asPathNotRead()
 
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability, Failure> {
+    ): Outcome<Durability, DirectoryNotSynced> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
-        return lane.run {
-            val fd = uninterrupted { open(dir.text, O_RDONLY or O_DIRECTORY or O_CLOEXEC) }
-            if (fd < 0) return@run Outcome.failed(failureOf(errno, dir))
-            val synced = syncDirectoryDescriptor(fd, durability, dir)
-            close(fd)
-            synced.fold({ Outcome.ok(it) }, { Outcome.failed(FileFailure.SyncFailed(it)) })
-        }
+        return lane
+            .run {
+                val fd = uninterrupted { open(dir.text, O_RDONLY or O_DIRECTORY or O_CLOEXEC) }
+                if (fd < 0) return@run Outcome.failed(failureOf(errno, dir))
+                val synced = syncDirectoryDescriptor(fd, durability, dir)
+                close(fd)
+                synced.fold({ Outcome.ok(it) }, { Outcome.failed(FileFailure.SyncFailed(it)) })
+            }.asDirectoryNotSynced()
     }
 
     override fun withBufferFactory(factory: BufferFactory): FileEngine = PosixFileEngine(lane, factory, readsFor)
 
-    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> = lane.make({ it.release() }) { posixLock(path, lane) }
+    override suspend fun lock(path: FilePath): Outcome<FileLock, FileNotOpened> =
+        lane
+            .make({
+                it.release()
+            }) { posixLock(path, lane) }
+            .asFileNotOpened()
 }
 
 /** 0644, the mode a new file is made with. */
@@ -441,7 +462,8 @@ internal open class PosixHandle(
     }
 
     /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
-    suspend fun closeHandle(): Outcome<Unit, Failure> = if (uses.close() == Uses.Close.Now) lane.always { closeNow() } else Outcome.Ok
+    suspend fun closeHandle(): Outcome<Unit, FileNotClosed> =
+        if (uses.close() == Uses.Close.Now) lane.always { closeNow() }.asFileNotClosed() else Outcome.Ok
 
     /** Never a second time: a close that failed has let the number go, and a signal does not keep it from that (`close(2)`). */
     private fun closeNow(): Outcome<Unit, Failure> {
@@ -487,21 +509,22 @@ internal class LaneReads(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> =
-        handle.lane.run {
-            handle.use { fd ->
-                answerOf(
-                    into,
-                ) { address, room ->
-                    pread(
-                        fd,
-                        address.toCPointer<ByteVar>(),
-                        room.convert(),
-                        at.fromStart,
-                    ).toLong().orErrno()
-                }.toReadAt(handle.path)
-            }
-        }
+    ): Outcome<ReadAt, FileNotRead> =
+        handle.lane
+            .run {
+                handle.use { fd ->
+                    answerOf(
+                        into,
+                    ) { address, room ->
+                        pread(
+                            fd,
+                            address.toCPointer<ByteVar>(),
+                            room.convert(),
+                            at.fromStart,
+                        ).toLong().orErrno()
+                    }.toReadAt(handle.path)
+                }
+            }.asFileNotRead()
 }
 
 /** What a call answered, or the negative `errno` it failed with. */
@@ -536,25 +559,32 @@ private open class PosixReadScope(
     readsFor: ReadsFor,
 ) : PosixHandle(path, fd, lane),
     ReadScope {
-    override suspend fun size(): Outcome<ByteCount, Failure> =
-        lane.run {
-            use { fd ->
-                memScoped {
-                    val st = alloc<stat>()
-                    if (uninterrupted { fstat(fd, st.ptr) } != 0) Outcome.failed(failureOf(errno, path)) else Outcome.ok(st.st_size.bytes)
+    override suspend fun size(): Outcome<ByteCount, FileNotRead> =
+        lane
+            .run {
+                use { fd ->
+                    memScoped {
+                        val st = alloc<stat>()
+                        if (uninterrupted { fstat(fd, st.ptr) } !=
+                            0
+                        ) {
+                            Outcome.failed(failureOf(errno, path))
+                        } else {
+                            Outcome.ok(st.st_size.bytes)
+                        }
+                    }
                 }
-            }
-        }
+            }.asFileNotRead()
 
     private val reads = readsFor.of(this)
 
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt, Failure> =
-        if (into.hasRemaining()) intoMemory(into, bufferFactory) { reads.read(at, it) } else Outcome.ok(ReadAt.NoRoom)
+    ): Outcome<ReadAt, FileNotRead> =
+        if (into.hasRemaining()) intoMemory(into, bufferFactory) { reads.read(at, it) } else Outcome.ok(ReadAt.NoRoom).asFileNotRead()
 
-    override suspend fun close(): Outcome<Unit, Failure> = closeHandle()
+    override suspend fun close(): Outcome<Unit, FileNotClosed> = closeHandle()
 }
 
 private class PosixWriteScope(
@@ -568,39 +598,45 @@ private class PosixWriteScope(
     override suspend fun write(
         at: FilePosition,
         from: ReadBuffer,
-    ): Outcome<ByteCount, Failure> =
-        lane.run {
-            use { fd ->
-                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-                val total = from.remaining()
-                var done = 0
-                var failed = 0
-                from.withNativeAddress { address, _ ->
-                    val base = address.toCPointer<ByteVar>()!!
-                    while (done < total) {
-                        val n = pwrite(fd, base + done, (total - done).convert(), at.fromStart + done).toInt()
-                        if (n < 0) {
-                            if (errno == EINTR) continue
-                            failed = errno
-                            break
+    ): Outcome<ByteCount, FileNotWritten> =
+        lane
+            .run {
+                use { fd ->
+                    syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
+                    val total = from.remaining()
+                    var done = 0
+                    var failed = 0
+                    from.withNativeAddress { address, _ ->
+                        val base = address.toCPointer<ByteVar>()!!
+                        while (done < total) {
+                            val n = pwrite(fd, base + done, (total - done).convert(), at.fromStart + done).toInt()
+                            if (n < 0) {
+                                if (errno == EINTR) continue
+                                failed = errno
+                                break
+                            }
+                            done += n
                         }
-                        done += n
                     }
+                    from.position(from.position() + done)
+                    if (failed != 0) Outcome.failed(failureOf(failed, path, done.bytes)) else Outcome.ok(done.bytes)
                 }
-                from.position(from.position() + done)
-                if (failed != 0) Outcome.failed(failureOf(failed, path, done.bytes)) else Outcome.ok(done.bytes)
-            }
-        }
+            }.asFileNotWritten()
 
-    override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
-        lane.run {
-            use { fd ->
-                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-                if (uninterrupted { ftruncate(fd, to.inWholeBytes) } != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok
-            }
-        }
+    override suspend fun truncate(to: ByteCount): Outcome<Unit, FileNotWritten> =
+        lane
+            .run {
+                use { fd ->
+                    syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
+                    if (uninterrupted { ftruncate(fd, to.inWholeBytes) } != 0) Outcome.failed(failureOf(errno, path)) else Outcome.Ok
+                }
+            }.asFileNotWritten()
 
-    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced> =
+        inOrder
+            .run {
+                syncNow(durability)
+            }.asFileNotSynced()
 }
 
 private class PosixAppendScope(
@@ -612,49 +648,53 @@ private class PosixAppendScope(
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
-    ): Outcome<FilePosition, Failure> =
-        inOrder.run {
-            use { fd ->
-                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-                val total = from.remaining()
-                var landed = FilePosition.Start
-                var done = 0
-                var failed = 0
-                from.withNativeAddress { address, _ ->
-                    val base = address.toCPointer<ByteVar>()!!
-                    while (done < total) {
-                        // write(2), not pwrite: Apple's pwrite on an O_APPEND descriptor writes at the offset it is given.
-                        val n = platform.posix.write(fd, base + done, (total - done).convert()).toInt()
-                        if (n < 0) {
-                            if (errno == EINTR) continue
-                            failed = errno
-                            break
+    ): Outcome<FilePosition, FileNotAppended> =
+        inOrder
+            .run {
+                use { fd ->
+                    syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
+                    val total = from.remaining()
+                    var landed = FilePosition.Start
+                    var done = 0
+                    var failed = 0
+                    from.withNativeAddress { address, _ ->
+                        val base = address.toCPointer<ByteVar>()!!
+                        while (done < total) {
+                            // write(2), not pwrite: Apple's pwrite on an O_APPEND descriptor writes at the offset it is given.
+                            val n = platform.posix.write(fd, base + done, (total - done).convert()).toInt()
+                            if (n < 0) {
+                                if (errno == EINTR) continue
+                                failed = errno
+                                break
+                            }
+                            if (done == 0) landed = lastWriteBegan(fd, n.toLong())
+                            done += n
                         }
-                        if (done == 0) landed = lastWriteBegan(fd, n.toLong())
-                        done += n
                     }
+                    from.position(from.position() + done)
+                    if (failed != 0) return@use Outcome.failed(appendFailure(landed, done.bytes, failureOf(failed, path, done.bytes)))
+                    if (total == 0) landed = FilePosition.endOf(lseek(fd, 0, SEEK_END).coerceAtLeast(0L).bytes)
+                    synced(landed, done.bytes, durability)
                 }
-                from.position(from.position() + done)
-                if (failed != 0) return@use Outcome.failed(appendFailure(landed, done.bytes, failureOf(failed, path, done.bytes)))
-                if (total == 0) landed = FilePosition.endOf(lseek(fd, 0, SEEK_END).coerceAtLeast(0L).bytes)
-                synced(landed, done.bytes, durability)
-            }
-        }
+            }.asFileNotAppended()
 
     override suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition, Failure> =
-        inOrder.run {
-            use { fd ->
-                syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
-                val written = gatherAll(fd, from)
-                if (written.failed != 0) {
-                    return@use Outcome.failed(appendFailure(written.landed, written.bytes, failureOf(written.failed, path, written.bytes)))
+    ): Outcome<FilePosition, FileNotAppended> =
+        inOrder
+            .run {
+                use { fd ->
+                    syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
+                    val written = gatherAll(fd, from)
+                    if (written.failed != 0) {
+                        return@use Outcome.failed(
+                            appendFailure(written.landed, written.bytes, failureOf(written.failed, path, written.bytes)),
+                        )
+                    }
+                    synced(written.landed, written.bytes, durability)
                 }
-                synced(written.landed, written.bytes, durability)
-            }
-        }
+            }.asFileNotAppended()
 
     /** Syncs the [stored] bytes that were written and answers [landed], where they began. */
     private fun synced(
@@ -664,9 +704,13 @@ private class PosixAppendScope(
     ): Outcome<FilePosition, Failure> =
         syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
 
-    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced> =
+        inOrder
+            .run {
+                syncNow(durability)
+            }.asFileNotSynced()
 
-    override suspend fun close(): Outcome<Unit, Failure> = closeHandle()
+    override suspend fun close(): Outcome<Unit, FileNotClosed> = closeHandle()
 }
 
 /**

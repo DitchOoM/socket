@@ -38,7 +38,6 @@ import com.ditchoom.io.loop.LastWord
 import com.ditchoom.io.loop.SeatedDescriptor
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock

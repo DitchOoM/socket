@@ -11,7 +11,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.file.path.FilePath
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
@@ -199,7 +198,7 @@ class JvmReadAheadBuffersTests {
                     take(0, memory).fold({ }, { error("$it") })
                     take(4096, memory).fold({ }, { error("$it") })
                     val end = take(8192, memory).fold({ error("bytes past the end") }, { it })
-                    assertTrue(end === End.PeerFinished)
+                    assertTrue(end === FileFailure.EndOfFile)
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             memory.assertAllBackOnce()

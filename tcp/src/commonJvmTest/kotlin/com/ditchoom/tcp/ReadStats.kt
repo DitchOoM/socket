@@ -43,7 +43,12 @@ actual fun currentTimeMillis(): Long = System.currentTimeMillis()
 
 actual fun isRunningInSimulator(): Boolean = false
 
-internal actual fun hostLacks(need: HostNeed): String? = null
+internal actual fun hostLacks(need: HostNeed): String? =
+    if (need == HostNeed.ResetNamedDuringWrites && System.getProperty("os.name").startsWith("Windows")) {
+        "Windows says WSAECONNABORTED for some resets that interrupt a write"
+    } else {
+        null
+    }
 
 internal actual fun isAndroidRuntime(): Boolean = onAndroidRuntime
 

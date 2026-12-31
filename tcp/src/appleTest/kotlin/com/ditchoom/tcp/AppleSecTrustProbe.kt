@@ -123,7 +123,7 @@ internal fun secTrustCannotRun(site: KClass<*>): Boolean {
 internal actual fun hostLacks(need: HostNeed): String? {
     if (!isRunningInSimulator()) return null
     return when (need) {
-        HostNeed.Sockets -> null
+        HostNeed.Sockets, HostNeed.ResetNamedDuringWrites -> null
         HostNeed.NodeTlsServer ->
             if (NodeExecutable.found != null) null else "the test starts a Node.js TLS server with `popen(node)`: ${NodeExecutable.tried}"
         HostNeed.TrustEvaluation ->

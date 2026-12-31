@@ -14,15 +14,24 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.file.AppendScope
 import com.ditchoom.file.Create
+import com.ditchoom.file.DirectoryNotSynced
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileEngine
 import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FileLock
 import com.ditchoom.file.FileMetadata
+import com.ditchoom.file.FileNotAppended
+import com.ditchoom.file.FileNotClosed
+import com.ditchoom.file.FileNotOpened
+import com.ditchoom.file.FileNotRead
+import com.ditchoom.file.FileNotSynced
+import com.ditchoom.file.FileNotWritten
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
+import com.ditchoom.file.PathNotChanged
+import com.ditchoom.file.PathNotRead
 import com.ditchoom.file.ReadAt
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.WriteScope
@@ -42,6 +51,20 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
+
+/** Whether a [call] can answer [why]: the family of failures that call names. A sync says any, since it is the reason of a [FileFailure.SyncFailed] (but a [FileFailure.Busy] is answered as it is). */
+private fun FileCall.names(why: FileFailure): Boolean =
+    when (this) {
+        FileCall.OpenRead, FileCall.OpenWrite, FileCall.OpenAppend, FileCall.Lock -> why is FileNotOpened
+        FileCall.Metadata, FileCall.List -> why is PathNotRead
+        FileCall.CreateDirectories, FileCall.Delete, FileCall.Move -> why is PathNotChanged
+        FileCall.Size, FileCall.Read -> why is FileNotRead
+        FileCall.Write, FileCall.Truncate -> why is FileNotWritten
+        FileCall.Append -> why is FileNotAppended
+        FileCall.Sync -> true
+        FileCall.Close -> why is FileNotClosed
+        FileCall.SyncDirectory -> why is DirectoryNotSynced
+    }
 
 /** The calls of [FileSystem] and its handles a test can make fail with [FakeFileSystem.failNext]. */
 @ExperimentalIoApi
@@ -162,12 +185,17 @@ class FakeFileSystem(
     /** The [Durability] syncs asked for so far, in order. */
     val syncs: List<FakeSync> get() = syncLog.toList()
 
-    /** The next [times] calls of kind [call] fail with [why]. */
+    /**
+     * The next [times] calls of kind [call] fail with [why], which must be one of the failures that call can answer
+     * ([FileNotOpened] for an open, [PathNotChanged] for a delete, and so on; any failure for a [FileCall.Sync], which says it is
+     * the reason a sync failed): a test cannot make the fake answer what no engine can.
+     */
     fun failNext(
         call: FileCall,
         why: FileFailure,
         times: Int = 1,
     ) {
+        require(call.names(why)) { "a $call cannot answer $why: it is none of the failures that call names" }
         scripted += Scripted(call, why, times)
     }
 
@@ -228,23 +256,26 @@ class FakeFileSystem(
     }
 
     @InternalIoApi
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> = openRead(path, BufferPool.io)
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, FileNotOpened> = openRead(path, BufferPool.io)
 
     private suspend fun openRead(
         path: FilePath,
         memory: BufferFactory,
-    ): Outcome<ReadScope, Failure> = step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file, memory) } }
+    ): Outcome<ReadScope, FileNotOpened> =
+        step(FileCall.OpenRead) {
+            open(path, FileCall.OpenRead) { file -> ReadHandle(path, file, memory) }
+        }.named()
 
     /** The same volume, whose open files take their memory from [factory]. */
     private inner class With(
         private val factory: BufferFactory,
     ) : FileEngine by this@FakeFileSystem {
-        override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> = openRead(path, factory)
+        override suspend fun openRead(path: FilePath): Outcome<ReadScope, FileNotOpened> = openRead(path, factory)
 
         override suspend fun openWrite(
             path: FilePath,
             create: Create,
-        ): Outcome<WriteScope, Failure> = openWrite(path, create, factory)
+        ): Outcome<WriteScope, FileNotOpened> = openWrite(path, create, factory)
 
         override fun withBufferFactory(factory: BufferFactory): FileEngine = With(factory)
     }
@@ -256,45 +287,45 @@ class FakeFileSystem(
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope, Failure> = openWrite(path, create, BufferPool.io)
+    ): Outcome<WriteScope, FileNotOpened> = openWrite(path, create, BufferPool.io)
 
     private suspend fun openWrite(
         path: FilePath,
         create: Create,
         memory: BufferFactory,
-    ): Outcome<WriteScope, Failure> =
+    ): Outcome<WriteScope, FileNotOpened> =
         step(FileCall.OpenWrite) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file, memory) }
-        }
+        }.named()
 
     /** The fake keeps no permissions: the new file is made as [openWrite] with [Create.New] makes it. */
     @InternalIoApi
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope, Failure> = openWrite(path, Create.New)
+    ): Outcome<WriteScope, FileNotOpened> = openWrite(path, Create.New)
 
     @InternalIoApi
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope, Failure> =
+    ): Outcome<AppendScope, FileNotOpened> =
         step(FileCall.OpenAppend) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             open(path, FileCall.OpenAppend, create) { file -> Appender(path, file) }
-        }
+        }.named()
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, PathNotRead> =
         step(FileCall.Metadata) {
             when (val node = find(path.segments)) {
                 null -> Outcome.failed(FileFailure.NotFound(path))
                 is Node.Dir -> Outcome.ok(FileMetadata(ByteCount.ZERO, FileKind.Directory, node.modified))
                 is Node.Data -> Outcome.ok(FileMetadata(node.size.bytes, FileKind.File, node.modified))
             }
-        }
+        }.named()
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> =
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, PathNotChanged> =
         step(FileCall.CreateDirectories) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             var dir: Node.Dir = root
@@ -306,12 +337,12 @@ class FakeFileSystem(
                 }
             }
             Outcome.Ok
-        }
+        }.named()
 
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit, Failure> =
+    ): Outcome<Unit, PathNotChanged> =
         step(FileCall.Delete) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             val parts = path.segments
@@ -325,12 +356,12 @@ class FakeFileSystem(
                     Outcome.Ok
                 }
             }
-        }
+        }.named()
 
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit, Failure> =
+    ): Outcome<Unit, PathNotChanged> =
         step(FileCall.Move) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             val source = from.segments
@@ -349,12 +380,12 @@ class FakeFileSystem(
             sourceParent.children.remove(source.last())
             targetParent.children[target.last()] = node
             Outcome.Ok
-        }
+        }.named()
 
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit, Failure> =
+    ): Outcome<Unit, PathNotRead> =
         step(FileCall.List) {
             val node =
                 when (val found = find(dir.segments)) {
@@ -367,12 +398,12 @@ class FakeFileSystem(
                 block(child, if (node.children.getValue(name) is Node.Dir) FileKind.Directory else FileKind.File)
             }
             Outcome.Ok
-        }
+        }.named()
 
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability, Failure> {
+    ): Outcome<Durability, DirectoryNotSynced> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
         return step(FileCall.SyncDirectory) {
             when (find(dir.segments)) {
@@ -383,13 +414,13 @@ class FakeFileSystem(
                     Outcome.ok(minOf(durability, keeps))
                 }
             }
-        }
+        }.named()
     }
 
     private val locked = HashSet<Node.Data>()
 
     /** The lock files of the platform engines: `.lock` in a directory, `<name>.lock` beside a file. */
-    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> =
+    override suspend fun lock(path: FilePath): Outcome<FileLock, FileNotOpened> =
         step(FileCall.Lock) {
             val parts = path.segments
             val node = find(parts) ?: return@step Outcome.failed(FileFailure.NotFound(path))
@@ -402,7 +433,7 @@ class FakeFileSystem(
                 !locked.add(file) -> Outcome.failed(FileFailure.Locked(path))
                 else -> Outcome.ok(FileLock(path) { lock.withLock { locked.remove(file) } })
             }
-        }
+        }.named()
 
     // --- the machinery ---
 
@@ -548,6 +579,8 @@ class FakeFileSystem(
             broken.fold({ }, { return Outcome.failed(it) })
             if (durability == Durability.InSystem) return Outcome.ok(durability)
             val why = scriptedFailure(FileCall.Sync)
+            // A lane that is full refused the call before any sync was tried: the file is as sound as it was.
+            if (why === FileFailure.Busy) return Outcome.failed(why)
             if (why != null) {
                 broken = Outcome.failed(FileFailure.SyncFailed(why))
             } else {
@@ -566,13 +599,13 @@ class FakeFileSystem(
     ) : ReadScope {
         protected var closed = false
 
-        override suspend fun size(): Outcome<ByteCount, Failure> =
-            step(FileCall.Size) { if (closed) Outcome.failed(FileFailure.Closed) else Outcome.ok(file.size.bytes) }
+        override suspend fun size(): Outcome<ByteCount, FileNotRead> =
+            step(FileCall.Size) { if (closed) Outcome.failed(FileFailure.Closed) else Outcome.ok(file.size.bytes) }.named()
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt, Failure> {
+        ): Outcome<ReadAt, FileNotRead> {
             if (!into.hasRemaining()) return Outcome.ok(ReadAt.NoRoom)
             return step(FileCall.Read) {
                 when {
@@ -588,17 +621,18 @@ class FakeFileSystem(
                         Outcome.ok(ReadAt.got(count))
                     }
                 }
-            }
+            }.named()
         }
 
-        override suspend fun close(): Outcome<Unit, Failure> =
-            lock.withLock {
-                if (closed) return@withLock Outcome.Ok
-                closed = true
-                opened--
-                val why = scriptedFailure(FileCall.Close)
-                if (why == null) Outcome.Ok else Outcome.failed(why)
-            }
+        override suspend fun close(): Outcome<Unit, FileNotClosed> =
+            lock
+                .withLock {
+                    if (closed) return@withLock Outcome.Ok
+                    closed = true
+                    opened--
+                    val why = scriptedFailure(FileCall.Close)
+                    if (why == null) Outcome.Ok else Outcome.failed(why)
+                }.named()
     }
 
     private inner class WriteHandle(
@@ -612,16 +646,16 @@ class FakeFileSystem(
         override suspend fun write(
             at: FilePosition,
             from: ReadBuffer,
-        ): Outcome<ByteCount, Failure> =
+        ): Outcome<ByteCount, FileNotWritten> =
             step(FileCall.Write) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
                     readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
                     else -> syncs.check().fold({ store(file, at.fromStart, from) }, { Outcome.failed(it) })
                 }
-            }
+            }.named()
 
-        override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
+        override suspend fun truncate(to: ByteCount): Outcome<Unit, FileNotWritten> =
             step(FileCall.Truncate) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
@@ -635,10 +669,10 @@ class FakeFileSystem(
                         Outcome.Ok
                     }
                 }
-            }
+            }.named()
 
-        override suspend fun sync(durability: Durability): Outcome<Durability, Failure> =
-            stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
+        override suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced> =
+            stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }.named()
     }
 
     private inner class Appender(
@@ -658,12 +692,12 @@ class FakeFileSystem(
         override suspend fun append(
             from: ReadBuffer,
             durability: Durability,
-        ): Outcome<FilePosition, Failure> = append(listOf(from), durability)
+        ): Outcome<FilePosition, FileNotAppended> = append(listOf(from), durability)
 
         override suspend fun append(
             from: List<ReadBuffer>,
             durability: Durability,
-        ): Outcome<FilePosition, Failure> =
+        ): Outcome<FilePosition, FileNotAppended> =
             step(FileCall.Append) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
@@ -683,23 +717,32 @@ class FakeFileSystem(
                         syncs.sync(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(failed(landed, done.bytes, it)) })
                     }
                 }
-            }
+            }.named()
 
-        override suspend fun sync(durability: Durability): Outcome<Durability, Failure> =
-            stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
+        override suspend fun sync(durability: Durability): Outcome<Durability, FileNotSynced> =
+            stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }.named()
 
-        override suspend fun close(): Outcome<Unit, Failure> =
-            lock.withLock {
-                if (closed) return@withLock Outcome.Ok
-                closed = true
-                opened--
-                val why = scriptedFailure(FileCall.Close)
-                if (why == null) Outcome.Ok else Outcome.failed(why)
-            }
+        override suspend fun close(): Outcome<Unit, FileNotClosed> =
+            lock
+                .withLock {
+                    if (closed) return@withLock Outcome.Ok
+                    closed = true
+                    opened--
+                    val why = scriptedFailure(FileCall.Close)
+                    if (why == null) Outcome.Ok else Outcome.failed(why)
+                }.named()
     }
 
     private companion object {
         val MINIMUM = 64
+
+        /**
+         * This answer as the narrower one the call names. Every failure the fake makes is one of them (a scripted one is checked when it is
+         * scripted), so a cast that fails is a defect of the fake, and a test that meets it is red.
+         */
+        @Suppress("UNCHECKED_CAST")
+        inline fun <T, reified F : Failure> Outcome<T, Failure>.named(): Outcome<T, F> =
+            fold({ this as Outcome<T, F> }, { Outcome.failed(it as F) })
 
         /** [path]'s segments, with `.` and `..` resolved in the text. */
         fun segments(path: String): List<String> {

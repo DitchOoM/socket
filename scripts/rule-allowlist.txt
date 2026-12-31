@@ -104,7 +104,7 @@ io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/ByteLinkContract.kt|Z:m
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/ByteLinkContract.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
-io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
+io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:message-exception|2|burn-down: one predates the rule; the other refuses a scripted failure that its call cannot answer, a mistake in the test that names it, told in words, not an expected failure
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FakeFileSystem.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/edge/BufferKinds.kt|Z:buffer-hides-memory|1|it hides its memory on purpose: it stands for an application's own wrapper, which a transport must send by reading it
 io-testkit/src/commonMain/kotlin/com/ditchoom/io/testkit/FileContract.kt|Z:buffer-hides-memory|1|it hides its memory on purpose: it stands for an application's own wrapper, which a file must be read into by writing to it

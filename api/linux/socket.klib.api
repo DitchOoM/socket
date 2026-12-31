@@ -4744,7 +4744,7 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
     open fun attached() // com.ditchoom.transport/SocketReads.attached|attached(){}[0]
     open fun closed(com.ditchoom.outcome/End) // com.ditchoom.transport/SocketReads.closed|closed(com.ditchoom.outcome.End){}[0]
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
-    open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/Failure? // com.ditchoom.transport/SocketReads.failureOf|failureOf(kotlin.Throwable){}[0]
+    open fun failureOf(kotlin/Throwable): com.ditchoom.outcome/TransferFailed? // com.ditchoom.transport/SocketReads.failureOf|failureOf(kotlin.Throwable){}[0]
     open fun late(com.ditchoom.io/LateLoop) // com.ditchoom.transport/SocketReads.late|late(com.ditchoom.io.LateLoop){}[0]
     open fun ourEnd(): com.ditchoom.outcome/End // com.ditchoom.transport/SocketReads.ourEnd|ourEnd(){}[0]
     open fun sendsFoundTheEnd(com.ditchoom.outcome/End) // com.ditchoom.transport/SocketReads.sendsFoundTheEnd|sendsFoundTheEnd(com.ditchoom.outcome.End){}[0]

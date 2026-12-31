@@ -13,6 +13,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
@@ -124,6 +125,16 @@ class ReadEndsTruthfullyTests {
 
     // ---- our write learns how the connection ended before a read asks ----
 
+    /** [end] is the peer's reset; where the system does not always name it so ([HostNeed.ResetNamedDuringWrites]), its own word for it will do. */
+    private fun assertThePeersResetDuringAWrite(
+        end: Any,
+        what: String,
+    ) {
+        val mayBeAborted = hostLacks(HostNeed.ResetNamedDuringWrites) != null
+        val aborted = end is End.Lost && end.why == LossKind.DestroyedByOs
+        assertTrue(end is End.PeerReset || (mayBeAborted && aborted), what)
+    }
+
     /** The write is told of the reset first: the read after it tells the reset too, and so does every read after that. */
     @Test
     fun aReadAfterAWriteThatMetThePeersResetReadsAsReset() =
@@ -133,7 +144,7 @@ class ReadEndsTruthfullyTests {
             repeat(2) {
                 val (bytes, end) = readUntilEnd(accepted)
                 assertEquals(0, bytes.size)
-                assertEquals(End.PeerReset::class, end::class, "the write met the reset, and read $it answered $end")
+                assertThePeersResetDuringAWrite(end, "the write met the reset, and read $it answered $end")
             }
         }
 
@@ -146,7 +157,7 @@ class ReadEndsTruthfullyTests {
             writeUntilItFails(accepted)
             val (bytes, end) = readUntilEnd(accepted)
             assertTrue(PAYLOAD.copyOf(bytes.size).contentEquals(bytes), "read ${bytes.toList()}, not a prefix of the payload")
-            assertEquals(End.PeerReset::class, end::class, "the write met the reset, and the read after ${bytes.size} bytes answered $end")
+            assertThePeersResetDuringAWrite(end, "the write met the reset, and the read after ${bytes.size} bytes answered $end")
         }
 
     /** The peer finished and a read said so; a write that fails afterwards says nothing about what was read. */
@@ -176,7 +187,7 @@ class ReadEndsTruthfullyTests {
             val reading = async(start = CoroutineStart.UNDISPATCHED) { readUntilEnd(accepted).second }
             peer.reset()
             val end = inTime("the read of the peer's reset") { reading.await() }
-            assertEquals(End.PeerReset::class, end::class, "the read answered $end")
+            assertThePeersResetDuringAWrite(end, "the read answered $end")
             inTime("the write after the peer's reset") { writing.await() }
         }
 

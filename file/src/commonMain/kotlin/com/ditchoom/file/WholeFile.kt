@@ -11,7 +11,6 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.TooLarge
 
 /**
  * Reads all of the small file at [path], such as a certificate or a key, into one buffer of this file system's memory
@@ -25,14 +24,14 @@ import com.ditchoom.outcome.TooLarge
  * val identity = TlsIdentity.pem(chain, key)
  * ```
  *
- * A file larger than [atMost] is not read: [TooLarge]. One that shrinks or grows meanwhile is read as far as it goes, up to [atMost]. For a
+ * A file larger than [atMost] is not read: [FileFailure.LargerThanAsked]. One that shrinks or grows meanwhile is read as far as it goes, up to [atMost]. For a
  * large file, [read] and [reader] take it in pieces.
  */
 @ExperimentalIoApi
 suspend fun FileSystem.readWhole(
     path: FilePath,
     atMost: ByteCount,
-): Outcome<PlatformBuffer, Failure> =
+): Outcome<PlatformBuffer, WholeFileNotRead> =
     read(path) {
         var expected = size().fold({ it.inWholeBytes }, { return@read Outcome.failed(it) })
         while (expected <= atMost.inWholeBytes) {
@@ -53,8 +52,8 @@ suspend fun FileSystem.readWhole(
                 if (!given) whole.freeNativeMemory()
             }
         }
-        Outcome.failed(TooLarge(expected, atMost.inWholeBytes))
-    }
+        Outcome.failed(FileFailure.LargerThanAsked(expected, atMost.inWholeBytes))
+    }.asWholeFileNotRead()
 
 /** Reads the file from its start into [whole], and answers whether it ended before the room did. */
 private suspend fun ReadScope.readToEnd(whole: PlatformBuffer): Outcome<Boolean, Failure> {

@@ -2465,7 +2465,7 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	protected fun closed (Lcom/ditchoom/outcome/End;)V
 	public final fun counted ()Lcom/ditchoom/transport/LinkCounted;
 	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
-	protected fun failureOf (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
+	protected fun failureOf (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/TransferFailed;
 	protected fun getEndFoundBySends ()Lcom/ditchoom/io/LinkLoss;
 	public final fun getHeldBoundNanos ()J
 	public final fun getLinkWatch ()Lcom/ditchoom/transport/LinkWatch;
