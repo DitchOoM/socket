@@ -198,13 +198,8 @@ private class RowRun(
 ) {
     // AtMark: an echo longer than the room the carrier lends goes out in pieces of one message (the Recorder echoes in pieces)
     private val rig = openRig(row)
-    private val events = ArrayList<Ev>()
-    private var clientClose: ClientClose? = null
     private var serverClosed = false
     private var serverClosedFirst = false
-    private var assembling: Boolean? = null
-    private var assembled = ByteArray(0)
-    private var assembledSize = 0
 
     init {
         rig.above.kindOf = { rig.carrier.receiving }
@@ -212,7 +207,7 @@ private class RowRun(
         rig.above.echoing = { kind -> rig.carrier.sending(kind) }
     }
 
-    private fun isOpen() = !serverClosed && clientClose == null
+    private fun isOpen() = !serverClosed && watch.clientClose == null
 
     fun execute(): Observed {
         val bursts = bursts(row)
@@ -227,7 +222,7 @@ private class RowRun(
                         begun = wait
                         if (bursts[wait].closing) {
                             serverClosed = true
-                            if (clientClose == null) serverClosedFirst = true
+                            if (watch.clientClose == null) serverClosedFirst = true
                         }
                     }
                     feed(step.bytes)
@@ -240,7 +235,7 @@ private class RowRun(
                         aborted = true
                         break
                     }
-                    pauses[wait].tag?.let { events += Ev.Timeout(it) }
+                    pauses[wait].tag?.let { watch.events += Ev.Timeout(it) }
                     wait++
                 }
 
@@ -261,14 +256,14 @@ private class RowRun(
         if (!rig.h.isEnded) rig.h.finish()
         drain()
         rig.h.assertNothingKept()
-        return Observed(events.toList(), clientClose, serverClosedFirst, compressedEchoes, plainEchoes)
+        return Observed(watch.events.toList(), watch.clientClose, serverClosedFirst, watch.compressedEchoes, watch.plainEchoes)
     }
 
     /** `Case.finishWhenDone`: once the client's events are all of what was expected, the fuzzingserver closes. */
     private fun autoClose() {
-        if (!row.autoClose || !isOpen() || events.all { it is Ev.Timeout }) return
+        if (!row.autoClose || !isOpen() || watch.events.all { it is Ev.Timeout }) return
         val close = row.expect.close as? CloseExpect.Required ?: return
-        if (!close.closedByMe || events != row.expect.ok || row.expect.nonStrict.any { events != it }) return
+        if (!close.closedByMe || watch.events != row.expect.ok || row.expect.nonStrict.any { watch.events != it }) return
         serverClosed = true
         serverClosedFirst = true
         val code = close.codes.first()
@@ -328,128 +323,10 @@ private class RowRun(
     private fun drain() {
         rig.h.room(ROOM)
         val written = rig.h.writtenBytes()
-        if (written.remaining() > 0) stream.feed(written.toBytes())
+        if (written.remaining() > 0) watch.feed(written.toBytes())
     }
 
-    private val stream =
-        ClientStream(
-            object : FrameSink {
-                private var opcode = 0
-                private var control = ByteArray(0)
-                private var controlSize = 0
-
-                override fun begin(
-                    opcode: Int,
-                    fin: Boolean,
-                    rsv1: Boolean,
-                    length: Long,
-                ) {
-                    this.opcode = opcode
-                    finLast = fin
-                    if (opcode == 1 || opcode == 2) {
-                        msgRsv1 = rsv1
-                        assembling = opcode == 2
-                        assembledSize = 0
-                        digest = DIGEST_BASIS
-                        digested = 0L
-                    }
-                    controlSize = 0
-                    if (opcode >= 8 && control.size < length) control = ByteArray(length.toInt())
-                }
-
-                override fun payload(
-                    bytes: ByteArray,
-                    offset: Int,
-                    length: Int,
-                ) {
-                    if (opcode >= 8) {
-                        bytes.copyInto(control, controlSize, offset, offset + length)
-                        controlSize += length
-                    } else if (row.bulk != null) {
-                        var h = digest
-                        for (k in offset until offset + length) h = (h xor (bytes[k].toLong() and 0xFF)) * DIGEST_PRIME
-                        digest = h
-                        digested += length
-                    } else {
-                        if (assembledSize + length >
-                            assembled.size
-                        ) {
-                            assembled = assembled.copyOf(maxOf(assembledSize + length, assembled.size * 2))
-                        }
-                        bytes.copyInto(assembled, assembledSize, offset, offset + length)
-                        assembledSize += length
-                    }
-                }
-
-                override fun end() {
-                    when (opcode) {
-                        0, 1, 2 -> {
-                            if (finLast) {
-                                events +=
-                                    if (row.deflate != null) {
-                                        inflatedDigest()
-                                    } else if (row.bulk != null) {
-                                        Ev.Digest(assembling == true, digested, digest)
-                                    } else {
-                                        Ev.Msg(assembling == true, Bytes(assembled.copyOf(assembledSize)))
-                                    }
-                                assembling = null
-                                assembledSize = 0
-                            }
-                        }
-
-                        9 -> {
-                            events += Ev.Ping(Bytes(control.copyOf(controlSize)))
-                        }
-
-                        10 -> {
-                            events += Ev.Pong(Bytes(control.copyOf(controlSize)))
-                        }
-
-                        8 -> {
-                            if (clientClose == null) {
-                                val code =
-                                    if (controlSize >=
-                                        2
-                                    ) {
-                                        (control[0].toInt() and 0xFF shl 8) or (control[1].toInt() and 0xFF)
-                                    } else {
-                                        null
-                                    }
-                                clientClose = ClientClose(code, Bytes(control.copyOfRange(minOf(2, controlSize), controlSize)))
-                            }
-                        }
-                    }
-                }
-            },
-        )
-    private var finLast = false
-    private var msgRsv1 = false
-    private val inflater = context(BufferFactory.managed()) { newInflater() }
-    private var compressedEchoes = 0
-    private var plainEchoes = 0
-
-    /** The echo of a compressed case: inflated (as the server would) if it came with RSV1, and judged by length and hash. */
-    private fun inflatedDigest(): Ev {
-        val binary = assembling == true
-        if (!msgRsv1) {
-            plainEchoes++
-            var h = DIGEST_BASIS
-            for (k in 0 until assembledSize) h = (h xor (assembled[k].toLong() and 0xFF)) * DIGEST_PRIME
-            return Ev.Digest(binary, assembledSize.toLong(), h)
-        }
-        compressedEchoes++
-        val out = Growable(BufferFactory.managed(), 1024, Long.MAX_VALUE)
-        val withTail = assembled.copyOf(assembledSize + 4)
-        byteArrayOf(0, 0, -1, -1).copyInto(withTail, assembledSize)
-        check(inflater.inflate(withTail.buffer(), out) == WsInflater.INFLATED) { "the echo does not inflate" }
-        var h = DIGEST_BASIS
-        for (k in 0 until out.writeAt) h = (h xor (out.buffer[k].toLong() and 0xFF)) * DIGEST_PRIME
-        return Ev.Digest(binary, out.writeAt.toLong(), h)
-    }
-
-    private var digest = DIGEST_BASIS
-    private var digested = 0L
+    private val watch = ClientWatch(row)
 }
 
 /** Autobahn's own pass criteria for one case (`Case.onConnectionLost`), over what the client did. */

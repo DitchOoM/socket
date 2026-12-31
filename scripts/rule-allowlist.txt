@@ -1573,8 +1573,8 @@ websocket/src/commonMain/kotlin/com/ditchoom/websocket/WsClient.kt|Z:nullable|2|
 websocket/src/commonMain/kotlin/com/ditchoom/websocket/WsPieces.kt|Z:bare-exception|2|burn-down: moved with the WebSocket library from its stand-alone repository; predates this tree's rule, not a measured performance exception
 websocket/src/jsMain/kotlin/com/ditchoom/websocket/JsBytes.kt|B|1|burn-down: moved with the WebSocket library from its stand-alone repository; predates this tree's rule, not a measured performance exception
 websocket/src/jsTest/kotlin/com/ditchoom/websocket/EchoBrowserTest.kt|RT|2|real browser page against the hermetic Node server of the Karma config; only the browser task runs it, and it has no clock to hold
-websocket/src/jvmTest/kotlin/com/ditchoom/websocket/AutobahnClientTest.kt|RT|2|real integration: the Autobahn fuzzingserver is a real peer on a real socket, opt-in with -PintegrationTests; there is no clock to hold
-websocket/src/jvmTest/kotlin/com/ditchoom/websocket/AutobahnClientTest.kt|TC|4|real integration: the Autobahn fuzzingserver is a real peer on a real socket, opt-in with -PintegrationTests; there is no clock to hold
+websocket/src/jvmTest/kotlin/com/ditchoom/websocket/AutobahnClientTest.kt|RT|1|real integration: the Autobahn fuzzingserver is a real peer on a real socket, opt-in with -PintegrationTests; there is no clock to hold
+websocket/src/jvmTest/kotlin/com/ditchoom/websocket/AutobahnClientTest.kt|TC|3|real integration: the Autobahn fuzzingserver is a real peer on a real socket, opt-in with -PintegrationTests; there is no clock to hold
 websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsDeflateMicro.kt|TC|3|a measurement, not a check: a timed loop of the deflater
 websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsFrameReadMicro.kt|TC|3|a measurement, not a check: a timed loop of the frame reader
 websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsRetainedMemoryTest.kt|RT|5|measurement: the direct memory a held connection keeps, over real loopback sockets and real closes; no clock to hold

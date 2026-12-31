@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --depth=1 origin "${GITHUB_REF_NAME}"
-          git checkout FETCH_HEAD -- .github/actions .github/workflows
+          git checkout FETCH_HEAD -- .github/actions .github/workflows .github/scripts/tests-ran.sh
           echo "actions restored from ${GITHUB_REF_NAME}; source tree stays at ${{ inputs.ref }}"
 
       # The natives are a PER-RUN artifact from build-linux's `natives` job, and this workflow has no
@@ -150,13 +150,10 @@ jobs:
       - name: Warm the build and prove the filter matches something
         run: |
           set -euo pipefail
+          touch /tmp/warm.start
           ./gradlew ${{ inputs.gradle_task }} --tests "${{ inputs.test_filter }}" --rerun
-          XML=$(find . -path '*/build/test-results/*' -name '*.xml' -newermt '-10 minutes' | head -1)
-          if [ -z "$XML" ]; then
-            echo "::error::No test XML was produced. The filter '${{ inputs.test_filter }}' ran nothing."
-            exit 1
-          fi
-          COUNT=$(grep -ho 'tests="[0-9]*"' "$XML" | head -1 | tr -dc 0-9)
+          # Only what this run wrote for the task itself: the task brings others with it, and their results prove nothing about the filter.
+          COUNT=$(bash .github/scripts/tests-ran.sh "${{ inputs.gradle_task }}" /tmp/warm.start)
           echo "warm run executed ${COUNT} tests"
           if [ "${COUNT:-0}" -eq 0 ]; then
             echo "::error::The filter matched a suite that executed 0 tests. That is a vacuous green."

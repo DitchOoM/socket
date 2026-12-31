@@ -424,6 +424,7 @@ LANES = [
           "perf-evidence-linux-quiche-jvm-{i}"]),
     Lane(r"Lincheck quiche \((?P<leg>.+)\)$", "Linux rig (x64)", "build-linux.yaml", "lincheck-quiche",
          ["test-reports-linux-lincheck-quiche-{i}"], flags=lambda e, m: ""),
+    Lane(r"Autobahn conformance \(WebSocket, JVM\)$", "Linux rig (x64)", artifacts=["test-reports-linux-autobahn", "autobahn-report"]),
     Lane(r"Lincheck \((?P<leg>.+)\)$", "Linux rig (x64)", "build-linux.yaml", "lincheck",
          ["test-reports-linux-lincheck-{i}"], flags=lambda e, m: ""),
     Lane(r"JVM tests \(JDK 21\)$", "Linux rig (x64)", artifacts=["test-reports-linux-jvm-jdk21"],

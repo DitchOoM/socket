@@ -996,6 +996,39 @@ class PeerReboundBeforeOurHandshakeEnded:
         )
 
 
+class PeerServerStayedAtTheAddressWeLeftDuringTheHandshake:
+    """The simulator moved our client before the peer server had finished the handshake, and the server went on sending to
+    the address we had left: we had its first flight (Handshake keys, its CRYPTO) and sent ours, repeatedly, and it
+    reached the server's side from the new address; the server acknowledged none of it, never sent HANDSHAKE_DONE, sent
+    more datagrams of which none arrived (the simulator dropped them at the old binding), and never sent one to a new
+    address. The mirror of peer-rebound-before-our-handshake-ended: RFC 9000 section 9 relies on a stable address during
+    the handshake. A server that answers the new address, or an end of ours with an error, is no match."""
+
+    kind = "peer-stayed-at-the-address-we-left-during-the-handshake"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner, connections = test_evidence.get("runner", {}), test_evidence.get("connections", [])
+        if peer_role != "server" or not runner.get("sim_rebindings") or not runner.get("sim_old_binding_drops"):
+            return NotMatched()
+        if test_evidence.get("peer_new_destinations") or not connections:
+            return NotMatched()
+        for c in connections:
+            wire = c.get("wire", {})
+            unfinished = "handshake_done_rx_ms" not in c and c.get("rx_handshake_acks", 1) == 0 and c.get("rx_handshake_crypto", 0) > 0
+            we_went_on = c.get("tx_after_last_rx", 0) > 0 and c.get("tx_crypto", 0) > 1 and not c["local_closes"] and not c.get("peer_closes")
+            sent_past_us = wire.get("peer_sent_after_last_rx", 0) > 0 and wire.get("peer_delivered_after_last_rx", 1) == 0
+            if not (unfinished and we_went_on and sent_past_us):
+                return NotMatched()
+        c = connections[0]
+        return Matched(
+            f"{c['qlog']}: the server never acknowledged our Handshake packets; after the move it sent "
+            f"{c['wire']['peer_sent_after_last_rx']} more datagrams, none to a new address and none delivered"
+        )
+
+
 class PeerRequestNeverArrived:
     """A connection whose handshake our server confirmed (HANDSHAKE_DONE sent), on which the peer kept sending
     packets, but no request ever arrived: not one stream of the peer's was opened on it, and the simulator lost
@@ -1638,6 +1671,7 @@ SIGNATURES = {
         PeerNoSpareClientIdForNewPath,
         PeerPathValidationExpiredBeforeOurNextMove,
         PeerReboundBeforeOurHandshakeEnded,
+        PeerServerStayedAtTheAddressWeLeftDuringTheHandshake,
         PeerRequestNeverArrived,
         PeerServerDidNotChallengeNewPathFirst,
         PeerChallengeNeverReachedOurOpenConnection,

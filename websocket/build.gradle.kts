@@ -115,6 +115,9 @@ kotlin {
             implementation(project(":testkit"))
             implementation(project(":transport-network"))
             implementation(project(":network-monitor"))
+            // The loopback run of the Autobahn rows dials and listens on real sockets, on every target.
+            implementation(project(":tcp"))
+            implementation(project(":address"))
         }
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
@@ -132,8 +135,6 @@ kotlin {
         }
         // The Autobahn client and other integration runs dial real sockets.
         jvmTest.dependencies {
-            implementation(project(":tcp"))
-            implementation(project(":address"))
             // The compiler itself, to prove that tolerating masking does not compile (MaskingIsNotTolerableTest).
             implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
         }

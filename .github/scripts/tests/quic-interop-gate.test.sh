@@ -2174,7 +2174,7 @@ expired='{"kind":"peer-path-validation-expired-before-our-next-move"}'
 x="$rb/nginx-rebind-port-expired.evidence.json"
 xmut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); c=t["connections"][0]; exec(sys.argv[2]); print(json.dumps(t))' "$x" "$1"; }
 check_kind "nginx, rebind-port: its own 7 s of path validation ended before our probe from the next address, no log line, same reset" "$expired" our-client "$(cat "$x")" Matched
-expect "our-client nginx rebind-port also expects the expired-validation signature" "$(python3 -c 'import json,sys; print([s["kind"] for s in json.load(open(sys.argv[1]))["our-client"]["nginx"]["rebind-port"]["known-failure"]["signature"]["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-no-spare-client-id-for-new-path', 'peer-path-validation-expired-before-our-next-move']"
+expect "our-client nginx rebind-port also expects the expired-validation signature" "$(python3 -c 'import json,sys; print([s["kind"] for s in json.load(open(sys.argv[1]))["our-client"]["nginx"]["rebind-port"]["known-failure"]["signature"]["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-no-spare-client-id-for-new-path', 'peer-path-validation-expired-before-our-next-move', 'peer-stayed-at-the-address-we-left-during-the-handshake']"
 check_kind "a reset before the peer's 7 s are up is not this signature" "$expired" our-client "$(xmut 't["peer_new_destinations"][0]["reset_after_s"]=6.99')" NotMatched
 check_kind "no reset at all is not this signature" "$expired" our-client "$(xmut 'del t["peer_new_destinations"][0]["reset_after_s"]')" NotMatched
 check_kind "evidence without the reset time (the earlier format) proves nothing" "$expired" our-client "$(cat "$rb/nginx-rebind-port.evidence.json")" NotMatched
@@ -2199,6 +2199,20 @@ check_kind "no move by the simulator is not the signature" "$before" our-server 
 check_kind "a close with an error is not the signature" "$before" our-server "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["local_closes"]=[{"space":"transport","code":10}]; print(json.dumps(t))' "$ne")" NotMatched
 check_kind "the signature is about the peer client" "$before" our-client "$(cat "$ne")" NotMatched
 expect "our-server neqo rebind-addr expects the rebound-during-handshake signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-server"]["neqo"]["rebind-addr"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-rebound-before-our-handshake-ended"
+
+stayed='{"kind":"peer-stayed-at-the-address-we-left-during-the-handshake"}'
+ng="$here/fixtures/quic-interop-rebind-nginx/moved-during-the-handshake.evidence.json"
+nmut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); c=t["connections"][0]; exec(sys.argv[2]); print(json.dumps(t))' "$ng" "$1"; }
+check_kind "nginx: we were moved inside the handshake, it went on at the old port" "$stayed" our-client "$(cat "$ng")" Matched
+check_kind "a server that acknowledged our Handshake packets is not the signature" "$stayed" our-client "$(nmut 'c["rx_handshake_acks"]=1')" NotMatched
+check_kind "a handshake the server ended is not the signature" "$stayed" our-client "$(nmut 'c["handshake_done_rx_ms"]=300.0')" NotMatched
+check_kind "a server that followed us is not the signature" "$stayed" our-client "$(nmut 't["peer_new_destinations"]=[{"to":"a"}]')" NotMatched
+check_kind "a datagram of the server that reached us is not the signature" "$stayed" our-client "$(nmut 'c["wire"]["peer_delivered_after_last_rx"]=1')" NotMatched
+check_kind "a server that fell silent is not the signature" "$stayed" our-client "$(nmut 'c["wire"]["peer_sent_after_last_rx"]=0')" NotMatched
+check_kind "a client of ours that sent its flight once is not the signature" "$stayed" our-client "$(nmut 'c["tx_crypto"]=1')" NotMatched
+check_kind "a close of ours is not the signature" "$stayed" our-client "$(nmut 'c["local_closes"]=[{"space":"transport","code":10}]')" NotMatched
+check_kind "no move by the simulator is not the signature" "$stayed" our-client "$(nmut 't["runner"]["sim_rebindings"]=0')" NotMatched
+check_kind "the signature is about the peer server" "$stayed" our-server "$(cat "$ng")" NotMatched
 
 echo "quic-interop-gate: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

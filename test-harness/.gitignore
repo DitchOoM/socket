@@ -2,3 +2,4 @@
 # (generated TLS certs in Phase 2, etc.) they go here.
 tls/certs/
 *.local
+autobahn/reports/

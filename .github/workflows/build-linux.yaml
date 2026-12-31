@@ -568,7 +568,7 @@ jobs:
               --features ffi,boringssl-boring-crate \
               --manifest-path "$QUICHE_DIR/Cargo.toml" || return $?
             local lib
-            lib=$(find "$QUICHE_DIR/target/x86_64-pc-windows-gnu/release" -name "libquiche.a" 2>/dev/null | head -1)
+            lib=$(find "$QUICHE_DIR/target/x86_64-pc-windows-gnu/release" -name "libquiche.a" -print -quit 2>/dev/null)
             [ -n "$lib" ] || { echo "cargo reported success but no libquiche.a under $QUICHE_DIR/target/x86_64-pc-windows-gnu/release"; return 1; }
             link_windows_dll "$lib" "$WIN_DLL" || return $?
             link_windows_dll "$lib" "$WIN_TEST_DLL" -DQJ_ABORT_REPORTER || return $?
@@ -2599,6 +2599,76 @@ jobs:
           status: ${{ job.status }}
           skip-inventory: "false"
 
+  # RFC 6455 and RFC 7692 conformance, cross-checked against the real suite once. The verdicts of the spec are decided in process, on every target, by
+  # the ported Autobahn tables (websocket/src/commonTest/.../conformance). This job runs the real Autobahn|Testsuite fuzzingserver (test-harness/docker-compose.yml,
+  # the image pinned by digest) against :websocket's client on the JVM, all 517 cases, and AutobahnClientTest then judges the suite's own verdict for each case (OK,
+  # NON-STRICT and INFORMATIONAL pass; anything else is red and names the case), asserts the number of cases that ran, and compares each case with the row of the same
+  # id in the ported tables (a case on one side only, or judged differently, is red). The suite's report is kept as the evidence. Full runs only.
+  # Time limit: the run took 11 minutes once, against a fuzzingserver on a remote x64 Linux box (the server, a PyPy 2.7 process, sets most of it); the step gets 25.
+  autobahn:
+    name: "Autobahn conformance (WebSocket, JVM)"
+    needs: natives
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
+    runs-on: ubuntu-24.04
+    # The setup before the test step (checkout, JDK and caches, the image pull, the compile), the step's own limit, the uploads.
+    timeout-minutes: 50
+    env:
+      AUTOBAHN_HOST: "127.0.0.1"
+      AUTOBAHN_PORT: "9001"
+      AUTOBAHN_REPORTS_DIR: ${{ github.workspace }}/test-harness/autobahn/reports
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/linux-quiche-env
+
+      # The reports directory is made here, as this user, because the container (root) writes into it and the test reads it back.
+      - name: Start the Autobahn fuzzingserver
+        run: |
+          mkdir -p test-harness/autobahn/reports
+          chmod 777 test-harness/autobahn/reports
+          bash test-harness/compose-up-retry.sh autobahn
+
+      - name: Autobahn on the JVM
+        id: run
+        timeout-minutes: 25
+        run: >-
+          .github/scripts/gradle-retry.sh :websocket:jvmTest --tests 'com.ditchoom.websocket.AutobahnClientTest'
+          -PintegrationTests -PlinuxTargets=false --no-configuration-cache --rerun ${{ inputs.gradle-args }}
+
+      # A green test that never ran the cases (a filter that matched nothing, a skip) must not pass: the test prints this line when it ran them.
+      - name: The test ran all 517 cases
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: grep -q 'AUTOBAHN ran 517 of 517 cases' websocket/build/test-results/jvmTest/TEST-com.ditchoom.websocket.AutobahnClientTest.xml
+
+      - name: Upload the Autobahn report
+        if: ${{ !cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the verdict
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: autobahn-report
+          path: test-harness/autobahn/reports/clients
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-reports-linux-autobahn
+          path: |
+            websocket/build/reports/tests/
+            websocket/build/test-results/
+            **/hs_err_pid*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Bring down the Autobahn fuzzingserver
+        if: always()
+        run: cd test-harness && docker compose --profile autobahn down -v
+
   # quiche's own Rust tests on the tree with our patches, and the tests our patches add beside the code they change. No Gradle, no native
   # of an earlier job: it clones, patches and builds for itself (a few minutes, with the count of a packet's instructions). What is red is held to an exact list with a reason for each.
   quiche-rust-tests:
@@ -4453,7 +4523,7 @@ jobs:
           # code and a failing kexe still passes the step. This exact mask hid 43/106
           # tests failing on "Test cert not found" in every run since the job split.
           set -o pipefail
-          BIN=$(find . -name test.kexe -type f | head -1)
+          BIN=$(find . -name test.kexe -type f -print -quit)
           if [ -z "$BIN" ]; then echo "::error::no x64 test.kexe downloaded (linkDebugTestLinuxX64 upload)"; exit 1; fi
           if [ ! -d testcerts ]; then echo "::error::testcerts/ missing — linux-x64-test-binary artifact must include quic-quiche/testcerts/"; exit 1; fi
           echo "Running $BIN"
@@ -5354,7 +5424,7 @@ jobs:
             --no-configuration-cache ${{ inputs.gradle-args }}
           # Prove BoringSSL ITSELF is ASAN-instrumented: its compiled archive must reference ASAN
           # interceptors. Zero __asan_ symbols => the CFLAGS never reached the C build, fail loudly.
-          bssl=$(find quic-quiche/fuzz/native/target \( -name 'libcrypto.a' -o -name 'libssl.a' \) | head -1)
+          bssl=$(find quic-quiche/fuzz/native/target \( -name 'libcrypto.a' -o -name 'libssl.a' \) -print -quit)
           if [ -z "$bssl" ]; then echo "::error::no BoringSSL archive found under the fuzz target dir"; exit 1; fi
           echo "Inspecting $bssl"
           if nm "$bssl" 2>/dev/null | grep -q '__asan_'; then

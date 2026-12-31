@@ -382,3 +382,31 @@ services:
       retries: 30        # JVM cold-start
       start_period: 3s
     restart: unless-stopped
+
+  # RFC 6455 / RFC 7692 conformance — the Autobahn|Testsuite fuzzingserver (`wstest -m fuzzingserver`) that :websocket's
+  # AutobahnClientTest drives its client suite against (517 cases). The image is pinned by DIGEST: a moving tag could change the
+  # cases, and the test asserts their count. The image is amd64 only (CPython 2.7 / PyPy 2.7: there is no newer build).
+  #
+  # `profiles`: a plain `docker compose up` (harnessUp, the other lanes) does not start it; name it (`compose-up-retry.sh autobahn`).
+  # The fuzzingserver checks that the port of the Host header is its own, so the host port is the container's port, 9001.
+  # The reports of a run land in ./autobahn/reports (index.json and one JSON file per case), which the test reads and CI keeps.
+  autobahn:
+    profiles: ["autobahn"]
+    image: crossbario/autobahn-testsuite@sha256:519915fb568b04c9383f70a1c405ae3ff44ab9e35835b085239c258b6fac3074
+    platform: linux/amd64
+    networks: [socketnet]
+    volumes:
+      - ./autobahn/fuzzingserver.json:/config/fuzzingserver.json:ro
+      - ./autobahn/reports:/reports
+    ports:
+      - "127.0.0.1:9001:9001"
+    # The PyPy fuzzingserver keeps a case's wire log until the report is written; the compression cases need the headroom.
+    mem_limit: 8g
+    healthcheck:
+      # Any HTTP answer (the server answers a plain GET with 400) proves it serves: curl exits 0 on one and 7 on a refused connection.
+      test: ["CMD-SHELL", "curl -s -o /dev/null -m 2 http://127.0.0.1:9001/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 2s
+    restart: "no"

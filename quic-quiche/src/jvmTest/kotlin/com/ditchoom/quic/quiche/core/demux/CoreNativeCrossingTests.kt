@@ -425,7 +425,8 @@ class CoreNativeCrossingTests {
          * carried them. Each datagram is read out of quiche once. A lend asks quiche's queue its length once, and is the work
          * of a turn that answers its reader, or of a wake after a read found quiche holding one. Whether quiche holds one is asked once a read
          * while a batch is parked, and once a turn. A sender's feed hands quiche each datagram once and stops at the first
-         * refused, once a turn; it reads the room once a turn, and quiche's send queue once a packet written. quiche's
+         * refused, once a turn; it reads the room once a turn and once more when a turn that wrote is over (a room that fell
+         * in the write is seen before it can rise again), and quiche's send queue once a packet written. quiche's
          * statistics are read only by a queue-length read that found its receive queue full, to count what it dropped.
          */
         private fun datagramLaws(
@@ -440,7 +441,7 @@ class CoreNativeCrossingTests {
                 CountLaws.atMost("connDgramRecvQueueLen", n("connDgramRecvQueueLen"), turns + n("hasReadableDgram"), slack),
                 CountLaws.atMost("hasReadableDgram", n("hasReadableDgram"), reads + turns, slack),
                 CountLaws.atMost("connDgramSend", n("connDgramSend"), delivered + turns, slack),
-                CountLaws.atMost("connDgramMaxWritableBytes", n("connDgramMaxWritableBytes"), turns, slack),
+                CountLaws.atMost("connDgramMaxWritableBytes", n("connDgramMaxWritableBytes"), 2 * turns, slack),
                 CountLaws.atMost("connDgramSendQueueLen", n("connDgramSendQueueLen"), n("connSend"), slack),
                 CountLaws.atMost("connStats", n("connStats"), n("connDgramRecvQueueLen"), slack),
             )
