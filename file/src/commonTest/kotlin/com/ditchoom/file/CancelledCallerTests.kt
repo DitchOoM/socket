@@ -8,6 +8,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readEach
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -75,14 +76,14 @@ class CancelledCallerTests {
         override val bufferFactory: BufferFactory get() = BufferPool.io
         override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
 
-        override suspend fun size(): Outcome<ByteCount> = Outcome.ok(1.bytes)
+        override suspend fun size(): Outcome<ByteCount, Failure> = Outcome.ok(1.bytes)
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt> = awaitCancellation()
+        ): Outcome<ReadAt, Failure> = awaitCancellation()
 
-        override suspend fun close(): Outcome<Unit> = Outcome.Ok
+        override suspend fun close(): Outcome<Unit, Failure> = Outcome.Ok
     }
 
     @Test

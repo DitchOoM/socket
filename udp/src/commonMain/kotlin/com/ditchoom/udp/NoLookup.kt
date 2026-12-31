@@ -5,6 +5,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
@@ -16,7 +17,7 @@ import com.ditchoom.transport.TransportFailure
 internal fun withoutLookup(
     host: Host,
     port: Port,
-): Outcome<SocketAddress> =
+): Outcome<SocketAddress, Failure> =
     when (host) {
         is Host.Literal -> Outcome.ok(SocketAddress(host.address, port))
         is Host.Name ->

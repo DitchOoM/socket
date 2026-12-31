@@ -136,7 +136,7 @@ public class CallProgress internal constructor(
 
     /** The call has [outcome], and [status] is its answer's; 0 when none came and no interceptor named one. */
     internal fun answered(
-        outcome: Outcome<*>,
+        outcome: Outcome<*, *>,
         status: Int,
     ) = ends(
         outcome.fold(

@@ -45,7 +45,7 @@ interface WebTransportEngine {
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport>
+    ): Outcome<DialedWebTransport, Failure>
 }
 
 /**
@@ -88,7 +88,7 @@ suspend fun ConnectionScope.connectWebTransport(
     options: WebTransportOptions = WebTransportOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<WebTransportSession> =
+): Outcome<WebTransportSession, Failure> =
     engine.dial(this, url, options, config, onThrow).fold({ dialed -> Outcome.ok(dialed.session) }, { Outcome.failed(it) })
 
 /**
@@ -106,7 +106,7 @@ suspend fun <R> ConnectionScope.connectWebTransport(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R> = engine.dial(this, url, options, config, onThrow).ran(onThrow, block)
+): Outcome<R, Failure> = engine.dial(this, url, options, config, onThrow).ran(onThrow, block)
 
 /** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
 @ExperimentalIoApi
@@ -117,16 +117,16 @@ suspend fun <R> connectWebTransport(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R> = connectionScope(config, onThrow) { connectWebTransport(engine, url, options, config, onThrow, block) }
+): Outcome<R, Failure> = connectionScope(config, onThrow) { connectWebTransport(engine, url, options, config, onThrow, block) }
 
 /**
  * Runs [block] as the dialed session's block: when it ends the session finishes. A block that threw closed nothing: the
  * session is cut, as [onThrow] says, so the peer does not take what is missing for a clean end.
  */
-private suspend fun <R> Outcome<DialedWebTransport>.ran(
+private suspend fun <R> Outcome<DialedWebTransport, Failure>.ran(
     onThrow: OnThrow,
     block: @IoDsl suspend WebTransportSession.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     fold(
         { dialed -> Outcome.ok(toldItsEnd({ dialed.over(it, onThrow) }) { dialed.session.block() }) },
         { Outcome.failed(it) },
@@ -149,7 +149,7 @@ suspend fun ConnectionScope.holds(
     owned: Owned,
     finish: suspend (Duration) -> Unit,
     cut: suspend (Throwable) -> Unit,
-): Outcome<DialedWebTransport> {
+): Outcome<DialedWebTransport, Failure> {
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     CoroutineScope(SupervisorJob() + ownWork).launch {
         val _ = session.awaitEnd()

@@ -39,6 +39,7 @@ import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -155,7 +156,7 @@ class KeptPastItsReadTests {
     @Test
     fun aReaderThatWaitsForTheRestHoldsNoReadBuffer() =
         runTest {
-            val waits: List<suspend () -> Outcome<Int>> =
+            val waits: List<suspend () -> Outcome<Int, Failure>> =
                 listOf(
                     { link.read(atLeast = 2 * CHUNK) { remaining.also { skip() } } },
                     { link.read(OfTwoReads) { it } },

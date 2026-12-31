@@ -9,7 +9,9 @@ import kotlin.test.assertIs
  * stoppable half. Each refusal has a control that compiles, so a refusal is the type's and not a typo's.
  */
 class TcpHalvesDoNotCompileTest {
-    private val prelude = "package probe\nimport com.ditchoom.io.*\nimport com.ditchoom.tcp.*\nimport com.ditchoom.outcome.Outcome\n"
+    private val prelude =
+        "package probe\nimport com.ditchoom.io.*\nimport com.ditchoom.tcp.*\n" +
+            "import com.ditchoom.outcome.Failure\nimport com.ditchoom.outcome.Outcome\n"
 
     private fun compiles(body: String) {
         val r = CompileProbe.compile(prelude + body)
@@ -22,7 +24,7 @@ class TcpHalvesDoNotCompileTest {
 
     @Test
     fun theControlsCompile() {
-        compiles("suspend fun f(c: TcpConnection): Outcome<Unit> = c.closeWrite()\n")
+        compiles("suspend fun f(c: TcpConnection): Outcome<Unit, Failure> = c.closeWrite()\n")
         compiles("suspend fun f(c: TcpConnection) = c.close()\n")
         compiles("fun f(c: TcpConnection) = c.abort()\n")
         compiles("fun f(c: TcpConnection): BidiStream = c\n")

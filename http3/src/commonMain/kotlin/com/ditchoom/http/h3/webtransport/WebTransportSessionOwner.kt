@@ -1,11 +1,15 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.AfterGivingUp
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.tooManyGivenUp
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
@@ -33,7 +37,7 @@ internal suspend fun WebTransportSessionCore.run(
     opened()
     try {
         return coroutineScope {
-            val reader = launch { readCapsules(ConnectStreamReader(connect.receive.seam, pool, config.clock)) }
+            val reader = launch { readCapsules(ConnectStreamReader(connect.receive.seam, pool, config.clock), config) }
             val app = launch { settle(blockEnd(block)) }
             val over = writeUntilEnded(wire)
             reader.cancelAndJoin()
@@ -79,12 +83,20 @@ internal suspend fun WebTransportSessionCore.runApp(
         streams.sweep()
     }
 
-private suspend fun WebTransportSessionCore.readCapsules(reader: ConnectStreamReader) {
+private suspend fun WebTransportSessionCore.readCapsules(
+    reader: ConnectStreamReader,
+    config: TransportConfig,
+) {
     try {
         while (true) {
             when (val read = reader.next()) {
                 ConnectRead.Drain -> drained(DrainBy.PeerSession)
                 is ConnectRead.Over -> {
+                    // What the peer sent before it closed is the app's (draft-17 section 6 cuts what has not arrived): a stream that is here already
+                    // joins the session first. The wait is as long as that for a stream's first bytes, which is what it waits for.
+                    if (read.over.end is End.PeerClosed) {
+                        config.clock.within(PROTOCOL_WAIT, elapsed = { }) { table.placed.awaitThoseHere(table.link, id) }
+                    }
                     settle(read.over)
                     return
                 }

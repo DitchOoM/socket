@@ -93,7 +93,7 @@ internal class ByteVerbsModel(
         link.end()
     }
 
-    private fun <R> com.ditchoom.outcome.Outcome<R>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
+    private fun <R> com.ditchoom.outcome.Outcome<R, Failure>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
 
     /** The block's bytes are the next ones, and new when the last block used none. */
     private fun look(

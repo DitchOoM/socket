@@ -111,7 +111,7 @@ internal class Http2Shared(
 
     /** What callers ask of the lane other than a call's own place: taken at its next flush. */
     private val asks = Channel<Ask>(Channel.UNLIMITED)
-    private val up = CompletableDeferred<Outcome<Unit>>()
+    private val up = CompletableDeferred<Outcome<Unit, Failure>>()
     private val pump = AtomicReference<Job>(Job().also { it.complete() })
     private val machined = AtomicReference<Machined>(Machined.Never)
 
@@ -197,7 +197,7 @@ internal class Http2Shared(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,
         holds: Droppable,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         var last: Failure = End.WeFinished
         pump.store(
             scope.startOwed(holds, pumpOf(dispatcher), Begins.Always, work = {

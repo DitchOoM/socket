@@ -250,7 +250,7 @@ internal suspend fun ConnectionScope.openDatagramLink(
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<DatagramLinkHandle> = openDatagramLinkOn(linkEngine(config.bufferFactory), at, peer, config, onThrow)
+): Outcome<DatagramLinkHandle, Failure> = openDatagramLinkOn(linkEngine(config.bufferFactory), at, peer, config, onThrow)
 
 /**
  * [openDatagramLink] on this owner, then [block] with the link as its receiver. When [block] ends the link ends: gracefully after a
@@ -263,7 +263,7 @@ internal suspend fun <R> ConnectionScope.openDatagramLink(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend DatagramLinkHandle.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return openDatagramLink(
         at,
@@ -280,7 +280,7 @@ internal suspend fun <R> openDatagramLink(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend DatagramLinkHandle.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) { openDatagramLink(at, peer, config, onThrow, block) }
 }
@@ -293,7 +293,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
     config: TransportConfig,
     onThrow: OnThrow,
     slots: DatagramSlots = DatagramSlots.Standard,
-): Outcome<DatagramLinkHandle> {
+): Outcome<DatagramLinkHandle, Failure> {
     // Before anything is opened: no socket, no memory.
     refusal()?.let { return Outcome.failed(it) }
     config.mayBind(at).fold({ }, { return Outcome.failed(it) })

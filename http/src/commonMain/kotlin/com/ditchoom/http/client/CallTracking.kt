@@ -254,7 +254,7 @@ internal class CallMeter(
     fun answered(result: HttpResultOr<*, *>) = ofCall { it.answered(result) }
 
     fun answered(
-        outcome: Outcome<*>,
+        outcome: Outcome<*, *>,
         status: Int,
     ) = ofCall { it.answered(outcome, status) }
 

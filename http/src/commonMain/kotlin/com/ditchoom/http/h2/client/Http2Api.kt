@@ -11,6 +11,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
@@ -31,7 +32,7 @@ public interface Http2Call {
      * (a GOAWAY below this stream, REFUSED_STREAM: safe to send again whatever the method), `End.PeerReset(code)`, `End.Lost`, an
      * `H2Violation`. Every call answers the same response.
      */
-    public suspend fun response(interim: InterimHeads = InterimHeads.Ignore): Outcome<Http2Response>
+    public suspend fun response(interim: InterimHeads = InterimHeads.Ignore): Outcome<Http2Response, Failure>
 
     /** RST_STREAM([code]): BOTH directions end (RFC 9113 sections 5.1 and 6.4). Never suspends; the first end wins. */
     public fun reset(code: H2StreamCode)
@@ -67,7 +68,7 @@ public interface Http2RequestBody : SendStream {
      * answers when the connection took [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in
      * [trailers] is `FieldNotAllowed`.
      */
-    public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure>
 }
 
 /**

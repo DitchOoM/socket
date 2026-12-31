@@ -7,6 +7,7 @@ import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
@@ -25,7 +26,7 @@ public suspend fun <R> RecordingNetwork.connectTcp(
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R> = connectTcp(to, config, onThrow, tls, options, Reach.Through(this), block)
+): Outcome<R, Failure> = connectTcp(to, config, onThrow, tls, options, Reach.Through(this), block)
 
 /** [connectTcp] on this network, held by [owner]. */
 public suspend fun RecordingNetwork.connectTcp(
@@ -35,7 +36,7 @@ public suspend fun RecordingNetwork.connectTcp(
     onThrow: OnThrow = owner.onThrow,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection> = owner.connectTcp(to, config, onThrow, tls, options, Reach.Through(this))
+): Outcome<TcpConnection, Failure> = owner.connectTcp(to, config, onThrow, tls, options, Reach.Through(this))
 
 /** [TcpConnection.connect] on this network. */
 public suspend fun RecordingNetwork.connect(
@@ -43,7 +44,7 @@ public suspend fun RecordingNetwork.connect(
     config: TransportConfig = TransportConfig.Default,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection> = TcpConnection.connect(to, config, tls, options, Reach.Through(this))
+): Outcome<TcpConnection, Failure> = TcpConnection.connect(to, config, tls, options, Reach.Through(this))
 
 /** [TcpConnection.transport] on this network: what an app's client (HTTP, MQTT, WebSocket) is built on to have its connections recorded. */
 public fun RecordingNetwork.transport(
@@ -64,7 +65,7 @@ public suspend fun <R> RecordingNetwork.bindTcp(
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Through(this), block)
+): Outcome<R, Failure> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Through(this), block)
 
 /** [TcpListener.bind] on this network: the connections the server accepts are told to the recording. */
 public suspend fun RecordingNetwork.bind(
@@ -73,4 +74,4 @@ public suspend fun RecordingNetwork.bind(
     backlog: Backlog = Backlog.OsDefault,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener> = TcpListener.bind(at, config, backlog, tls, options, Reach.Through(this))
+): Outcome<TcpListener, Failure> = TcpListener.bind(at, config, backlog, tls, options, Reach.Through(this))

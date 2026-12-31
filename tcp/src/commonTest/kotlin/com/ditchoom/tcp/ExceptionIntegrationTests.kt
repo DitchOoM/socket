@@ -6,6 +6,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
@@ -315,7 +316,7 @@ class ExceptionIntegrationTests {
         val SLOW_TLS_FAILURE = 2.seconds
     }
 
-    private fun describeRead(heard: com.ditchoom.outcome.Outcome<com.ditchoom.buffer.PlatformBuffer>): String {
+    private fun describeRead(heard: com.ditchoom.outcome.Outcome<com.ditchoom.buffer.PlatformBuffer, Failure>): String {
         val result = heard.fold({ it }, { return it.toString() })
         val bytes = result.readByteArray(result.remaining())
         result.freeNativeMemory()

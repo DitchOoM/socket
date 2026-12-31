@@ -14,6 +14,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testshared.pathOf
 import kotlinx.coroutines.test.runTest
@@ -58,7 +59,7 @@ class LentReadPoolTests {
             fake.put(pathOf("/l"), "0123456789".repeat(10_000))
             val memory = CountingMemory()
 
-            suspend fun ReadScope.leaves(): Outcome<Unit> {
+            suspend fun ReadScope.leaves(): Outcome<Unit, Failure> {
                 reader(memory = memory).read { readByte() }.fold({ }, { error("$it") })
                 reader(memory = memory).read(atLeast = 65_537) { readByte() }.fold({ }, { error("$it") })
                 assertTrue(memory.out > 0, "the streams hold what was not read")

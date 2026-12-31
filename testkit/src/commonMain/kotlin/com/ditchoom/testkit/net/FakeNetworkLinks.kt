@@ -14,6 +14,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.ClientRecording
@@ -338,13 +339,13 @@ internal class NetSocket private constructor(
         connected()
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> =
+    override suspend fun closeWrite(): Outcome<Unit, Failure> =
         when (val recorded = recording.load()) {
             Recorded.Off -> halfClose()
             is Recorded.On -> recorded.into.closeWrite { halfClose() }
         }
 
-    private suspend fun halfClose(): Outcome<Unit> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
+    private suspend fun halfClose(): Outcome<Unit, Failure> = super<FakeTcpConnection>.closeWrite().also { wire.leg.load()?.close() }
 
     // The link ends the stream for the peer itself once what was owed has left (see MemoryLink's onClosedGracefully).
     override suspend fun close() {

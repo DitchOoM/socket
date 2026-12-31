@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
@@ -41,7 +42,7 @@ suspend fun TcpListener.Companion.bind(
     backlog: Backlog = Backlog.OsDefault,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener> = bind(at, config, backlog, tls, options, Reach.Os)
+): Outcome<TcpListener, Failure> = bind(at, config, backlog, tls, options, Reach.Os)
 
 /** [bind] with its server from [reach]: the operating system's, or a test's network. */
 @InternalSocketApi
@@ -52,7 +53,7 @@ suspend fun TcpListener.Companion.bind(
     tls: ServerTls,
     options: TcpOptions,
     reach: Reach,
-): Outcome<TcpListener> =
+): Outcome<TcpListener, Failure> =
     bindOn(DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog)
 
 /**
@@ -66,7 +67,7 @@ internal suspend fun bindOn(
     config: TcpConfig,
     reach: Reach,
     backlog: Backlog = Backlog.OsDefault,
-): Outcome<TcpListener> = standalone.bindOn(budget, at, config, reach, backlog, standalone.onThrow)
+): Outcome<TcpListener, Failure> = standalone.bindOn(budget, at, config, reach, backlog, standalone.onThrow)
 
 /** [bindOn] with this owner holding the server: it stops accepting when the owner ends. */
 internal suspend fun ConnectionScope.bindOn(
@@ -76,7 +77,7 @@ internal suspend fun ConnectionScope.bindOn(
     reach: Reach,
     backlog: Backlog,
     onThrow: OnThrow,
-): Outcome<TcpListener> {
+): Outcome<TcpListener, Failure> {
     refusal()?.let { return Outcome.failed(it) }
     config.transport.mayBind(at).fold({ }, { return Outcome.failed(it) })
     val server = config.allocateServer(reach)

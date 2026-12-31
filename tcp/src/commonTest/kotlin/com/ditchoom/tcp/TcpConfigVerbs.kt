@@ -4,6 +4,7 @@ import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.OnThrow
 
@@ -16,7 +17,7 @@ internal suspend fun TcpConnection.Companion.connect(
     to: Dial,
     config: TcpConfig,
     reach: Reach = Reach.Os,
-): Outcome<TcpConnection> = connect(to, config.transport, config.tlsMode, config.options, reach)
+): Outcome<TcpConnection, Failure> = connect(to, config.transport, config.tlsMode, config.options, reach)
 
 internal suspend fun <R> connectTcp(
     to: Dial,
@@ -24,14 +25,14 @@ internal suspend fun <R> connectTcp(
     onThrow: OnThrow = OnThrow.Cut,
     reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R> = connectTcp(to, config.transport, onThrow, config.tlsMode, config.options, reach, block)
+): Outcome<R, Failure> = connectTcp(to, config.transport, onThrow, config.tlsMode, config.options, reach, block)
 
 internal suspend fun TcpListener.Companion.bind(
     at: BindTo,
     config: TcpConfig,
     backlog: Backlog = Backlog.OsDefault,
     reach: Reach = Reach.Os,
-): Outcome<TcpListener> = bind(at, config.transport, backlog, config.serverTlsMode, config.options, reach)
+): Outcome<TcpListener, Failure> = bind(at, config.transport, backlog, config.serverTlsMode, config.options, reach)
 
 internal suspend fun <R> bindTcp(
     at: BindTo,
@@ -40,4 +41,4 @@ internal suspend fun <R> bindTcp(
     onThrow: OnThrow = OnThrow.Cut,
     reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(at, config.transport, backlog, onThrow, config.serverTlsMode, config.options, reach, block)
+): Outcome<R, Failure> = bindTcp(at, config.transport, backlog, onThrow, config.serverTlsMode, config.options, reach, block)

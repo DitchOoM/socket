@@ -64,7 +64,7 @@ class ScopedSocketTests {
         }
     }
 
-    private fun Outcome<*>.ok() = fold({ }, { error("failed: $it") })
+    private fun Outcome<*, *>.ok() = fold({ }, { error("failed: $it") })
 
     @Test
     fun messagesGoThereAndBackUntilThePeerFinishes() =

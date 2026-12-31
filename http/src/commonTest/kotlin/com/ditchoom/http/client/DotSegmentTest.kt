@@ -2,6 +2,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.SyntaxKind
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -16,7 +17,7 @@ import kotlin.test.assertFailsWith
 /** A value given for a segment of the path stays one: `.` and `..` name the directory and the one above it, and no escape changes that (RFC 3986 section 6.2.2.2). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DotSegmentTest {
-    private suspend fun Origin.asks(build: RequestBuilding.() -> Unit): Outcome<String> =
+    private suspend fun Origin.asks(build: RequestBuilding.() -> Unit): Outcome<String, Failure> =
         http.call(Origin.GET) { build() }.read(Bodies.Text)
 
     private fun TestScope.targetOf(build: RequestBuilding.() -> Unit): String {

@@ -34,7 +34,7 @@ val connected = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     }
 }
 connected.fold(
-    { opened -> println(opened) },                                // the block's value: StreamOpen<Outcome<String>>
+    { opened -> println(opened) },                                // the block's value: StreamOpen<Outcome<String, Failure>>
     { why ->
         when (why) {
             is QuicRejected -> println("not opened: ${why.refusal}")

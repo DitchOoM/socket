@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -145,7 +146,7 @@ class UniStreamLifeVirtualTests {
             launch { reset.writeAndFree(bytes(), 1.hours) }
             val resetHere = opened(pair) { server.halves.acceptReceiveOnly() }.receive
             reset.reset(CODE)
-            var last: Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
+            var last: Outcome<ReadBuffer, Failure> = Outcome.failed(End.PeerFinished)
             launch { last = readUntilEnd(resetHere) }
             pair.runUntil { last.isPeerReset() }
 
@@ -304,7 +305,7 @@ class UniStreamLifeVirtualTests {
     }
 
     /** Reads to the stream's end, its FIN or the peer's reset, which it returns. */
-    private suspend fun readUntilEnd(receive: ReceiveHalf): Outcome<ReadBuffer> {
+    private suspend fun readUntilEnd(receive: ReceiveHalf): Outcome<ReadBuffer, Failure> {
         val reads = OwnedReads(receive)
         while (true) {
             val r = reads.read(1.hours)

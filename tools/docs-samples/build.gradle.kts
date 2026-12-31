@@ -47,7 +47,7 @@ apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
 // In KDoc every fence says what it is: one with no language is an error here, because nobody would compile it.
 //
 // How a block is read (the fence's info string, after `kotlin`):
-//   (none)          statements. They run inside `suspend fun sampleL<line>(<given>): Outcome<Unit>`, so `return Outcome.failed(it)` and
+//   (none)          statements. They run inside `suspend fun sampleL<line>(<given>): Outcome<Unit, Failure>`, so `return Outcome.failed(it)` and
 //                   suspend calls work. The wrapper ends in `return Outcome.Ok`.
 //   top             declarations at file level (functions, classes, an object). Also assumed when the first line of code starts one.
 //   given="a: A"    the wrapper's parameters: what the sample takes as already in hand (a socket, a buffer, a host name).
@@ -92,6 +92,7 @@ dependencies {
     implementation(project(":http3"))
     implementation(project(":http-quic"))
     implementation(project(":webtransport"))
+    implementation(project(":websocket"))
     implementation(project(":file"))
     implementation(project(":io"))
     implementation(project(":io-loop"))
@@ -296,7 +297,7 @@ abstract class GenerateDocSamples : DefaultTask() {
                 }
                 if (!top) {
                     val given = attributes["given"].orEmpty()
-                    generated[i] = "suspend fun sampleL${i + 1}($given): Outcome<Unit> {"
+                    generated[i] = "suspend fun sampleL${i + 1}($given): Outcome<Unit, Failure> {"
                     generated[end] = "return Outcome.Ok }"
                 }
                 blocks++

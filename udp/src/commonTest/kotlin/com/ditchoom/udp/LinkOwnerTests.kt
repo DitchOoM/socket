@@ -78,9 +78,9 @@ class LinkOwnerTests {
         onThrow: OnThrow = this.onThrow,
     ): com.ditchoom.udp.DatagramLinkHandle = assertNotNull(okOf(openDatagramLinkOn(engine, local(n), LinkPeer.Any, config, onThrow)))
 
-    private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
+    private fun <T> okOf(outcome: Outcome<T, Failure>): T? = outcome.fold({ it }, { null })
 
-    private fun failureOf(outcome: Outcome<*>): Failure = outcome.fold({ error("expected a failure, got $it") }, { it })
+    private fun failureOf(outcome: Outcome<*, *>): Failure = outcome.fold({ error("expected a failure, got $it") }, { it })
 
     @Test
     fun anOwnerThatEndsSeveralLinksEndsEachAndSaysWhatEachLeftQueuedPerPeer() =

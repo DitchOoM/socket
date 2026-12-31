@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.Shutdown
 
@@ -11,7 +12,7 @@ import com.ditchoom.transport.Shutdown
 internal suspend fun <R> Http3Connection.withSession(
     request: WebTransportRequest,
     block: suspend Http3WebTransportSession.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     connectWebTransport(request).fold(
         { session ->
             try {

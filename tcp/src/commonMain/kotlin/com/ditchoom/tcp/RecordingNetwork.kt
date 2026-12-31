@@ -10,6 +10,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ConnectionInvalid
@@ -192,7 +193,7 @@ public class ClientRecording internal constructor(
     }
 
     /** Runs [close] (the socket's own half close) and tells the FIN when it succeeded. */
-    public suspend fun closeWrite(close: suspend () -> Outcome<Unit>): Outcome<Unit> {
+    public suspend fun closeWrite(close: suspend () -> Outcome<Unit, Failure>): Outcome<Unit, Failure> {
         val answer = close()
         answer.fold({ lane.tell(TcpWire.FIN) }, { })
         return answer
@@ -215,7 +216,7 @@ private class RecordedClient(
 ) : TcpClientConnection by socket {
     override suspend fun open(to: Dial) = recording.open(socket, to) { socket.open(to) }
 
-    override suspend fun closeWrite(): Outcome<Unit> = recording.closeWrite { socket.closeWrite() }
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = recording.closeWrite { socket.closeWrite() }
 }
 
 /**

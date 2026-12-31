@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -332,7 +333,7 @@ class LoopCallbackTests {
         }
 
     private fun queued(
-        outcome: Outcome<Unit>,
+        outcome: Outcome<Unit, Failure>,
         what: String,
     ) = outcome.fold({}, { error("$what was not queued: $it") })
 

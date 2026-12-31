@@ -5,6 +5,7 @@ package com.ditchoom.http.h2.client
 import com.ditchoom.http.Origin
 import com.ditchoom.io.testkit.OpenCase
 import com.ditchoom.io.testkit.cancelledAtEveryStep
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -56,11 +57,11 @@ class ConnectCancelledTest {
                             delay(3.milliseconds)
                             if (net.waiting > 0) links += net.open()
                         }.let { }
-                    object : OpenCase<Outcome<Http2Connection>> {
+                    object : OpenCase<Outcome<Http2Connection, Failure>> {
                         override suspend fun open() =
                             owner.connectHttp2(net, Origin.Http("a.test"), Http2Options.Default.withDispatcher(on))
 
-                        override suspend fun close(opened: Outcome<Http2Connection>) =
+                        override suspend fun close(opened: Outcome<Http2Connection, Failure>) =
                             opened.fold({ it.close(Shutdown.Immediate).let { } }, { })
 
                         override fun leftOpen() = List(net.waiting) { "a dial" } + links.filter { !it.isEnded }.map { "a connection" }

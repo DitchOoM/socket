@@ -627,7 +627,7 @@ final class com.ditchoom.outcome/TooLarge : com.ditchoom.outcome/Failure { // co
     final fun toString(): kotlin/String // com.ditchoom.outcome/TooLarge.toString|toString(){}[0]
 }
 
-final value class <#A: out kotlin/Any?> com.ditchoom.outcome/Outcome { // com.ditchoom.outcome/Outcome|null[0]
+final value class <#A: out kotlin/Any?, #B: out com.ditchoom.outcome/Failure> com.ditchoom.outcome/Outcome { // com.ditchoom.outcome/Outcome|null[0]
     constructor <init>(kotlin/Any?) // com.ditchoom.outcome/Outcome.<init>|<init>(kotlin.Any?){}[0]
 
     final val held // com.ditchoom.outcome/Outcome.held|{}held[0]
@@ -636,7 +636,7 @@ final value class <#A: out kotlin/Any?> com.ditchoom.outcome/Outcome { // com.di
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Outcome.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Outcome.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/Outcome.toString|toString(){}[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.outcome/Failure, #A1>): #A1 // com.ditchoom.outcome/Outcome.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<#B, #A1>): #A1 // com.ditchoom.outcome/Outcome.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<1:1,0:0>){0§<kotlin.Any?>}[0]
 
     final class Kept { // com.ditchoom.outcome/Outcome.Kept|null[0]
         constructor <init>(kotlin/Any?) // com.ditchoom.outcome/Outcome.Kept.<init>|<init>(kotlin.Any?){}[0]
@@ -647,10 +647,10 @@ final value class <#A: out kotlin/Any?> com.ditchoom.outcome/Outcome { // com.di
 
     final object Companion { // com.ditchoom.outcome/Outcome.Companion|null[0]
         final val Ok // com.ditchoom.outcome/Outcome.Companion.Ok|{}Ok[0]
-            final fun <get-Ok>(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.outcome/Outcome.Companion.Ok.<get-Ok>|<get-Ok>(){}[0]
+            final fun <get-Ok>(): com.ditchoom.outcome/Outcome<kotlin/Unit, kotlin/Nothing> // com.ditchoom.outcome/Outcome.Companion.Ok.<get-Ok>|<get-Ok>(){}[0]
 
-        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.outcome/Outcome<#A2> // com.ditchoom.outcome/Outcome.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
-        final fun failed(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Outcome<kotlin/Nothing> // com.ditchoom.outcome/Outcome.Companion.failed|failed(com.ditchoom.outcome.Failure){}[0]
+        final fun <#A2: com.ditchoom.outcome/Failure> failed(#A2): com.ditchoom.outcome/Outcome<kotlin/Nothing, #A2> // com.ditchoom.outcome/Outcome.Companion.failed|failed(0:0){0§<com.ditchoom.outcome.Failure>}[0]
+        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.outcome/Outcome<#A2, kotlin/Nothing> // com.ditchoom.outcome/Outcome.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
     }
 }
 
@@ -813,5 +813,5 @@ final fun (com.ditchoom.outcome/End.Violated).com.ditchoom.outcome/render(): kot
 final fun (com.ditchoom.outcome/EndCode).com.ditchoom.outcome/describe(): kotlin/String // com.ditchoom.outcome/describe|describe@com.ditchoom.outcome.EndCode(){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.outcome/releaseEvidence() // com.ditchoom.outcome/releaseEvidence|releaseEvidence@com.ditchoom.outcome.Failure(){}[0]
 final fun (kotlin/Throwable).com.ditchoom.outcome/failureFacts(): com.ditchoom.outcome/FactsOf // com.ditchoom.outcome/failureFacts|failureFacts@kotlin.Throwable(){}[0]
-final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.outcome/Outcome<#B>).com.ditchoom.outcome/getOrElse(kotlin/Function1<com.ditchoom.outcome/Failure, #A>): #A // com.ditchoom.outcome/getOrElse|getOrElse@com.ditchoom.outcome.Outcome<0:1>(kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
-final inline fun <#A: kotlin/Any?> (com.ditchoom.outcome/Outcome<#A>).com.ditchoom.outcome/orReturn(kotlin/Function1<com.ditchoom.outcome/Failure, kotlin/Nothing>): #A // com.ditchoom.outcome/orReturn|orReturn@com.ditchoom.outcome.Outcome<0:0>(kotlin.Function1<com.ditchoom.outcome.Failure,kotlin.Nothing>){0§<kotlin.Any?>}[0]
+final inline fun <#A: kotlin/Any?, #B: #A, #C: com.ditchoom.outcome/Failure> (com.ditchoom.outcome/Outcome<#B, #C>).com.ditchoom.outcome/getOrElse(kotlin/Function1<#C, #A>): #A // com.ditchoom.outcome/getOrElse|getOrElse@com.ditchoom.outcome.Outcome<0:1,0:2>(kotlin.Function1<0:2,0:0>){0§<kotlin.Any?>;1§<0:0>;2§<com.ditchoom.outcome.Failure>}[0]
+final inline fun <#A: kotlin/Any?, #B: com.ditchoom.outcome/Failure> (com.ditchoom.outcome/Outcome<#A, #B>).com.ditchoom.outcome/orReturn(kotlin/Function1<#B, kotlin/Nothing>): #A // com.ditchoom.outcome/orReturn|orReturn@com.ditchoom.outcome.Outcome<0:0,0:1>(kotlin.Function1<0:1,kotlin.Nothing>){0§<kotlin.Any?>;1§<com.ditchoom.outcome.Failure>}[0]

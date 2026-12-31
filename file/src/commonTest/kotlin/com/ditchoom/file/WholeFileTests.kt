@@ -80,7 +80,7 @@ class WholeFileTests {
             val untold =
                 FileSystem(
                     object : FileEngine by fake {
-                        override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
+                        override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
                             fake.openRead(path).fold({ Outcome.ok(Untold(it)) }, { Outcome.failed(it) })
                     },
                 )
@@ -96,6 +96,6 @@ class WholeFileTests {
     private class Untold(
         private val real: ReadScope,
     ) : ReadScope by real {
-        override suspend fun size(): Outcome<ByteCount> = Outcome.ok(ByteCount.ZERO)
+        override suspend fun size(): Outcome<ByteCount, Failure> = Outcome.ok(ByteCount.ZERO)
     }
 }

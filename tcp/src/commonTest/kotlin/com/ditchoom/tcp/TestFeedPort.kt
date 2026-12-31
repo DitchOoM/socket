@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.Runnable
 
@@ -24,7 +25,7 @@ internal class TestFeedPort(
     /** What the feed wrote as a big reply: the queued bytes' size (or -1 for none) and the caller's own buffer. */
     val writes = ArrayList<Pair<Int, ReadBuffer>>()
 
-    var onWrite: suspend (PlatformBuffer?, ReadBuffer) -> Outcome<Unit> = { _, _ -> Outcome.Ok }
+    var onWrite: suspend (PlatformBuffer?, ReadBuffer) -> Outcome<Unit, Failure> = { _, _ -> Outcome.Ok }
 
     override fun resumeReading() = resumed()
 
@@ -44,7 +45,7 @@ internal class TestFeedPort(
     override suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         writes += (queued?.remaining() ?: -1) to bytes
         return onWrite(queued, bytes)
     }

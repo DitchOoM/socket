@@ -82,6 +82,9 @@ internal class WebTransportSessions(
     /** The connection the sessions' streams are opened on. */
     val link: QuicLink,
 ) {
+    /** Which of the peer's streams may still turn out to be a session's. */
+    val placed = PeerStreamsPlaced()
+
     private val table = AtomicReference(Table(Taking.Sessions, emptyMap()))
     private val changed = AtomicReference(CompletableDeferred<Unit>())
     private val finishing = AtomicInt(0)

@@ -5,6 +5,7 @@
 package com.ditchoom.io.testkit
 
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -55,7 +56,7 @@ public fun World.calls(
     on: CoroutineDispatcher,
     whenever: () -> Boolean = { true },
     cancelledBy: CancelledBy = CancelledBy.Nobody,
-    call: suspend () -> Outcome<Any>,
+    call: suspend () -> Outcome<Any, Failure>,
 ): Awaited {
     val calling = Calling()
     val awaited = awaits(what, began = { calling.job !== Calling.NotStarted })

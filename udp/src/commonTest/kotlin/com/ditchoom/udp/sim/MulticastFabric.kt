@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -214,7 +215,7 @@ class MulticastFabric(
             if (inbound.trySend(datagram).isFailure) datagram.payload.freeNativeMemory()
         }
 
-        override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit> {
+        override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit, Failure> {
             if (!isOpen) {
                 return Outcome.failed(MulticastRefused.ChannelClosed(MulticastOperation.JoinGroup))
             }
@@ -222,19 +223,19 @@ class MulticastFabric(
             return if (joined.add(key)) Outcome.Ok else Outcome.failed(MulticastRefused.Membership.AlreadyJoined(membership))
         }
 
-        override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit> {
+        override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit, Failure> {
             val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
             return if (joined.remove(key)) Outcome.Ok else Outcome.failed(MulticastRefused.Membership.NotJoined(membership))
         }
 
-        override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> = Outcome.Ok
+        override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit, Failure> = Outcome.Ok
 
-        override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> {
+        override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit, Failure> {
             this.loopback = loopback
             return Outcome.Ok
         }
 
-        override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit> {
+        override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit, Failure> {
             outboundInterface = networkInterface
             return Outcome.Ok
         }

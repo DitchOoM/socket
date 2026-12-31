@@ -30,6 +30,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
@@ -445,7 +446,7 @@ internal class LinuxTcpConnection(
         ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer, Failure> = translateRead { readRaw(deadline) }
 
     internal suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 
@@ -848,7 +849,7 @@ internal class LinuxTcpConnection(
     private val ourDirection = OurDirection()
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
-    override suspend fun closeWrite(): Outcome<Unit> =
+    override suspend fun closeWrite(): Outcome<Unit, Failure> =
         endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             // A close that came while this waited ended the write it waited for: that is no end after every byte.
             if (!descriptor.isOpen) throw TransportException(ClosedFault.Closed)

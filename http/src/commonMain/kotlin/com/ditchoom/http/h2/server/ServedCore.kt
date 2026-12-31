@@ -157,7 +157,7 @@ internal class ServedCore(
      * Puts this connection on [owner] and runs it until its link ends: how it ended, or `ScopeEnded` when the owner began to end first, and
      * then nothing of it ran. One step, because the owner's end waits for what only the run tells: a connection with a place is always run.
      */
-    suspend fun serveOn(owner: ConnectionScope): Outcome<ServedConnection> {
+    suspend fun serveOn(owner: ConnectionScope): Outcome<ServedConnection, Failure> {
         val place = owner.admit(this) ?: return Outcome.failed(owner.refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
         placed.heldBy(owner, place)
         return Outcome.ok(serve())

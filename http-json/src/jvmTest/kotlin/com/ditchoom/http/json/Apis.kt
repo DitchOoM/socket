@@ -16,6 +16,7 @@ import com.ditchoom.http.api.UnprocessableContent
 import com.ditchoom.http.api.WithHead
 import com.ditchoom.http.client.CallTracking
 import com.ditchoom.http.client.HttpResponse
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.serialization.Serializable
 
@@ -35,23 +36,23 @@ interface ItemApi {
     @Get("items/{id}")
     suspend fun item(
         @Path id: Long,
-    ): Outcome<Item>
+    ): Outcome<Item, Failure>
 
     @Get("search")
     suspend fun search(
         @Query("q") text: String,
         @Query tag: List<String>,
         @Header("x-trace") trace: String,
-    ): Outcome<String>
+    ): Outcome<String, Failure>
 
     @Post("items")
     @StaticHeader("accept", "application/json")
     suspend fun create(
         @Body item: NewItem,
-    ): Outcome<Item>
+    ): Outcome<Item, Failure>
 
     @Get("ping")
-    suspend fun ping(): Outcome<Unit>
+    suspend fun ping(): Outcome<Unit, Failure>
 
     /** What the allocation gate measures: the block a 2xx is lent to, and nothing read. */
     @Get("lent")

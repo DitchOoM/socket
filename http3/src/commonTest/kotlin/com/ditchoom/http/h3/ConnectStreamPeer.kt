@@ -18,6 +18,7 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
@@ -134,7 +135,7 @@ internal class ConnectStreamPeer :
     override val readPolicy: Deadline = Deadline.UntilClosed
     override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
         reads++
         // A read that waits for nothing takes what the peer already did, else its deadline passes at once, as the core's.
         val step =

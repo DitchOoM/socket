@@ -33,6 +33,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.EngineApi
@@ -76,7 +77,7 @@ public suspend fun ConnectionScope.serveHttp2(
     transport: Transport,
     options: Http2ServerOptions = Http2ServerOptions.Default,
     onRequest: suspend Http2ServerExchange.() -> Responded,
-): Outcome<ServedConnection> {
+): Outcome<ServedConnection, Failure> {
     refusal()?.let { return Outcome.failed(it) }
     return ServedCore(transport, options, onRequest, onThrow).serveOn(this)
 }
@@ -94,7 +95,7 @@ public suspend fun ConnectionScope.bindHttp2(
     options: Http2ServerOptions = Http2ServerOptions.Default,
     config: TransportConfig = this.config,
     onRequest: suspend Http2ServerExchange.() -> Responded,
-): Outcome<Http2Server> {
+): Outcome<Http2Server, Failure> {
     refusal()?.let { return Outcome.failed(it) }
     val tls =
         when (security) {
@@ -164,7 +165,7 @@ internal class ServerExchangeHandle(
         return lane.responded.await()
     }
 
-    override suspend fun interim(head: ResponseHead): Outcome<Unit> {
+    override suspend fun interim(head: ResponseHead): Outcome<Unit, Failure> {
         // 100 Continue is the connection's own (sent when the content is first read).
         if (head.status == com.ditchoom.http.Status.Continue) return Outcome.failed(com.ditchoom.http.StatusNotAllowedHere(head.status))
         return lane.interim(head)

@@ -90,7 +90,7 @@ class InputWithoutContentTests {
         override val readPolicy: Deadline = Deadline.UntilClosed
         override val writePolicy: Deadline = Deadline.UntilClosed
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
             if (given > enough) throw AssertionError("$given bytes were read, and the reader neither stopped nor let anybody else run")
             // As the core answers a read whose wait is over: at once, with its wait passed, when the next piece is later than that.
             if (each > deadline) withTimeout(deadline) { awaitCancellation() }
@@ -655,7 +655,7 @@ class InputWithoutContentTests {
         override val readPolicy: Deadline = Deadline.UntilClosed
         override val writePolicy: Deadline = Deadline.UntilClosed
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
             if (first.isNotEmpty()) return H3Wire.chunk(first).also { first = emptyList() }
             return Outcome.ok(filler.slice())
         }

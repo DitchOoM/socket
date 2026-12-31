@@ -26,7 +26,7 @@ connections and leaves the existing ones running; the owner's `shutdown(how)` en
 `serve(group, onDrain)` picks another owner per connection (by default the one that bound the server; `owner.group(onThrow = ...)` makes a group with another `OnThrow`, which then rules a handler's throw), and what a drain runs before the end. A throw out of `onDrain` is told to the observer as `ScopeDrainThrew` and changes nothing else: the connection's goodbye follows either way.
 
 ```kotlin
-suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
+suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit, Failure> {
     val backlog =
         when (val made = Backlog.AtMost.of(128)) {
             is Backlog.AtMost.Made.Ok -> made.backlog

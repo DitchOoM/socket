@@ -206,7 +206,7 @@ private class MessageChannelStream<K, C : StreamCode>(
 
     // As every byte stream's closeWrite: what is queued leaves before our direction ends.
     @OptIn(InternalIoApi::class)
-    override suspend fun closeWrite(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit, Failure> {
         val owed = scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(owed)
         return channel.closeWrite()

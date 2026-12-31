@@ -19,6 +19,7 @@ import com.ditchoom.http.server.HttpServer
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.ownWork
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -91,7 +92,7 @@ public suspend fun ConnectionScope.bindHttp3(
     config: TransportConfig = this.config,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
-): Outcome<Http3Server> =
+): Outcome<Http3Server, Failure> =
     bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(options.transport()), config = config.underHttp3())
         .fold({ listener ->
             Outcome.ok(
@@ -113,7 +114,7 @@ public suspend fun ConnectionScope.bindHttp3(
     config: TransportConfig = this.config,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
-): Outcome<Http3Server> =
+): Outcome<Http3Server, Failure> =
     certificate.withIdentity { identity ->
         bindHttp3(engine, QuicTlsConfig.of(identity), at, quicOptions, options, config, onWebTransport, onRequest)
     }
@@ -131,7 +132,7 @@ public suspend fun <R> ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     bindHttp3(
         engine,
         tls,
@@ -144,7 +145,7 @@ public suspend fun <R> ConnectionScope.bindHttp3(
     ).running(block)
 
 /** [block] on the server this answers, which stops accepting when it ends; the bind's failure is the answer when there is no server. */
-private suspend fun <R> Outcome<Http3Server>.running(block: suspend Http3Server.() -> R): Outcome<R> =
+private suspend fun <R> Outcome<Http3Server, Failure>.running(block: suspend Http3Server.() -> R): Outcome<R, Failure> =
     fold(
         { server ->
             try {
@@ -169,7 +170,7 @@ public suspend fun <R> ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     // The private key goes to the TLS stack in memory: it is never in a file.
     bindHttp3(engine, certificate, at, quicOptions, options, config, onWebTransport, onRequest)
         .running(block)
@@ -187,7 +188,7 @@ public suspend fun <R> bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     connectionScope(config) {
         bindHttp3(engine, tls, at, quicOptions, options, config, onWebTransport, onRequest, block)
     }
@@ -205,7 +206,7 @@ public suspend fun <R> bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Responded,
     block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     connectionScope(config) {
         bindHttp3(
             engine,

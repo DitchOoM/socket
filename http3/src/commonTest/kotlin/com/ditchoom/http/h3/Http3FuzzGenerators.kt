@@ -14,6 +14,7 @@ import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testshared.FixtureBuffers
 import kotlin.random.Random
@@ -354,7 +355,7 @@ object Http3FuzzGenerators {
         override val readPolicy: Deadline = Deadline.Within(5.seconds)
         override val writePolicy: Deadline = Deadline.Within(5.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
             if (delivered) return Outcome.failed(End.PeerFinished)
             delivered = true
             return Outcome.ok(source)

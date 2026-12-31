@@ -8,6 +8,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.FakeFileSystem
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Retry
@@ -33,7 +34,7 @@ class AppendIsNotRepeatedTests {
         override suspend fun openAppend(
             path: FilePath,
             create: Create,
-        ): Outcome<AppendScope> = disk.openAppend(path, create).fold({ Outcome.ok(Torn(it)) }, { Outcome.failed(it) })
+        ): Outcome<AppendScope, Failure> = disk.openAppend(path, create).fold({ Outcome.ok(Torn(it)) }, { Outcome.failed(it) })
 
         private inner class Torn(
             private val file: AppendScope,
@@ -41,7 +42,7 @@ class AppendIsNotRepeatedTests {
             override suspend fun append(
                 from: ReadBuffer,
                 durability: Durability,
-            ): Outcome<FilePosition> {
+            ): Outcome<FilePosition, Failure> {
                 appends++
                 return file.append(part.toReadBuffer(), durability).fold(
                     { Outcome.failed(appendFailure(it, part.length.bytes, FileFailure.Busy)) },

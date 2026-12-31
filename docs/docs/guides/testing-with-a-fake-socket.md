@@ -17,7 +17,7 @@ dependencies {
 The code under test takes a `TcpConnection`:
 
 ```kotlin
-suspend fun greet(socket: TcpConnection, name: String): Outcome<String> =
+suspend fun greet(socket: TcpConnection, name: String): Outcome<String, Failure> =
     socket.write { writeText("hello $name\n") }
         .fold({ socket.read { readString() } }, { Outcome.failed(it) })
 ```
@@ -302,7 +302,7 @@ import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
 
 /** The app: it takes where its sockets come from, so a test can give it another network. */
-suspend fun subscribe(connect: suspend (Dial) -> Outcome<TcpConnection>): String {
+suspend fun subscribe(connect: suspend (Dial) -> Outcome<TcpConnection, Failure>): String {
     val socket = connect(Dial("ticker.example.com", 7000)).fold({ it }, { error("not connected: $it") })
     socket.write { writeText("SUB\n") }.fold({ }, { error("not sent: $it") })
     var heard = ""

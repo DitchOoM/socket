@@ -22,6 +22,7 @@ import com.ditchoom.io.message.receive
 import com.ditchoom.io.message.send
 import com.ditchoom.io.message.sendPieces
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
@@ -122,7 +123,7 @@ class MessageAllocationTest {
         @InternalIoApi
         override val scopedMessageSends: MessageSends<Unit> = Sink()
 
-        override suspend fun closeWrite(): Outcome<Unit> = Outcome.Ok
+        override suspend fun closeWrite(): Outcome<Unit, Failure> = Outcome.Ok
 
         override fun reset(code: NoCode) = Unit
     }

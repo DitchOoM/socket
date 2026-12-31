@@ -22,7 +22,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
-import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.webtransport.interop.InteropAsk
@@ -48,13 +47,23 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Our browser client ([connectWebTransport] with [BrowserWebTransport]) in a real Chrome against our own HTTP/3 server
+ * Our browser client ([connectWebTransport] with [BrowserWebTransport]) in a real Chrome or Safari against our own HTTP/3 server
  * (`BrowserInteropServerMain` of `:http3`), which `scripts/browser-interop.sh` starts first. The server's port and the hash of the certificate it
- * minted are compiled in ([BrowserInteropConfig]). Chrome takes that certificate for its hash alone: no flag tells it to ignore certificates.
+ * minted are compiled in ([BrowserInteropConfig]). The browser takes that certificate for its hash alone: no flag tells it to ignore certificates.
+ * Where two browsers differ on purpose, [InteropBrowser] says what each does.
  *
  * What the server does with a session is what its path asks: [InteropAsk]. The same tests run as JS and as Wasm.
  */
 class BrowserWebTransportInteropTest {
+    /** The script reads the line to know that the run was in the browser it asked for. */
+    @Test
+    fun theBrowserHasWebTransport() {
+        println("the browser is ${InteropBrowser.ofThisPage()}: ${pageUserAgent()}")
+        println("the page: ${pageFacts()}")
+        assertTrue(pageIsSecure(), "the page is no secure context, and only there has it WebTransport")
+        assertTrue(pageHasWebTransport(), "this browser has no WebTransport: ${pageUserAgent()}")
+    }
+
     @Test
     fun aBidirectionalStreamEchoes() =
         inThePage {
@@ -154,8 +163,8 @@ class BrowserWebTransportInteropTest {
         }
 
     /**
-     * W3C WebTransport errors the writable with the code of the server's STOP_SENDING. Chrome may tell none: when the stream's pipe closes before
-     * the notification is there, it drops the code.
+     * W3C WebTransport errors the readable with the code of the server's RESET_STREAM and the writable with that of its STOP_SENDING.
+     * [InteropBrowser.toldOf] is what this browser may make of it.
      */
     @Test
     fun aStreamTheServerResetsEndsAsAReset() =
@@ -171,7 +180,10 @@ class BrowserWebTransportInteropTest {
             }
         }
 
-    /** The write before the reset may be dropped with it, so only the end is certain. */
+    /**
+     * A reset overtakes what the stream still has to deliver, the header that names its session too, and then no session hears of the stream (the
+     * draft's section 4.4). So the page resets once the server reads it. How much of the write the server has is not certain, only the end is.
+     */
     @Test
     fun theServerIsToldTheCodeOfThePagesReset() =
         inThePage {
@@ -180,6 +192,7 @@ class BrowserWebTransportInteropTest {
                 session(InteropAsk.TakeOne(name)) {
                     val stream = openedUni()
                     stream.writePattern(8)
+                    assertEquals(InteropAsk.READING, onTheFirstUni { text() })
                     stream.reset(code)
                     assertToldReset(code, told(name))
                 }
@@ -198,13 +211,13 @@ class BrowserWebTransportInteropTest {
             }
         }
 
-    /** A Chrome with the older constructor of `WebTransportError` has one byte for the code: a larger one arrives as 255, never as 0. */
+    /** [InteropBrowser.sentFor] is what this browser may send for the page's code. */
     private fun assertToldReset(
         code: WebTransportAppErrorCode,
         told: String,
     ) {
         println("the page's ${code.end} is the server's $told")
-        val mayBe = setOf(code, WebTransportAppErrorCode(minOf(code.value, 255u)))
+        val mayBe = InteropBrowser.ofThisPage().sentFor(code)
         assertTrue(mayBe.any { told.endsWith("${End.PeerReset(it.end)}") }, "of ${code.end}: $told")
     }
 
@@ -215,6 +228,21 @@ class BrowserWebTransportInteropTest {
     @Test
     fun everyByteThePageFinishedArrivesBeforeItsBlockEnds() =
         thePageWritesFinishesAndEnds(End.PeerClosed(WebTransportAppErrorCode.None.end, PeerReason.of(""))) { }
+
+    /** The way that loses nothing in any browser: the page closes once the server says that it has everything. */
+    @Test
+    fun everyByteThePageFinishedArrivesWhenThePageWaitsForTheServersAnswer() =
+        inThePage {
+            for (size in SIZES) {
+                val name = newName()
+                session(InteropAsk.TakeOne(name)) {
+                    val stream = openedUni()
+                    stream.writePattern(size)
+                    stream.closeWrite().fold({ }, { fail("the finish of $size bytes failed: $it") })
+                    assertEquals(heardWhole(size), told(name))
+                }
+            }
+        }
 
     /** [last] is the last thing the session's block does, with the finish still under way: nobody waited for the page to say that the server has it. */
     private fun thePageWritesFinishesAndEnds(
@@ -233,7 +261,27 @@ class BrowserWebTransportInteropTest {
                     last()
                 }
             }
-            assertEquals("${heardWhole(size)}\n$heard", told(name))
+            assertHeardBeforeTheClose(size, heard, told(name))
+        }
+    }
+
+    /** [InteropBrowser.finishAtClose] is what this browser does with a finish that its page's close follows at once. */
+    private fun assertHeardBeforeTheClose(
+        size: Int,
+        end: End,
+        told: String,
+    ) {
+        println("of $size bytes the page finished before its close the server has: $told")
+        when (InteropBrowser.ofThisPage().finishAtClose) {
+            FinishAtClose.Arrives -> assertEquals("${heardWhole(size)}\n$end", told)
+            FinishAtClose.MayBeCut -> {
+                // Whole, a front of it that never ends as a finished stream, or nothing; the session's own end is certain.
+                val lines = told.lines()
+                assertEquals("$end", lines.last(), told)
+                assertTrue(lines.size <= 2, told)
+                val stream = if (lines.size == 2) lines.first() else return
+                if (stream != heardWhole(size)) assertTrue(", 0 wrong, " in stream && "${End.PeerFinished}" !in stream, told)
+            }
         }
     }
 
@@ -266,7 +314,8 @@ class BrowserWebTransportInteropTest {
     private suspend fun told(name: String): String = session(InteropAsk.Told(name)) { onTheFirstUni { text() } }
 
     private fun assertResetCode(code: EndCode) {
-        if (code != EndCode.None) assertEquals(RawCode(InteropAsk.RESET_CODE.toLong()), code)
+        val browser = InteropBrowser.ofThisPage()
+        assertTrue(code in browser.toldOf(WebTransportAppErrorCode(InteropAsk.RESET_CODE)), "$browser told the page $code")
     }
 
     private companion object {

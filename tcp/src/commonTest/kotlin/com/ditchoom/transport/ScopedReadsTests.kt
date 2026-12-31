@@ -41,9 +41,9 @@ class ScopedReadsTests {
     private val chunks = ScriptedChunks()
     private val link = ScriptedIn(chunks)
 
-    private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
+    private fun <R> Outcome<R, Failure>.value(): R = fold({ it }, { error("failed: $it") })
 
-    private fun Outcome<*>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
+    private fun Outcome<*, *>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
 
     private fun everyChunkWentBackOnce() = assertEquals(chunks.given.toList(), chunks.back.toList())
 

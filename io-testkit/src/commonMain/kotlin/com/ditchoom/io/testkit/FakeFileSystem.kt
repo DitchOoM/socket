@@ -228,23 +228,23 @@ class FakeFileSystem(
     }
 
     @InternalIoApi
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope> = openRead(path, BufferPool.io)
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> = openRead(path, BufferPool.io)
 
     private suspend fun openRead(
         path: FilePath,
         memory: BufferFactory,
-    ): Outcome<ReadScope> = step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file, memory) } }
+    ): Outcome<ReadScope, Failure> = step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file, memory) } }
 
     /** The same volume, whose open files take their memory from [factory]. */
     private inner class With(
         private val factory: BufferFactory,
     ) : FileEngine by this@FakeFileSystem {
-        override suspend fun openRead(path: FilePath): Outcome<ReadScope> = openRead(path, factory)
+        override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> = openRead(path, factory)
 
         override suspend fun openWrite(
             path: FilePath,
             create: Create,
-        ): Outcome<WriteScope> = openWrite(path, create, factory)
+        ): Outcome<WriteScope, Failure> = openWrite(path, create, factory)
 
         override fun withBufferFactory(factory: BufferFactory): FileEngine = With(factory)
     }
@@ -256,13 +256,13 @@ class FakeFileSystem(
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope> = openWrite(path, create, BufferPool.io)
+    ): Outcome<WriteScope, Failure> = openWrite(path, create, BufferPool.io)
 
     private suspend fun openWrite(
         path: FilePath,
         create: Create,
         memory: BufferFactory,
-    ): Outcome<WriteScope> =
+    ): Outcome<WriteScope, Failure> =
         step(FileCall.OpenWrite) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file, memory) }
@@ -273,19 +273,19 @@ class FakeFileSystem(
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope> = openWrite(path, Create.New)
+    ): Outcome<WriteScope, Failure> = openWrite(path, Create.New)
 
     @InternalIoApi
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope> =
+    ): Outcome<AppendScope, Failure> =
         step(FileCall.OpenAppend) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             open(path, FileCall.OpenAppend, create) { file -> Appender(path, file) }
         }
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
         step(FileCall.Metadata) {
             when (val node = find(path.segments)) {
                 null -> Outcome.failed(FileFailure.NotFound(path))
@@ -294,7 +294,7 @@ class FakeFileSystem(
             }
         }
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit> =
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> =
         step(FileCall.CreateDirectories) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             var dir: Node.Dir = root
@@ -311,7 +311,7 @@ class FakeFileSystem(
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         step(FileCall.Delete) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             val parts = path.segments
@@ -330,7 +330,7 @@ class FakeFileSystem(
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         step(FileCall.Move) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             val source = from.segments
@@ -354,7 +354,7 @@ class FakeFileSystem(
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         step(FileCall.List) {
             val node =
                 when (val found = find(dir.segments)) {
@@ -372,7 +372,7 @@ class FakeFileSystem(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability> {
+    ): Outcome<Durability, Failure> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
         return step(FileCall.SyncDirectory) {
             when (find(dir.segments)) {
@@ -389,7 +389,7 @@ class FakeFileSystem(
     private val locked = HashSet<Node.Data>()
 
     /** The lock files of the platform engines: `.lock` in a directory, `<name>.lock` beside a file. */
-    override suspend fun lock(path: FilePath): Outcome<FileLock> =
+    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> =
         step(FileCall.Lock) {
             val parts = path.segments
             val node = find(parts) ?: return@step Outcome.failed(FileFailure.NotFound(path))
@@ -407,7 +407,7 @@ class FakeFileSystem(
     // --- the machinery ---
 
     /** One call of a handle that takes its scripted failures itself. */
-    private suspend inline fun <R> stepOfHandle(crossinline body: () -> Outcome<R>): Outcome<R> {
+    private suspend inline fun <R> stepOfHandle(crossinline body: () -> Outcome<R, Failure>): Outcome<R, Failure> {
         if (slow > Duration.ZERO) delay(slow)
         return lock.withLock { body() }
     }
@@ -415,8 +415,8 @@ class FakeFileSystem(
     /** One call: it waits [slow], then runs under the lock unless a scripted failure takes it. */
     private suspend inline fun <R> step(
         call: FileCall,
-        crossinline body: () -> Outcome<R>,
-    ): Outcome<R> {
+        crossinline body: () -> Outcome<R, Failure>,
+    ): Outcome<R, Failure> {
         if (slow > Duration.ZERO) delay(slow)
         return lock.withLock {
             val why = scriptedFailure(call)
@@ -437,7 +437,7 @@ class FakeFileSystem(
         call: FileCall,
         create: Create = Create.Existing,
         make: (Node.Data) -> H,
-    ): Outcome<H> {
+    ): Outcome<H, Failure> {
         val parts = path.segments
         val parent =
             (if (parts.isEmpty()) null else find(parts.dropLast(1)))
@@ -482,7 +482,7 @@ class FakeFileSystem(
         file: Node.Data,
         at: Long,
         from: ReadBuffer,
-    ): Outcome<ByteCount> {
+    ): Outcome<ByteCount, Failure> {
         val want = from.remaining()
         val grows = maxOf(0L, at + want - file.size)
         val limit = capacity
@@ -540,11 +540,11 @@ class FakeFileSystem(
     private inner class Syncs(
         private val path: FilePath,
     ) {
-        private var broken: Outcome<Unit> = Outcome.Ok
+        private var broken: Outcome<Unit, Failure> = Outcome.Ok
 
-        fun check(): Outcome<Unit> = broken
+        fun check(): Outcome<Unit, Failure> = broken
 
-        fun sync(durability: Durability): Outcome<Durability> {
+        fun sync(durability: Durability): Outcome<Durability, Failure> {
             broken.fold({ }, { return Outcome.failed(it) })
             if (durability == Durability.InSystem) return Outcome.ok(durability)
             val why = scriptedFailure(FileCall.Sync)
@@ -566,13 +566,13 @@ class FakeFileSystem(
     ) : ReadScope {
         protected var closed = false
 
-        override suspend fun size(): Outcome<ByteCount> =
+        override suspend fun size(): Outcome<ByteCount, Failure> =
             step(FileCall.Size) { if (closed) Outcome.failed(FileFailure.Closed) else Outcome.ok(file.size.bytes) }
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt> {
+        ): Outcome<ReadAt, Failure> {
             if (!into.hasRemaining()) return Outcome.ok(ReadAt.NoRoom)
             return step(FileCall.Read) {
                 when {
@@ -591,7 +591,7 @@ class FakeFileSystem(
             }
         }
 
-        override suspend fun close(): Outcome<Unit> =
+        override suspend fun close(): Outcome<Unit, Failure> =
             lock.withLock {
                 if (closed) return@withLock Outcome.Ok
                 closed = true
@@ -612,7 +612,7 @@ class FakeFileSystem(
         override suspend fun write(
             at: FilePosition,
             from: ReadBuffer,
-        ): Outcome<ByteCount> =
+        ): Outcome<ByteCount, Failure> =
             step(FileCall.Write) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
@@ -621,7 +621,7 @@ class FakeFileSystem(
                 }
             }
 
-        override suspend fun truncate(to: ByteCount): Outcome<Unit> =
+        override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
             step(FileCall.Truncate) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
@@ -637,7 +637,7 @@ class FakeFileSystem(
                 }
             }
 
-        override suspend fun sync(durability: Durability): Outcome<Durability> =
+        override suspend fun sync(durability: Durability): Outcome<Durability, Failure> =
             stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
     }
 
@@ -658,12 +658,12 @@ class FakeFileSystem(
         override suspend fun append(
             from: ReadBuffer,
             durability: Durability,
-        ): Outcome<FilePosition> = append(listOf(from), durability)
+        ): Outcome<FilePosition, Failure> = append(listOf(from), durability)
 
         override suspend fun append(
             from: List<ReadBuffer>,
             durability: Durability,
-        ): Outcome<FilePosition> =
+        ): Outcome<FilePosition, Failure> =
             step(FileCall.Append) {
                 when {
                     closed -> Outcome.failed(FileFailure.Closed)
@@ -685,10 +685,10 @@ class FakeFileSystem(
                 }
             }
 
-        override suspend fun sync(durability: Durability): Outcome<Durability> =
+        override suspend fun sync(durability: Durability): Outcome<Durability, Failure> =
             stepOfHandle { if (closed) Outcome.failed(FileFailure.Closed) else syncs.sync(durability) }
 
-        override suspend fun close(): Outcome<Unit> =
+        override suspend fun close(): Outcome<Unit, Failure> =
             lock.withLock {
                 if (closed) return@withLock Outcome.Ok
                 closed = true

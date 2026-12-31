@@ -13,6 +13,7 @@ import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.UserAction
@@ -348,7 +349,7 @@ class FakeFileSystemFaultTests {
             assertEquals("old", fake.text(path("/f")))
             assertEquals(listOf(path("/f")), fake.files())
             fake.failNext(FileCall.Close, io)
-            val own: Outcome<Unit> = fs.write(path("/f")) { Outcome.failed(FileFailure.Busy) }
+            val own: Outcome<Unit, Failure> = fs.write(path("/f")) { Outcome.failed(FileFailure.Busy) }
             assertSame(FileFailure.Busy, own.fold({ error("the block failed") }, { it }))
             assertEquals(0, fake.openHandles)
         }
@@ -383,14 +384,14 @@ class FakeFileSystemFaultTests {
             fake.keeps = Durability.InSystem
             fake.put(path("/f"), "old")
 
-            fun Outcome<*>.refused() =
+            fun Outcome<*, *>.refused() =
                 assertEquals(Durability.InSystem, assertIs<FileFailure.NotDurable>(fold({ error("claimed: $it") }, { it })).reached)
             fs
                 .append(path("/f")) {
                     sync(Durability.OnDisk).refused()
                     sync(Durability.InSystem).fold({ }, { error("$it") })
                     append("a".toReadBuffer(), Durability.Ordered)
-                        .fold<Outcome<Unit>>({ error("claimed: $it") }, { Outcome.failed(it.ofAppend(at = 3L, stored = 1)) })
+                        .fold<Outcome<Unit, Failure>>({ error("claimed: $it") }, { Outcome.failed(it.ofAppend(at = 3L, stored = 1)) })
                         .refused()
                     assertEquals(4L, append("b".toReadBuffer()).fold({ it.fromStart }, { error("the file goes on: $it") }))
                     Outcome.Ok

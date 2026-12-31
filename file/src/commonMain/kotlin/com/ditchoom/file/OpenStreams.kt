@@ -4,6 +4,7 @@ package com.ditchoom.file
 
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -75,7 +76,7 @@ internal class BlockReads(
     override val streams = OpenStreams()
 
     @InternalIoApi
-    override suspend fun close(): Outcome<Unit> {
+    override suspend fun close(): Outcome<Unit, Failure> {
         streams.end()
         return file.close()
     }
@@ -89,7 +90,7 @@ internal class BlockWrites(
     override val streams = OpenStreams()
 
     @InternalIoApi
-    override suspend fun close(): Outcome<Unit> {
+    override suspend fun close(): Outcome<Unit, Failure> {
         streams.end()
         return file.close()
     }

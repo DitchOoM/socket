@@ -131,18 +131,18 @@ private fun Fields.has(name: FieldName): Boolean {
  */
 internal class SessionOpen(
     closing: Releases,
-    private val connect: suspend () -> Outcome<Http3WebTransportSession>,
-) : OpenAttempt<Outcome<Http3WebTransportSession>, Http3WebTransportSession>(closing) {
-    override suspend fun open(): Outcome<Http3WebTransportSession> = connect()
+    private val connect: suspend () -> Outcome<Http3WebTransportSession, Failure>,
+) : OpenAttempt<Outcome<Http3WebTransportSession, Failure>, Http3WebTransportSession>(closing) {
+    override suspend fun open(): Outcome<Http3WebTransportSession, Failure> = connect()
 
-    override fun split(answer: Outcome<Http3WebTransportSession>): CallResult<Http3WebTransportSession> =
+    override fun split(answer: Outcome<Http3WebTransportSession, Failure>): CallResult<Http3WebTransportSession> =
         answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
-    override fun join(value: Http3WebTransportSession): Outcome<Http3WebTransportSession> = Outcome.ok(value)
+    override fun join(value: Http3WebTransportSession): Outcome<Http3WebTransportSession, Failure> = Outcome.ok(value)
 
     override suspend fun release(value: Http3WebTransportSession) = value.core.closeNow().let { }
 
-    override fun foreign(failure: Failure): Outcome<Http3WebTransportSession> = Outcome.failed(failure)
+    override fun foreign(failure: Failure): Outcome<Http3WebTransportSession, Failure> = Outcome.failed(failure)
 
     /** Nothing was sent for a limit or a settings wait that ran out: again. A CONNECT the server did not take is no session, so again if safe. */
     override fun repeat(why: Failure): Repeat =

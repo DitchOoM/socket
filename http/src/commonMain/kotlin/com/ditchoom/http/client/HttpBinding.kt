@@ -6,6 +6,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.api.HttpResultOr
 import com.ditchoom.http.api.WithHead
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
 import kotlinx.coroutines.currentCoroutineContext
@@ -90,13 +91,13 @@ public value class BuiltRequest
          * when this returns.
          */
         @Suppress("UNCHECKED_CAST")
-        public suspend inline fun <T : Any> read(decoder: BodyDecoder<T>): Outcome<T> {
+        public suspend inline fun <T : Any> read(decoder: BodyDecoder<T>): Outcome<T, Failure> {
             // Inlined: a suspend function that answers an Outcome is never a tail call on the JVM, so the generated method
             // has a frame, and the wait for the response is in that one. Each verb is whole in itself: one that called another would add a
             // field to that frame.
             if (exchange.start(decoder)) suspendCancellableCoroutine { exchange.submit(it) }
             if (!exchange.settle(currentCoroutineContext())) exchange.finish()
-            return exchange.take() as Outcome<T>
+            return exchange.take() as Outcome<T, Failure>
         }
 
         /**

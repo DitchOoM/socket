@@ -20,3 +20,5 @@ webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserSession.kt|
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserSession.kt|when (val stream = withTimeoutOrNull(wait.toDuration()) { made.await() }) {
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt|if (withTimeoutOrNull(deadline) { writer.write(buffer) } == null) {
 webtransport/src/browserMain/kotlin/com/ditchoom/webtransport/BrowserStreams.kt|when (val chunk = withTimeoutOrNull(deadline) { reader.read() }) {
+websocket/src/commonMain/kotlin/com/ditchoom/websocket/PushTransport.kt|withTimeout(request.handshakeWithin) { connector.open(Arrivals(events, held, limits)) }
+websocket/src/commonMain/kotlin/com/ditchoom/websocket/WsClient.kt|withTimeoutOrNull(closeWithin + closeWithin) { inbox.awaitEnd() }

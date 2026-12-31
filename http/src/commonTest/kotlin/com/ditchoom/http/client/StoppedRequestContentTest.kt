@@ -58,7 +58,7 @@ class StoppedRequestContentTest {
         override val version: HttpVersion get() = HttpVersion.Http3
         override val standing: ConnectionStanding get() = ConnectionStanding.Open
 
-        override suspend fun connect(origin: Origin): Outcome<ClientConnection> = Outcome.ok(this)
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> = Outcome.ok(this)
 
         override fun begin(
             request: RequestHead,

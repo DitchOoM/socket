@@ -48,6 +48,7 @@ import com.ditchoom.http.h3.tunnel.publicAddressField
 import com.ditchoom.http.h3.tunnel.tellTunnel
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.handOverBoth
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -77,7 +78,7 @@ internal fun interface UdpRelayOpener {
         scope: ConnectionScope,
         at: BindTo,
         config: TransportConfig,
-    ): Outcome<AnyPeerDatagramChannel>
+    ): Outcome<AnyPeerDatagramChannel, Failure>
 
     companion object {
         /** [bindUdp]. The channel drops a packet over [LONGEST_FROM_SENDER], a jumbo frame's: no datagram of the connection carries it. */

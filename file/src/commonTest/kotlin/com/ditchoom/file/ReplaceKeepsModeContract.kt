@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -57,7 +58,7 @@ abstract class ReplaceKeepsModeContract {
         path: String,
         text: String,
         whileWriting: (String) -> Unit = {},
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         FileSystem.System.replace(filePath(path), Durability.InSystem) {
             whileWriting("$path.replacing")
             write(FilePosition.Start, text.toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })

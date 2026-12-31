@@ -5,6 +5,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.io.testkit.contract.ContractFactory
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.RecordingNetwork
@@ -44,7 +45,7 @@ class LoopbackTcpPairs :
     /** A pair whose client end was dialled through [network]: what a recording of the engine's connection holds. */
     override suspend fun create(network: RecordingNetwork): TcpPair = withContext(Dispatchers.Default) { open { network.connect(it) } }
 
-    private suspend fun open(dial: suspend (Dial) -> Outcome<TcpConnection>): TcpPair {
+    private suspend fun open(dial: suspend (Dial) -> Outcome<TcpConnection, Failure>): TcpPair {
         val listener =
             TcpListener.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
         listeners += listener

@@ -12,6 +12,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -47,7 +48,7 @@ class Http3StreamReaderTests {
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
     }
 
-    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer, Failure> {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
@@ -73,14 +74,14 @@ class Http3StreamReaderTests {
 
     /** A [OwnedStream] that hands out a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
     private class ScriptedByteStream(
-        results: List<Outcome<ReadBuffer>>,
+        results: List<Outcome<ReadBuffer, Failure>>,
     ) : OwnedStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
             if (queue.isEmpty()) Outcome.failed(End.PeerFinished) else queue.removeFirst()
 
         override suspend fun writeAvailable(
@@ -238,7 +239,7 @@ class Http3StreamReaderTests {
     private fun pooledChunk(
         pool: BufferPool,
         bytes: List<Int>,
-    ): Outcome<ReadBuffer> {
+    ): Outcome<ReadBuffer, Failure> {
         val buf = pool.acquire(bytes.size.bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()

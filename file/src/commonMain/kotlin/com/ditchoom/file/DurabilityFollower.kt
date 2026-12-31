@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Clock
@@ -116,7 +117,7 @@ class DurabilityFollower(
     }
 
     private fun interface Covered {
-        suspend fun sync(durability: Durability): Outcome<Durability>
+        suspend fun sync(durability: Durability): Outcome<Durability, Failure>
     }
 }
 
@@ -135,7 +136,7 @@ class Saved(
 suspend fun AppendScope.append(
     from: ReadBuffer,
     saves: DurabilityFollower,
-): Outcome<Saved> {
+): Outcome<Saved, Failure> {
     val stored = from.remaining()
     val asked = saves.state.durability
     val at = append(from, asked).fold({ it }, { return Outcome.failed(it) })
@@ -147,7 +148,7 @@ suspend fun AppendScope.append(
 suspend fun AppendScope.append(
     from: List<ReadBuffer>,
     saves: DurabilityFollower,
-): Outcome<Saved> {
+): Outcome<Saved, Failure> {
     val stored = from.sumOf { it.remaining().toLong() }
     val asked = saves.state.durability
     val at = append(from, asked).fold({ it }, { return Outcome.failed(it) })
@@ -160,7 +161,7 @@ private suspend fun AppendScope.raised(
     stored: Long,
     asked: Durability,
     saves: DurabilityFollower,
-): Outcome<Saved> {
+): Outcome<Saved, Failure> {
     val now = saves.state.durability
     if (now <= asked) return Outcome.ok(Saved(at, asked))
     return sync(now).fold({ Outcome.ok(Saved(at, now)) }, { Outcome.failed(appendFailure(at, stored.bytes, it)) })

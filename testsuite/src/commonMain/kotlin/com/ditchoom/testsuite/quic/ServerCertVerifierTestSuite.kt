@@ -12,6 +12,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
@@ -71,7 +72,7 @@ abstract class ServerCertVerifierTestSuite {
         options: QuicClientOptions,
         transport: TransportConfig,
         timeout: Duration,
-    ): Outcome<QuicConnection> =
+    ): Outcome<QuicConnection, Failure> =
         connectionScope {
             connectQuic(
                 Quiche,

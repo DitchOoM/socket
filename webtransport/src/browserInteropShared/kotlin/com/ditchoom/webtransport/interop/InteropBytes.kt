@@ -21,12 +21,13 @@ internal suspend fun ByteOut.writePattern(count: Int) {
     }
 }
 
-/** Reads to the end and says what came: how many bytes, how many of them are not the pattern's, and the end. */
-internal suspend fun ByteIn.heard(): String {
+/** Reads to the end and says what came: how many bytes, how many of them are not the pattern's, and the end. [begun] is told with the first bytes, inside the read. */
+internal suspend fun ByteIn.heard(begun: () -> Unit = {}): String {
     var count = 0
     var wrong = 0
     val end =
         readEach {
+            if (count == 0) begun()
             while (remaining > 0) {
                 if (readByte() != patternAt(count)) wrong++
                 count++

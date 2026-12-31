@@ -92,7 +92,7 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 
 @OptIn(ExperimentalIoApi::class)
-suspend fun keep(files: FileSystem, log: FilePath): Outcome<Durability> =
+suspend fun keep(files: FileSystem, log: FilePath): Outcome<Durability, Failure> =
     files.append(log) {
         val out = appender()
         out.write(Ping(1), PingCodec).orReturn { return@append Outcome.failed(it) }

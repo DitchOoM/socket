@@ -31,3 +31,7 @@ ResponseEvents protocol author: a protocol that takes over the connection after 
 # QUESTIONS for the owner: left open because an app or a protocol author may implement them; close with @SubclassOptInRequired if not
 Fields question: gRPC and other metadata authors may expose their own storage as Fields; closing needs a way to make one (FieldList is ours)
 FieldsWriter question: a sink for fields; an adapter of an app's own header type may implement it
+# :websocket, moved with its signatures unchanged: nobody outside implements these today; closing them (sealed or @SubclassOptInRequired) is a signature change for the API step
+WsMessage open for now: only the inbox implements it, as the one message it lends; closing it changes the signature
+WsTolerable open for now: only the relaxable rules of WsViolation implement it; closing it changes the signature
+WsMessages open for now: a capability the carrier and the push link implement and a machine finds on its stack; closing it changes the signature

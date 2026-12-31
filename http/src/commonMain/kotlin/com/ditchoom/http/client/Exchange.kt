@@ -549,7 +549,7 @@ internal class Exchange(
 
     /** The call's answer as an outcome, which whoever follows it is told; the exchange goes back to its pool. */
     @PublishedApi
-    internal fun take(): Outcome<Any> {
+    internal fun take(): Outcome<Any, Failure> {
         val told = tracking
         if (told === CallMeter.Off) return taken()
         val status = if (answeredStatus != 0) answeredStatus else answeredWith()
@@ -558,7 +558,7 @@ internal class Exchange(
         return answer
     }
 
-    private fun taken(): Outcome<Any> {
+    private fun taken(): Outcome<Any, Failure> {
         val answered = result
         result = NO_RESULT
         recycle()
@@ -742,7 +742,7 @@ internal class Exchange(
         return RedirectFollower({ Outcome.ok(hop) }, buffers, core.dials.clock, redirects, core::withheld)
     }
 
-    private suspend fun arrived(outcome: Outcome<RedirectReply>): CallResult<Any> =
+    private suspend fun arrived(outcome: Outcome<RedirectReply, Failure>): CallResult<Any> =
         outcome.fold(
             { reply ->
                 journey.arrived(reply)
@@ -755,7 +755,7 @@ internal class Exchange(
         )
 
     /** One hop of [request], whichever origin it goes to: what the follower and the stages end in. */
-    internal suspend fun send(request: RedirectRequest): Outcome<RedirectReply> {
+    internal suspend fun send(request: RedirectRequest): Outcome<RedirectReply, Failure> {
         if (request.fields !== draft.fields) {
             journey.hop(request, draft)
             carry(if (reception.isReusable) reception else freshReception(), draft.content)

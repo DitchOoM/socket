@@ -35,7 +35,7 @@ import kotlin.time.Duration
 internal suspend inline fun TcpConnection.endingOurDirection(
     writesLeft: () -> Unit,
     block: () -> Unit,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     try {
         val owed = scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(owed)

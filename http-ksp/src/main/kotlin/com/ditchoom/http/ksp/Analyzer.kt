@@ -174,7 +174,7 @@ internal class Analyzer(
         if (token == "HEAD" &&
             returns.codec !is Codec.Discard
         ) {
-            error("a HEAD response has no content: return Outcome<Unit>, HttpResult<Unit> or HttpResultOr<Unit, E>", fn)
+            error("a HEAD response has no content: return Outcome<Unit, Failure>, HttpResult<Unit> or HttpResultOr<Unit, E>", fn)
         }
         if (stream != null && token == "HEAD") error("a HEAD response has no content to read", stream)
         val safe =
@@ -407,7 +407,7 @@ internal class Analyzer(
             )
         foreign[q]?.let {
             error(
-                "${fn.simpleName.asString()} returns $it: a generated method returns Outcome<T>",
+                "${fn.simpleName.asString()} returns $it: a generated method returns Outcome<T, Failure>",
                 fn,
             )
             return null
@@ -439,7 +439,7 @@ internal class Analyzer(
                 value =
                     resultValue(declared) ?: run {
                         error(
-                            "${fn.simpleName.asString()} returns $declared: a generated method returns Outcome<$declared>, HttpResult<T> or HttpResultOr<T, E>",
+                            "${fn.simpleName.asString()} returns $declared: a generated method returns Outcome<$declared, Failure>, HttpResult<T> or HttpResultOr<T, E>",
                             fn,
                         )
                         return null
@@ -517,7 +517,7 @@ internal class Analyzer(
         return if (ok) cases else null
     }
 
-    /** `T` of `Outcome<T>`, or of an alias of it; null for any other type. */
+    /** `T` of `Outcome<T, F>`, or of an alias of it; null for any other type. */
     private fun resultValue(type: KSType): KSType? {
         val d = type.declaration
         if (d is KSTypeAlias) return resultValue(d.type.resolve())

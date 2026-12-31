@@ -1,6 +1,7 @@
 package com.ditchoom.io
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
@@ -35,7 +36,7 @@ interface ByteSink {
     suspend fun writeGathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ): Outcome<BytesWritten, Failure> {
         var total = 0
         for (buf in buffers) {
             val taken = buf.remaining() // writeFully takes all of it
@@ -46,7 +47,7 @@ interface ByteSink {
     }
 
     /** Gather-writes [buffers] within [writePolicy]. */
-    suspend fun writeGathered(buffers: List<ReadBuffer>): Outcome<BytesWritten> = writeGathered(buffers, writePolicy.toDuration())
+    suspend fun writeGathered(buffers: List<ReadBuffer>): Outcome<BytesWritten, Failure> = writeGathered(buffers, writePolicy.toDuration())
 
     /** Finishes the send side so the peer sees the end of it. Idempotent; a sink with nothing to announce does nothing. */
     suspend fun close() {}

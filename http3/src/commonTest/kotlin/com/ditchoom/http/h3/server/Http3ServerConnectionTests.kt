@@ -52,6 +52,7 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Interleaving
@@ -127,7 +128,7 @@ class Http3ServerConnectionTests {
             Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, 0L),
         )
 
-    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer, Failure> {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
@@ -211,7 +212,7 @@ class Http3ServerConnectionTests {
 
     /** A [OwnedStream] that records everything written and replays a scripted read sequence. */
     private class RecordingByteStream(
-        readScript: List<Outcome<ReadBuffer>> = emptyList(),
+        readScript: List<Outcome<ReadBuffer, Failure>> = emptyList(),
         private val endsWith: StreamEnding = StreamEnding.PeerFin,
     ) : OwnedStream,
         PeerSees {
@@ -234,7 +235,7 @@ class Http3ServerConnectionTests {
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.removeFirstOrNull() ?: endsWith.read()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = reads.removeFirstOrNull() ?: endsWith.read()
 
         override suspend fun writeAvailable(
             buffer: ReadBuffer,

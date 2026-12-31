@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramReceiver
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.DatagramsTruncated
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Recorder
@@ -79,7 +80,7 @@ private fun told(recorder: Recorder<*>): Long =
         .onEach { assertEquals(ROOM.toLong(), it.slot.inWholeBytes) }
         .sumOf { it.count }
 
-private fun <C> Outcome<C>.channel(): C = fold({ it }, { fail("no channel: $it") })
+private fun <C> Outcome<C, Failure>.channel(): C = fold({ it }, { fail("no channel: $it") })
 
 private suspend fun DatagramReceiver.nextSize(): Int = assertIs<CopiedReceive.Received>(receiveCopied()).datagram.payload.remaining()
 

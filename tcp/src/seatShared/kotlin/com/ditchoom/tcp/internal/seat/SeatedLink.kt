@@ -125,10 +125,10 @@ internal class SeatFeedPort<L>(
 
     private inline fun sendFromAWorker(
         out: RepliesOut,
-        crossinline send: suspend () -> Outcome<Unit>,
+        crossinline send: suspend () -> Outcome<Unit, Failure>,
     ): Boolean {
         // What a worker that never ran comes to: the connection's threads are gone.
-        var came: Outcome<Unit> = Outcome.failed(End.WeClosed(EndCode.None))
+        var came: Outcome<Unit, Failure> = Outcome.failed(End.WeClosed(EndCode.None))
         CoroutineScope(ioThreads).startOwed(begins = Begins.WhileActive, work = {
             came =
                 try {
@@ -143,7 +143,7 @@ internal class SeatFeedPort<L>(
     override suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         if (!link.isOpen) return Outcome.failed(link.failureOf(TransportException(ClosedFault.Closed)))
         if (!link.takesInPlace(bytes) || (queued != null && !link.takesInPlace(queued))) {
             // Memory the channel cannot take as it is: written one after the other, in order.

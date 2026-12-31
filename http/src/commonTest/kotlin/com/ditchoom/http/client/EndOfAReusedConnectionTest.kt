@@ -63,7 +63,7 @@ class EndOfAReusedConnectionTest {
             is End.Violated -> true
         }
 
-    private suspend fun Origin.call(safety: ReplaySafety): Outcome<String> {
+    private suspend fun Origin.call(safety: ReplaySafety): Outcome<String, Failure> {
         val ex = http.begin(Route(if (safety == ReplaySafety.Safe) Method.Get else Method.Post, safety))
         ex.path("/b")
         return BuiltRequest(ex).read(Bodies.Text)

@@ -10,6 +10,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceReleased
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
@@ -697,7 +698,7 @@ class PoolTest {
     private class NotJson : IllegalArgumentException("not JSON")
 
     /** What a caller writes: no `else`, whichever leaves it names. */
-    private fun shown(result: Outcome<String>): String =
+    private fun shown(result: Outcome<String, Failure>): String =
         result.fold(
             ok = { it },
             no = { why ->

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
 
@@ -31,7 +32,7 @@ import com.ditchoom.outcome.TooLarge
 suspend fun FileSystem.readWhole(
     path: FilePath,
     atMost: ByteCount,
-): Outcome<PlatformBuffer> =
+): Outcome<PlatformBuffer, Failure> =
     read(path) {
         var expected = size().fold({ it.inWholeBytes }, { return@read Outcome.failed(it) })
         while (expected <= atMost.inWholeBytes) {
@@ -56,7 +57,7 @@ suspend fun FileSystem.readWhole(
     }
 
 /** Reads the file from its start into [whole], and answers whether it ended before the room did. */
-private suspend fun ReadScope.readToEnd(whole: PlatformBuffer): Outcome<Boolean> {
+private suspend fun ReadScope.readToEnd(whole: PlatformBuffer): Outcome<Boolean, Failure> {
     while (true) {
         when (read(FilePosition.Start + whole.position().bytes, whole).fold({ it }, { return Outcome.failed(it) })) {
             ReadAt.End -> return Outcome.ok(true)

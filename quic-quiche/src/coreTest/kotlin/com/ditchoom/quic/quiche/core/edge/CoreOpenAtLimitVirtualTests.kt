@@ -7,6 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerReset
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -183,7 +184,7 @@ class CoreOpenAtLimitVirtualTests {
             pair.runFor(WAITING_PROOF)
 
             // The peer sees the stream reset at once, so a stream nobody holds is not left open at either end.
-            var seen: Outcome<ReadBuffer>? = null
+            var seen: Outcome<ReadBuffer, Failure>? = null
             launch {
                 val stream = server.acceptStream()
                 seen = stream.read(1.hours)

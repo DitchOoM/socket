@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readAll
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -68,8 +69,8 @@ class Http3ReadAllVirtualTest {
         assertEquals(64.KiB.inWholeBytes, overrun.bound)
     }
 
-    private fun readWith(limit: com.ditchoom.buffer.ByteCount): Outcome<Int> {
-        var result: Outcome<Int>? = null
+    private fun readWith(limit: com.ditchoom.buffer.ByteCount): Outcome<Int, Failure> {
+        var result: Outcome<Int, Failure>? = null
         VirtualPair.with(options, oneWay = 20.milliseconds, linkSeed = 3L) { pair ->
             noteCase(CaseId.Rfc(9114, "4.1", "a response body read whole by readAll, bounded by its limit"), 3L)
             val accepted = async { pair.accept() }

@@ -7,6 +7,7 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnection
@@ -114,7 +115,7 @@ class QuicByteStream(
      *   already accepted have been delivered. [QuicCloseException.end] says why.
      * @throws QuicStreamClosedException after [close].
      */
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Read)
         when (val gate = earlyReads) {
             EarlyReads.Open -> Unit
@@ -153,7 +154,7 @@ class QuicByteStream(
     override suspend fun writeGathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<BytesWritten> {
+    ): Outcome<BytesWritten, Failure> {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         if (sendFinished) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         return delegate.writeGathered(buffers, deadline)

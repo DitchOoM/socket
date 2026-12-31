@@ -1,0 +1,6 @@
+src/Calls.kt:9: by hand: connectTcp: ClientTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/Calls.kt:10: by hand: connectTcp: ClientTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/Calls.kt:14: by hand: connectTcp: ClientTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/Calls.kt:15: by hand: bindTcp: ServerTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/Calls.kt:17: by hand: bindTcp: ServerTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?
+src/Calls.kt:27: by hand: connectTcp: the second argument is neither a TransportConfig nor a TLS setting the script can tell: put the TLS argument second by hand

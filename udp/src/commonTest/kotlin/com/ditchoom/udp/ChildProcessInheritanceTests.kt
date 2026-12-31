@@ -9,6 +9,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
@@ -36,7 +37,7 @@ import kotlin.test.assertSame
 class ChildProcessInheritanceTests {
     private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).leaked()
 
-    private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
+    private fun <T> okOf(outcome: Outcome<T, Failure>): T? = outcome.fold({ it }, { null })
 
     @Test
     fun aClosedChannelsPortIsFreeAgainWhileAProgramWeStartedLives() =

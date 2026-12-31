@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
@@ -62,7 +63,7 @@ class ReadCancellationTests {
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
             val caller = HeldDispatcher()
-            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
+            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer, Failure>>>()
             val reader = CoroutineScope(caller + Job()).launch { outcome.complete(runCatching { stream.read(30.seconds) }) }
             caller.runAll()
             stream.writeAvailable(payload(), 10.seconds)
@@ -122,8 +123,8 @@ class ReadCancellationTests {
     private fun readOfACancelledCaller(
         caller: CoroutineContext,
         stream: QuicByteStream,
-    ): CompletableDeferred<Result<Outcome<ReadBuffer>>> {
-        val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
+    ): CompletableDeferred<Result<Outcome<ReadBuffer, Failure>>> {
+        val outcome = CompletableDeferred<Result<Outcome<ReadBuffer, Failure>>>()
         val job = Job()
         job.cancel()
         CoroutineScope(caller + job).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -193,7 +194,7 @@ class ReadCancellationTests {
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
             val caller = HeldDispatcher()
-            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
+            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer, Failure>>>()
             val reader = CoroutineScope(caller + Job()).launch { outcome.complete(runCatching { stream.read(30.seconds) }) }
             caller.runAll()
             reader.cancel()

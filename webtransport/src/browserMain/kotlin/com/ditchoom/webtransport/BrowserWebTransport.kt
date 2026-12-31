@@ -8,6 +8,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.http.Url
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
@@ -57,7 +58,7 @@ class BrowserWebTransport(
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport> {
+    ): Outcome<DialedWebTransport, Failure> {
         if (config.dialing is Dialing.Checked) return Outcome.failed(WebTransportRejected(WebTransportFailure.DialCheckNotPossible))
         val around = config.aroundVpnOr(AroundVpn.Never)
         when (val route = config.networks.routeAmong(Dialed.Target(url.origin.dial), around) { NetworksHere.CannotChoose }) {
@@ -87,7 +88,7 @@ internal expect suspend fun openBrowserSession(
     options: WebTransportOptions,
     pooling: BrowserPooling,
     config: TransportConfig,
-): Outcome<BrowserWebTransportSession>
+): Outcome<BrowserWebTransportSession, Failure>
 
 /** A browser session as its owner holds it: ending it closes the `WebTransport`. A page has no way to ask for a drain first. */
 internal class OwnedBrowserSession(

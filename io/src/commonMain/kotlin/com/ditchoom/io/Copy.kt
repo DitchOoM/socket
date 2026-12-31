@@ -6,6 +6,7 @@ package com.ditchoom.io
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -29,7 +30,7 @@ suspend fun copy(
     to: ByteOut,
     extent: Extent = Extent.ToEnd,
     policy: Deadline = to.writePolicy,
-): Outcome<ByteCount> {
+): Outcome<ByteCount, Failure> {
     val limit = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
     var moved = 0L
     while (moved < limit) {

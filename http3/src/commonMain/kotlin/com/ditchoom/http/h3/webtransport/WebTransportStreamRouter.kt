@@ -29,14 +29,39 @@ import kotlin.time.Duration
 
 /** Whether a connection routes WebTransport streams, and to which sessions. */
 internal sealed interface WebTransportRouting {
+    /** The peer's [stream] has been read far enough to be no session's: it has its place. */
+    fun placed(stream: H3Stream)
+
     /** It does not: a 0x54 stream is drained as any unknown type, a client bidi stream is a request. */
-    data object Off : WebTransportRouting
+    data object Off : WebTransportRouting {
+        override fun placed(stream: H3Stream) = Unit
+    }
 
     /** Streams naming a session go to it through [endpoint]'s router. */
     class On(
         val endpoint: WebTransportEndpoint,
     ) : WebTransportRouting {
         val router: WebTransportStreamRouter get() = endpoint.router
+
+        override fun placed(stream: H3Stream) = endpoint.sessions.placed.placed(stream.streamId)
+    }
+}
+
+/** [handle] has the peer's stream [stream], which has its place once [WebTransportRouting.placed] says so or, at the latest, when [handle] is done. */
+internal suspend inline fun WebTransportRouting.placing(
+    stream: H3Stream,
+    handle: () -> Unit,
+) {
+    when (this) {
+        WebTransportRouting.Off -> handle()
+        is WebTransportRouting.On -> {
+            endpoint.sessions.placed.begins(stream.streamId)
+            try {
+                handle()
+            } finally {
+                placed(stream)
+            }
+        }
     }
 }
 
@@ -161,6 +186,7 @@ internal class WebTransportStreamRouter(
             HoldTake.Full -> return stream.resetQuietly(WebTransportWire.WT_BUFFERED_STREAM_REJECTED, ResetWhy.HoldsFull)
             HoldTake.Taken -> Unit
         }
+        table.placed.heldFor(stream.streamId, id)
         table.link.watch.tell {
             StreamHeld(
                 Where.Stream(it, stream.streamId.id),
@@ -240,7 +266,7 @@ internal class WebTransportStreamRouter(
         route: Route.Deliver,
     ) {
         when (val handed = stream.handOver()) {
-            is StreamHandOver.Handed -> route.session.streams.incoming(handed.stream)
+            is StreamHandOver.Handed -> route.session.streams.incoming(handed.stream) { table.placed.placed(stream.streamId) }
             StreamHandOver.AlreadyHandedOver -> Unit
         }
     }

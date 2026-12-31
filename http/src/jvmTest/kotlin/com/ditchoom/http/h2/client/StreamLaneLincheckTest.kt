@@ -19,6 +19,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -115,7 +116,7 @@ internal abstract class RealStreamLaneModel : StreamLaneModel() {
     override fun givesUp() = lane.release()
 
     override suspend fun waits() {
-        val answer: Outcome<Http2Response> = lane.response { }
+        val answer: Outcome<Http2Response, Failure> = lane.response { }
         answer.let { }
     }
 }

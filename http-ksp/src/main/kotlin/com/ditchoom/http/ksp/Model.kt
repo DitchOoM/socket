@@ -89,7 +89,7 @@ internal class ReturnModel(
 
 /** The wrapper the method returns its value in. */
 internal sealed interface ReturnShape {
-    /** `Outcome<T>`. */
+    /** `Outcome<T, Failure>`. */
     object Plain : ReturnShape
 
     /** `HttpResult<T>`. */

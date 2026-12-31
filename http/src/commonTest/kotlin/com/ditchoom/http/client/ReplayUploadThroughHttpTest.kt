@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.h1.Http1Protocol
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RealBytesOnCi
@@ -95,7 +96,7 @@ class ReplayUploadThroughHttpTest {
                 HttpSettings.Default.withDispatcher(Dispatchers.Unconfined).withReplay(conversation.recorder, sent),
                 Pool.NoPause,
             )
-        val answers = ArrayList<Outcome<String>>()
+        val answers = ArrayList<Outcome<String, Failure>>()
         private val scope = CoroutineScope(Dispatchers.Unconfined)
 
         fun post(content: PlatformBuffer): Job {

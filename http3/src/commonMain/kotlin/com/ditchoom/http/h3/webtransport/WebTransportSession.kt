@@ -9,6 +9,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamOpen
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -35,7 +36,7 @@ internal open class Http3WebTransportSession(
 
     override suspend fun awaitEnd(): End = core.awaitEnd()
 
-    override suspend fun awaitDrain(): Outcome<Unit> = core.awaitDrain()
+    override suspend fun awaitDrain(): Outcome<Unit, Failure> = core.awaitDrain()
 
     override suspend fun open(wait: Deadline): StreamOpen<WebTransportStream> = core.streams.openBidi(wait)
 
@@ -60,5 +61,5 @@ internal class Http3ServerSession(
     datagrams: SessionDatagrams,
 ) : Http3WebTransportSession(core, protocol, datagrams),
     WebTransportServerSession {
-    override fun drain(): Outcome<Unit> = core.askDrain()
+    override fun drain(): Outcome<Unit, Failure> = core.askDrain()
 }

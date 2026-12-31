@@ -107,7 +107,7 @@ class Http2ServerContractTest {
         ): Heard {
             val content = body
             val head = RequestHead(method, RequestTarget(path), HttpVersion.Http2, FieldList(BufferFactory.managed()))
-            val response: Outcome<Http2Response> =
+            val response: Outcome<Http2Response, Failure> =
                 if (body.isEmpty()) {
                     connection.send(head).fold({ it }, { fail("send failed: $it") }).response()
                 } else {

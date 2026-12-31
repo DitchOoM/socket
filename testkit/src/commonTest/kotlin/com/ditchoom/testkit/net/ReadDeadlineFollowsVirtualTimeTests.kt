@@ -13,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -35,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadDeadlineFollowsVirtualTimeTests {
-    private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String> {
+    private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String, Failure> {
         val net = FakeNetwork(this)
         val config = TransportConfig.Default
         val bound = CompletableDeferred<Unit>()

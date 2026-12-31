@@ -19,6 +19,7 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
+import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicClientOptions
@@ -245,7 +246,7 @@ internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): 
 suspend fun com.ditchoom.io.ByteSink.writeFullyFreeing(
     buffer: ReadBuffer,
     deadline: kotlin.time.Duration,
-): com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten> =
+): com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten, Failure> =
     try {
         writeFully(buffer, deadline)
     } finally {

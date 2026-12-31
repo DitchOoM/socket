@@ -29,7 +29,7 @@ The library frees what it owns also when a `write { }` or a `write(segments)` fa
 that memory. If the block throws, nothing is sent and the memory is freed.
 
 ```kotlin
-suspend fun buildInPlace(socket: TcpConnection): Outcome<Unit> =
+suspend fun buildInPlace(socket: TcpConnection): Outcome<Unit, Failure> =
     socket.write {
         writeInt(42)
         writeText("hi")
@@ -48,7 +48,7 @@ The usual source is a read that keeps its bytes with `retain()`. This forwards o
 suspend fun forward(
     from: TcpConnection,
     to: TcpConnection,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val kept: ByteSegments = from.read { retain() }.orReturn { return Outcome.failed(it) }
     return to.write(kept) // takes them over: nothing to close
 }
@@ -62,7 +62,7 @@ If you never write them, close them: `kept.close()`.
 once, on your thread. When it throws, nothing is sent and the answer is `NotEncoded`. A codec is an encoder too.
 
 ```kotlin
-suspend fun sendTyped(socket: TcpConnection): Outcome<Unit> = socket.write(Ping(7), PingEncoder)
+suspend fun sendTyped(socket: TcpConnection): Outcome<Unit, Failure> = socket.write(Ping(7), PingEncoder)
 ```
 
 ## Sending a buffer you own
@@ -71,7 +71,7 @@ suspend fun sendTyped(socket: TcpConnection): Outcome<Unit> = socket.write(Ping(
 buffer's position past what was sent. Free it in `finally`, so a failure or a cancellation does not leak it:
 
 ```kotlin
-suspend fun sendOwned(socket: TcpConnection): Outcome<Unit> {
+suspend fun sendOwned(socket: TcpConnection): Outcome<Unit, Failure> {
     val buffer = BufferPool.io.allocate(4.bytes)
     try {
         buffer.writeInt(7)
@@ -90,7 +90,7 @@ Use this form when you send the same buffer more than once or need the bytes aft
 A scoped read lends you the socket's own bytes. They are valid only inside the block. Read what you need there:
 
 ```kotlin
-suspend fun readInPlace(socket: TcpConnection): Outcome<Int> = socket.read(atLeast = 4) { readInt() }
+suspend fun readInPlace(socket: TcpConnection): Outcome<Int, Failure> = socket.read(atLeast = 4) { readInt() }
 ```
 
 A value you return from the block, such as an `Int` or a `String`, is yours. Do not return the `Lent` itself, and do not store
@@ -98,7 +98,7 @@ it: using it after the block throws `LentAfterScope`. To keep the bytes, copy th
 buffer you own and must free:
 
 ```kotlin
-suspend fun readAndKeep(socket: TcpConnection): Outcome<PlatformBuffer> = socket.read { copy() }
+suspend fun readAndKeep(socket: TcpConnection): Outcome<PlatformBuffer, Failure> = socket.read { copy() }
 // later: kept.freeIfNeeded()
 ```
 

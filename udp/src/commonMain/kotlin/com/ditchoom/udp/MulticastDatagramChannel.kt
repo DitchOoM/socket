@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -49,27 +50,27 @@ interface MulticastDatagramChannel : AnyPeerDatagramChannel {
      * `IPV6_JOIN_GROUP`). Joining a group already joined on the same interface answers [MulticastRefused.Membership.AlreadyJoined] and
      * changes nothing; join distinct interfaces for the same group with distinct [MulticastMembership]s.
      */
-    suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit>
+    suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit, Failure>
 
     /** Stop receiving [membership]'s group on its interface (`IP_DROP_MEMBERSHIP` / `IPV6_LEAVE_GROUP`). */
-    suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit>
+    suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit, Failure>
 
     /**
      * Set the outbound multicast hop limit to [hops] (`IP_MULTICAST_TTL` / `IPV6_MULTICAST_HOPS`), `0..255` (range-checked
      * when the [HopLimitPreference.Hops] is built, so an out-of-range value never reaches here).
      * `1` (the kernel default) confines traffic to the local subnet; `0` prevents egress past this host.
      */
-    suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit>
+    suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit, Failure>
 
     /**
      * Choose whether this socket's own outbound multicast loops back to the host (`IP_MULTICAST_LOOP`).
      * Default is [MulticastLoopback.Delivered] — required for a sender and a receiver on the *same* host (the same-host test
      * shape) to see each other's group datagrams.
      */
-    suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit>
+    suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit, Failure>
 
     /** Select which interface outbound multicast egresses (`IP_MULTICAST_IF`). */
-    suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit>
+    suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit, Failure>
 }
 
 /** Whether a socket's own outbound multicast is delivered back to the sending host. */

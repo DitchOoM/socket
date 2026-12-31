@@ -76,7 +76,7 @@ def main():
         print("\n".join(jobs) + "\n")
     if red or jobs:
         kept = [f"[{x['name']}]({a.run_url}/artifacts/{x['id']})" for x in load(a.artifacts) if not x["name"].startswith("timing-result")
-                and any(k in x["name"] for k in ("evidence", "deep-", "failure", "crash", "hang", "capture", "slow-machine", "bogo-", "jfr-ring", "interop-logs"))]
+                and any(k in x["name"] for k in ("evidence", "deep-", "failure", "crash", "hang", "capture", "slow-machine", "bogo-", "safari-interop", "jfr-ring", "interop-logs"))]
         print(("Evidence, kept 14 days: " + ", ".join(kept) if kept else "No evidence artifact was uploaded; read the logs.") + "\n")
     if all_legs:
         print("<details><summary>Every timing leg: red of all iterations, by condition</summary>\n")

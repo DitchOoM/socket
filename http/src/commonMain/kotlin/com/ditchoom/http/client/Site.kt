@@ -396,7 +396,7 @@ internal class Site(
 
     private suspend fun dialThrough(connector: ClientConnector): Seated = seated(connector.connect(origin))
 
-    private fun seated(made: Outcome<ClientConnection>): Seated =
+    private fun seated(made: Outcome<ClientConnection, Failure>): Seated =
         made.fold(
             { Seated.On(SharedConnection(it, state, makings.settings.pool, makings.dials.clock, makings.ages, makings.scope)) },
             { Seated.Failed(it) },

@@ -15,6 +15,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -98,18 +99,18 @@ abstract class OpenStreamsModel {
         override val path: FilePath get() = PATH
         override val bufferFactory: BufferFactory get() = error("each stream names its own")
 
-        override suspend fun size(): Outcome<ByteCount> = Outcome.ok((2 * CHUNK).bytes)
+        override suspend fun size(): Outcome<ByteCount, Failure> = Outcome.ok((2 * CHUNK).bytes)
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt> = error("the streams read chunks")
+        ): Outcome<ReadAt, Failure> = error("the streams read chunks")
 
         override suspend fun readChunk(
             at: FilePosition,
             want: Int,
             memory: BufferFactory,
-        ): Outcome<PlatformBuffer> {
+        ): Outcome<PlatformBuffer, Failure> {
             if (closed.get()) return Outcome.failed(FileFailure.Closed)
             if (at.fromStart >= 2 * CHUNK) return Outcome.failed(End.PeerFinished)
             val chunk = memory.allocate(CHUNK.bytes)
@@ -118,7 +119,7 @@ abstract class OpenStreamsModel {
             return Outcome.ok(chunk)
         }
 
-        override suspend fun close(): Outcome<Unit> {
+        override suspend fun close(): Outcome<Unit, Failure> {
             closed.set(true)
             return Outcome.Ok
         }
@@ -196,7 +197,7 @@ class ClosedAfterALookModel : OpenStreamsModel() {
         EndsStreams {
         override val streams = OpenStreams()
 
-        override suspend fun close(): Outcome<Unit> {
+        override suspend fun close(): Outcome<Unit, Failure> {
             if (streams.size > 0) streams.end()
             return file.close()
         }

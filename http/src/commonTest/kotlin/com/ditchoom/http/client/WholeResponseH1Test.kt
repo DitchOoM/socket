@@ -16,6 +16,7 @@ import com.ditchoom.http.client.whole.WholeResponseRig
 import com.ditchoom.http.client.whole.WholeResponseSuite
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlinx.coroutines.CoroutineScope
@@ -137,7 +138,7 @@ internal class H1Rig : WholeResponseRig {
         number: Int,
         taking: Taking,
         got: StringBuilder,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val ex = origin.http.begin(Origin.GET)
         ex.path("/$number")
         return when (taking) {
@@ -201,7 +202,7 @@ internal class H1Rig : WholeResponseRig {
 
 /** A call on a coroutine of its own that runs where it is resumed. */
 internal class LaunchedCall(
-    take: suspend (StringBuilder) -> Outcome<Unit>,
+    take: suspend (StringBuilder) -> Outcome<Unit, Failure>,
     then: () -> Unit,
 ) : TestCall {
     private val text = StringBuilder()

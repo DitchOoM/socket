@@ -5,6 +5,7 @@ package com.ditchoom.http.testkit
 import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.testkit.recordingOf
 import com.ditchoom.testkit.app.AppProblem
@@ -38,7 +39,7 @@ private fun AppReplay.shop(settings: HttpSettings = HttpSettings.Default): Shop 
 
 private val AppReplayFailed.text: String get() = message.orEmpty()
 
-private fun Outcome<String>.text(): String = fold({ it }, { error("the call failed: $it") })
+private fun Outcome<String, Failure>.text(): String = fold({ it }, { error("the call failed: $it") })
 
 class AppReplayTests {
     @Test

@@ -19,6 +19,7 @@ import com.ditchoom.io.flush
 import com.ditchoom.io.queue
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -70,7 +71,7 @@ class CloseWriteAfterResetTests {
             queue(7, Number).fold({ flush() }, { Outcome.failed(it) })
         }
 
-    private fun afterThePeersReset(send: suspend TcpConnection.() -> Outcome<Unit>) =
+    private fun afterThePeersReset(send: suspend TcpConnection.() -> Outcome<Unit, Failure>) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val listener = PlatformTcpListener.allocate()
             val accepted = listener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))

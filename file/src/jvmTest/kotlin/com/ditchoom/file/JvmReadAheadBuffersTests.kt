@@ -12,6 +12,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -80,7 +81,7 @@ class JvmReadAheadBuffersTests {
     private suspend fun ReadScope.take(
         at: Long,
         memory: BufferFactory,
-    ): Outcome<Int> {
+    ): Outcome<Int, Failure> {
         val got = readChunk(pos(at), 4096, memory).fold({ it }, { return Outcome.failed(it) })
         val n = got.remaining()
         got.freeIfNeeded()

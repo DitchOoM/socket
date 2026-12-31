@@ -93,3 +93,6 @@ benchmarks/android-app/src/release/generated/
 
 # local gate: host aliases (scripts/local-gate.sh)
 .local-gate.env
+
+# A build log of a script run at the root: it holds the folders of the machine.
+/*.log

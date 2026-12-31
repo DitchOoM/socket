@@ -356,7 +356,7 @@ class TunnelPipe(
     private suspend fun write(
         bytes: ReadBuffer,
         wait: Duration,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
@@ -370,7 +370,7 @@ class TunnelPipe(
     private suspend fun writeAll(
         buffers: List<ReadBuffer>,
         wait: Duration,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
@@ -406,7 +406,7 @@ class TunnelPipe(
     private suspend fun writeInTurn(
         bytes: ReadBuffer,
         bound: CallBound,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val from = bytes.position()
         while (bytes.hasRemaining()) {
             var answer = lend(bytes)
@@ -486,7 +486,7 @@ class TunnelPipe(
     }
 
     /** [SendStream.closeWrite][com.ditchoom.io.SendStream.closeWrite]: our direction ends in order, after everything written. */
-    suspend fun closeWrite(): Outcome<Unit> {
+    suspend fun closeWrite(): Outcome<Unit, Failure> {
         val now = writeEnd.load()
         if (now is WriteEnd.Ended) return finishedAs(now)
         return tunnelSends.finishing {
@@ -503,7 +503,14 @@ class TunnelPipe(
         }
     }
 
-    private fun finishedAs(over: WriteEnd.Ended): Outcome<Unit> = if (over.end === End.WeFinished) Outcome.Ok else Outcome.failed(over.end)
+    private fun finishedAs(over: WriteEnd.Ended): Outcome<Unit, Failure> =
+        if (over.end ===
+            End.WeFinished
+        ) {
+            Outcome.Ok
+        } else {
+            Outcome.failed(over.end)
+        }
 
     companion object {
         /** No piece waits. */

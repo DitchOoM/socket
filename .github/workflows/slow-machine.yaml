@@ -48,7 +48,7 @@ jobs:
       SOCKET_REQUIRE_ALL_TESTS: "1"
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
       RUST_BACKTRACE: "1"
-      SUITES: ":tcp:jvmTest :io:jvmTest :udp:jvmTest :http1:jvmTest :http2:jvmTest :http:jvmTest :http3:jvmTest :webtransport:jvmTest :quic-quiche:jvmTest"
+      SUITES: ":tcp:jvmTest :io:jvmTest :udp:jvmTest :http1:jvmTest :websocket:jvmTest :http2:jvmTest :http:jvmTest :http3:jvmTest :webtransport:jvmTest :quic-quiche:jvmTest"
       # What follows :quic-quiche:jvmTest unless told otherwise: byte and timing gates and the simulation tests, with lanes of their own.
       WITHOUT: "-x :quic-quiche:coreAllocationTest -x :quic-quiche:jvmAllocationC1Test -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest -x :quic-quiche:jvmDiagTest"
     steps:

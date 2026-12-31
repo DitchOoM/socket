@@ -92,7 +92,7 @@ bindTcp(BindTo.anyAddress(Port(7000))) {
 A long-lived server, bound on an owner you keep:
 
 ```kotlin
-suspend fun ConnectionScope.run(): Outcome<Unit> {
+suspend fun ConnectionScope.run(): Outcome<Unit, Failure> {
     val server = bindTcp(BindTo.anyAddress(Port(8080)), backlog = Backlog.OsDefault)
         .orReturn { return Outcome.failed(it) }
     println("listening on ${server.port}")
@@ -141,7 +141,7 @@ runs right before its graceful end: your own "please move" for raw TCP. A throw 
 `ScopeDrainThrew` and changes nothing else; the goodbye follows.
 
 ```kotlin
-suspend fun ConnectionScope.serveAndDrain(): Outcome<Unit> {
+suspend fun ConnectionScope.serveAndDrain(): Outcome<Unit, Failure> {
     val server = bindTcp(BindTo.anyAddress(Port(7000))).orReturn { return Outcome.failed(it) }
     server.serve(onDrain = { write { writeText("MOVE\n") } }) { readEach { write(this) } }
     return Outcome.Ok

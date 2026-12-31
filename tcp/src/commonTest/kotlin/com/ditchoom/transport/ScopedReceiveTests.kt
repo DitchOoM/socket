@@ -42,9 +42,9 @@ internal abstract class ScopedReceiveTests(
     @AfterTest
     fun theLinkIsClosed() = rig.close()
 
-    private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
+    private fun <R> Outcome<R, Failure>.value(): R = fold({ it }, { error("failed: $it") })
 
-    private fun Outcome<*>.failure(): Failure = fold({ error("got $it") }, { it })
+    private fun Outcome<*, *>.failure(): Failure = fold({ error("got $it") }, { it })
 
     @Test
     fun framesAcrossAndWithinChunksComeOneAtATime() =

@@ -7,6 +7,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.OnThrow
@@ -40,7 +41,7 @@ internal suspend fun TcpListener.Companion.bindLoopback(
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     reach: Reach = Reach.Os,
-): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog), tls, options, reach)
+): Outcome<TcpListener, Failure> = bind(loopbackAt(port), config, backlogOf(backlog), tls, options, reach)
 
 /**
  * A listener on [LOOPBACK_V4] at a port no system hands out ([onAPortNoSystemHandsOut]), for a test that gives the port up and uses its number
@@ -59,7 +60,7 @@ internal suspend fun TcpListener.Companion.bindLoopback(
     port: Int,
     config: TcpConfig,
     backlog: Int = 0,
-): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog))
+): Outcome<TcpListener, Failure> = bind(loopbackAt(port), config, backlogOf(backlog))
 
 /** [bindTcp]'s ownerless block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> TcpListener.Companion.bindLoopback(
@@ -70,7 +71,7 @@ internal suspend fun <R> TcpListener.Companion.bindLoopback(
     options: TcpOptions = TcpOptions.Default,
     reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(loopbackAt(port), config, backlogOf(backlog), OnThrow.Cut, tls, options, reach, block)
+): Outcome<R, Failure> = bindTcp(loopbackAt(port), config, backlogOf(backlog), OnThrow.Cut, tls, options, reach, block)
 
 /** [LOOPBACK_V4] on [port], 0 being a port the system gives. */
 internal fun loopbackAt(port: Int): BindTo =

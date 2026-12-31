@@ -1,0 +1,21 @@
+src/R.kt:6: by hand: Kotlin source in a string names Outcome<X>: give it a second type argument if it is code
+src/R.kt:8: by hand: Kotlin source in a string names Outcome<X>: give it a second type argument if it is code
+src/R.kt:10: by hand: withWorkers of the HTTP/2 server options: set it on the TransportConfig of the call
+src/R.kt:13: by hand: bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it
+src/R.kt:14: by hand: bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it
+src/R.kt:15: by hand: serveHttp2/serveHttp3: most need nothing; look at the ones that pass a handler
+src/R.kt:16: by hand: serveHttp2/serveHttp3: most need nothing; look at the ones that pass a handler
+src/R.kt:17: by hand: close(Shutdown.Immediate) of a QUIC connection becomes abort(code): choose the code
+src/R.kt:18: by hand: abort(QuicError): a QUIC error is no app code; use QuicAppErrorCode
+src/R.kt:19: by hand: 0-RTT on a server: the handler moves to acceptEachEarly on an EarlyQuicConnection
+src/R.kt:20: by hand: 0-RTT on a server: the handler moves to acceptEachEarly on an EarlyQuicConnection
+src/R.kt:21: by hand: LeafPins: the pin is another value now (KeyPins of a key, or ShortLivedCertificate for a hash)
+src/R.kt:22: by hand: ServerRoots: gone, it is TrustedRoots
+src/R.kt:23: by hand: ClientTrust.Anchors(pem) is TrustedRoots.only(pem), which answers an Outcome
+src/R.kt:24: by hand: withHttp3Check: gone; withTls holds for all versions
+src/R.kt:25: by hand: WebTransportFailure / WebTransportRejected: two types come out of one; choose the one for this place
+src/R.kt:26: by hand: WebTransportFailure / WebTransportRejected: two types come out of one; choose the one for this place
+src/R.kt:27: by hand: NotSent(why) / NoResponse(why) made here: its why is a RequestNotSent / ResponseLost case now; choose it
+src/R.kt:28: by hand: NotSent(why) / NoResponse(why) made here: its why is a RequestNotSent / ResponseLost case now; choose it
+src/R.kt:30: by hand: is TransportFailure.Refused: about an open (a case of NotOpened) or the cause of an end (End.Lost.cause)?
+src/R.kt:40: by hand: builds the type Outcome from strings: it needs the second type argument by hand (a text rewrite cannot see it)

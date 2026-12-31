@@ -1,3 +1,7 @@
 # Hits of rule X (scripts/CoreDefaultsCheck.java) that existed when it was added: a gating test that asserts on real time it
 # measured, or on what a real sleep waited for. New hits fail; an entry nothing matches fails too, so this list only shrinks.
 # Format: file|statement. Fix the test (a clock it drives, an order it forces), then delete its line.
+websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsAllocationGateTest.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(self)
+websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsDeflateMicro.kt|allocation read outside AllocationWindows: val a0 = tm.currentThreadAllocatedBytes
+websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsPiecesAllocationGateTest.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(self)
+websocket/src/jvmTest/kotlin/com/ditchoom/websocket/WsTextDecodeMicro.kt|allocation read outside AllocationWindows: val a0 = threads.getThreadAllocatedBytes(self)

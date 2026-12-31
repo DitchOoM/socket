@@ -76,7 +76,7 @@ class StreamsAndStatesTest {
             return end
         }
 
-        suspend fun <R> read(block: suspend (String) -> R): Outcome<R> {
+        suspend fun <R> read(block: suspend (String) -> R): Outcome<R, Failure> {
             val next = items.removeFirstOrNull()
             if (next == null) {
                 flow.value = StreamState.Ended(end)
@@ -107,7 +107,7 @@ class StreamsAndStatesTest {
 
     @Test
     fun aSendIsTakenOrNotInOneOfThreeWays() {
-        fun describe(sent: Outcome<Unit>): String =
+        fun describe(sent: Outcome<Unit, Failure>): String =
             sent.fold(
                 ok = { "taken" },
                 no = { why ->

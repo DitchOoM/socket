@@ -160,8 +160,8 @@ private suspend fun ReceiveStream.readToEnd(): ReadToEnd {
     return ReadToEnd(all.toString(), end)
 }
 
-private fun Outcome<*>.mustSucceed() {
+private fun Outcome<*, *>.mustSucceed() {
     fold({ }, { throw AssertionError("expected the verb to succeed, it failed with $it") })
 }
 
-private fun Outcome<*>.failureOrFail(): Failure = fold({ throw AssertionError("expected a failure, the verb succeeded") }, { it })
+private fun Outcome<*, *>.failureOrFail(): Failure = fold({ throw AssertionError("expected a failure, the verb succeeded") }, { it })

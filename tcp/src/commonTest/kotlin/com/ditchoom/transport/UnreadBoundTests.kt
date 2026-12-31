@@ -102,7 +102,7 @@ internal class UnreadBoundTests {
         return Linked(memory)
     }
 
-    private fun Outcome<*>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
+    private fun Outcome<*, *>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
 
     @Test
     fun theDefaultIsFourMiB() {

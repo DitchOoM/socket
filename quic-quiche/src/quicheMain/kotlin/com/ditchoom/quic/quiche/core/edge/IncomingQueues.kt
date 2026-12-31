@@ -9,15 +9,23 @@ import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.kindOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * The streams the peer opened that nobody accepted yet, oldest first, in a queue per kind: an acceptor of one kind
  * never takes, or waits behind, a stream of the other. An acceptor that is cancelled leaves its stream here.
  */
+@OptIn(ExperimentalAtomicApi::class)
 @Published
 internal class IncomingQueues {
     val bidirectional = Unclaimed<PeerStream>()
     val unidirectional = Unclaimed<PeerStream>()
+
+    private val count = AtomicLong(0L)
+
+    /** How many streams of either kind were offered. */
+    val offered: Long get() = count.load()
 
     /** Told after each offer, so an acceptor of either kind waits for one word, not a select over two. */
     internal val arrived = News()
@@ -27,6 +35,7 @@ internal class IncomingQueues {
 
     /** Inside: the peer opened the stream [peer] names. One that comes after the end has nobody to accept it, and ends with its connection. */
     fun offer(peer: PeerStream) {
+        count.addAndFetch(1L).let { }
         when (kindOf(QuicStreamId(peer.id))) {
             StreamKind.Bidirectional -> bidirectional.offer(peer)
             StreamKind.Unidirectional -> unidirectional.offer(peer)

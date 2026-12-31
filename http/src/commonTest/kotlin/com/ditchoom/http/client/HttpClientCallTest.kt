@@ -775,7 +775,7 @@ class HttpClientCallTest {
         runTest {
             for (at in listOf(url, plain)) {
                 val rig = ClientRig()
-                var wrote: Outcome<Unit> = Outcome.Ok
+                var wrote: Outcome<Unit, Failure> = Outcome.Ok
                 val more = CompletableDeferred<Unit>()
                 val content =
                     HttpContent.streamed("text/plain", TransferTotal.Known(100.bytes)) {

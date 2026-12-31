@@ -108,7 +108,7 @@ public class HttpOrigin internal constructor(
      * val userRoute = Route(Method.Get, com.ditchoom.sansio.call.ReplaySafety.Safe)
      *
      * @OptIn(HttpBindingApi::class)
-     * suspend fun user(users: HttpOrigin, id: Long, decoder: BodyDecoder<User>): Outcome<User> =
+     * suspend fun user(users: HttpOrigin, id: Long, decoder: BodyDecoder<User>): Outcome<User, Failure> =
      *     users
      *         .call(userRoute) {
      *             path("/users/")

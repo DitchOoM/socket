@@ -126,10 +126,10 @@ class WriteBehindTheQueueTests {
 
     private val reset = End.PeerReset(EndCode.None)
 
-    private fun Outcome<Unit>.why(): Any = fold({ "ok" }, { it })
+    private fun Outcome<Unit, Failure>.why(): Any = fold({ "ok" }, { it })
 
     /** The forms of a write of the one byte 9, by name. */
-    private val forms: List<Pair<String, suspend (ByteOut) -> Outcome<Unit>>> =
+    private val forms: List<Pair<String, suspend (ByteOut) -> Outcome<Unit, Failure>>> =
         listOf(
             "a value" to { it.write(9, OneByte) },
             "a block" to { it.write { writeByte(9) } },
@@ -207,7 +207,7 @@ class WriteBehindTheQueueTests {
     fun aWriteOfNothingStillAnswersForWhatWasQueued() =
         runTest {
             val nothing = BufferFactory.managed().allocate(1.bytes).apply { resetForRead() }
-            for ((form, write) in listOf<Pair<String, suspend (ByteOut) -> Outcome<Unit>>>(
+            for ((form, write) in listOf<Pair<String, suspend (ByteOut) -> Outcome<Unit, Failure>>>(
                 "a buffer" to { it.write(nothing) },
                 "a block" to { it.write { } },
             )) {

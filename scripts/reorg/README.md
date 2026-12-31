@@ -117,3 +117,15 @@ type whose successor really exists; a leaf named by a `report` row; or a name in
 `.github/scripts/tests/migrate-consumer.test.sh` runs it. A new gap gets a row in the map: a rename of the package only
 (`type old new`, the script rewrites it), a changed shape (`type` or `report` row whose text says what to use now), or
 `internal` / `(deleted: why)`.
+
+## Moving a consumer to alpha21's signatures
+
+`migrate-alpha21.py [--dry-run] [--enable A2,A3,C5 | --enable all] [--disable A1] [--skip PATH]... [--list] DIR` rewrites the Kotlin
+files of DIR, and the fenced `kotlin` blocks of its Markdown and KDoc (a fence with `skip=` is not touched), one named rewrite at a
+time. Only A1 (`Outcome<X>` becomes `Outcome<X, Failure>`, with the import) is on by itself; it changes no meaning. The others
+(A2 to A5 TLS second and said, A6 and A7 trust names, A8 `Http2Security`, A10 `accept(Deadline.UntilClosed)`, A11
+`close(within = x)`, A12 `withReplay`) belong to later steps of the alpha21 plan and are switched on by name. Each reads a masked view of the
+text, so a string, the prose of a comment and a foreign type are left alone, and a second run changes nothing. The reports (`S1`, `S2`,
+`A9`, `C1` to `C9`) print `file:line: by hand: why` and edit nothing; the exit status is 1 when there are any. A step's change is a commit
+of its own: on a conflict throw it away and run the script again. Tests: `.github/scripts/tests/migrate-alpha21.test.sh`, one fixture
+(`before`, `after`, `args`, `report.txt`) for each rewrite, with the cases it must leave untouched. Run `ktlintFormat` after it.

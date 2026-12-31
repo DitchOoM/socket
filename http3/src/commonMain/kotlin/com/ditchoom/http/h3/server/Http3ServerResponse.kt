@@ -157,7 +157,7 @@ internal class Http3ServerResponse(
     suspend fun interim(
         status: Status,
         fields: Fields,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         if (status.code !in 100..199 || status.code == 101) return Outcome.failed(StatusNotAllowedHere(status))
         // No interim head comes after the final one: the caller's mistake, whatever became of the stream since.
         if (headersSent) return Outcome.failed(StatusNotAllowedHere(status))
@@ -224,7 +224,7 @@ internal class Http3ServerResponse(
     }
 
     /** How [responded], the end of this response, is told to who closes or writes it: a reset is the peer's or our own. */
-    fun endOf(responded: Responded): Outcome<Unit> {
+    fun endOf(responded: Responded): Outcome<Unit, Failure> {
         body.ifEnded {
             if (it is Http3BodyWriter.EndOfBody.StoppedByPeer) {
                 return Outcome.failed(End.PeerReset(H3Code.decode(it.code.value)))

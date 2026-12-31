@@ -13,6 +13,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.FieldName
@@ -70,7 +71,7 @@ class Http2AllocationTest {
         val options = Http2Options.Default.withDispatcher(Dispatchers.Unconfined)
         val connecting = CoroutineScope(Dispatchers.Unconfined).launch { }
         connecting.join()
-        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
+        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection, Failure>>()
         CoroutineScope(Dispatchers.Unconfined).launch { opened.complete(owner.connectHttp2(OnTheProcessClock(net), example, options)) }
         val link = net.open()
         val peer = Http2Peer(link)
@@ -289,7 +290,7 @@ class Http2AllocationTest {
     private suspend fun connection(window: Long): Connected {
         val net = VirtualTransport(VirtualClock())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
-        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection>>()
+        val opened = kotlinx.coroutines.CompletableDeferred<Outcome<Http2Connection, Failure>>()
         CoroutineScope(Dispatchers.Unconfined).launch {
             opened.complete(
                 owner.connectHttp2(OnTheProcessClock(net), example, Http2Options.Default.withDispatcher(Dispatchers.Unconfined)),

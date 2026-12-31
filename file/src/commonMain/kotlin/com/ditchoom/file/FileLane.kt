@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,7 +73,7 @@ internal class FileLane private constructor(
     }
 
     /** Runs [op], which waits on no thread of the lane, in one of the lane's places: [capacity] bounds the calls whoever does them. */
-    inline fun <T> beside(op: () -> Outcome<T>): Outcome<T> {
+    inline fun <T> beside(op: () -> Outcome<T, Failure>): Outcome<T, Failure> {
         if (!admit()) return Outcome.failed(FileFailure.Busy)
         try {
             return op()
@@ -82,7 +83,7 @@ internal class FileLane private constructor(
     }
 
     /** Runs [op] on the lane; an inline function, so a value-class answer (an [Outcome]) is never boxed through a generic. */
-    suspend inline fun <T> run(crossinline op: () -> Outcome<T>): Outcome<T> {
+    suspend inline fun <T> run(crossinline op: () -> Outcome<T, Failure>): Outcome<T, Failure> {
         if (!admit()) return Outcome.failed(FileFailure.Busy)
         try {
             return withContext(dispatcher) { op() }
@@ -96,7 +97,8 @@ internal class FileLane private constructor(
      * network volume or a device's shared storage to take what was written. The shield is the outer block and the hop to the lane's thread
      * the inner one, not `NonCancellable + dispatcher` in one context.
      */
-    suspend fun <T> always(op: () -> Outcome<T>): Outcome<T> = withContext(NonCancellable) { withContext(dispatcher) { op() } }
+    suspend fun <T> always(op: () -> Outcome<T, Failure>): Outcome<T, Failure> =
+        withContext(NonCancellable) { withContext(dispatcher) { op() } }
 
     /**
      * As [run], for an [op] that makes something its caller has to let go of (an open file, a lock, a buffer). A caller cancelled while [op]
@@ -105,9 +107,9 @@ internal class FileLane private constructor(
      */
     suspend inline fun <T> make(
         crossinline giveBack: suspend (T) -> Unit,
-        crossinline op: () -> Outcome<T>,
-    ): Outcome<T> {
-        var made: Outcome<T> = Outcome.failed(FileFailure.Closed)
+        crossinline op: () -> Outcome<T, Failure>,
+    ): Outcome<T, Failure> {
+        var made: Outcome<T, Failure> = Outcome.failed(FileFailure.Closed)
         try {
             return run {
                 val answer = op()

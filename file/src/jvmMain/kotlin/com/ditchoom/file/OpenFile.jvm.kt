@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import java.nio.channels.FileChannel
 import java.nio.file.Paths
@@ -10,7 +11,7 @@ internal actual fun openFile(
     path: FilePath,
     opening: Opening,
     lane: FileLane,
-): Outcome<OpenFile> =
+): Outcome<OpenFile, Failure> =
     Outcome.ok(
         OpenFile(
             when (opening) {

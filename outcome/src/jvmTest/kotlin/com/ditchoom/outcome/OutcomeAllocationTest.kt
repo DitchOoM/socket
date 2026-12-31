@@ -14,9 +14,9 @@ class OutcomeAllocationTest {
     private val failure: Failure = End.PeerFinished
     private var sink = 0L
 
-    private fun made(i: Int): Outcome<Any> = if (i % 7 == 0) Outcome.failed(failure) else Outcome.ok(value)
+    private fun made(i: Int): Outcome<Any, Failure> = if (i % 7 == 0) Outcome.failed(failure) else Outcome.ok(value)
 
-    private fun unwrap(o: Outcome<Any>): Any {
+    private fun unwrap(o: Outcome<Any, Failure>): Any {
         val v = o.orReturn { return value }
         return v
     }

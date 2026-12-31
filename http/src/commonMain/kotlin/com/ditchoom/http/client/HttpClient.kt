@@ -102,7 +102,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * import com.ditchoom.file.*
  * import com.ditchoom.file.path.FilePath
  *
- * suspend fun download(http: HttpClient, url: String, file: FilePath, show: (Long) -> Unit): HttpResult<Outcome<ByteCount>> {
+ * suspend fun download(http: HttpClient, url: String, file: FilePath, show: (Long) -> Unit): HttpResult<Outcome<ByteCount, Failure>> {
  *     val request = HttpRequest.of(Method.Get, url)
  *     val track = CallTracking.Default.onDownload { show(it.received.inWholeBytes) }
  *     return http.send(request, track) {

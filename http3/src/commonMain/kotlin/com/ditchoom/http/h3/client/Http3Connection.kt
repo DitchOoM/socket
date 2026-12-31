@@ -115,6 +115,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.linkDatagrams
+import com.ditchoom.http.h3.webtransport.placing
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.stopsRequestContent
 import com.ditchoom.http.tell
@@ -125,6 +126,7 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.PeerAnswering
@@ -677,7 +679,7 @@ public class Http3Connection private constructor(
      * established. Waits for the server's SETTINGS first, within the connection's read deadline. The caller closes the session; it ends with
      * the connection at the latest.
      */
-    internal suspend fun connectWebTransport(request: WebTransportRequest): Outcome<Http3WebTransportSession> {
+    internal suspend fun connectWebTransport(request: WebTransportRequest): Outcome<Http3WebTransportSession, Failure> {
         val chain = config.interceptorChain
         if (chain === Interceptors.None) return webTransportClient().connect(request, scope)
         return SessionOpen(config.releases) { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
@@ -689,7 +691,7 @@ public class Http3Connection private constructor(
      * graceful close of the connection ends it once the requests are done. The connection needs QUIC datagrams:
      * `QuicClientOptions.withDatagrams(DatagramSupport.Enabled())`. The config's interceptors do not see it.
      */
-    public suspend fun openUdpTunnel(request: UdpTunnelRequest): Outcome<UdpTunnel> =
+    public suspend fun openUdpTunnel(request: UdpTunnelRequest): Outcome<UdpTunnel, Failure> =
         UdpTunnelClient(this, tunnels, scope).open(TunnelToTarget(request))
 
     /**
@@ -697,7 +699,7 @@ public class Http3Connection private constructor(
      * others reach this end there, wherever it is. Answers it as a bound UDP channel, or why there is none
      * ([com.ditchoom.http.h3.tunnel.UdpTunnelNotOpened]). It ends as a tunnel of [openUdpTunnel] does, and needs QUIC datagrams as one does.
      */
-    public suspend fun openUdpRelay(request: UdpRelayRequest): Outcome<UdpRelayChannel> =
+    public suspend fun openUdpRelay(request: UdpRelayRequest): Outcome<UdpRelayChannel, Failure> =
         UdpTunnelClient(this, tunnels, scope).open(AddressAtProxy(request))
 
     /** [openUdpTunnel], then [block] with the tunnel as its receiver; the tunnel is closed when [block] ends. */
@@ -705,7 +707,7 @@ public class Http3Connection private constructor(
     public suspend fun <R> openUdpTunnel(
         request: UdpTunnelRequest,
         block: @IoDsl suspend UdpTunnel.() -> R,
-    ): Outcome<R> {
+    ): Outcome<R, Failure> {
         contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
         return openUdpTunnel(request).fold({ Outcome.ok(it.closedAfter(block)) }, { Outcome.failed(it) })
     }
@@ -715,7 +717,7 @@ public class Http3Connection private constructor(
     public suspend fun <R> openUdpRelay(
         request: UdpRelayRequest,
         block: @IoDsl suspend UdpRelayChannel.() -> R,
-    ): Outcome<R> {
+    ): Outcome<R, Failure> {
         contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
         return openUdpRelay(request).fold({ Outcome.ok(it.closedAfter(block)) }, { Outcome.failed(it) })
     }
@@ -1149,7 +1151,7 @@ public class Http3Connection private constructor(
          * Send [chunk]'s remaining bytes as DATA frames, from [chunk]'s own memory: it is read in place and never moved.
          * Answers [Outcome.ok] when they went, or the end of the request's content (see the class) when it ended first.
          */
-        public suspend fun write(chunk: ReadBuffer): Outcome<Unit> {
+        public suspend fun write(chunk: ReadBuffer): Outcome<Unit, Failure> {
             val before = content.load()
             if (before is Content.Ended) return Outcome.failed(before.end)
             return try {
@@ -1173,7 +1175,7 @@ public class Http3Connection private constructor(
         /** The lambda returned: the content ends after every write, one a child of the caller's still makes too. */
         internal suspend fun finish() = frames.finishing { stream.finish() }
 
-        private fun endedOrThrow(e: Exception): Outcome<Unit> =
+        private fun endedOrThrow(e: Exception): Outcome<Unit, Failure> =
             when (val now = content.load()) {
                 Content.Going -> throw e
                 is Content.Ended -> Outcome.failed(now.end)
@@ -1316,7 +1318,9 @@ public class Http3Connection private constructor(
      * also when the connection's scope was over before the router began.
      */
     private fun startRouter() {
-        scope.startOwed(begins = Begins.Always, work = { link.acceptEachStream(ReceiveAbandoned.Nobody) { stream -> route(stream) } }) {
+        scope.startOwed(begins = Begins.Always, work = {
+            link.acceptEachStream(ReceiveAbandoned.Nobody) { stream -> webTransport.placing(stream) { route(stream) } }
+        }) {
             if (!peerSettingsDeferred.isCompleted) {
                 peerSettingsDeferred.completeExceptionally(Http3StreamException(Http3Violation.ConnectionClosedBeforeSettings))
             }
@@ -1355,7 +1359,9 @@ public class Http3Connection private constructor(
             // it is would park this handler for the life of the connection. Its expiry lands in the
             // transport-failure arm below, which names it and tells the peer.
             val until = stream.begins(PROTOCOL_WAIT)
-            when (stream.naming({ PROTOCOL_WAIT }) { frames.nextVarInt(until) }) {
+            val type = stream.naming({ PROTOCOL_WAIT }) { frames.nextVarInt(until) }
+            if (type != WebTransportWire.WT_UNI_STREAM_TYPE) webTransport.placed(stream)
+            when (type) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
                         handleControl(frames)

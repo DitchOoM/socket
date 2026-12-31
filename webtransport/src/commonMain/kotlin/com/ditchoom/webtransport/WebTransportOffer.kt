@@ -6,6 +6,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -85,8 +86,8 @@ interface WebTransportOffer {
     suspend fun <R> accept(
         answer: WebTransportAnswer = WebTransportAnswer.Default,
         block: @IoDsl suspend WebTransportServerSession.() -> R,
-    ): Outcome<R>
+    ): Outcome<R, Failure>
 
     /** Refuses the session with [status], a 4xx or 5xx: done, or, as a [WebTransportRejected] with a [WebTransportFailure.Offer], why the client was not told. */
-    suspend fun refuse(status: Status = Status.NotFound): Outcome<Unit>
+    suspend fun refuse(status: Status = Status.NotFound): Outcome<Unit, Failure>
 }

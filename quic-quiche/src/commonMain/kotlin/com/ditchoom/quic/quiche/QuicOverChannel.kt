@@ -16,6 +16,7 @@ import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
@@ -61,7 +62,7 @@ suspend fun ConnectionScope.connectQuic(
     options: QuicClientOptions = QuicClientOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     onThrow: OnThrow = this.onThrow,
-): Outcome<QuicConnection> {
+): Outcome<QuicConnection, Failure> {
     refusal()?.let { return Outcome.failed(it) }
     return engine
         .connectOver(channel, peer, identity, options.offering(alpn), config, timeout)
@@ -85,7 +86,7 @@ suspend fun ConnectionScope.connectQuic(
     options: QuicClientOptions = QuicClientOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     onThrow: OnThrow = this.onThrow,
-): Outcome<QuicConnection> = connectQuic(engine, ToOnePeer(channel), channel.peer, identity, alpn, options, timeout, onThrow)
+): Outcome<QuicConnection, Failure> = connectQuic(engine, ToOnePeer(channel), channel.peer, identity, alpn, options, timeout, onThrow)
 
 /** [channel] as one to many peers, of which there is the one: every send goes to it, whoever it names. */
 internal class ToOnePeer(
@@ -146,7 +147,7 @@ suspend fun ConnectionScope.bindQuic(
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicServerOptions = QuicServerOptions.Default,
-): Outcome<QuicListener> {
+): Outcome<QuicListener, Failure> {
     refusal()?.let { return Outcome.failed(it) }
     val at = BindTo.at(channel.localAddress.ip, channel.localAddress.port)
     config.mayBind(at).fold({ }, { return Outcome.failed(it) })

@@ -22,6 +22,7 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.transport
@@ -134,7 +135,7 @@ class PausedOnATransportTest {
 
     private suspend fun Http2Response.countAndClose(): Long = body.count().also { close() }
 
-    private fun <T> Outcome<T>.answer(): T = fold({ it }, { throw AssertionError("$it") })
+    private fun <T> Outcome<T, Failure>.answer(): T = fold({ it }, { throw AssertionError("$it") })
 
     private fun get() = RequestHead(Method.Get, RequestTarget("/"), HttpVersion.Http2, Fields.Empty)
 }

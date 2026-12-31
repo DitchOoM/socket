@@ -20,6 +20,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -326,7 +327,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): Outcome<SocketAddress> = lookedUp(host, port) { AppleSocketAddressResolver.resolve(host, port) }
+    ): Outcome<SocketAddress, Failure> = lookedUp(host, port) { AppleSocketAddressResolver.resolve(host, port) }
 
     /**
      * `SO_REUSEADDR` is for [bindMulticast] **only** — never a unicast [bind] or [connect].

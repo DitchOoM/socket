@@ -38,6 +38,7 @@ import com.ditchoom.io.loop.LastWord
 import com.ditchoom.io.loop.SeatedDescriptor
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseWaits
@@ -415,7 +416,7 @@ internal abstract class EpollTcpConnection(
     // ---- ends ----
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
-    override suspend fun closeWrite(): Outcome<Unit> =
+    override suspend fun closeWrite(): Outcome<Unit, Failure> =
         endingOurDirection(writesLeft = { if (layer === Layer.Plain) requireOpen().writer.endWrites() }) {
             val on = requireOpen()
             ourDirection.endWith(abort = ::abort) { begins ->

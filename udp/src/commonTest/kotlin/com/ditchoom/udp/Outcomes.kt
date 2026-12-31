@@ -14,7 +14,7 @@ internal suspend fun resolved(
 ): SocketAddress = UdpSocket.resolve(host, port).value()
 
 /** What the call made; the test fails with its refusal where it made nothing. */
-internal fun <T> Outcome<T>.value(): T = fold({ it }, { fail("refused: $it") })
+internal fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("refused: $it") })
 
 /** Why the call made nothing; the test fails where it did. */
-internal fun <T> Outcome<T>.refusal(): Failure = fold({ fail("was not refused: $it") }, { it })
+internal fun <T> Outcome<T, Failure>.refusal(): Failure = fold({ fail("was not refused: $it") }, { it })

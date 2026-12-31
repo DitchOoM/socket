@@ -233,7 +233,7 @@ class HttpCoreTest {
             { AnsweredLater(Status.ServiceUnavailable, RetryHint.Unstated, it) },
             { Undecodable.WrongFormat(IllegalArgumentException("bad"), it) },
         )) {
-            val failed: Outcome<Unit> = Outcome.failed(make(budget.capture(4, 4) { 'a'.code.toByte() }))
+            val failed: Outcome<Unit, Failure> = Outcome.failed(make(budget.capture(4, 4) { 'a'.code.toByte() }))
             assertEquals(budget.limits.totalBytes - 4, budget.remaining())
             var lent = Evidence.None
             val kept =

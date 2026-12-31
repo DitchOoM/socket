@@ -111,6 +111,7 @@ dependencies {
         "quic",
         "http3",
         "webtransport",
+        "websocket",
         "udp",
         "network-monitor",
         "transport-network",

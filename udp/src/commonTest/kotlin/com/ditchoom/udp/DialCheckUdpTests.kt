@@ -50,7 +50,7 @@ class DialCheckUdpTests {
      */
     private fun onRealTime(block: suspend CoroutineScope.() -> Unit) = runTest { withContext(Dispatchers.Default, block) }
 
-    private fun failureOf(outcome: Outcome<*>): Failure = outcome.fold({ error("connected") }, { it })
+    private fun failureOf(outcome: Outcome<*, *>): Failure = outcome.fold({ error("connected") }, { it })
 
     private fun notAllowed(failure: Failure): TransportFailure.Connect.NotAllowed =
         assertIs<TransportFailure.Connect.NotAllowed>(assertIs<NotOpened>(failure).why)

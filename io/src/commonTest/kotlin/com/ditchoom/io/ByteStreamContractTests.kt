@@ -55,7 +55,7 @@ class ByteStreamContractTests {
 
     private fun bytes(n: Int): ReadBuffer = "x".repeat(n).toReadBuffer()
 
-    private fun <R> Outcome<R>.failure(): Failure = fold({ error("expected a failure") }, { it })
+    private fun <R> Outcome<R, Failure>.failure(): Failure = fold({ error("expected a failure") }, { it })
 
     @Test
     fun wroteIsOnlyMadeFromAtLeastOneByte() {

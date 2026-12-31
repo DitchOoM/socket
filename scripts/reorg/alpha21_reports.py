@@ -1,0 +1,113 @@
+"""The reports of migrate-alpha21.py: places a person must look at. A report reads and never edits; it names file:line and one line why.
+
+S2  generated code: a processor that builds `Outcome` from the names of its package and class
+S1  Kotlin source in a string that names `Outcome<X>` (the rewrites do not read strings)
+A9  `withWorkers` of the HTTP/2 server options: the workers belong to the TransportConfig now (a text rewrite cannot find the call's config)
+C1  bindHttp3 and bindHttp2 with a handler become `serve { }`
+C2  serveHttp3 and serveHttp2
+C3  `close(Shutdown.Immediate)` of a QUIC connection becomes `abort(code)`
+C4  `abort(QuicError)`
+C5  `is TransportFailure.X`: the cause of an end, or the reason of an open?
+C6  servers with 0-RTT
+C7  trust values with another shape
+C8  WebTransportFailure and WebTransportRejected
+C9  NotSent(why) and NoResponse(why) made by this code
+"""
+import re
+
+import kotlin_alpha21 as k
+
+ROWS = {
+    "S1": "Kotlin source inside a string that names Outcome<X>: the rewrites do not read strings",
+    "S2": "a processor builds the type Outcome from strings (KotlinPoet): the second type argument by hand",
+    "A9": "withWorkers of Http2ServerOptions moves to TransportConfig (the call's config argument)",
+    "C1": "bindHttp3, bindHttp2 become serve { }: what stood in the block may have to run beside serve",
+    "C2": "serveHttp3, serveHttp2: most need nothing",
+    "C3": "close(Shutdown.Immediate) of a QUIC connection becomes abort(code): choose the code",
+    "C4": "abort(QuicError): a QUIC error is no app code",
+    "C5": "is TransportFailure.X: the cause of an end, or the reason of an open?",
+    "C6": "servers with 0-RTT: the handler moves to acceptEachEarly",
+    "C7": "LeafPins, ServerRoots, withHttp3Check, TlsDemand, ClientTrust.Anchors: another value, or an Outcome",
+    "C8": "WebTransportFailure, WebTransportRejected: two types come out of one",
+    "C9": "NotSent(why), NoResponse(why) made here: choose the case",
+}
+
+
+def scan(pattern, why, only_if=None, not_after=None):
+    """A report of every place where `pattern` matches in the code."""
+    rx = re.compile(pattern)
+
+    def check(text, path, say):
+        if only_if is not None and not re.search(only_if, text):
+            return
+        s = k.view(text, path)
+        for m in rx.finditer(s):
+            line = s[s.rfind("\n", 0, m.start()) + 1 : m.start()]
+            if re.search(r"\b(?:fun|class|interface|object|import|typealias)\b[^=\n(]*$", line) or re.match(r"\s*import\b", line):
+                continue
+            if not_after and re.search(not_after, line):
+                continue
+            say(m.start(), why(m) if callable(why) else why)
+
+    return check
+
+
+def strings_with_outcome(text, path, say):
+    if not path.endswith(".kt") or "Outcome<" not in text:
+        return
+    stripped = k.strip(text)
+    for m in re.finditer(r'"[ \n]*"', stripped):
+        body = text[m.start() : m.end()]
+        for o in re.finditer(r"(?<![\w.])Outcome<", body):
+            end, commas = k.generic_end(body, o.end() - 1)
+            if end is not None and commas == 0:
+                say(m.start() + o.start(), "Kotlin source in a string names Outcome<X>: give it a second type argument if it is code")
+                break
+
+
+def poet_outcome(text, path, say):
+    """Generated code: a processor that builds the type from its names (KotlinPoet's `ClassName(package, "Outcome")`)."""
+    if not path.endswith(".kt") or "Outcome" not in text:
+        return
+    for m in re.finditer(r'"com\.ditchoom\.outcome"\s*,\s*"Outcome"', text):
+        say(m.start(), "builds the type Outcome from strings: it needs the second type argument by hand (a text rewrite cannot see it)")
+
+
+def withworkers(text, path, say):
+    if "Http2ServerOptions" not in text:
+        return
+    s = k.view(text, path)
+    for m in re.finditer(r"\.withWorkers\s*\(", s):
+        say(m.start(), "withWorkers of the HTTP/2 server options: set it on the TransportConfig of the call")
+
+
+def pair_report(names):
+    return re.compile("|".join(names))
+
+
+REPORTS = {
+    "S1": strings_with_outcome,
+    "S2": poet_outcome,
+    "A9": withworkers,
+    "C1": scan(r"(?<![\w$])bindHttp[23]\s*\(", "bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it"),
+    "C2": scan(r"(?<![\w$])serveHttp[23]\s*\(", "serveHttp2/serveHttp3: most need nothing; look at the ones that pass a handler"),
+    "C3": scan(r"Shutdown\.Immediate", "close(Shutdown.Immediate) of a QUIC connection becomes abort(code): choose the code", only_if=r"QuicConnection|connectQuic", not_after=r"(?<!\.)\bshutdown\(\s*$"),
+    "C4": scan(r"\.abort\(\s*(?:[\w.]*\.)?QuicError\b", "abort(QuicError): a QUIC error is no app code; use QuicAppErrorCode"),
+    "C5": scan(r"\bis\s+(?:[\w.]*\.)?TransportFailure\.\w+", lambda m: f"{m.group(0)}: about an open (a case of NotOpened) or the cause of an end (End.Lost.cause)?"),
+    "C6": scan(r"ServerEarlyData|\.withEarlyData\s*\(", "0-RTT on a server: the handler moves to acceptEachEarly on an EarlyQuicConnection"),
+    "C7": scan(
+        r"(?<![\w$])(?:LeafPins|ServerRoots|withHttp3Check|TlsDemand|ClientTrust\.Anchors)(?![\w$])",
+        lambda m: {
+            "LeafPins": "LeafPins: the pin is another value now (KeyPins of a key, or ShortLivedCertificate for a hash)",
+            "ServerRoots": "ServerRoots: gone, it is TrustedRoots",
+            "withHttp3Check": "withHttp3Check: gone; withTls holds for all versions",
+            "TlsDemand": "TlsDemand.AnyName and .Http3Check are gone",
+            "ClientTrust.Anchors": "ClientTrust.Anchors(pem) is TrustedRoots.only(pem), which answers an Outcome",
+        }[m.group(0)],
+    ),
+    "C8": scan(r"(?<![\w$])(?:WebTransportFailure|WebTransportRejected)(?![\w$])", "WebTransportFailure / WebTransportRejected: two types come out of one; choose the one for this place"),
+    "C9": scan(r"(?<![\w$.])(?:[\w.]*\.)?(?:NotSent|NoResponse)\s*\(", "NotSent(why) / NoResponse(why) made here: its why is a RequestNotSent / ResponseLost case now; choose it", not_after=r"\bis\s+$"),
+}
+for name, fn in REPORTS.items():
+    k.REPORTS[name] = fn
+    k.REPORT_ROWS[name] = ROWS[name]

@@ -25,7 +25,7 @@ private const val O_EXLOCK = 0x20
 private const val OWNER_ONLY = 384
 private const val OWNER_ONLY_DIRECTORY = 448
 
-internal suspend fun nodeLock(path: FilePath): Outcome<FileLock> {
+internal suspend fun nodeLock(path: FilePath): Outcome<FileLock, Failure> {
     val real = call(path) { cb -> fs.realpath.native(path.text, cb) }.fold({ it as String }, { return Outcome.failed(it) })
     val kind = call(path) { cb -> fs.stat(real, cb) }.fold({ kindOf(it) }, { return Outcome.failed(it) })
     val file = lockFileOf(real, kind).fold({ it }, { return Outcome.failed(it) })
@@ -62,7 +62,7 @@ private fun Said.Error.failure(at: FilePath): Failure = nodeFailure(error, at, B
 private suspend fun lockOnOpen(
     path: FilePath,
     file: FilePath,
-): Outcome<FileLock> {
+): Outcome<FileLock, Failure> {
     val c = fs.constants
     val flags = (c.O_RDWR as Int) or (c.O_CREAT as Int) or (c.O_NONBLOCK as Int) or O_EXLOCK
     val exact: dynamic = js("({bigint: true})")
@@ -105,14 +105,14 @@ private class OwnerSockets(
 
     private sealed interface Try {
         class Done(
-            val outcome: Outcome<FileLock>,
+            val outcome: Outcome<FileLock, Failure>,
         ) : Try
 
         /** Somebody else moved first. */
         object Again : Try
     }
 
-    suspend fun lock(): Outcome<FileLock> {
+    suspend fun lock(): Outcome<FileLock, Failure> {
         // `fs.statfs` is Node 18.15; without it nothing says which volume this is.
         if (fs.statfs == undefined) return Outcome.failed(FileFailure.Unsupported(FileFeature.Locks))
         val volume =

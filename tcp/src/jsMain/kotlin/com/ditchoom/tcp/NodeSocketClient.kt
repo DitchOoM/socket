@@ -19,6 +19,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
@@ -259,7 +260,7 @@ internal open class NodeSocket(
         ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer, Failure> = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(timeout: Duration): ReadBuffer {
         val socket =
@@ -443,7 +444,7 @@ internal open class NodeSocket(
     }
 
     /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
-    override suspend fun closeWrite(): Outcome<Unit> =
+    override suspend fun closeWrite(): Outcome<Unit, Failure> =
         endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             val socket = netSocket
             if (socket == null || !isOpen) {

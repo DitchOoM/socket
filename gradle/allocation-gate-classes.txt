@@ -45,3 +45,9 @@ com.ditchoom.quic.quiche.core.edge.LoopCallbackTests
 com.ditchoom.quic.quiche.core.udp.HeldLinksRecordsTests
 com.ditchoom.io.AllocationWindowsTest
 com.ditchoom.quic.quiche.core.conn.TracedDatagramCostTests
+
+# :websocket: the gates and micro measurements of the carrier, the pieces and the text decoder
+com.ditchoom.websocket.WsAllocationGateTest
+com.ditchoom.websocket.WsPiecesAllocationGateTest
+com.ditchoom.websocket.WsDeflateMicro
+com.ditchoom.websocket.WsTextDecodeMicro

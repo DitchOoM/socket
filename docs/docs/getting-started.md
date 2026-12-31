@@ -32,7 +32,7 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 Connect, write a request, read the response, close. Every call answers an `Outcome`: the value, or why there is none.
 
 ```kotlin
-val reply: Outcome<String> =
+val reply: Outcome<String, Failure> =
     connectTcp(Dial("example.com", 80)) {      // this: TcpConnection, closed when the block ends
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })

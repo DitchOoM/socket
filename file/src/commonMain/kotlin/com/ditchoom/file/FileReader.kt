@@ -211,7 +211,7 @@ suspend inline fun <R> ReadScope.read(
     length: ByteCount,
     memory: BufferFactory = bufferFactory,
     block: Lent.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val want = length.toIntOrThrow()
     val chunk = LentChunks.take(want, memory)
@@ -277,7 +277,7 @@ internal suspend fun plainChunk(
     at: FilePosition,
     want: Int,
     memory: BufferFactory,
-): Outcome<PlatformBuffer> {
+): Outcome<PlatformBuffer, Failure> {
     val chunk = memory.allocate(want.bytes)
     // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
     chunk.setLimit(want)

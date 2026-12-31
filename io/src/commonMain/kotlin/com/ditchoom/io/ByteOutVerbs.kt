@@ -37,7 +37,7 @@ import kotlin.coroutines.coroutineContext
 suspend inline fun ByteOut.write(
     bytes: ReadBuffer,
     policy: Deadline = writePolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     var sent = sends.sendNow(bytes, policy)
     if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
@@ -56,7 +56,7 @@ suspend inline fun ByteOut.write(
 suspend inline fun ByteOut.write(
     segments: ByteSegments,
     policy: Deadline = writePolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     var sent: Any = Unit
     try {
@@ -95,7 +95,7 @@ suspend inline fun ByteOut.write(
 suspend inline fun ByteOut.write(
     policy: Deadline = writePolicy,
     build: WriteBuffer.() -> Unit,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     val chain = sends.chain()
     try {
@@ -124,7 +124,7 @@ suspend inline fun ByteOut.write(
 suspend inline fun ByteIn.forwardTo(
     out: ByteOut,
     policy: Deadline = readPolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     var failed: Failure? = null
     val read = read(policy) { out.write(this).fold({ }, { failed = it }) }
     val why = failed
@@ -138,7 +138,7 @@ suspend inline fun ByteIn.forwardTo(
 suspend inline fun ByteOut.write(
     lent: Lent,
     policy: Deadline = writePolicy,
-): Outcome<Unit> = write(lent.unguarded(), policy)
+): Outcome<Unit, Failure> = write(lent.unguarded(), policy)
 
 /**
  * [value] as [encoder] writes it, sent as [write] sends bytes: success says that the link took it, and all that was [queued][queue] before it. A
@@ -150,7 +150,7 @@ suspend inline fun <T> ByteOut.write(
     value: T,
     encoder: Encoder<T>,
     policy: Deadline = writePolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     val bytes =
         try {
@@ -208,7 +208,7 @@ suspend inline fun <T> ByteOut.queue(
     value: T,
     codec: Codec<T>,
     policy: Deadline = writePolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     val context = coroutineContext
     var done: Any
@@ -233,7 +233,7 @@ suspend inline fun <T> ByteOut.queue(
  * It waits until nothing is queued, so also for what other coroutines queue meanwhile. When [policy]'s bound passes, or the caller is
  * cancelled, only the wait ends: what is queued still leaves.
  */
-suspend inline fun ByteOut.flush(policy: Deadline = writePolicy): Outcome<Unit> {
+suspend inline fun ByteOut.flush(policy: Deadline = writePolicy): Outcome<Unit, Failure> {
     val done = scopedSends.flushed(policy)
     return if (done is Failure) Outcome.failed(done) else Outcome.Ok
 }

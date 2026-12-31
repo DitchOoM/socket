@@ -17,6 +17,7 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.io.toldItsEnd
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
@@ -98,7 +99,7 @@ internal class BrowserWebTransportSession(
 
     override suspend fun awaitEnd(): End = ended.await()
 
-    override suspend fun awaitDrain(): Outcome<Unit> =
+    override suspend fun awaitDrain(): Outcome<Unit, Failure> =
         select {
             drainAsked.onAwait { Outcome.Ok }
             ended.onAwait { Outcome.failed(it) }

@@ -23,6 +23,7 @@ import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
@@ -89,10 +90,10 @@ class WebTransportOwnerVirtualTest {
     ) {
         val client = CompletableDeferred<Http3Connection>()
         val clientSession = CompletableDeferred<Http3WebTransportSession>()
-        val clientDrain = CompletableDeferred<Outcome<Unit>>()
+        val clientDrain = CompletableDeferred<Outcome<Unit, Failure>>()
         val clientEnd = CompletableDeferred<End>()
         val serverSession = CompletableDeferred<WebTransportSession>()
-        val serverDrain = CompletableDeferred<Outcome<Unit>>()
+        val serverDrain = CompletableDeferred<Outcome<Unit, Failure>>()
         val releaseServer = CompletableDeferred<Unit>()
         val releaseClient = CompletableDeferred<Unit>()
         val clientConnectionEnd = CompletableDeferred<Unit>()

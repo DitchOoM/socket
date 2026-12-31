@@ -311,7 +311,7 @@ class FrameFeedOrdersTests {
     /** A reply asked for while another one is being written finds the queue taken, and leaves the memory being written alone. */
     @Test
     fun aReplyAskedForInsideAnother() {
-        val inner = ArrayList<Outcome<Unit>>()
+        val inner = ArrayList<Outcome<Unit, Failure>>()
         val feed =
             feed { t, reply ->
                 reply
@@ -335,7 +335,7 @@ class FrameFeedOrdersTests {
     @Test
     fun aFrameThatOvertakesTheWordThatItsForerunnersAnswerIsOut() {
         val told = ArrayList<RepliesOut>()
-        val tried = ArrayList<Outcome<Unit>>()
+        val tried = ArrayList<Outcome<Unit, Failure>>()
         val port =
             TestFeedPort(onLoop = { onLoop }, send = { bytes, out ->
                 ids(bytes).forEach { log += "answer $it" }

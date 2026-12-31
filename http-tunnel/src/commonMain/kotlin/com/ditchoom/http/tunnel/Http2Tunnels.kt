@@ -173,7 +173,7 @@ public class Http2Tunnels private constructor(
         suspend fun connection(
             request: TunnelRequest.Upgrade,
             scope: CoroutineScope,
-        ): Outcome<Http2Connection>
+        ): Outcome<Http2Connection, Failure>
 
         /** [connection] has ended: whether this source has another one to give. */
         fun isOver(connection: Http2Connection): Boolean
@@ -186,7 +186,7 @@ public class Http2Tunnels private constructor(
             override suspend fun connection(
                 request: TunnelRequest.Upgrade,
                 scope: CoroutineScope,
-            ): Outcome<Http2Connection> = Outcome.ok(connection)
+            ): Outcome<Http2Connection, Failure> = Outcome.ok(connection)
 
             override fun isOver(connection: Http2Connection): Boolean = false
 
@@ -203,7 +203,7 @@ public class Http2Tunnels private constructor(
             /** Answers every open that waits for [started]. A dial that failed is nobody's after them: the next open dials again. */
             private fun settle(
                 started: Dial.Started,
-                came: Outcome<Http2Connection>,
+                came: Outcome<Http2Connection, Failure>,
             ) {
                 // The end of the work after its dial was answered: that connection is served from here on.
                 if (started.answer.isCompleted) return
@@ -214,12 +214,12 @@ public class Http2Tunnels private constructor(
             override suspend fun connection(
                 request: TunnelRequest.Upgrade,
                 scope: CoroutineScope,
-            ): Outcome<Http2Connection> {
+            ): Outcome<Http2Connection, Failure> {
                 while (true) {
                     when (val now = dial.load()) {
                         is Dial.Started -> return now.answer.await()
                         Dial.Not -> {
-                            val answer = CompletableDeferred<Outcome<Http2Connection>>()
+                            val answer = CompletableDeferred<Outcome<Http2Connection, Failure>>()
                             val started = Dial.Started(answer)
                             if (!dial.compareAndSet(now, started)) continue
                             val origin =
@@ -266,7 +266,7 @@ public class Http2Tunnels private constructor(
         object Not : Dial
 
         class Started(
-            val answer: CompletableDeferred<Outcome<Http2Connection>>,
+            val answer: CompletableDeferred<Outcome<Http2Connection, Failure>>,
         ) : Dial {
             @OptIn(ExperimentalCoroutinesApi::class)
             fun has(connection: Http2Connection): Boolean =
@@ -301,7 +301,7 @@ public class H2PipeStream internal constructor(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = tunnel.body.scopedSends
 
-    override suspend fun closeWrite(): Outcome<Unit> = tunnel.body.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = tunnel.body.closeWrite()
 
     /** Says our finish and returns; the goodbye then runs in the opener's scope, bounded by the write policy and five seconds. */
     override suspend fun close() {

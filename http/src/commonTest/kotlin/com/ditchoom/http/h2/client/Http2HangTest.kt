@@ -56,7 +56,7 @@ class Http2HangTest {
 
     private val example = Origin.Https("example.test")
 
-    private fun <T> Outcome<T>.failure(): Failure = fold({ fail("expected a failure, was Ok") }, { it })
+    private fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("expected a failure, was Ok") }, { it })
 
     private suspend fun TestScope.connected(vararg hello: Pair<Int, Long>): Rig {
         val net = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 1 shl 20, BufferFactory.managed())
@@ -83,7 +83,7 @@ class Http2HangTest {
     private suspend fun TestScope.waiting(
         rig: Rig,
         request: RequestHead = post(),
-    ): Pair<Http2Exchange, kotlinx.coroutines.Deferred<Outcome<Unit>>> {
+    ): Pair<Http2Exchange, kotlinx.coroutines.Deferred<Outcome<Unit, Failure>>> {
         val exchange = rig.connection.open(request).fold({ it }, { fail("open failed: $it") })
         rig.peer.frames()
         val writing = async { exchange.body.write { writeText("held back") } }
@@ -94,7 +94,7 @@ class Http2HangTest {
 
     private suspend fun TestScope.theWriteAnswers(
         rig: Rig,
-        writing: kotlinx.coroutines.Deferred<Outcome<Unit>>,
+        writing: kotlinx.coroutines.Deferred<Outcome<Unit, Failure>>,
         what: String,
     ): Failure {
         rig.peer.frames()

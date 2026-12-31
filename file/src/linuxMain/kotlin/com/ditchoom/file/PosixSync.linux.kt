@@ -3,6 +3,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -23,7 +24,7 @@ internal actual fun syncDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability> =
+): Outcome<Durability, Failure> =
     when (durability) {
         Durability.InSystem -> Outcome.ok(durability)
         Durability.Ordered -> flushed(path) { fdatasync(fd) }
@@ -35,12 +36,12 @@ internal actual fun syncDirectoryDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability> = syncDescriptor(fd, if (durability == Durability.InSystem) durability else Durability.OnDisk, path)
+): Outcome<Durability, Failure> = syncDescriptor(fd, if (durability == Durability.InSystem) durability else Durability.OnDisk, path)
 
 private inline fun flushed(
     path: FilePath,
     call: () -> Int,
-): Outcome<Durability> {
+): Outcome<Durability, Failure> {
     val failed = untilUninterrupted(call)
     return if (failed == 0) Outcome.ok(Durability.OnDisk) else Outcome.failed(failureOf(failed, path))
 }

@@ -25,6 +25,7 @@ import com.ditchoom.io.message.send
 import com.ditchoom.io.message.sendPieces
 import com.ditchoom.io.testkit.JupiterTest
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
@@ -78,7 +79,7 @@ internal class SeenMessage<K>(
 )
 
 /** Receives the next message piece by piece. */
-internal suspend fun <K> MessageIn<K>.seeNext(): Outcome<SeenMessage<K>> =
+internal suspend fun <K> MessageIn<K>.seeNext(): Outcome<SeenMessage<K>, Failure> =
     receive {
         val kind = kind
         val seen = ArrayList<SeenPiece>()
@@ -86,7 +87,7 @@ internal suspend fun <K> MessageIn<K>.seeNext(): Outcome<SeenMessage<K>> =
         SeenMessage(kind, seen, end)
     }
 
-internal fun <K> Outcome<SeenMessage<K>>.mustSee(): SeenMessage<K> =
+internal fun <K> Outcome<SeenMessage<K>, Failure>.mustSee(): SeenMessage<K> =
     fold({
         it
     }, { throw AssertionError("expected a message, the channel answered $it") })

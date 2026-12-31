@@ -149,7 +149,7 @@ class Http2ServerTunnelTests {
         return why is TunnelRefusal.Unavailable && why.failure is NotProcessed
     }
 
-    private fun <T> Outcome<T>.ok(): T = fold({ it }, { fail("failed: $it") })
+    private fun <T> Outcome<T, Failure>.ok(): T = fold({ it }, { fail("failed: $it") })
 
     private fun inServerTest(body: suspend CoroutineScope.() -> Unit) =
         inTest {

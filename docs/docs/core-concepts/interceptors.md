@@ -24,7 +24,7 @@ import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
 
 @OptIn(ExperimentalSansIoApi::class)
-suspend fun dialWithRetry(host: String, port: Int): Outcome<Unit> {
+suspend fun dialWithRetry(host: String, port: Int): Outcome<Unit, Failure> {
     // Each interceptor added goes outside the ones before it. Retry waits on the config's monotonic clock, three tries in all by default.
     val base = TransportConfig.Default
     val config = base.withInterceptor(retry(RetryPolicy.Default, base.clock))

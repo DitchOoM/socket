@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.edge
 
 import com.ditchoom.io.testkit.edge.HostSystem
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.net.NetworkEdge
@@ -20,7 +21,7 @@ internal enum class Dialled {
     ;
 
     companion object {
-        fun of(outcome: Outcome<TcpConnection>): Dialled =
+        fun of(outcome: Outcome<TcpConnection, Failure>): Dialled =
             outcome.fold({ Connected }) { failure ->
                 when (val why = (failure as? NotOpened)?.why) {
                     is TransportFailure.Closed.ConnectionReset -> Reset

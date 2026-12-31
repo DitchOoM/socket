@@ -66,9 +66,9 @@ class Http2ServerLoopbackTest {
 
     private suspend fun Http2ServerExchange.answer(text: String): Responded = respond(ok) { write { writeText(text) }.let { } }
 
-    private fun <T> Outcome<T>.value(): T = fold({ it }, { fail("failed: $it") })
+    private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("failed: $it") })
 
-    private fun <T> Outcome<T>.failure(): Failure = fold({ fail("succeeded with $it") }, { it })
+    private fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("succeeded with $it") }, { it })
 
     private class Rig(
         val owner: ConnectionScope,

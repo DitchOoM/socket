@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.stat
@@ -11,14 +12,14 @@ internal expect fun syncDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability>
+): Outcome<Durability, Failure>
 
 /** Makes the entries of the directory [fd] has open at [path] [durability] durable; the level it reached, or why the system refused. */
 internal expect fun syncDirectoryDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability>
+): Outcome<Durability, Failure>
 
 /**
  * Takes an exclusive lock of the file [fd] has open, for as long as it is open, without waiting; 0 or -1 with `errno` set

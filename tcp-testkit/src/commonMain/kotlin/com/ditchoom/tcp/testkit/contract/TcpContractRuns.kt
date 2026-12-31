@@ -75,9 +75,9 @@ internal suspend fun ByteIn.readLetters(): List<Char> {
 }
 
 /** Fails the test with the failure a verb answered. */
-internal fun Outcome<*>.mustSucceed() {
+internal fun Outcome<*, *>.mustSucceed() {
     fold({ }, { throw AssertionError("expected the verb to succeed, it failed with $it") })
 }
 
 /** The failure a verb answered; fails the test when it succeeded. */
-internal fun Outcome<*>.failureOrFail(): Failure = fold({ throw AssertionError("expected a failure, the verb succeeded") }, { it })
+internal fun Outcome<*, *>.failureOrFail(): Failure = fold({ throw AssertionError("expected a failure, the verb succeeded") }, { it })

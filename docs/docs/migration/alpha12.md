@@ -113,7 +113,7 @@ import com.ditchoom.file.path.FilePath // since alpha17; in alpha12 it was com.d
 
 // alpha12
 @OptIn(ExperimentalIoApi::class)
-suspend fun save(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<Durability> =
+suspend fun save(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<Durability, Failure> =
     fs.append(path) {
         append(record).orReturn { return Outcome.failed(it) }
         sync(Durability.OnDisk)
@@ -121,7 +121,7 @@ suspend fun save(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<Du
 
 // or let the append do it: it fails when the level was not reached
 @OptIn(ExperimentalIoApi::class)
-suspend fun saveInOne(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<FilePosition> =
+suspend fun saveInOne(fs: FileSystem, path: FilePath, record: ReadBuffer): Outcome<FilePosition, Failure> =
     fs.append(path) { append(record, Durability.OnDisk) }
 ```
 

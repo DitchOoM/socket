@@ -301,7 +301,7 @@ class ReceivedMessage<out K>
          * The message's bytes in one buffer of [factory]; what came of it stays [held] when the wait for the rest ends. [PartAlreadyRead] when a
          * block was lent a piece of it before, or it was read to its end.
          */
-        internal suspend fun whole(factory: BufferFactory): Outcome<PlatformBuffer> {
+        internal suspend fun whole(factory: BufferFactory): Outcome<PlatformBuffer, Failure> {
             if (phase == Phase.Between || seen == Seen.Pieces) {
                 return Outcome.failed(if (over === NotOver) PartAlreadyRead else over as End)
             }
@@ -633,7 +633,7 @@ class ReceivedMessage<out K>
 suspend inline fun <K, R> MessageIn<K>.receive(
     policy: Deadline = readPolicy,
     block: ReceivedMessage<K>.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val message = scopedMessages
     var began = message.beginNow(policy)
@@ -693,4 +693,5 @@ suspend inline fun <K> ReceivedMessage<K>.readEach(each: Lent.(Boundary) -> Unit
  * (an empty piece took nothing of it). To look at the beginning first and go on, do not ask for the whole afterwards: read the rest with [readEach] as well,
  * and keep what is needed of each piece (`copy()` or `retain()`), or have the channel as a stream and read on it.
  */
-suspend fun <K> ReceivedMessage<K>.readAll(factory: BufferFactory = BufferFactory.Default): Outcome<PlatformBuffer> = whole(factory)
+suspend fun <K> ReceivedMessage<K>.readAll(factory: BufferFactory = BufferFactory.Default): Outcome<PlatformBuffer, Failure> =
+    whole(factory)

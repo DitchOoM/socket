@@ -25,7 +25,7 @@ internal fun moved(
     at: FilePath,
     onto: FilePath,
     onWindows: Boolean = File.separatorChar == '\\',
-): Outcome<Unit> =
+): Outcome<Unit, Failure> =
     try {
         if (onWindows) moveOnWindows(from, to) else Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
         Outcome.Ok

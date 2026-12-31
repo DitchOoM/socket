@@ -29,8 +29,8 @@ import java.nio.file.ReadOnlyFileSystemException
 /** Runs [body], answering what it answers, or the typed failure of the exception it threw. */
 internal inline fun <T> guard(
     at: FilePath,
-    body: () -> Outcome<T>,
-): Outcome<T> =
+    body: () -> Outcome<T, Failure>,
+): Outcome<T, Failure> =
     try {
         // On the file lane, before the first pooled buffer of a process that opened no socket.
         ForeignMemory.first()

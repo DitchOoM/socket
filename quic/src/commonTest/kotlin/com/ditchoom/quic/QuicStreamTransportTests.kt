@@ -350,11 +350,11 @@ internal class ScriptedStream : QuicStream {
                 value: T,
                 encoder: Encoder<T>,
                 end: SendEnd,
-            ): Outcome<Unit> = throw UnsupportedOperationException()
+            ): Outcome<Unit, Failure> = throw UnsupportedOperationException()
 
-            override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
+            override suspend fun awaitRoom(policy: Deadline): Outcome<Unit, Failure> = throw UnsupportedOperationException()
 
-            override suspend fun closeWrite(): Outcome<Unit> {
+            override suspend fun closeWrite(): Outcome<Unit, Failure> {
                 this@ScriptedStream.finishes++
                 return Outcome.Ok
             }
@@ -365,7 +365,7 @@ internal class ScriptedStream : QuicStream {
 
             override fun reprioritize(priority: StreamPriority) = Unit
 
-            override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
+            override fun tryFinish(): Outcome<Unit, Failure> = throw UnsupportedOperationException()
         }
 
     override val receive: QuicReceiveStream =

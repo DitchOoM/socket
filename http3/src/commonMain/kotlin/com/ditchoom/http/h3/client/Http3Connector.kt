@@ -12,6 +12,7 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.TlsDemand
 import com.ditchoom.http.TlsNotPossible
 import com.ditchoom.http.Unsupported
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicClientOptions
@@ -55,7 +56,7 @@ public class Http3Connector(
 ) : ClientConnector {
     override val version: HttpVersion get() = HttpVersion.Http3
 
-    override suspend fun connect(origin: Origin): Outcome<ClientConnection> =
+    override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> =
         when (origin) {
             is Origin.Http -> Outcome.failed(Unsupported(HttpVersion.Http3))
             is Origin.Https ->
@@ -68,7 +69,7 @@ public class Http3Connector(
     private suspend fun connect(
         origin: Origin.Https,
         options: QuicClientOptions,
-    ): Outcome<ClientConnection> =
+    ): Outcome<ClientConnection, Failure> =
         owner.connectHttp3(engine, origin, options, config).fold(
             { connection ->
                 val job = SupervisorJob()

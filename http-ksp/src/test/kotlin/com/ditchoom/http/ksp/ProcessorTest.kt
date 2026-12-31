@@ -77,6 +77,7 @@ class ProcessorTest {
                     import com.ditchoom.buffer.ReadBuffer
                     import com.ditchoom.http.ExperimentalHttpApi
                     import com.ditchoom.http.api.*
+                    import com.ditchoom.outcome.Failure
                     import com.ditchoom.outcome.Outcome
                     import kotlinx.serialization.Serializable
 
@@ -87,7 +88,7 @@ class ProcessorTest {
                     @OptIn(ExperimentalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
                     interface UserApi {
                         @Get("users/{id}")
-                        suspend fun user(@Path id: Long): Outcome<User>
+                        suspend fun user(@Path id: Long): Outcome<User, Failure>
 
                         @Get("users")
                         suspend fun search(
@@ -96,21 +97,21 @@ class ProcessorTest {
                             @Query order: Order,
                             @Query("page") page: Int?,
                             @Header("x-trace") trace: String,
-                        ): Outcome<List<User>>
+                        ): Outcome<List<User>, Failure>
 
                         @Post("users")
                         @StaticHeader("accept", "application/json")
-                        suspend fun create(@Body user: NewUser): Outcome<User>
+                        suspend fun create(@Body user: NewUser): Outcome<User, Failure>
 
                         @Replay(ReplayAs.Safe)
                         @Put("files/{path}")
-                        suspend fun upload(@Path(encoding = Encoding.Raw) path: String, @Body content: ReadBuffer): Outcome<Unit>
+                        suspend fun upload(@Path(encoding = Encoding.Raw) path: String, @Body content: ReadBuffer): Outcome<Unit, Failure>
 
                         @Options("dav/{name}")
-                        suspend fun props(@Path name: String): Outcome<String>
+                        suspend fun props(@Path name: String): Outcome<String, Failure>
 
                         @Delete("users/{id}")
-                        suspend fun delete(@Path id: Long, @Header("idempotency-key") key: String): Outcome<Unit>
+                        suspend fun delete(@Path id: Long, @Header("idempotency-key") key: String): Outcome<Unit, Failure>
                     }
                     """.trimIndent(),
             )
@@ -176,11 +177,12 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.buffer.ReadBuffer
             import com.ditchoom.http.api.*
             import kotlinx.coroutines.flow.FlowCollector
-            interface A { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): Outcome<Unit> }
+            interface A { @Get("a") suspend fun a(each: FlowCollector<ReadBuffer>): Outcome<Unit, Failure> }
             """.trimIndent(),
             "a FlowCollector content handler is gone: take `read: suspend HttpResponse.() -> T` and return HttpResult<T>",
         )
@@ -190,10 +192,11 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             import com.ditchoom.http.client.HttpResponse
-            interface A { @Get("a") suspend fun <T> a(read: suspend HttpResponse.() -> T): Outcome<String> }
+            interface A { @Get("a") suspend fun <T> a(read: suspend HttpResponse.() -> T): Outcome<String, Failure> }
             """.trimIndent(),
             "a reads its answer in read: it is `fun <T> ...(read: suspend HttpResponse.() -> T): HttpResult<T>`",
         )
@@ -205,10 +208,11 @@ class ProcessorTest {
             package sample
             import com.ditchoom.http.api.*
             import com.ditchoom.http.client.CallTracking
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             interface A {
-                @Get("a") suspend fun a(one: CallTracking, two: CallTracking): Outcome<String>
-                @Get("b") suspend fun b(track: CallTracking?): Outcome<String>
+                @Get("a") suspend fun a(one: CallTracking, two: CallTracking): Outcome<String, Failure>
+                @Get("b") suspend fun b(track: CallTracking?): Outcome<String, Failure>
             }
             """.trimIndent(),
             "only one CallTracking per method",
@@ -236,9 +240,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a/{id}") suspend fun a(): Outcome<String> }
+            interface A { @Get("a/{id}") suspend fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "{id} in the path has no @Path parameter",
         )
@@ -248,9 +253,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a") suspend fun a(@Path id: Long): Outcome<String> }
+            interface A { @Get("a") suspend fun a(@Path id: Long): Outcome<String, Failure> }
             """.trimIndent(),
             "@Path(\"id\") has no {id} in the path",
         )
@@ -260,9 +266,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a") fun a(): Outcome<String> }
+            interface A { @Get("a") fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "must be a suspend function",
         )
@@ -272,11 +279,12 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             interface A {
-                @Get("a") suspend fun a(): Outcome<String>
-                suspend fun b(): Outcome<String>
+                @Get("a") suspend fun a(): Outcome<String, Failure>
+                suspend fun b(): Outcome<String, Failure>
             }
             """.trimIndent(),
             "b has no HTTP method annotation",
@@ -287,9 +295,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a") suspend fun a(@Body b: String): Outcome<String> }
+            interface A { @Get("a") suspend fun a(@Body b: String): Outcome<String, Failure> }
             """.trimIndent(),
             "a GET request has no body",
         )
@@ -299,10 +308,11 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             class Plain(val x: Int)
-            interface A { @Get("a") suspend fun a(): Outcome<Plain> }
+            interface A { @Get("a") suspend fun a(): Outcome<Plain, Failure> }
             """.trimIndent(),
             "no codec for sample.Plain",
         )
@@ -312,9 +322,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a") suspend fun a(): Outcome<String?> }
+            interface A { @Get("a") suspend fun a(): Outcome<String?, Failure> }
             """.trimIndent(),
             "returns a nullable type",
         )
@@ -330,8 +341,8 @@ class ProcessorTest {
                 @Get("b") suspend fun b()
             }
             """.trimIndent(),
-            "a returns String: a generated method returns Outcome<String>",
-            "b returns Unit: a generated method returns Outcome<Unit>",
+            "a returns String: a generated method returns Outcome<String, Failure>",
+            "b returns Unit: a generated method returns Outcome<Unit, Failure>",
         )
 
     @Test
@@ -339,11 +350,12 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             interface A {
                 @StaticHeader("Content-Length", "3")
-                @Get("a") suspend fun a(@Header("Host") host: String): Outcome<String>
+                @Get("a") suspend fun a(@Header("Host") host: String): Outcome<String, Failure>
             }
             """.trimIndent(),
             "\"Host\" is a field the connection writes itself",
@@ -355,9 +367,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("https://example.com/a") suspend fun a(): Outcome<String> }
+            interface A { @Get("https://example.com/a") suspend fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "a path is relative to the client's origin",
         )
@@ -367,9 +380,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a b") suspend fun a(): Outcome<String> }
+            interface A { @Get("a b") suspend fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "cannot appear in a request target",
         )
@@ -379,10 +393,11 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             class Id(val v: Long)
-            interface A { @Get("a") suspend fun a(@Query id: Id): Outcome<String> }
+            interface A { @Get("a") suspend fun a(@Query id: Id): Outcome<String, Failure> }
             """.trimIndent(),
             "sample.Id cannot be written as a path, query or field value",
         )
@@ -420,9 +435,10 @@ class ProcessorTest {
             """
             package sample
             import com.ditchoom.http.api.Get
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             annotation class Query(val value: String = "")
-            interface A { @Get("a") suspend fun a(@Query("q") q: String): Outcome<String> }
+            interface A { @Get("a") suspend fun a(@Query("q") q: String): Outcome<String, Failure> }
             """.trimIndent(),
             "q has no @Path, @Query, @Header or @Body",
         )
@@ -432,9 +448,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @Get("a") @Post("a") suspend fun a(): Outcome<String> }
+            interface A { @Get("a") @Post("a") suspend fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "has 2 HTTP method annotations",
         )
@@ -444,9 +461,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @HTTP("PROPFIND", "a") suspend fun a(): Outcome<String> }
+            interface A { @HTTP("PROPFIND", "a") suspend fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "Unresolved reference 'HTTP'",
         )
@@ -456,9 +474,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Failure
             import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a") suspend fun a(): Outcome<String> }
+            interface A { @GET("a") suspend fun a(): Outcome<String, Failure> }
             """.trimIndent(),
             "Unresolved reference 'GET'",
         )

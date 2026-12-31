@@ -46,6 +46,7 @@ import com.ditchoom.http.h3.webtransport.tell
 import com.ditchoom.http.tell
 import com.ditchoom.io.Begins
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.sansio.Where
@@ -82,13 +83,13 @@ internal sealed interface WebTransportClient {
     suspend fun connect(
         request: WebTransportRequest,
         scope: CoroutineScope,
-    ): Outcome<Http3WebTransportSession>
+    ): Outcome<Http3WebTransportSession, Failure>
 
     data object Off : WebTransportClient {
         override suspend fun connect(
             request: WebTransportRequest,
             scope: CoroutineScope,
-        ): Outcome<Http3WebTransportSession> = Outcome.failed(WebTransportRejected(WebTransportFailure.NotEnabledLocally))
+        ): Outcome<Http3WebTransportSession, Failure> = Outcome.failed(WebTransportRejected(WebTransportFailure.NotEnabledLocally))
     }
 
     class On(
@@ -98,7 +99,7 @@ internal sealed interface WebTransportClient {
         override suspend fun connect(
             request: WebTransportRequest,
             scope: CoroutineScope,
-        ): Outcome<Http3WebTransportSession> =
+        ): Outcome<Http3WebTransportSession, Failure> =
             when (val opened = establish(request)) {
                 is Establish.NotEstablished -> Outcome.failed(WebTransportRejected(opened.why))
                 is Establish.Open -> {

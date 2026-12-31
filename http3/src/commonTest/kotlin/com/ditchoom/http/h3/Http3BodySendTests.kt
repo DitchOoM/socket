@@ -17,6 +17,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.flight.recordedTest
@@ -91,7 +92,7 @@ class Http3BodySendTests {
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = Outcome.failed(End.PeerFinished)
 
         override suspend fun writeAvailable(
             buffer: ReadBuffer,

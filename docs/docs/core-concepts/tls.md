@@ -11,7 +11,7 @@ Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled b
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
-val response: Outcome<String> =
+val response: Outcome<String, Failure> =
     connectTcp(Dial("example.com", 443), tls = tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })

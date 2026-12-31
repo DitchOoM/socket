@@ -2,6 +2,7 @@
 
 package com.ditchoom.io
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.jvm.JvmInline
 
@@ -26,7 +27,7 @@ sealed interface Arrival<out S> {
         @InternalIoApi
         protected constructor() : Arrival<S> {
             /** Waits for the handshake and answers the stream; the failure is the `End` the connection came to first. */
-            abstract suspend fun confirmed(): Outcome<S>
+            abstract suspend fun confirmed(): Outcome<S, Failure>
 
             /** The stream now, as the app states why a replay of its bytes is harmless ([safe]). Never waits. */
             abstract fun acceptReplay(safe: ReplaySafe): S

@@ -422,7 +422,7 @@ class HeldSectionTests {
         )
     }
 
-    private suspend fun H3MessageReader.byteWithin(wait: Deadline): Outcome<Int> = body.read(wait) { readByte().toInt() }
+    private suspend fun H3MessageReader.byteWithin(wait: Deadline): Outcome<Int, Failure> = body.read(wait) { readByte().toInt() }
 
     /** An unknown frame of no content, an unknown frame of two bytes, and DATA of 'a'. */
     private val ignoredThenContent = listOf(0x21, 0, 0x21, 2, 0, 0, 0, 1, 0x61)

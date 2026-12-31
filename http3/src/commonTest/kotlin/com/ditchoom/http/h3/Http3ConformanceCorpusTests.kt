@@ -17,6 +17,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -68,14 +69,14 @@ class Http3ConformanceCorpusTests {
 
     /** A [OwnedStream] that replays a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
     private class ScriptedByteStream(
-        results: List<Outcome<ReadBuffer>>,
+        results: List<Outcome<ReadBuffer, Failure>>,
     ) : OwnedStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
             if (queue.isEmpty()) Outcome.failed(End.PeerFinished) else queue.removeFirst()
 
         override suspend fun writeAvailable(
@@ -86,7 +87,7 @@ class Http3ConformanceCorpusTests {
         override suspend fun close() = Unit
     }
 
-    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer, Failure> {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()

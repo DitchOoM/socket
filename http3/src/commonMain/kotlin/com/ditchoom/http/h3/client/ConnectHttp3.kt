@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.webtransport.carrying
 import com.ditchoom.http.h3.webtransport.routing
 import com.ditchoom.http.h3.webtransport.transport
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IncomingStreams
@@ -140,7 +141,7 @@ public suspend fun ConnectionScope.connectHttp3(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     webTransport: WebTransportUse = WebTransportUse.Off,
-): Outcome<Http3Connection> =
+): Outcome<Http3Connection, Failure> =
     connectQuic(engine, origin.dial, H3, quicOptions.forHttp3Client(webTransport.transport()), config.underHttp3(), onThrow)
         .fold(
             { connection -> bootstrapped(connection, config, webTransport, Dialed.Target(origin.dial)) },
@@ -162,7 +163,7 @@ public suspend fun <R> ConnectionScope.connectHttp3(
     onThrow: OnThrow = this.onThrow,
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: @IoDsl suspend Http3Connection.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     connectHttp3(engine, origin, quicOptions, config, onThrow, webTransport)
         .fold({ connection -> Outcome.ok(connection.ran(onThrow, block)) }, { Outcome.failed(it) })
 
@@ -176,7 +177,7 @@ public suspend fun <R> connectHttp3(
     onThrow: OnThrow = OnThrow.Cut,
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: @IoDsl suspend Http3Connection.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     connectionScope(config, onThrow) {
         connectHttp3(engine, origin, quicOptions, config, onThrow, webTransport, block)
     }
@@ -221,7 +222,7 @@ internal suspend fun bootstrapped(
     config: TransportConfig,
     webTransport: WebTransportUse,
     dialed: Dialed,
-): Outcome<Http3Connection> {
+): Outcome<Http3Connection, Failure> {
     val link = QuicLink(connection, config)
     val job = SupervisorJob()
     val scope = CoroutineScope(job + connection.dispatcher + CoroutineName("h3-client"))

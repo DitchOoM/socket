@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.concurrent.atomics.AtomicInt
 
@@ -23,7 +24,7 @@ import kotlin.concurrent.atomics.AtomicInt
 internal class Http3RedirectHop(
     private val connection: Http3Connection,
 ) : RedirectHop {
-    override suspend fun send(request: RedirectRequest): Outcome<RedirectReply> {
+    override suspend fun send(request: RedirectRequest): Outcome<RedirectReply, Failure> {
         val body =
             when (val content = request.content) {
                 is RedirectContent.Again -> Http3Content.Bytes(content.content)
@@ -44,7 +45,7 @@ internal class Http3RedirectHop(
         }
     }
 
-    private suspend fun sent(request: Http3Request): Outcome<RedirectReply> =
+    private suspend fun sent(request: Http3Request): Outcome<RedirectReply, Failure> =
         try {
             Outcome.ok(Http3Reply(connection.request(request)))
         } catch (e: Http3TransportException) {

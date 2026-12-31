@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.virtualClocks
@@ -26,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  * gets two at 6 s and waits again, and what is left of its 10 s is what the virtual clock left, not the whole 10 s again.
  */
 class InPlaceReadDeadlineFollowsVirtualTimeTests {
-    private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String> {
+    private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String, Failure> {
         val link = ScriptedInPlace(onClock = testScheduler.virtualClocks().monotonic, delivery = ScriptedInPlace.Delivery.Piecemeal)
         backgroundScope.launch {
             delay(6.seconds)

@@ -28,13 +28,13 @@ import kotlin.time.Instant
 @ExperimentalIoApi
 interface FileEngine {
     /** Opens the file at [path] to read. */
-    suspend fun openRead(path: FilePath): Outcome<ReadScope>
+    suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure>
 
     /** Opens the file at [path] to read and to write at positions of the caller's choosing. */
     suspend fun openWrite(
         path: FilePath,
         create: Create = Create.IfMissing,
-    ): Outcome<WriteScope>
+    ): Outcome<WriteScope, Failure>
 
     /**
      * Makes the new file [path] that [FileSystem.replace] writes beside the file [of] and renames over it, and opens it to write
@@ -44,31 +44,31 @@ interface FileEngine {
     suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope>
+    ): Outcome<WriteScope, Failure>
 
     /** Opens the file at [path] to add to its end, atomically for each [AppendScope.append]. */
     suspend fun openAppend(
         path: FilePath,
         create: Create = Create.IfMissing,
-    ): Outcome<AppendScope>
+    ): Outcome<AppendScope, Failure>
 
     /** What is at [path]. */
-    suspend fun metadata(path: FilePath): Outcome<FileMetadata>
+    suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure>
 
     /** Makes the directory at [path] and any missing ones above it; nothing to do when it exists. */
-    suspend fun createDirectories(path: FilePath): Outcome<Unit>
+    suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure>
 
     /** Removes the file or empty directory at [path]. */
     suspend fun delete(
         path: FilePath,
         missing: Missing = Missing.Fail,
-    ): Outcome<Unit>
+    ): Outcome<Unit, Failure>
 
     /** Renames [from] to [to], replacing a file already there, atomically within one volume; [FileFailure.CrossDevice] otherwise. */
     suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit>
+    ): Outcome<Unit, Failure>
 
     /**
      * The rename that ends a [FileSystem.replace], in the place the replace paid for when it made the new file: a lane that is full
@@ -78,13 +78,13 @@ interface FileEngine {
     suspend fun moveReplacement(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = move(from, to)
+    ): Outcome<Unit, Failure> = move(from, to)
 
     /**
      * Removes the new file [path] of a replace that failed, which must not be refused for the reason the replace failed (a lane that
      * is full): nothing there is not a failure. Where there is no lane it is [delete].
      */
-    suspend fun discardReplacement(path: FilePath): Outcome<Unit> = delete(path, Missing.Ignore)
+    suspend fun discardReplacement(path: FilePath): Outcome<Unit, Failure> = delete(path, Missing.Ignore)
 
     /**
      * Calls [block] for each entry of the directory [dir], in no promised order, without building a list. [block] must not
@@ -93,16 +93,16 @@ interface FileEngine {
     suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit>
+    ): Outcome<Unit, Failure>
 
     /** Makes the entries of the directory [dir] [durability] durable, and answers the level it reached, which [FileSystem] holds against [durability]. */
     suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability>
+    ): Outcome<Durability, Failure>
 
     /** Takes the lock of [path] if nobody has it, without waiting: [FileFailure.Locked] when somebody does, [FileFailure.Unsupported] where there are none. */
-    suspend fun lock(path: FilePath): Outcome<FileLock>
+    suspend fun lock(path: FilePath): Outcome<FileLock, Failure>
 
     /** The same files (and the same threads and locks), with the memory of [factory]. */
     fun withBufferFactory(factory: BufferFactory): FileEngine
@@ -128,16 +128,16 @@ class FileSystem
         @property:PublishedApi internal val engine: FileEngine,
     ) {
         /** What is at [path]. */
-        suspend fun metadata(path: FilePath): Outcome<FileMetadata> = engine.metadata(path)
+        suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> = engine.metadata(path)
 
         /** Makes the directory at [path] and any missing ones above it; nothing to do when it exists. */
-        suspend fun createDirectories(path: FilePath): Outcome<Unit> = engine.createDirectories(path)
+        suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> = engine.createDirectories(path)
 
         /** Removes the file or empty directory at [path]. */
         suspend fun delete(
             path: FilePath,
             missing: Missing = Missing.Fail,
-        ): Outcome<Unit> = engine.delete(path, missing)
+        ): Outcome<Unit, Failure> = engine.delete(path, missing)
 
         /**
          * Renames [from] to [to], atomically within one volume; [FileFailure.CrossDevice] otherwise. A file already at [to] is replaced by a
@@ -150,7 +150,7 @@ class FileSystem
         suspend fun move(
             from: FilePath,
             to: FilePath,
-        ): Outcome<Unit> = engine.move(from, to)
+        ): Outcome<Unit, Failure> = engine.move(from, to)
 
         /**
          * Calls [block] for each entry of the directory [dir], in no promised order, without building a list. [block] must
@@ -159,7 +159,7 @@ class FileSystem
         suspend fun listEach(
             dir: FilePath,
             block: (FilePath, FileKind) -> Unit,
-        ): Outcome<Unit> = engine.listEach(dir, block)
+        ): Outcome<Unit, Failure> = engine.listEach(dir, block)
 
         /**
          * Makes the entries of the directory [dir] [durability] durable: which names are in it, after a [Create], a [move] or a
@@ -172,7 +172,7 @@ class FileSystem
         suspend fun syncDirectory(
             dir: FilePath,
             durability: Durability,
-        ): Outcome<Durability> = engine.syncDirectory(dir, durability).atLeast(durability)
+        ): Outcome<Durability, Failure> = engine.syncDirectory(dir, durability).atLeast(durability)
 
         /**
          * The same files, with the memory of [factory] for what this library reads and copies: the chunks of [reader] and of a lent [read], and
@@ -237,8 +237,8 @@ class FileMetadata(
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.read(
     path: FilePath,
-    block: ReadScope.() -> Outcome<R>,
-): Outcome<R> {
+    block: ReadScope.() -> Outcome<R, Failure>,
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val opened = openedRead(path)
     if (opened is Failure) return Outcome.failed(opened)
@@ -258,8 +258,8 @@ suspend inline fun <R> FileSystem.read(
 suspend inline fun <R> FileSystem.write(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: WriteScope.() -> Outcome<R>,
-): Outcome<R> {
+    block: WriteScope.() -> Outcome<R, Failure>,
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val opened = openedWrite(path, create)
     if (opened is Failure) return Outcome.failed(opened)
@@ -279,8 +279,8 @@ suspend inline fun <R> FileSystem.write(
 suspend inline fun <R> FileSystem.append(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: AppendScope.() -> Outcome<R>,
-): Outcome<R> {
+    block: AppendScope.() -> Outcome<R, Failure>,
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val opened = openedAppend(path, create)
     if (opened is Failure) return Outcome.failed(opened)
@@ -346,8 +346,8 @@ suspend inline fun <R> FileSystem.append(
 suspend inline fun <R> FileSystem.replace(
     path: FilePath,
     durability: Durability,
-    block: WriteScope.() -> Outcome<R>,
-): Outcome<R> {
+    block: WriteScope.() -> Outcome<R, Failure>,
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val opened = openedBeside(path)
     if (opened is Failure) return Outcome.failed(opened)
@@ -408,7 +408,7 @@ internal suspend fun FileSystem.abandoned(
 internal suspend fun FileSystem.discarded(
     scope: WriteScope,
     beside: FilePath,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     scope.close().fold({ }, { })
     return engine.discardReplacement(beside)
 }
@@ -491,7 +491,10 @@ internal suspend fun closedScope(scope: WriteScope): Any = closed { scope.close(
 @PublishedApi
 internal suspend fun closedScope(scope: AppendScope): Any = closed { scope.close() }
 
-private suspend fun closed(close: suspend () -> Outcome<Unit>): Any = withContext(NonCancellable) { close().fold({ Unit }, { it }) }
+private suspend fun closed(close: suspend () -> Outcome<Unit, Failure>): Any =
+    withContext(NonCancellable) {
+        close().fold({ Unit }, { it })
+    }
 
 /** The rename of a replace, whose caller must know whether it happened: the name it frees may be another replace's the moment after. */
 @PublishedApi

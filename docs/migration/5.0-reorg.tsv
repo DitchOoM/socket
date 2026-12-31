@@ -2566,3 +2566,10 @@ type	com.ditchoom.tcp.TcpDelivery	(deleted in alpha20: nothing made it; the answ
 type	com.ditchoom.webtransport.WebTransportStreamDelivery	(deleted in alpha20: nothing made it; the answer of the write and of the finish says what arrived)
 type	com.ditchoom.transport.TransportFailure.Timeout.StreamOpen	com.ditchoom.io.StreamNotOpened.DeadlinePassed (alpha20: nothing made the old case)
 report	TlsIdentityFault.ClientIdentityUnsupported	(deleted in alpha20: every platform can present a client certificate, and nothing made it)
+type	com.ditchoom.network.ScriptedNetworkMonitor	com.ditchoom.testkit.ScriptedNetworkMonitor
+type	com.ditchoom.network.NetworkMonitorScript	com.ditchoom.testkit.NetworkMonitorScript
+type	com.ditchoom.network.NetworkMonitorScriptBuilder	com.ditchoom.testkit.NetworkMonitorScriptBuilder
+member	com.ditchoom.network.networkMonitorScript	com.ditchoom.testkit.networkMonitorScript
+report	.resetProcessDefaultForTesting(	com.ditchoom.testkit.forgetInstalledNetworkMonitor() (alpha19)
+report	.resetAndroidContextForTesting(	com.ditchoom.testkit.forgetAndroidContext() (alpha19)
+report	.androidOrNull(	openAndroid(): AndroidMonitorOpen.Opened(monitor) or NoApplicationContext (alpha19)

@@ -1807,6 +1807,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public abstract fun openStreamBlock (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun openUni (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun ownedWith (Lcom/ditchoom/transport/OnThrow;)V
+	public fun peerStreamsSoFar (Lkotlin/jvm/functions/Function1;)V
 	public abstract fun stats (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun whenAcknowledged-8Mi8wO0 (Ljava/util/List;JLkotlin/jvm/functions/Function1;)V
 }
@@ -1823,6 +1824,7 @@ public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
 	public static fun layerAbove (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public static fun onEnded (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function0;)V
 	public static fun ownedWith (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/OnThrow;)V
+	public static fun peerStreamsSoFar (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function1;)V
 	public static fun whenAcknowledged-8Mi8wO0 (Lcom/ditchoom/quic/QuicConnection;Ljava/util/List;JLkotlin/jvm/functions/Function1;)V
 }
 

@@ -16,6 +16,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.InternalQuicApi
@@ -109,7 +110,7 @@ public class Http3WebTransport(
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport> =
+    ): Outcome<DialedWebTransport, Failure> =
         // A dial whose caller leaves while the server has not answered takes its connection with it.
         heldUntilReturned(release = { val _ = it.close(Shutdown.Immediate) }) { hold: Holding<Http3Connection> ->
             owner
@@ -178,7 +179,7 @@ private class HeldHttp3WebTransport(
         options: WebTransportOptions,
         config: TransportConfig,
         onThrow: OnThrow,
-    ): Outcome<DialedWebTransport> {
+    ): Outcome<DialedWebTransport, Failure> {
         if (options.serverCertificateHashes.isNotEmpty()) {
             return Outcome.failed(WebTransportRejected(WebTransportFailure.PinsAfterTheHandshake))
         }
@@ -244,7 +245,7 @@ private suspend fun Http3Connection.sessionTo(
     url: Url.Https,
     options: WebTransportOptions,
     http3: Http3WebTransportOptions,
-): Outcome<Http3WebTransportSession> =
+): Outcome<Http3WebTransportSession, Failure> =
     connectWebTransport(
         WebTransportRequest(
             authority = url.origin.authority,

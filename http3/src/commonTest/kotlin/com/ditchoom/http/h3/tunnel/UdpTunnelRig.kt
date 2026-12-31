@@ -46,6 +46,7 @@ import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -252,7 +253,7 @@ internal class OpensTarget(
         scope: com.ditchoom.transport.ConnectionScope,
         target: Dial.HostPort,
         config: TransportConfig,
-    ): Outcome<OnePeerDatagramChannel> {
+    ): Outcome<OnePeerDatagramChannel, Failure> {
         asked += target
         return Outcome.ok(this.target)
     }

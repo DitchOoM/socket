@@ -15,6 +15,7 @@ import com.ditchoom.io.write
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -170,7 +171,7 @@ class FakeNetworkTests {
             net.host("chat.test") { launch { ChatServer(config, net).serve(7000) } }
             net.host("quiet.test") { }
 
-            fun why(outcome: Outcome<Unit>) = outcome.fold({ error("connected") }, { it })
+            fun why(outcome: Outcome<Unit, Failure>) = outcome.fold({ error("connected") }, { it })
 
             net.refuse("chat.test", 7000)
             assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why)

@@ -96,9 +96,9 @@ class OneWaitTests {
         )
     }
 
-    private suspend fun H3MessageReader.byteWithin(wait: Deadline): Outcome<Int> = body.read(wait) { readByte().toInt() }
+    private suspend fun H3MessageReader.byteWithin(wait: Deadline): Outcome<Int, Failure> = body.read(wait) { readByte().toInt() }
 
-    private fun assertPassed(read: Outcome<Int>) {
+    private fun assertPassed(read: Outcome<Int, Failure>) {
         assertIs<DeadlinePassed>(read.fold({ error("content: $it") }, { it }) as Failure)
     }
 
@@ -428,7 +428,7 @@ internal class TimedPeer(
     override val readPolicy: Deadline = Deadline.UntilClosed
     override val writePolicy: Deadline = Deadline.UntilClosed
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
         if (next == pieces.size && finAtEnd) return Outcome.failed(End.PeerFinished)
         resetAtEnd?.let { (code, at) ->
             if (next == pieces.size) {

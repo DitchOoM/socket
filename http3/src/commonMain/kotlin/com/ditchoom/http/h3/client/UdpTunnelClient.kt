@@ -37,6 +37,7 @@ import com.ditchoom.http.h3.webtransport.peerDatagramRoom
 import com.ditchoom.io.Begins
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.startOwed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
@@ -54,7 +55,7 @@ internal class UdpTunnelClient(
 ) {
     private val link get() = connection.link
 
-    suspend fun <T : Any> open(wish: TunnelWish<T>): Outcome<T> {
+    suspend fun <T : Any> open(wish: TunnelWish<T>): Outcome<T, Failure> {
         val place =
             when (val entry = tunnels.enter(Int.MAX_VALUE)) {
                 is TunnelEntry.Entered -> entry.place
@@ -95,7 +96,7 @@ internal class UdpTunnelClient(
     private fun <T : Any> notOpened(
         wish: TunnelWish<T>,
         why: UdpTunnelNotOpened,
-    ): Outcome<T> {
+    ): Outcome<T, Failure> {
         link.watch.tellTunnel { wish.notOpened(it, why) }
         return Outcome.failed(why)
     }

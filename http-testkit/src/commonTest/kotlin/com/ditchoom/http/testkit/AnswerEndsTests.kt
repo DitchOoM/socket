@@ -11,6 +11,7 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.http
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.RunsWhere
 import com.ditchoom.sansio.testkit.RecordingSource
@@ -39,9 +40,9 @@ private fun AppReplay.shop(): Shop {
     return Shop(http)
 }
 
-private fun Outcome<String>.text(): String = fold({ it }, { error("the call failed: $it") })
+private fun Outcome<String, Failure>.text(): String = fold({ it }, { error("the call failed: $it") })
 
-private fun Outcome<String>.failure(): String = fold({ error("the call answered: $it") }, { it.toString() })
+private fun Outcome<String, Failure>.failure(): String = fold({ error("the call answered: $it") }, { it.toString() })
 
 /** Three reads of a body, 50 ms apart. */
 private val Streamed =

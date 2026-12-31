@@ -54,7 +54,7 @@ public sealed interface TunnelNotAccepted : Failure {
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
-public suspend fun Http2ServerExchange.acceptTunnel(fields: Fields = Fields.Empty): Outcome<H2ServedTunnelStream> {
+public suspend fun Http2ServerExchange.acceptTunnel(fields: Fields = Fields.Empty): Outcome<H2ServedTunnelStream, Failure> {
     if (kind === RequestKind.Plain) return Outcome.failed(TunnelNotAccepted.NotATunnelRequest)
     return when (val answer = answerStreaming(ResponseHead(Status.Ok, HttpVersion.Http2, fields))) {
         is StreamedAnswer.Begun -> Outcome.ok(H2ServedTunnelStream(answer.stream))
@@ -109,7 +109,7 @@ public class H2ServedTunnelStream internal constructor(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = stream.scopedSends
 
-    override suspend fun closeWrite(): Outcome<Unit> = stream.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = stream.closeWrite()
 
     override suspend fun close() {
         try {

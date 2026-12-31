@@ -9,6 +9,7 @@ import android.system.OsConstants
 import com.ditchoom.buffer.CachedFileRead
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import java.io.FileInputStream
 import java.nio.channels.FileChannel
@@ -26,7 +27,7 @@ internal actual fun openFile(
     path: FilePath,
     opening: Opening,
     lane: FileLane,
-): Outcome<OpenFile> {
+): Outcome<OpenFile, Failure> {
     CachedFileRead.load()
     val how =
         when (opening) {

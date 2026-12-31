@@ -80,11 +80,11 @@ interface ChunkReads {
 /** An `Outcome<ReadBuffer>` as [ChunkReads.next] answers it: the [ReadBuffer], or the [Failure], with nothing boxed. */
 @InternalIoApi
 @Suppress("NOTHING_TO_INLINE") // inlined so the Outcome is never boxed
-inline fun Outcome<ReadBuffer>.erased(): Any = fold({ it }, { it })
+inline fun Outcome<ReadBuffer, Failure>.erased(): Any = fold({ it }, { it })
 
 /** What [ChunkReads.next] answered, as the `Outcome<ReadBuffer>` it erases. */
 @InternalIoApi
-fun outcomeOf(answer: Any): Outcome<ReadBuffer> =
+fun outcomeOf(answer: Any): Outcome<ReadBuffer, Failure> =
     when (answer) {
         is ReadBuffer -> Outcome.ok(answer)
         is Failure -> Outcome.failed(answer)
@@ -105,7 +105,7 @@ object NotNow
 @InternalIoApi
 @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 class OwnedChunks(
-    private val read: suspend (Duration) -> Outcome<ReadBuffer>,
+    private val read: suspend (Duration) -> Outcome<ReadBuffer, Failure>,
     private val arrivals: Boolean = false,
     private val release: (ReadBuffer) -> Unit = FREED,
 ) : ChunkReads {

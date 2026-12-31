@@ -14,6 +14,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -60,7 +61,7 @@ class Ticks(
  * server finishes. [connect] is where its sockets come from: the replay gives it the test's network.
  */
 class Ticker(
-    private val connect: suspend (Dial) -> Outcome<TcpConnection>,
+    private val connect: suspend (Dial) -> Outcome<TcpConnection, Failure>,
     private val currentTime: () -> Long,
 ) {
     /** The correct parser: bytes are gathered across reads until a frame is whole. */

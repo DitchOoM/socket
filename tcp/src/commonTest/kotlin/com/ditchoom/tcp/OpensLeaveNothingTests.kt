@@ -8,6 +8,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.OpenCase
 import com.ditchoom.io.testkit.cancelledAtEveryStep
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -48,16 +49,16 @@ class OpensLeaveNothingTests {
 
     private suspend fun TestScope.steps(
         config: TransportConfig,
-        dial: suspend FakeNetwork.(Dial, TransportConfig) -> Outcome<TcpConnection>,
+        dial: suspend FakeNetwork.(Dial, TransportConfig) -> Outcome<TcpConnection, Failure>,
     ): Int =
         cancelledAtEveryStep { on ->
             val net = FakeNetwork(this, dispatcher = on)
             net.host("server") { launch { net.bindTcp(BindTo.anyAddress(Port(80))) { serve { readEach { } } } } }
             net.path(oneWay = GAP)
-            object : OpenCase<Outcome<TcpConnection>> {
+            object : OpenCase<Outcome<TcpConnection, Failure>> {
                 override suspend fun open() = net.dial(Dial("server", 80), config.withEndWork(on))
 
-                override suspend fun close(opened: Outcome<TcpConnection>) = opened.fold({ it.close() }, { })
+                override suspend fun close(opened: Outcome<TcpConnection, Failure>) = opened.fold({ it.close() }, { })
 
                 override fun leftOpen() = List(net.liveLinks) { "a socket" }
 

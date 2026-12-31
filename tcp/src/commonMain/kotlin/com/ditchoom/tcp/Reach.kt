@@ -52,7 +52,7 @@ internal suspend fun TcpConfig.dialed(
     reach: Reach,
     to: Dial,
     why: (Throwable) -> Failure,
-): Outcome<TcpConnection> {
+): Outcome<TcpConnection, Failure> {
     val dialed = Dialed.Target(to)
     // The common dial: nobody is asked, and nothing is made for it.
     if (transport.networkChoice === NetworkChoice.Any) return allocated(reach, DialRoute.OfTheSystem).opened(to, why)
@@ -90,7 +90,7 @@ private suspend fun TcpConfig.openedOn(
     hold: NetworkHold,
     to: Dial,
     why: (Throwable) -> Failure,
-): Outcome<TcpConnection> {
+): Outcome<TcpConnection, Failure> {
     val on = OnNetwork(hold)
     var opened = false
     try {

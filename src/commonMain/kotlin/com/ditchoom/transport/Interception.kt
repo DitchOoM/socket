@@ -205,12 +205,12 @@ abstract class OpenAttempt<A, V>(
 @InternalSocketApi
 abstract class DialOpen<V>(
     closing: Releases,
-) : OpenAttempt<Outcome<V>, V>(closing) {
-    final override fun split(answer: Outcome<V>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
+) : OpenAttempt<Outcome<V, Failure>, V>(closing) {
+    final override fun split(answer: Outcome<V, Failure>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
-    final override fun join(value: V): Outcome<V> = Outcome.ok(value)
+    final override fun join(value: V): Outcome<V, Failure> = Outcome.ok(value)
 
-    final override fun foreign(failure: Failure): Outcome<V> = Outcome.failed(failure)
+    final override fun foreign(failure: Failure): Outcome<V, Failure> = Outcome.failed(failure)
 
     final override fun repeat(why: Failure): Repeat = dialRepeat(why)
 }

@@ -13,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -73,7 +74,7 @@ internal class StalledStream(
     private val then: ThenPeer = ThenPeer.StaysSilent,
 ) : OwnedStream,
     PeerSees {
-    private val script = ArrayDeque<Outcome<ReadBuffer>>()
+    private val script = ArrayDeque<Outcome<ReadBuffer, Failure>>()
     var disposition: Disposition = Disposition.Open
         private set
 
@@ -90,7 +91,7 @@ internal class StalledStream(
     override val readPolicy: Deadline = Deadline.Within(15.seconds)
     override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> {
         script.removeFirstOrNull()?.let { return it }
         return when (val then = then) {
             ThenPeer.StaysSilent -> withTimeout(deadline) { awaitCancellation() }
@@ -142,7 +143,7 @@ internal sealed interface StreamEnding {
     ) : StreamEnding
 
     /** The read that reaches this ending: returns End, or raises the connection's end. */
-    fun read(): Outcome<ReadBuffer> =
+    fun read(): Outcome<ReadBuffer, Failure> =
         when (this) {
             PeerFin -> Outcome.failed(End.PeerFinished)
             is ConnectionGone -> throw PeerConnectionGone(end)
@@ -166,7 +167,7 @@ internal class OpenCriticalStream(
     chunks: BufferFactory = FixtureBuffers,
     private val endsWith: StreamEnding = StreamEnding.ConnectionGone(),
 ) : OwnedStream {
-    private val script = ArrayDeque<Outcome<ReadBuffer>>()
+    private val script = ArrayDeque<Outcome<ReadBuffer, Failure>>()
     var closed = false
         private set
 
@@ -185,7 +186,7 @@ internal class OpenCriticalStream(
 
     // Honours the deadline, so a reader that wrongly armed one on a critical stream still fails here rather
     // than being quietly tolerated.
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
         withTimeout(deadline) {
             script.removeFirstOrNull() ?: run {
                 delay(openFor)
@@ -280,7 +281,7 @@ internal class SilentThenSpeakingStream(
     override val readPolicy: Deadline = Deadline.Within(15.seconds)
     override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
         withTimeout(deadline) {
             when (stage++) {
                 0 -> chunk(first)
@@ -296,7 +297,7 @@ internal class SilentThenSpeakingStream(
             }
         }
 
-    private fun chunk(bytes: List<Int>): Outcome<ReadBuffer> {
+    private fun chunk(bytes: List<Int>): Outcome<ReadBuffer, Failure> {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()

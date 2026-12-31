@@ -58,7 +58,7 @@ internal class OutcomeWrites(
 
     private suspend inline fun inTurn(
         deadline: Duration,
-        send: (Duration) -> Outcome<Unit>,
+        send: (Duration) -> Outcome<Unit, Failure>,
     ) {
         val left = turn.take(deadline, clock)
         if (left == MessageTurn.PASSED) throw Refused(DeadlinePassed(0))
@@ -70,7 +70,7 @@ internal class OutcomeWrites(
     }
 
     /** [finish] in its place in the order: after every write before it, and with no write running beside it. */
-    suspend fun finishing(finish: suspend () -> Outcome<Unit>): Outcome<Unit> = turn.holding { finish() }
+    suspend fun finishing(finish: suspend () -> Outcome<Unit, Failure>): Outcome<Unit, Failure> = turn.holding { finish() }
 
     override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown
 
@@ -98,13 +98,13 @@ internal interface OneByOne {
     suspend fun take(
         bytes: ReadBuffer,
         deadline: Duration,
-    ): Outcome<Unit>
+    ): Outcome<Unit, Failure>
 
     /** Takes several buffers as one message. When it stops with some of them taken, it ends the sink's direction with no clean end. */
     suspend fun takeAll(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): Outcome<Unit>
+    ): Outcome<Unit, Failure>
 }
 
 /** The scoped sends of a sink that takes a buffer at a time, with the place of its finish among them. */
@@ -120,7 +120,7 @@ class OneByOneSends internal constructor(
      * Runs [finish], which ends the sink's direction, after everything written before it, what is queued too; no other write runs
      * beside it. Every `closeWrite` over these sends goes through it, so that a clean end follows whole messages only.
      */
-    suspend fun finishing(finish: suspend () -> Outcome<Unit>): Outcome<Unit> {
+    suspend fun finishing(finish: suspend () -> Outcome<Unit, Failure>): Outcome<Unit, Failure> {
         val owed = flushed(Deadline.UntilClosed)
         return if (owed is Failure) Outcome.failed(owed) else writes.finishing(finish)
     }
@@ -129,7 +129,7 @@ class OneByOneSends internal constructor(
 /** The scoped sends of a byte sink that answers an [Outcome] for each whole buffer, and nobody finishes: a file, an in-memory sink. */
 @Suppress("ktlint:standard:function-naming")
 @InternalIoApi
-fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit>): OneByOneSends =
+fun ScopedSends(take: suspend (ReadBuffer, Duration) -> Outcome<Unit, Failure>): OneByOneSends =
     ScopedSends({ BufferFactory.Default }, clock = MonotonicClock, cut = { }, take = take)
 
 /**
@@ -145,7 +145,7 @@ fun ScopedSends(
     clock: Clock,
     cut: () -> Unit,
     takeNow: (ReadBuffer) -> Boolean = { false },
-    take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+    take: suspend (ReadBuffer, Duration) -> Outcome<Unit, Failure>,
 ): OneByOneSends = OneByOneSends(OutcomeWrites(clock, wholeBuffers(clock, cut, takeNow, take)), memoryOf)
 
 /**
@@ -160,7 +160,7 @@ class UnqueuedSends private constructor(
     constructor(
         memoryOf: () -> BufferFactory,
         clock: Clock,
-        take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+        take: suspend (ReadBuffer, Duration) -> Outcome<Unit, Failure>,
     ) : this(OutcomeWrites(clock, wholeBuffers(clock, { }, { false }, take)), memoryOf)
 
     override fun <T> appendNow(
@@ -182,7 +182,7 @@ private fun wholeBuffers(
     clock: Clock,
     cut: () -> Unit,
     takeNow: (ReadBuffer) -> Boolean,
-    take: suspend (ReadBuffer, Duration) -> Outcome<Unit>,
+    take: suspend (ReadBuffer, Duration) -> Outcome<Unit, Failure>,
 ): OneByOne =
     object : OneByOne {
         override fun takeNow(bytes: ReadBuffer): Boolean = takeNow.invoke(bytes)
@@ -195,7 +195,7 @@ private fun wholeBuffers(
         override suspend fun takeAll(
             buffers: List<ReadBuffer>,
             deadline: Duration,
-        ): Outcome<Unit> {
+        ): Outcome<Unit, Failure> {
             val bound = CallBound.of(deadline, clock)
             var taken = 0
             var went = 0L

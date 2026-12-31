@@ -3560,13 +3560,13 @@ abstract class <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/OpenAtt
     final suspend fun through(com.ditchoom.sansio.call/Interceptors, com.ditchoom.sansio.call/CallInfo): #A // com.ditchoom.transport/OpenAttempt.through|through(com.ditchoom.sansio.call.Interceptors;com.ditchoom.sansio.call.CallInfo){}[0]
 }
 
-abstract class <#A: kotlin/Any?> com.ditchoom.transport/DialOpen : com.ditchoom.transport/OpenAttempt<com.ditchoom.outcome/Outcome<#A>, #A> { // com.ditchoom.transport/DialOpen|null[0]
+abstract class <#A: kotlin/Any?> com.ditchoom.transport/DialOpen : com.ditchoom.transport/OpenAttempt<com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure>, #A> { // com.ditchoom.transport/DialOpen|null[0]
     constructor <init>(com.ditchoom.transport/Releases) // com.ditchoom.transport/DialOpen.<init>|<init>(com.ditchoom.transport.Releases){}[0]
 
-    final fun foreign(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.transport/DialOpen.foreign|foreign(com.ditchoom.outcome.Failure){}[0]
-    final fun join(#A): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.transport/DialOpen.join|join(1:0){}[0]
+    final fun foreign(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.transport/DialOpen.foreign|foreign(com.ditchoom.outcome.Failure){}[0]
+    final fun join(#A): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.transport/DialOpen.join|join(1:0){}[0]
     final fun repeat(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/Repeat // com.ditchoom.transport/DialOpen.repeat|repeat(com.ditchoom.outcome.Failure){}[0]
-    final fun split(com.ditchoom.outcome/Outcome<#A>): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.transport/DialOpen.split|split(com.ditchoom.outcome.Outcome<1:0>){}[0]
+    final fun split(com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure>): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.transport/DialOpen.split|split(com.ditchoom.outcome.Outcome<1:0,com.ditchoom.outcome.Failure>){}[0]
 }
 
 final class <#A: kotlin/Any> com.ditchoom.transport/LastSaid { // com.ditchoom.transport/LastSaid|null[0]
@@ -3610,7 +3610,7 @@ final class com.ditchoom.transport.tls/CertificateHash { // com.ditchoom.transpo
     final fun toString(): kotlin/String // com.ditchoom.transport.tls/CertificateHash.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.transport.tls/CertificateHash.Companion|null[0]
-        final fun sha256(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/CertificateHash> // com.ditchoom.transport.tls/CertificateHash.Companion.sha256|sha256(com.ditchoom.buffer.ReadBuffer){}[0]
+        final fun sha256(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/CertificateHash, com.ditchoom.outcome/Failure> // com.ditchoom.transport.tls/CertificateHash.Companion.sha256|sha256(com.ditchoom.buffer.ReadBuffer){}[0]
     }
 }
 
@@ -4810,7 +4810,7 @@ final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/evidenceFrom(
 final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/sentByPeer(com.ditchoom.transport/TlsIoPhase, com.ditchoom.transport/PeerProof = ...): com.ditchoom.transport/TlsFault // com.ditchoom.transport/sentByPeer|sentByPeer@com.ditchoom.transport.TlsAlert(com.ditchoom.transport.TlsIoPhase;com.ditchoom.transport.PeerProof){}[0]
 final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/sentHere(): com.ditchoom.transport/TlsFault // com.ditchoom.transport/sentHere|sentHere@com.ditchoom.transport.TlsAlert(){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/forAccepted(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/forAccepted|forAccepted@com.ditchoom.transport.TransportConfig(){}[0]
-final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/mayBind(com.ditchoom.address/BindTo): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.transport/mayBind|mayBind@com.ditchoom.transport.TransportConfig(com.ditchoom.address.BindTo){}[0]
+final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/mayBind(com.ditchoom.address/BindTo): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.transport/mayBind|mayBind@com.ditchoom.transport.TransportConfig(com.ditchoom.address.BindTo){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/on(com.ditchoom.transport/NetworkHold): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/on|on@com.ditchoom.transport.TransportConfig(com.ditchoom.transport.NetworkHold){}[0]
 final fun (com.ditchoom.transport/TransportFailure.Closed.NetworkLost).com.ditchoom.transport/asEnd(): com.ditchoom.outcome/End.Lost // com.ditchoom.transport/asEnd|asEnd@com.ditchoom.transport.TransportFailure.Closed.NetworkLost(){}[0]
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]

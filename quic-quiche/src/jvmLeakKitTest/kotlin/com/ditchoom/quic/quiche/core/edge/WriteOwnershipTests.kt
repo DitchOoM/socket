@@ -10,6 +10,7 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.CallerPayloads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnection
@@ -95,7 +96,7 @@ class WriteOwnershipTests {
         }
     }
 
-    private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
+    private fun Outcome<Unit, Failure>.isOk(): Boolean = fold({ true }, { false })
 
     // ---- stream bytes: borrowed ----
 

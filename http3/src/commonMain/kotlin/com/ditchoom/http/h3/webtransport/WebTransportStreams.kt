@@ -134,7 +134,7 @@ internal class SessionSendStream(
     private suspend fun take(
         bytes: ReadBuffer,
         wait: Duration,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val length = bytes.remaining()
         val policy = if (wait.isInfinite()) Deadline.UntilClosed else Deadline.Within(wait)
         val taken =
@@ -145,7 +145,7 @@ internal class SessionSendStream(
         return taken.fold({ Outcome.ok(bytes.position(bytes.position() + length)) }, { Outcome.failed(it) })
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit, Failure> {
         // A call that is cancelled leaves it so: the stream's owner finishes what was asked for.
         val asked = direction.compareAndSet(Sending.Open, Sending.Finishing)
         if (asked) live.endBegins()
@@ -155,7 +155,7 @@ internal class SessionSendStream(
     }
 
     /** Ends the direction, after every write before it: the FIN alone, or with the header where nothing was sent. */
-    private suspend fun finish(): Outcome<Unit> =
+    private suspend fun finish(): Outcome<Unit, Failure> =
         writing(WaitEnd.of(writePolicy.toDuration(), live.session.table.link.clock)) {
             headed({ quic.writeEnd() }) { quic.writeValue(it, HeaderOnly, SendEnd.Finish, writePolicy) }
         }.fold(
@@ -165,7 +165,7 @@ internal class SessionSendStream(
         )
 
     /** QUIC took the finish: the direction is finished, unless the session's end or its block's cut had it first and reset it. */
-    private fun finished(): Outcome<Unit> {
+    private fun finished(): Outcome<Unit, Failure> {
         if (live.left(LiveStream.SEND) || live.hasArrived()) {
             over(End.WeFinished)
             return Outcome.Ok
@@ -209,7 +209,7 @@ internal class SessionSendStream(
     private suspend inline fun writing(
         until: WaitEnd,
         write: () -> StreamWrite,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         when (val now = direction.load()) {
             is Sending.Over -> return Outcome.failed(now.end)
             Sending.Open, Sending.Finishing -> Unit

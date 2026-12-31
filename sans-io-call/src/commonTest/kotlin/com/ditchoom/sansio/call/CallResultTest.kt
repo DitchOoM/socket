@@ -1,6 +1,7 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import kotlin.test.Test
@@ -10,7 +11,7 @@ import kotlin.test.assertSame
 
 class CallResultTest {
     /** What a caller writes: the kind first, with no `else`, and its protocol's own leaf where the fields matter. */
-    private fun describe(result: Outcome<String?>): String =
+    private fun describe(result: Outcome<String?, Failure>): String =
         result.fold(
             ok = { "ok $it" },
             no = { failure ->

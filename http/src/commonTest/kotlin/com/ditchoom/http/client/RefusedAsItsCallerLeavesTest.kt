@@ -44,7 +44,7 @@ class RefusedAsItsCallerLeavesTest {
 
         override val version: HttpVersion get() = HttpVersion.Http3
 
-        override suspend fun connect(origin: Origin): Outcome<ClientConnection> {
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> {
             dials++
             return Outcome.ok(Connection(begun))
         }

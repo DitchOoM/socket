@@ -16,6 +16,7 @@ import com.ditchoom.address.NetworkTraits
 import com.ditchoom.address.NetworkVerdict
 import com.ditchoom.address.kind
 import com.ditchoom.address.verdictOn
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 
@@ -187,7 +188,7 @@ private fun IpAddress.isThisHost(): Boolean =
  * answers whoever asks.
  */
 @InternalSocketApi
-fun TransportConfig.mayBind(at: BindTo): Outcome<Unit> =
+fun TransportConfig.mayBind(at: BindTo): Outcome<Unit, Failure> =
     if (networks ==
         AllowedNetworks.All
     ) {

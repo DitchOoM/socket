@@ -15,6 +15,7 @@ import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.loop.Published
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
@@ -269,7 +270,7 @@ internal class CoreConnection(
      * As [established], with the end of a connection whose handshake never completed as a value: the success once the handshake
      * completed, whatever ended the connection since.
      */
-    suspend fun confirmedOutcome(): Outcome<Unit> {
+    suspend fun confirmedOutcome(): Outcome<Unit, Failure> {
         state.first { it !is ConnectionPhase.Handshaking }
         return when (val end = edge.end()) {
             is EdgeEnd.Open -> Outcome.Ok
@@ -309,6 +310,9 @@ internal class CoreConnection(
         within: Duration,
         heard: (List<QuicStreamId>) -> Unit,
     ) = conn.submit(EndsAckedWork(streams, within, heard), CallerPlace.HandToLoop)
+
+    /** Tells [heard], inside, how many streams the peer had opened by then; those of every datagram taken in before this call are among them. */
+    fun peerStreamsSoFar(heard: (Long) -> Unit) = conn.submit(PeerStreamsWork(edge.incoming, heard), CallerPlace.HandToLoop)
 
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)

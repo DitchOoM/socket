@@ -1631,6 +1631,26 @@ listOf("file" to "com.ditchoom.file", "http-tunnel" to "com.ditchoom.http.tunnel
     }
 }
 
+// :websocket's allocation gates again with C2 off, as the stand-alone repository ran them (its gates are named ...AllocationGate...Test): a zero that holds
+// only thanks to C2's escape analysis is not a zero. Part of `check`.
+project(":websocket") {
+    tasks.register<Test>("jvmAllocationC1Test") {
+        description = "Runs the WebSocket allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        jvmArgs("-XX:TieredStopAtLevel=1")
+    }
+    afterEvaluate {
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("jvmAllocationC1Test") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("com.ditchoom.websocket.*AllocationGate*") }
+        }
+        tasks.named("check") { dependsOn("jvmAllocationC1Test") }
+    }
+}
+
 // :sans-io's transfer-progress gate again with C2 off: a pass that moved bytes costs 0 B with or without a callback, also without escape analysis.
 project(":sans-io") {
     tasks.register<Test>("jvmAllocationC1Test") {

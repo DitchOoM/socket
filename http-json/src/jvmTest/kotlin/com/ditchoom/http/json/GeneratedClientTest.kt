@@ -10,6 +10,7 @@ import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.body
 import com.ditchoom.http.client.http
 import com.ditchoom.io.readEach
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.TcpConnection
@@ -63,7 +64,7 @@ class GeneratedClientTest {
         )
     private val api = ItemApi(http, Json)
 
-    private fun <T> Outcome<T>.value(): T = getOrElse { error("expected a value: $it") }
+    private fun <T> Outcome<T, Failure>.value(): T = getOrElse { error("expected a value: $it") }
 
     private fun answer(ex: HttpExchange) {
         val body = ex.requestBody.readBytes().decodeToString()

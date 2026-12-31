@@ -1,4 +1,4 @@
-# owed: 132
+# owed: 138
 #
 # Every class that holds state several threads see, and what shows that no order of threads breaks it (scripts/SharedStateCheck.java).
 # <module>/<File.kt>:<Class> modelled <Test.kt> [via <File.kt>] | reason <words> | owed
@@ -252,6 +252,7 @@ quic-quiche/HeldReads.kt:HeldStream modelled HeldStreamLincheckTest.kt
 quic-quiche/IdleRead.kt:AtomicIdleCells modelled IdleReadBankLincheckTest.kt via IdleRead.kt
 quic-quiche/IdleRead.kt:IdleRead modelled IdleReadLincheckTest.kt
 quic-quiche/IdleRead.kt:IdleReadBank modelled IdleReadBankLincheckTest.kt
+quic-quiche/IncomingQueues.kt:IncomingQueues reason one counter that only the loop adds to and any thread reads; the queues beside it are their own classes, modelled by IncomingQueuesLincheckTest.kt
 quic-quiche/Ingress.kt:Ingress owed
 quic-quiche/InsideLane.kt:InsideLane modelled InsideLaneLincheckTest.kt
 quic-quiche/KeptAtEnd.kt:KeptAtEnd reason one list pushed by compare-and-set and taken whole by one exchange, after which a push is refused and its owner frees
@@ -521,3 +522,9 @@ udp/SharedLinkLoops.kt:SharedLinkLoops owed
 udp/SharedPort.kt:SharedPort reason one word, written by the coroutine that reads the port and read by its end; the lanes and their memory have models of their own
 udp/SocketCalls.kt:SocketCalls modelled SocketCallsLincheckTest.kt
 webtransport/BrowserDatagrams.kt:BrowserDatagrams owed
+websocket/Inbox.kt:Inbox owed
+websocket/PushTransport.kt:Arrivals owed
+websocket/PushTransport.kt:PushKept owed
+websocket/PushTransport.kt:PushLane owed
+websocket/Buffers.kt:KeptPool owed
+websocket/Buffers.kt:PooledKept owed

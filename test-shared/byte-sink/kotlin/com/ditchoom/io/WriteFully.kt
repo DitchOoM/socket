@@ -2,6 +2,7 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
@@ -16,7 +17,7 @@ import kotlin.time.Duration
 suspend fun ByteSink.writeFully(
     buffer: ReadBuffer,
     deadline: Duration,
-): Outcome<BytesWritten> {
+): Outcome<BytesWritten, Failure> {
     var total = 0
     while (buffer.remaining() > 0) {
         val before = buffer.position()
@@ -34,4 +35,4 @@ suspend fun ByteSink.writeFully(
 }
 
 /** [writeFully] within the sink's [ByteSink.writePolicy], which bounds each underlying call, not the loop. */
-suspend fun ByteSink.writeFully(buffer: ReadBuffer): Outcome<BytesWritten> = writeFully(buffer, writePolicy.toDuration())
+suspend fun ByteSink.writeFully(buffer: ReadBuffer): Outcome<BytesWritten, Failure> = writeFully(buffer, writePolicy.toDuration())

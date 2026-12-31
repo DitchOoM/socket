@@ -8,6 +8,7 @@ import com.ditchoom.io.Begins
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicStreamId
@@ -81,7 +82,7 @@ internal class WebTransportSessionCore(
     suspend fun awaitOver(): SessionOver = ended.await()
 
     /** Suspends until either side asks to drain, or the session ends first, which is the failure. */
-    suspend fun awaitDrain(): Outcome<Unit> =
+    suspend fun awaitDrain(): Outcome<Unit, Failure> =
         select {
             drainSeen.onAwait { Outcome.Ok }
             ended.onAwait { Outcome.failed(it.end) }
@@ -210,7 +211,7 @@ internal class WebTransportSessionCore(
      * answered as the first was even if the session has ended since: that is this side's own history, so it does
      * not depend on whether the peer's close overtook the call.
      */
-    fun askDrain(): Outcome<Unit> {
+    fun askDrain(): Outcome<Unit, Failure> {
         if (drainAsked.isCompleted) return Outcome.Ok
         ifEnded { return Outcome.failed(it.end) }
         if (drainAsked.complete(Unit)) drained(DrainBy.Local)

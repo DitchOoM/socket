@@ -104,4 +104,4 @@ internal fun bothEnds(
 }
 
 /** What it failed with. */
-internal fun Outcome<*>.failed(): Failure = fold({ throw AssertionError("succeeded: $it") }, { it })
+internal fun Outcome<*, *>.failed(): Failure = fold({ throw AssertionError("succeeded: $it") }, { it })

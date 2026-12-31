@@ -62,11 +62,11 @@ class ProcessWideNameCheckInstrumentedTest {
         host: String,
         port: Int,
         tls: TlsConfig,
-    ): Outcome<Unit> = connectTcp(loopbackDialAs(host, port), anyNameIsLoopback(tls)) { }
+    ): Outcome<Unit, Failure> = connectTcp(loopbackDialAs(host, port), anyNameIsLoopback(tls)) { }
 
-    private fun Outcome<Unit>.orFail() = fold({ it }, { fail("not connected: $it") })
+    private fun Outcome<Unit, Failure>.orFail() = fold({ it }, { fail("not connected: $it") })
 
-    private fun Outcome<Unit>.failure(): Failure = fold({ fail("connected") }, { it })
+    private fun Outcome<Unit, Failure>.failure(): Failure = fold({ fail("connected") }, { it })
 
     private fun acceptingAnyName(block: () -> Unit) {
         val before = HttpsURLConnection.getDefaultHostnameVerifier()

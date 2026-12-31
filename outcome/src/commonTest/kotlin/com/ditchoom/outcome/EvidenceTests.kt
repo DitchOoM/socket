@@ -85,7 +85,7 @@ class EvidenceTests {
         val budget = budget16()
         val viaOrReturn = Bad(budget.take(source))
 
-        fun unwrap(o: Outcome<Int>): Int {
+        fun unwrap(o: Outcome<Int, Failure>): Int {
             val v = o.orReturn { return -1 }
             return v
         }

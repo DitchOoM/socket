@@ -158,3 +158,14 @@ internal class EndsAckedWork(
     // The connection ended: its end tells what was left.
     override fun gone(end: ConnEnd) = Unit
 }
+
+/** Inside: [heard] is told how many streams the peer has opened. One turn of the loop hands up the streams it found before any work runs. */
+internal class PeerStreamsWork(
+    private val incoming: IncomingQueues,
+    private val heard: (Long) -> Unit,
+) : ConnWork() {
+    override fun run(inside: Inside) = heard(incoming.offered)
+
+    // The connection ended: none comes after those.
+    override fun gone(end: ConnEnd) = heard(incoming.offered)
+}

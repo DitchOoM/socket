@@ -8,6 +8,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicClientOptions
@@ -186,7 +187,7 @@ class AndroidSystemTrustTests {
     private val config =
         TransportConfig.Default.withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("127.0.0.1"))) })
 
-    private fun verdictOf(outcome: Outcome<Unit>): Verdict =
+    private fun verdictOf(outcome: Outcome<Unit, Failure>): Verdict =
         outcome.fold(
             { Verdict.Trusted },
             { failed ->

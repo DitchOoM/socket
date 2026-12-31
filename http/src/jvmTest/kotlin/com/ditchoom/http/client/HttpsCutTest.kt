@@ -119,7 +119,7 @@ class HttpsCutTest {
             BufferFactory.Default,
         )
 
-    private suspend fun get(http: HttpOrigin): Outcome<String> {
+    private suspend fun get(http: HttpOrigin): Outcome<String, Failure> {
         val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
         ex.path("/")
         return withTimeout(20.seconds) { BuiltRequest(ex).read(Bodies.Text) }
@@ -128,7 +128,7 @@ class HttpsCutTest {
     private fun calls(
         response: String,
         how: Close,
-    ): Outcome<String> {
+    ): Outcome<String, Failure> {
         val http = http()
         val serving =
             thread(isDaemon = true) {
@@ -146,7 +146,7 @@ class HttpsCutTest {
         }
     }
 
-    private fun Outcome<String>.ok() = fold({ it }, { error("failed: $it") })
+    private fun Outcome<String, Failure>.ok() = fold({ it }, { error("failed: $it") })
 
     @Test
     fun aResponseWithNoLengthIsWholeOnlyWithCloseNotify() {

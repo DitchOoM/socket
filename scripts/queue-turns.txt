@@ -48,3 +48,4 @@ udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt 1 turn
 udp/src/linuxMain/kotlin/com/ditchoom/udp/LinuxDatagramChannel.kt 1 turn
 webtransport/src/jsMain/kotlin/com/ditchoom/webtransport/BrowserDatagrams.kt 1 ours every read waits for a promise, which the page answers later
 webtransport/src/wasmJsMain/kotlin/com/ditchoom/webtransport/BrowserDatagrams.kt 1 ours every read waits for a promise, which the page answers later
+websocket/src/commonMain/kotlin/com/ditchoom/websocket/PushTransport.kt 1 ours the link's events, which the lane takes one at a time and answers each before looking again; it is the lane's own channel, no thread waits behind it

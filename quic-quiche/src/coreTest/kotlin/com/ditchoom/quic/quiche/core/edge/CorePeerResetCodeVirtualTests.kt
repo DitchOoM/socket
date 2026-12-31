@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.testkit.peerResetOrNull
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
@@ -86,8 +87,8 @@ class CorePeerResetCodeVirtualTests {
     private suspend fun CoroutineScope.readOnce(
         pair: VirtualPair,
         stream: QuicByteStream,
-    ): Outcome<ReadBuffer> {
-        var result: Outcome<ReadBuffer>? = null
+    ): Outcome<ReadBuffer, Failure> {
+        var result: Outcome<ReadBuffer, Failure>? = null
         launch { result = stream.read(1.hours) }
         pair.runUntil { result != null }
         return checkNotNull(result)

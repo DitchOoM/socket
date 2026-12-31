@@ -36,7 +36,7 @@ internal suspend fun call(
     at: FilePath,
     written: ByteCount = ByteCount.ZERO,
     start: (cb: dynamic) -> Unit,
-): Outcome<dynamic> =
+): Outcome<dynamic, Failure> =
     suspendCoroutine { cont ->
         val cb: dynamic = { err: dynamic, result: dynamic ->
             if (err != null && err != undefined) {
@@ -56,7 +56,7 @@ internal suspend fun call(
 internal suspend fun closed(
     fd: Int,
     path: FilePath,
-): Outcome<Unit> = call(path) { cb -> fs.close(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
+): Outcome<Unit, Failure> = call(path) { cb -> fs.close(fd, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
 
 internal fun errorName(err: dynamic): String = js("(err.code == null ? '' : String(err.code))") as String
 
@@ -118,14 +118,14 @@ internal class NodeFileEngine(
     private fun made(mode: Int): Boolean = (mode and (fs.constants.O_CREAT as Int)) != 0 && (mode and (fs.constants.O_EXCL as Int)) != 0
 
     /** Removes the file at [path] on the thread pool, as the clean-up of a failed open: what it cannot remove is told to nobody else. */
-    private suspend fun removed(path: FilePath): Outcome<Unit> =
+    private suspend fun removed(path: FilePath): Outcome<Unit, Failure> =
         call(path) { cb -> fs.unlink(path.text, cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
 
     private suspend fun openFd(
         path: FilePath,
         mode: Int,
         permissions: Int = 420,
-    ): Outcome<Int> {
+    ): Outcome<Int, Failure> {
         val fd = call(path) { cb -> fs.open(path.text, mode, permissions, cb) }.fold({ it as Int }, { return Outcome.failed(it) })
         val stats =
             call(path) { cb -> fs.fstat(fd, cb) }.fold({ it }, { why ->
@@ -141,7 +141,7 @@ internal class NodeFileEngine(
         return Outcome.ok(fd)
     }
 
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
         openFd(
             path,
             fs.constants.O_RDONLY as Int,
@@ -150,7 +150,7 @@ internal class NodeFileEngine(
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope> =
+    ): Outcome<WriteScope, Failure> =
         openFd(path, (fs.constants.O_RDWR as Int) or flags(create)).fold({
             Outcome.ok(NodeWriteScope(path, it, memory) as WriteScope)
         }, { Outcome.failed(it) })
@@ -158,7 +158,7 @@ internal class NodeFileEngine(
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope> {
+    ): Outcome<WriteScope, Failure> {
         // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its owner's
         // and others' bits, then given its owner and group, then the group's bits, so it is never wider.
         val old = keptAccess(of).fold({ it }, { return Outcome.failed(it) })
@@ -180,7 +180,7 @@ internal class NodeFileEngine(
     }
 
     /** The bits, owner and group of the file [old] leads to, to give its replacement; none when it is no plain file or not there. */
-    private suspend fun keptAccess(old: FilePath): Outcome<OldFile<Access>> {
+    private suspend fun keptAccess(old: FilePath): Outcome<OldFile<Access>, Failure> {
         val stats =
             call(old) { cb -> fs.stat(old.text, cb) }.fold({ it }, {
                 return if (it is FileFailure.NotFound) Outcome.ok(OldFile.Absent) else Outcome.failed(it)
@@ -200,7 +200,7 @@ internal class NodeFileEngine(
         fd: Int,
         old: Access,
         at: FilePath,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         var now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
         if (now.uid != old.uid) {
             call(at) { cb -> fs.fchown(fd, old.uid, old.gid, cb) }.fold({ }, { })
@@ -223,7 +223,7 @@ internal class NodeFileEngine(
     private suspend fun accessOf(
         fd: Int,
         at: FilePath,
-    ): Outcome<Access> =
+    ): Outcome<Access, Failure> =
         call(at) { cb -> fs.fstat(fd, cb) }.fold(
             { Outcome.ok(Access((it.mode as Number).toInt() and PERMISSION_BITS, (it.uid as Number).toInt(), (it.gid as Number).toInt())) },
             { Outcome.failed(it) },
@@ -232,7 +232,7 @@ internal class NodeFileEngine(
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope> =
+    ): Outcome<AppendScope, Failure> =
         openAppend(path, create, fs.constants.O_RDWR as Int).fold({ Outcome.ok(it) }, { why ->
             // Reading is only how the place of an append is found when somebody else appends too (NodeAppendScope).
             if (why is FileFailure.AccessDenied) openAppend(path, create, fs.constants.O_WRONLY as Int) else Outcome.failed(why)
@@ -242,7 +242,7 @@ internal class NodeFileEngine(
         path: FilePath,
         create: Create,
         mode: Int,
-    ): Outcome<AppendScope> {
+    ): Outcome<AppendScope, Failure> {
         val fd = openFd(path, mode or (fs.constants.O_APPEND as Int) or flags(create)).fold({ it }, { return Outcome.failed(it) })
         val size =
             sizeOf(path, fd).fold({ it }, { why ->
@@ -252,7 +252,7 @@ internal class NodeFileEngine(
         return Outcome.ok(NodeAppendScope(path, fd, size, memory))
     }
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
         call(path) { cb -> fs.stat(path.text, js("({bigint: true})"), cb) }.fold(
             { s ->
                 val nanos = js("String(s.mtimeNs)").unsafeCast<String>().toLong()
@@ -262,7 +262,7 @@ internal class NodeFileEngine(
             { Outcome.failed(it) },
         )
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit> {
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> {
         val options: dynamic = js("({recursive: true})")
         return call(path) { cb -> fs.mkdir(path.text, options, cb) }.fold({ Outcome.Ok }, {
             // mkdir -p over a file answers EEXIST (or ENOTDIR above it): both are a file where a directory was needed.
@@ -273,7 +273,7 @@ internal class NodeFileEngine(
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val stats =
             call(path) { cb -> fs.lstat(path.text, cb) }.fold({ it }, {
                 return if (it is FileFailure.NotFound && missing == Missing.Ignore) Outcome.Ok else Outcome.failed(it)
@@ -287,7 +287,7 @@ internal class NodeFileEngine(
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         if (platformName() == "win32") mayBeMovedOnWindows(from, to).fold({ }, { return Outcome.failed(it) })
         return call(from) { cb -> fs.rename(from.text, to.text, cb) }.fold({ Outcome.Ok }, {
             val why = if (platformName() == "win32") obstacleOnWindows(it, atEnd(from), atEnd(to), to) { hasEntries(to) } else it
@@ -304,7 +304,7 @@ internal class NodeFileEngine(
     private suspend fun mayBeMovedOnWindows(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         when (val what = lookedAt(from)) {
             FileKind.Directory -> Unit
             is Failure -> return Outcome.failed(what)
@@ -331,7 +331,7 @@ internal class NodeFileEngine(
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val options: dynamic = js("({withFileTypes: true})")
         val entries =
             call(dir) { cb -> fs.readdir(dir.text, options, cb) }.fold({ it }, {
@@ -357,7 +357,7 @@ internal class NodeFileEngine(
     private suspend fun listOneByOne(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val names = call(dir) { cb -> fs.readdir(dir.text, cb) }.fold({ it }, { return Outcome.failed(it) })
         for (i in 0 until (names.length as Int)) {
             val name = names[i] as String
@@ -382,7 +382,7 @@ internal class NodeFileEngine(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability> {
+    ): Outcome<Durability, Failure> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
         val stats = call(dir) { cb -> fs.stat(dir.text, cb) }.fold({ it }, { return Outcome.failed(it) })
         if (kindOf(stats) != FileKind.Directory) return Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
@@ -399,7 +399,7 @@ internal class NodeFileEngine(
 
     override fun withBufferFactory(factory: BufferFactory): FileEngine = NodeFileEngine(factory)
 
-    override suspend fun lock(path: FilePath): Outcome<FileLock> = nodeLock(path)
+    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> = nodeLock(path)
 }
 
 /**
@@ -426,7 +426,7 @@ private open class NodeHandle(
     private var inFlight = 0
     private var closing = false
 
-    suspend inline fun <T> use(op: () -> Outcome<T>): Outcome<T> {
+    suspend inline fun <T> use(op: () -> Outcome<T, Failure>): Outcome<T, Failure> {
         if (closing) return Outcome.failed(FileFailure.Closed)
         inFlight++
         try {
@@ -437,10 +437,10 @@ private open class NodeHandle(
         }
     }
 
-    private suspend fun release(): Outcome<Unit> = closed(fd, path)
+    private suspend fun release(): Outcome<Unit, Failure> = closed(fd, path)
 
     /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
-    suspend fun closeHandle(): Outcome<Unit> {
+    suspend fun closeHandle(): Outcome<Unit, Failure> {
         if (closing) return Outcome.Ok
         closing = true
         return if (inFlight == 0) release() else Outcome.Ok
@@ -449,7 +449,7 @@ private open class NodeHandle(
     private var last: Job = Job().apply { complete() }
 
     /** Runs [op] once every call given here before it is over: this file's appends and syncs, which must come one after another. */
-    suspend fun <T> inOrder(op: suspend () -> Outcome<T>): Outcome<T> {
+    suspend fun <T> inOrder(op: suspend () -> Outcome<T, Failure>): Outcome<T, Failure> {
         val before = last
         val mine = Job()
         last = mine
@@ -464,13 +464,13 @@ private open class NodeHandle(
 
     val syncs = SyncRecord()
 
-    suspend fun syncNow(durability: Durability): Outcome<Durability> =
+    suspend fun syncNow(durability: Durability): Outcome<Durability, Failure> =
         syncs.soFar().fold({ syncs.settle(durability, syncDescriptor(durability)) }, { Outcome.failed(it) })
 
     /** What a sync that did not fail reached on this file's volume; asked of it once. */
     private val reached: Durability by lazy { volumeKeeps(path) }
 
-    private suspend fun syncDescriptor(durability: Durability): Outcome<Durability> =
+    private suspend fun syncDescriptor(durability: Durability): Outcome<Durability, Failure> =
         use {
             when (durability) {
                 Durability.InSystem -> Outcome.ok(durability)
@@ -487,18 +487,19 @@ private open class NodeReadScope(
     final override val bufferFactory: BufferFactory,
 ) : NodeHandle(path, fd),
     ReadScope {
-    override suspend fun size(): Outcome<ByteCount> =
+    override suspend fun size(): Outcome<ByteCount, Failure> =
         use { call(path) { cb -> fs.fstat(fd, cb) }.fold({ Outcome.ok((it.size as Number).toLong().bytes) }, { Outcome.failed(it) }) }
 
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = if (into.hasRemaining()) intoMemory(into, bufferFactory) { readInto(it, at) } else Outcome.ok(ReadAt.NoRoom)
+    ): Outcome<ReadAt, Failure> =
+        if (into.hasRemaining()) intoMemory(into, bufferFactory) { readInto(it, at) } else Outcome.ok(ReadAt.NoRoom)
 
     private suspend fun readInto(
         into: WriteBuffer,
         at: FilePosition,
-    ): Outcome<ReadAt> =
+    ): Outcome<ReadAt, Failure> =
         use {
             val room = into.remaining()
             val view = (into as ReadBuffer).asUint8Array(into.position(), room)
@@ -515,14 +516,14 @@ private open class NodeReadScope(
         }
 
     /** libuv makes every call again that a signal interrupted, but a read. */
-    private suspend fun readUninterrupted(start: (cb: dynamic) -> Unit): Outcome<dynamic> {
+    private suspend fun readUninterrupted(start: (cb: dynamic) -> Unit): Outcome<dynamic, Failure> {
         while (true) {
             val answer = call(path, start = start)
             if (!answer.fold({ false }, { it is FileFailure.Os && it.code == INTERRUPTED })) return answer
         }
     }
 
-    override suspend fun close(): Outcome<Unit> = closeHandle()
+    override suspend fun close(): Outcome<Unit, Failure> = closeHandle()
 }
 
 /** `EINTR`, the same number on every Unix. */
@@ -539,7 +540,7 @@ private class NodeWriteScope(
     override suspend fun write(
         at: FilePosition,
         from: ReadBuffer,
-    ): Outcome<ByteCount> =
+    ): Outcome<ByteCount, Failure> =
         use {
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             val total = from.remaining()
@@ -559,19 +560,19 @@ private class NodeWriteScope(
             Outcome.ok(done.bytes)
         }
 
-    override suspend fun truncate(to: ByteCount): Outcome<Unit> =
+    override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
         use {
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             call(path) { cb -> fs.ftruncate(fd, to.inWholeBytes.toDouble(), cb) }.fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder { syncNow(durability) }
 }
 
 private suspend fun sizeOf(
     path: FilePath,
     fd: Int,
-): Outcome<Long> = call(path) { cb -> fs.fstat(fd, cb) }.fold({ Outcome.ok((it.size as Number).toLong()) }, { Outcome.failed(it) })
+): Outcome<Long, Failure> = call(path) { cb -> fs.fstat(fd, cb) }.fold({ Outcome.ok((it.size as Number).toLong()) }, { Outcome.failed(it) })
 
 private class NodeAppendScope(
     path: FilePath,
@@ -584,12 +585,12 @@ private class NodeAppendScope(
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
-    ): Outcome<FilePosition> = append(listOf(from), durability)
+    ): Outcome<FilePosition, Failure> = append(listOf(from), durability)
 
     override suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition> =
+    ): Outcome<FilePosition, Failure> =
         inOrder {
             use {
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
@@ -632,7 +633,7 @@ private class NodeAppendScope(
      * else wrote. (A file somebody cuts while others append to it has no places that stay true.) Otherwise the descriptor's cursor, which
      * stands right behind the write, knows; Node does not tell it, so the way from it to the end is read and counted.
      */
-    private suspend fun began(stored: Int): Outcome<Long> {
+    private suspend fun began(stored: Int): Outcome<Long, Failure> {
         var size = sizeNow()
         if (size is Failure) return Outcome.failed(size)
         if (size == end + stored) return Outcome.ok(end)
@@ -661,9 +662,9 @@ private class NodeAppendScope(
     /** Reads from the descriptor's cursor on into [view]: how many bytes, or the Failure. */
     private suspend fun readOn(view: dynamic): Any = call(path) { cb -> fs.read(fd, view, 0, SCRAP, null, cb) }.fold({ it as Int }, { it })
 
-    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder { syncNow(durability) }
 
-    override suspend fun close(): Outcome<Unit> = closeHandle()
+    override suspend fun close(): Outcome<Unit, Failure> = closeHandle()
 
     private companion object {
         const val SCRAP = 64 * 1024

@@ -8,6 +8,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
@@ -66,8 +67,8 @@ class BrowserStreamRejectionWasmTest {
     fun write_afterAFailure_repeatsTheFailure() =
         onEventLoop {
             val stream = BrowserSendStream(rejectingWriter(stopSendingError(9)))
-            val first = (stream.write("x".toReadBuffer()) as Outcome<Unit>).fold({ error("wrote") }, { it as End })
-            val second = (stream.write("x".toReadBuffer()) as Outcome<Unit>).fold({ error("wrote") }, { it as End })
+            val first = (stream.write("x".toReadBuffer()) as Outcome<Unit, Failure>).fold({ error("wrote") }, { it as End })
+            val second = (stream.write("x".toReadBuffer()) as Outcome<Unit, Failure>).fold({ error("wrote") }, { it as End })
             assertSame(first, second)
         }
 
@@ -161,14 +162,14 @@ class BrowserStreamRejectionWasmTest {
             assertSame(first, second)
         }
 
-    private fun readEndOf(read: Outcome<Unit>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
+    private fun readEndOf(read: Outcome<Unit, Failure>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
 
     private suspend fun writeEndOf(reason: JsAny): End =
         BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer(), Deadline.Within(50.milliseconds)).fold({
             error("wrote")
         }, { it as End })
 
-    private suspend fun readRejectedWith(reason: JsAny): Outcome<Unit> = BrowserReceiveStream(rejectingReader(reason)).read { }
+    private suspend fun readRejectedWith(reason: JsAny): Outcome<Unit, Failure> = BrowserReceiveStream(rejectingReader(reason)).read { }
 }
 
 private fun onEventLoop(block: suspend () -> Unit): TestResult = recordedTest { withContext(Dispatchers.Default) { block() } }

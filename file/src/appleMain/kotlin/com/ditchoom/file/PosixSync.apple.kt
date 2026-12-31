@@ -3,6 +3,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.EINVAL
@@ -29,7 +30,7 @@ internal actual fun syncDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability> {
+): Outcome<Durability, Failure> {
     if (durability == Durability.InSystem) return Outcome.ok(durability)
     if (durability == Durability.Ordered) {
         val barrier = untilUninterrupted { fcntl(fd, F_BARRIERFSYNC) }
@@ -52,7 +53,7 @@ internal actual fun syncDirectoryDescriptor(
     fd: Int,
     durability: Durability,
     path: FilePath,
-): Outcome<Durability> = syncDescriptor(fd, durability, path)
+): Outcome<Durability, Failure> = syncDescriptor(fd, durability, path)
 
 /** `flock`: the lock is the open file's. The kernel keeps it, the JDK's `fcntl` locks and Node's `O_EXLOCK` out of each other's way. */
 internal actual fun lockDescriptor(fd: Int): Int = flock(fd, LOCK_EX or LOCK_NB)

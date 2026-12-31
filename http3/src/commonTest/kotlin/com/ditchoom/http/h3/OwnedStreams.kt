@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
@@ -14,9 +15,9 @@ interface OwnedSource {
     val isOpen: Boolean
     val readPolicy: Deadline
 
-    suspend fun read(deadline: Duration): Outcome<ReadBuffer>
+    suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure>
 
-    suspend fun read(): Outcome<ReadBuffer> = read(readPolicy.toDuration())
+    suspend fun read(): Outcome<ReadBuffer, Failure> = read(readPolicy.toDuration())
 }
 
 /** A duplex double: [OwnedSource] and the library's [ByteSink]. */

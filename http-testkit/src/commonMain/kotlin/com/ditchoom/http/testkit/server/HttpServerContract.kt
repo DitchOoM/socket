@@ -187,9 +187,9 @@ public class HttpServerContract(
             is Heard.Cut -> fail("expected an answer, heard $this")
         }
 
-    private fun <T> Outcome<T>.value(): T = fold({ it }, { fail("failed: $it") })
+    private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("failed: $it") })
 
-    private fun <T> Outcome<T>.failure(): Failure = fold({ fail("succeeded with $it") }, { it })
+    private fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("succeeded with $it") }, { it })
 
     public suspend fun aWholeAnswerIsSentAndSaysHowManyBytesWentOut() {
         val responded = CompletableDeferred<Responded>()
@@ -333,7 +333,7 @@ public class HttpServerContract(
     }
 
     public suspend fun anInterimHeadIsWrittenBeforeTheFinalAnswer() {
-        val interim = CompletableDeferred<Outcome<Unit>>()
+        val interim = CompletableDeferred<Outcome<Unit, Failure>>()
         serving({
             interim.complete(interim(head(103)))
             respond(head(), text("final"))
@@ -385,7 +385,7 @@ public class HttpServerContract(
 
     /** HEAD, streamed: every write of the handler is taken and dropped (none fails), and the block's return ends the response. */
     public suspend fun aHeadRequestsStreamedWritesAreTakenAndDropped() {
-        val writes = CompletableDeferred<List<Outcome<Unit>>>()
+        val writes = CompletableDeferred<List<Outcome<Unit, Failure>>>()
         val responded = CompletableDeferred<Responded>()
         serving({
             respond(head()) {
@@ -554,7 +554,7 @@ public class HttpServerContract(
     public suspend fun aCopyIntoTheAnswerSendsEveryByteOnce() {
         val rows = CopySource.entries.flatMap { listOf(it to false, it to true) }
         val asked = rows.iterator()
-        val copied = Channel<Outcome<ByteCount>>(Channel.UNLIMITED)
+        val copied = Channel<Outcome<ByteCount, Failure>>(Channel.UNLIMITED)
         val responded = Channel<Responded>(Channel.UNLIMITED)
         serving({
             val (source, lengthDeclared) = asked.next()
@@ -587,7 +587,7 @@ public class HttpServerContract(
     /** The same from the request's own content, as an echo does. */
     public suspend fun aCopyOfTheRequestIntoTheAnswerEchoesItOnce() {
         val payload = numbered(ECHOED)
-        val copied = CompletableDeferred<Outcome<ByteCount>>()
+        val copied = CompletableDeferred<Outcome<ByteCount, Failure>>()
         serving({
             val from = request.body
             respond(head()) { copied.complete(copy(from, this)) }
@@ -601,7 +601,7 @@ public class HttpServerContract(
 
     /** HEAD: the copy runs to its source's end, as it would for GET, and nothing of it is sent. */
     public suspend fun aCopyIntoTheAnswerToAHeadRequestRunsToItsEnd() {
-        val copied = CompletableDeferred<Outcome<ByteCount>>()
+        val copied = CompletableDeferred<Outcome<ByteCount, Failure>>()
         serving({ respond(head()) { copied.complete(CopySource.Chunks.reading { copy(it, this@respond) }) } }) {
             assertEquals("", call(Method.Head, "/copy").answer().body)
         }
@@ -630,7 +630,7 @@ public class HttpServerContract(
 
         val text: String = chunks.joinToString("")
 
-        suspend fun reading(use: suspend (ByteIn) -> Outcome<ByteCount>): Outcome<ByteCount> {
+        suspend fun reading(use: suspend (ByteIn) -> Outcome<ByteCount, Failure>): Outcome<ByteCount, Failure> {
             if (this == File) {
                 val path = FilePath.of("/copied").fold({ it }, { fail("not a path: $it") })
                 val files = FakeFileSystem().system
@@ -722,7 +722,7 @@ public class HttpServerContract(
 
     /** A write that found room for a part of it only, then none until its bound passed: the client hears a cut, never the part and a clean end. */
     public suspend fun aWriteWhoseBoundPassesPartWayNeverEndsAPartOfAnAnswer() {
-        val failures = Channel<Outcome<Unit>>(Channel.UNLIMITED)
+        val failures = Channel<Outcome<Unit, Failure>>(Channel.UNLIMITED)
         val shapes = MessageShape.entries.iterator()
         serving({
             val shape = shapes.next()
@@ -783,7 +783,7 @@ public class HttpServerContract(
     private suspend fun ServerResponseBody.long(
         letter: Char,
         shape: MessageShape,
-    ): Outcome<Unit> = writeMessage(letter, LONG.bytes, shape)
+    ): Outcome<Unit, Failure> = writeMessage(letter, LONG.bytes, shape)
 
     private fun assertWhole(
         letters: List<Char>,

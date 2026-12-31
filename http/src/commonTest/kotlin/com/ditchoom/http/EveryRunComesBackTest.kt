@@ -21,6 +21,7 @@ import com.ditchoom.leakkit.Reader
 import com.ditchoom.leakkit.everyRunComesBack
 import com.ditchoom.leakkit.everyRunTest
 import com.ditchoom.leakkit.mayThrow
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpConnection
@@ -43,7 +44,7 @@ import kotlin.test.fail
 class EveryRunComesBackTest {
     private val text = "0123456789".repeat(40)
 
-    private fun <T> Outcome<T>.value(): T = fold({ it }, { fail("failed: $it") })
+    private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("failed: $it") })
 
     private val loopback = BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)
 

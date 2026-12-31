@@ -8,6 +8,7 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.OwnedHalfCloseable
@@ -124,7 +125,7 @@ class TerminalStreamTests {
         }
     }
 
-    private fun Outcome<ReadBuffer>.release() {
+    private fun Outcome<ReadBuffer, Failure>.release() {
         freeIfData()
     }
 

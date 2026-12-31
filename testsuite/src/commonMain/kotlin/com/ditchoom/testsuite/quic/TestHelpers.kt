@@ -4,6 +4,7 @@ package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.Dial
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicConnection
@@ -183,7 +184,7 @@ internal suspend fun withLiveAttempts(
     timeout: Duration,
     attempts: Int = 4,
     reason: String,
-    attempt: suspend (confirmLive: () -> Unit) -> com.ditchoom.outcome.Outcome<Unit>,
+    attempt: suspend (confirmLive: () -> Unit) -> com.ditchoom.outcome.Outcome<Unit, Failure>,
 ) {
     var lastWedge: Any = "no attempt made"
     repeat(attempts) {

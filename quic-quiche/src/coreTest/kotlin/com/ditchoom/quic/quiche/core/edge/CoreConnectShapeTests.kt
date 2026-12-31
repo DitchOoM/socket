@@ -8,6 +8,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -116,7 +117,7 @@ class CoreConnectShapeTests {
             bound { port ->
                 val own =
                     NotOpened(TransportFailure.Connect.Refused(Dialed.Target(Dial(LOOPBACK, port))), Dialed.Target(Dial(LOOPBACK, port)))
-                val answer: Outcome<NotOpened> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
+                val answer: Outcome<NotOpened, Failure> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }
         }

@@ -5,6 +5,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -29,7 +30,7 @@ abstract class ReplaceOwnershipContract {
 
     private fun case(): String = env("REPLACE_CASE")
 
-    private suspend fun replaceOld(path: String): Outcome<Unit> =
+    private suspend fun replaceOld(path: String): Outcome<Unit, Failure> =
         FileSystem.System.replace(filePath(path), Durability.InSystem) {
             write(FilePosition.Start, "new".toReadBuffer()).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }

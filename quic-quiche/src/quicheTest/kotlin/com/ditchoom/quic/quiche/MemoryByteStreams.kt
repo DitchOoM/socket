@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.write
@@ -40,7 +41,7 @@ private class MemoryByteStream(
 
     override val isOpen: Boolean get() = !readChannel.isClosedForReceive
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
         try {
             val buffer =
                 if (deadline.isFinite()) {

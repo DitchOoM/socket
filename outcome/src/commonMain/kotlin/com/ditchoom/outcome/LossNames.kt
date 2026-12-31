@@ -25,6 +25,8 @@ internal fun protocolLossName(id: Int): String =
         0x4831_0001 -> "H1Loss.Head"
         0x4831_0002 -> "H1Loss.Content"
         0x4831_0003 -> "H1Loss.Chunked"
+        0x5753_0002 -> "WsLoss.HandshakeEnded"
+        0x5753_0003 -> "WsLoss.CloseTimedOut"
         TLS_UNNAMED -> "TlsLoss.Unnamed"
         in TLS_ALERTS -> "TLS alert ${tlsAlertLabel(id and 0xFF)}"
         else -> "a loss this version has no name for (0x${id.toUInt().toString(16)})"

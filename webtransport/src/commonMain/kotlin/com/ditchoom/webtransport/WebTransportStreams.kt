@@ -11,6 +11,7 @@ import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StoppableReceiveStream
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
 
@@ -67,7 +68,7 @@ interface WebTransportStream :
     override val scopedSends: ScopedSends get() = send.scopedSends
 
     /** Ends the sending direction after the writes made before it, as [WebTransportSendStream]'s `closeWrite` does. */
-    override suspend fun closeWrite(): Outcome<Unit> = send.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = send.closeWrite()
 
     /** Abandons the sending direction with [code], as [WebTransportSendStream.reset] does. */
     override fun reset(code: WebTransportAppErrorCode) = send.reset(code)

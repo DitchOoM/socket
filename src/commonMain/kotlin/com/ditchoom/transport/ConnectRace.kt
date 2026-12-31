@@ -3,6 +3,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.address.Dialed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Value
 import kotlinx.coroutines.CancellationException
@@ -233,20 +234,20 @@ class AttemptHint(
 /** Why the pacer stopped waiting on an attempt: it ended with [Done.outcome], or the network hinted its address is closed. */
 private sealed interface Paused<out T> {
     class Done<T>(
-        val outcome: Outcome<T>,
+        val outcome: Outcome<T, Failure>,
     ) : Paused<T>
 
     data object Hinted : Paused<Nothing>
 }
 
-private sealed interface Outcome<out T> {
+private sealed interface Outcome<out T, Failure> {
     data class Connected<T>(
         val value: T,
-    ) : Outcome<T>
+    ) : Outcome<T, Failure>
 
     data class Failed(
         val cause: Throwable,
-    ) : Outcome<Nothing>
+    ) : Outcome<Nothing, Failure>
 }
 
 @OptIn(InternalSocketApi::class)
@@ -286,7 +287,7 @@ private suspend fun <C, T> decided(
     coroutineScope {
         val log = currentCoroutineContext().attemptLog()
         // One slot per attempt, written once by that attempt: nothing here is shared between attempts.
-        val outcomes = List(candidates.size) { CompletableDeferred<Outcome<T>>() }
+        val outcomes = List(candidates.size) { CompletableDeferred<Outcome<T, Failure>>() }
 
         // The pacer: the next attempt after the delay, sooner once the previous one has failed, none
         // once one has connected.

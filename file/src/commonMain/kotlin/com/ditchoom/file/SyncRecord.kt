@@ -1,5 +1,6 @@
 package com.ditchoom.file
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.concurrent.atomics.AtomicReference
 
@@ -21,7 +22,7 @@ internal class SyncRecord {
     private val state = AtomicReference<State>(State.Sound)
 
     /** [Outcome.Ok], or the failure of the sync that failed. */
-    fun soFar(): Outcome<Unit> =
+    fun soFar(): Outcome<Unit, Failure> =
         when (val now = state.load()) {
             State.Sound -> Outcome.Ok
             is State.Broken -> Outcome.failed(now.why)
@@ -33,8 +34,8 @@ internal class SyncRecord {
      */
     fun settle(
         asked: Durability,
-        answer: Outcome<Durability>,
-    ): Outcome<Durability> =
+        answer: Outcome<Durability, Failure>,
+    ): Outcome<Durability, Failure> =
         answer.fold({ answer.atLeast(asked) }, { why ->
             if (why === FileFailure.Closed) return@fold Outcome.failed(why)
             state.compareAndSet(State.Sound, State.Broken(FileFailure.SyncFailed(why))).let { }
@@ -43,5 +44,5 @@ internal class SyncRecord {
 }
 
 /** This level reached when it is at least [asked], and otherwise the failure that has both. */
-internal fun Outcome<Durability>.atLeast(asked: Durability): Outcome<Durability> =
+internal fun Outcome<Durability, Failure>.atLeast(asked: Durability): Outcome<Durability, Failure> =
     fold({ if (it >= asked) Outcome.ok(it) else Outcome.failed(FileFailure.NotDurable(asked, it)) }, { Outcome.failed(it) })

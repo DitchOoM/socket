@@ -116,7 +116,7 @@ class MemorySendStream internal constructor(
             }
         }
 
-    override suspend fun closeWrite(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit, Failure> {
         // What is queued leaves before our direction ends, as every stream's closeWrite does.
         val owed = scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(owed)
@@ -206,7 +206,7 @@ class MemoryStream internal constructor(
     @InternalIoApi
     override val scopedReads: ScopedReads get() = receive.scopedReads
 
-    override suspend fun closeWrite(): Outcome<Unit> = send.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = send.closeWrite()
 
     override fun reset(code: MemoryStreamCode) = send.reset(code)
 
@@ -230,7 +230,7 @@ fun memoryStreamPair(): Pair<MemoryStream, MemoryStream> {
  * stream limit, so an open never waits.
  */
 class MemoryConnection {
-    private val handshake = CompletableDeferred<Outcome<Unit>>()
+    private val handshake = CompletableDeferred<Outcome<Unit, Failure>>()
     private var closed = false
     private var shaken = false
 
@@ -289,7 +289,7 @@ class MemoryConnection {
 
     internal fun isShaken(): Boolean = shaken
 
-    internal suspend fun awaitHandshake(): Outcome<Unit> = handshake.await()
+    internal suspend fun awaitHandshake(): Outcome<Unit, Failure> = handshake.await()
 }
 
 /** The code a stream is reset or stopped with for a block that did not end it itself. */
@@ -327,7 +327,7 @@ class MemoryStreamHost internal constructor(
         private val connection: MemoryConnection,
         private val host: MemoryStreamHost,
     ) : Arrival.Early<S>() {
-        override suspend fun confirmed(): Outcome<S> =
+        override suspend fun confirmed(): Outcome<S, Failure> =
             connection.awaitHandshake().fold({ Outcome.ok(stream) }, { Outcome.failed(connection.endFor(host)) })
 
         override fun acceptReplay(safe: ReplaySafe): S = stream

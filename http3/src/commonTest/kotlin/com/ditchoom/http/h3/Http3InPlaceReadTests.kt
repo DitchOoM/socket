@@ -16,6 +16,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.NextFrame
@@ -204,14 +205,14 @@ class Http3InPlaceReadTests {
      */
     private class ScriptedPeer(
         reads: List<List<Int>>,
-        private val end: Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished),
+        private val end: Outcome<ReadBuffer, Failure> = Outcome.failed(End.PeerFinished),
     ) : OwnedStream {
         private val queue = ArrayDeque(reads)
         override val isOpen: Boolean get() = queue.isNotEmpty()
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
             queue.removeFirstOrNull()?.let { Outcome.ok(bufferOf(it)) } ?: end
 
         override suspend fun writeAvailable(
@@ -232,7 +233,7 @@ class Http3InPlaceReadTests {
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
             queue.removeFirstOrNull()?.let { Outcome.ok(bufferOf(it)) } ?: throw PeerStreamReset(code)
 
         override suspend fun writeAvailable(

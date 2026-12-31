@@ -16,6 +16,7 @@ import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName
@@ -83,7 +84,7 @@ class Http2ServerHangTest {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             var returned = 0
-            val answers = ArrayList<Outcome<Unit>>()
+            val answers = ArrayList<Outcome<Unit, Failure>>()
             owner.serving(net, onePlace) {
                 val sent =
                     respond(ok(status)) {
@@ -118,7 +119,7 @@ class Http2ServerHangTest {
     private fun waitingHandler(
         windowZero: Boolean = true,
         reply: ResponseHead = ok(),
-        onWrite: (Outcome<Unit>) -> Unit,
+        onWrite: (Outcome<Unit, Failure>) -> Unit,
         returned: () -> Unit,
     ): Pair<Rig, VirtualTransport> {
         val net = VirtualTransport(VirtualClock())
@@ -143,7 +144,7 @@ class Http2ServerHangTest {
     @Test
     fun aResetFromThePeerWithEveryCodeEndsAWaitingWriteAndFreesThePlace() {
         for (code in 0..13) {
-            var answer: Outcome<Unit>? = null
+            var answer: Outcome<Unit, Failure>? = null
             var returned = false
             val (rig, _) = waitingHandler(onWrite = { answer = it }, returned = { returned = true })
             rig.peer.request(1, "GET", end = true)
@@ -158,7 +159,7 @@ class Http2ServerHangTest {
 
     @Test
     fun aLinkThatEndedEndsAWaitingWrite() {
-        var answer: Outcome<Unit>? = null
+        var answer: Outcome<Unit, Failure>? = null
         var returned = false
         val (rig, _) = waitingHandler(onWrite = { answer = it }, returned = { returned = true })
         rig.peer.request(1, "GET", end = true)
@@ -170,7 +171,7 @@ class Http2ServerHangTest {
 
     @Test
     fun contentLongerThanItsContentLengthEndsTheWriteWithOurResetAndTheHandlerReturns() {
-        var answer: Outcome<Unit>? = null
+        var answer: Outcome<Unit, Failure>? = null
         var returned = false
         val (rig, _) =
             waitingHandler(
@@ -197,7 +198,7 @@ class Http2ServerHangTest {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val options = onePlace.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
-            val answered = CompletableDeferred<Outcome<Unit>>()
+            val answered = CompletableDeferred<Outcome<Unit, Failure>>()
             val returned = CompletableDeferred<Unit>()
             val core =
                 ServedCore(

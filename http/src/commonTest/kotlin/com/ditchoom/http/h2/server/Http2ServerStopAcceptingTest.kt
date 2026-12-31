@@ -25,6 +25,7 @@ import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.io.readEach
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.testkit.net.FakeNetwork
@@ -61,7 +62,7 @@ class Http2ServerStopAcceptingTest {
     private class Begun(
         val owner: ConnectionScope,
         val server: Http2Server,
-        val answer: Deferred<Outcome<String>>,
+        val answer: Deferred<Outcome<String, Failure>>,
     )
 
     private val ok = ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)

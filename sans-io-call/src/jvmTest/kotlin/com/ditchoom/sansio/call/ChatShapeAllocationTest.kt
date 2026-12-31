@@ -3,6 +3,7 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
@@ -38,25 +39,25 @@ class ChatShapeAllocationTest {
     }
 
     private class OutcomeSend(
-        val slot: Slot<Outcome<Unit>>,
+        val slot: Slot<Outcome<Unit, Failure>>,
     ) {
-        suspend fun write(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
+        suspend fun write(value: String): Outcome<Unit, Failure> = suspendCancellableCoroutine { c -> slot.waiting = c }
 
-        suspend fun finish(trailers: Fields): Outcome<Unit> = Outcome.Ok
+        suspend fun finish(trailers: Fields): Outcome<Unit, Failure> = Outcome.Ok
 
         val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
     }
 
     private class OutcomeReceive(
-        val slot: Slot<Outcome<Unit>>,
+        val slot: Slot<Outcome<Unit, Failure>>,
     ) {
         val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
 
         suspend fun readEach(each: FlowCollector<String>): End = End.WeFinished
 
         @Suppress("UNCHECKED_CAST")
-        suspend fun <R> read(block: suspend (String) -> R): Outcome<R> =
-            suspendCancellableCoroutine<Outcome<R>> { c -> slot.waiting = c as CancellableContinuation<Outcome<Unit>> }
+        suspend fun <R> read(block: suspend (String) -> R): Outcome<R, Failure> =
+            suspendCancellableCoroutine<Outcome<R, Failure>> { c -> slot.waiting = c as CancellableContinuation<Outcome<Unit, Failure>> }
     }
 
     /** The continuation held as it arrives: no CancellableContinuationImpl, the tail of the call is the suspension. */
@@ -71,9 +72,9 @@ class ChatShapeAllocationTest {
     }
 
     private class RawSend(
-        val slot: Holder<Outcome<Unit>>,
+        val slot: Holder<Outcome<Unit, Failure>>,
     ) {
-        suspend fun send(value: String): Outcome<Unit> =
+        suspend fun send(value: String): Outcome<Unit, Failure> =
             suspendCoroutineUninterceptedOrReturn { c ->
                 slot.waiting = c
                 COROUTINE_SUSPENDED
@@ -81,12 +82,12 @@ class ChatShapeAllocationTest {
     }
 
     private class RawReceive(
-        val slot: Holder<Outcome<Unit>>,
+        val slot: Holder<Outcome<Unit, Failure>>,
     ) {
-        suspend fun <R> receive(block: suspend (String) -> R): Outcome<R> =
+        suspend fun <R> receive(block: suspend (String) -> R): Outcome<R, Failure> =
             suspendCoroutineUninterceptedOrReturn { c ->
                 @Suppress("UNCHECKED_CAST")
-                slot.waiting = c as Continuation<Outcome<Unit>>
+                slot.waiting = c as Continuation<Outcome<Unit, Failure>>
                 COROUTINE_SUSPENDED
             }
     }
@@ -130,8 +131,8 @@ class ChatShapeAllocationTest {
         sends: Boolean,
         receives: Boolean,
     ): Long {
-        val s = Slot<Outcome<Unit>>()
-        val r = Slot<Outcome<Unit>>()
+        val s = Slot<Outcome<Unit, Failure>>()
+        val r = Slot<Outcome<Unit, Failure>>()
         val out = OutcomeSend(s)
         val recv = OutcomeReceive(r)
         var sink = 0
@@ -156,8 +157,8 @@ class ChatShapeAllocationTest {
         sends: Boolean,
         receives: Boolean,
     ): Long {
-        val s = Holder<Outcome<Unit>>()
-        val r = Holder<Outcome<Unit>>()
+        val s = Holder<Outcome<Unit, Failure>>()
+        val r = Holder<Outcome<Unit, Failure>>()
         val out = RawSend(s)
         val recv = RawReceive(r)
         var sink = 0
@@ -186,10 +187,10 @@ class ChatShapeAllocationTest {
         receives: Boolean,
         cancellable: Boolean,
     ): Long {
-        val s = if (cancellable) Slot<Outcome<Unit>>() else null
-        val r = if (cancellable) Slot<Outcome<Unit>>() else null
-        val hs = Holder<Outcome<Unit>>()
-        val hr = Holder<Outcome<Unit>>()
+        val s = if (cancellable) Slot<Outcome<Unit, Failure>>() else null
+        val r = if (cancellable) Slot<Outcome<Unit, Failure>>() else null
+        val hs = Holder<Outcome<Unit, Failure>>()
+        val hr = Holder<Outcome<Unit, Failure>>()
         val out = if (cancellable) OutcomeSend(s!!) else null
         val recv = if (cancellable) OutcomeReceive(r!!) else null
         val rawOut = RawSend(hs)

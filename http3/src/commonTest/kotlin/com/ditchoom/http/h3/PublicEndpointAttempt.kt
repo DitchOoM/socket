@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.address.Host
 import com.ditchoom.http.h3.webtransport.run
+import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -185,21 +186,21 @@ internal class PublicEndpointAttempt private constructor(
 
     private fun timeline(): String = log.joinToString(" -> ").ifEmpty { "(no phase entered)" }
 
-    sealed interface Outcome<out T> {
+    sealed interface Outcome<out T, Failure> {
         val report: String
 
         class Done<T>(
             val value: T,
             override val report: String,
-        ) : Outcome<T>
+        ) : Outcome<T, Failure>
 
         class Unreachable(
             override val report: String,
-        ) : Outcome<Nothing>
+        ) : Outcome<Nothing, Failure>
 
         class IgnoredCancellation(
             override val report: String,
-        ) : Outcome<Nothing>
+        ) : Outcome<Nothing, Failure>
     }
 
     /** The endpoint could not be reached at all. */
@@ -221,7 +222,7 @@ internal class PublicEndpointAttempt private constructor(
             cancelGrace: Duration = CANCEL_GRACE,
             dispatcher: CoroutineDispatcher = Dispatchers.Default,
             block: suspend PublicEndpointAttempt.() -> T,
-        ): Outcome<T> {
+        ): Outcome<T, Failure> {
             val attempt = PublicEndpointAttempt(endpoint)
             val scope = CoroutineScope(dispatcher + Job() + CoroutineName("public-endpoint $endpoint"))
             // Started on the caller's thread, so the budget never runs while the attempt waits for a busy pool.

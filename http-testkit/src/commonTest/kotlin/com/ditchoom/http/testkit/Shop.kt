@@ -6,6 +6,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.Route
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 
@@ -17,7 +18,7 @@ class Shop(
     private val post = Route(Method.Post, ReplaySafety.Unsafe)
 
     /** `GET /orders?page=N`. */
-    suspend fun orders(page: Int): Outcome<String> =
+    suspend fun orders(page: Int): Outcome<String, Failure> =
         http
             .call(get) {
                 path("/orders")
@@ -25,10 +26,10 @@ class Shop(
             }.read(Bodies.Text)
 
     /** `GET [path]` as written. */
-    suspend fun get(path: String): Outcome<String> = http.call(get) { path(path) }.read(Bodies.Text)
+    suspend fun get(path: String): Outcome<String, Failure> = http.call(get) { path(path) }.read(Bodies.Text)
 
     /** `POST /orders` with [json]. */
-    suspend fun place(json: String): Outcome<String> =
+    suspend fun place(json: String): Outcome<String, Failure> =
         http
             .call(post) {
                 path("/orders")

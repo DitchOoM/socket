@@ -15,7 +15,7 @@ returns, throws or is cancelled. For a connection that lives longer than one blo
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
-val text: Outcome<String> =
+val text: Outcome<String, Failure> =
     connectTcp(Dial("example.com", 80), config) { read { readString() } }
         .orReturn { return Outcome.failed(it) }
 ```
@@ -278,7 +278,7 @@ that observes tells a `Goodbye` fact (`Sent`, `AlreadySent`, `Cut`, `Aborted`, `
 Or use the block form for automatic cleanup:
 
 ```kotlin given="host: String, port: Int"
-val result: Outcome<String> =
+val result: Outcome<String, Failure> =
     connectTcp(Dial(host, port)) {
         write { writeText("request") }
             .fold({ read { readString() } }, { Outcome.failed(it) })

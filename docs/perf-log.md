@@ -4134,3 +4134,21 @@ Within noise. New row of the retained memory gate, `tcp-server-receiving` (a con
 6,203 B before the frame feed's rework (e324a87ace), 6,187 B at e781fe7141, 6,235 B with the turns behind a `lazy`, 6,164 and 6,188 B (two runs)
 with them behind one field. Native 5.0 to 5.1 KiB in all of them:
 the reply buffer, which stays for the next frame.
+
+## 2026-12-30 alpha19 -> alpha20: one comparison on the assembled branch (401cfc6df3 -> 4a7d6bcc3e)
+
+Perf: no difference outside the noise on any benchmark of TCP plain and TLS (64 B / 1 KiB round trip, 8 connections at once, 64 MiB bulk, TLS handshakes a second), QUIC (long-lived
+stream round trip 64 B / 1 KiB, a stream a request, bulk), HTTP/1.1, HTTP/2 and HTTP/3 (GET, 1 and 32 calls at once: requests a second, p50, p99, CPU and bytes a request); within noise.
+Allocation a request or an operation: equal to 1 % everywhere (TLS handshake +0.25 % on x64 Linux, +0.5 % on arm64: 1.4 KB and 3 KB of 570 KB and 600 KB).
+
+- x64 Linux (WSL box, 8 pinned cores, JDK 25, 127.0.0.1): TCP rt 64 B p50 148.5 -> 147.6 us, QUIC rt 64 B 183 -> 176 us, HTTP/2 32 calls 55.0k -> 54.7k a second, HTTP/3 32 calls 37.8k -> 37.7k,
+  TLS handshakes 1185 -> 1192 a second, bulk TCP 2176 -> 2242 MiB/s (8 rounds of 3 builds: old, new, old again; the old/old difference is 0 to 10 %, the old/new one inside it).
+- The same over ::1 (the box's 127.0.0.1 is a virtual NIC, ::1 the real loopback, 3x faster): all within noise; QUIC bulk 987 (first 8 rounds) vs 859 looked 13 % slower, did not repeat
+  in 10 more rounds with a second old build beside it: 962 / 961 / 952 MiB/s.
+- arm64 Linux in a container on a laptop (6 CPUs, loopback of the container): every row within 1-2 % except bulk TCP (13.9 vs 13.0 GiB/s, ranges overlap).
+- Raspberry Pi 5 (4 cores): within noise, QUIC round trip 64 B p50 is bimodal (89-139 us old, 93-351 us new) and 1 KiB shows the reverse: no direction, not a finding.
+- Writes: both trees' own benchmarks were used, so `queue(value, codec)` in the new tree is `write(value, codec)` of the old one (same operation); `write(buffer)` is the same call in both.
+
+Rig: as above, rounds interleaved, a fresh JVM each, 8 rounds (10 for the QUIC bulk repeat), base 401cfc6df3, new 4a7d6bcc3e. A difference counted only outside the range of old and old-again.
+Not measured: WebTransport and HTTP/3 close waits as such, 1,000s of connections, the HTTP/2 SendWatch under a slow client, Windows, Apple, Android, Kotlin/Native, a real wire (laptop to Mac over Thunderbolt),
+QUIC/HTTP/3 over a real NIC. The Pi and the container ran old and new only (noise from the x64 box's old/old).

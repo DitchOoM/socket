@@ -13,7 +13,7 @@ send. There are two ways to consume a response.
 
 ## Decode, then release: `receive(codec)`
 
-A method returning `Outcome<T>` gathers the content, decodes it, and releases every piece before it
+A method returning `Outcome<T, Failure>` gathers the content, decodes it, and releases every piece before it
 returns. Memory per call is bounded by `HttpSettings.maxContentBytes`; a slow step after the call holds nothing of
 the connection's.
 
@@ -29,7 +29,7 @@ class Item(val id: Long)
 @OptIn(ExperimentalHttpApi::class)
 interface ItemApi {
     @Get("items/{id}")
-    suspend fun item(@Path id: Long): Outcome<Item>
+    suspend fun item(@Path id: Long): Outcome<Item, Failure>
 }
 ```
 

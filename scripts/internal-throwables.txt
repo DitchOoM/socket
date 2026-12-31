@@ -108,3 +108,8 @@ sans-io/Backlog.kt:NothingGathered defect bytes handed up that no host gathered
 trace/TraceFormat.kt:TraceKindMalformed defect parse says IllegalArgumentException for a line it cannot read
 trace/TraceFormat.kt:TraceLineFieldCount defect parse says IllegalArgumentException for a line it cannot read
 trace/TraceFormat.kt:TracePathFamilyMalformed defect parse says IllegalArgumentException for a line it cannot read
+
+# WebSocket
+websocket/PushTransport.kt:PushReadPastOffered defect the machine read outside the bytes it was offered: a bug of the machine above
+websocket/PushTransport.kt:PushWroteAfterFinished defect the machine wrote after it cut Finished: a bug of the machine above
+websocket/WsClient.kt:NoCarrier defect the machine was built without a WebSocket carrier beneath it: a bug in the stack's assembly

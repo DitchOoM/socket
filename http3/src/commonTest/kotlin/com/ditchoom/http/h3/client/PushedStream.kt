@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
@@ -25,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 internal class PushedStream :
     OwnedStream,
     PeerSees {
-    private val inbound = Channel<Outcome<ReadBuffer>>(Channel.UNLIMITED)
+    private val inbound = Channel<Outcome<ReadBuffer, Failure>>(Channel.UNLIMITED)
     val written = mutableListOf<Int>()
     var resetCode: Long? = null
 
@@ -73,7 +74,7 @@ internal class PushedStream :
         cancelledWith = { thrown }
     }
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
         try {
             if (quiet) withTimeout(deadline) { awaitCancellation() } else inbound.receive()
         } catch (cancelled: CancellationException) {

@@ -23,7 +23,7 @@ import java.util.stream.Stream;
  * Finding no interface at all is a failure: a scan that matched nothing must not look like a clean one.
  */
 public class ClosedInterfacesCheck {
-    static final List<String> MODULES = List.of("quic", "http3", "webtransport", "tcp", "udp", "http", "http-core", "http1", "http2", "io", "sans-io");
+    static final List<String> MODULES = List.of("quic", "http3", "webtransport", "tcp", "udp", "http", "http-core", "http1", "http2", "io", "sans-io", "websocket");
     static final String ALLOW = "scripts/open-interfaces.txt";
     static final Pattern DECL = Pattern.compile("^(\\s*)((?:[a-z]+\\s+)*)interface\\s+`?(\\w+)`?");
     static final Pattern CLOSING_MARKER = Pattern.compile("@(Internal\\w*|EngineApi\\b)");

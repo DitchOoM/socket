@@ -24,6 +24,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
@@ -460,4 +461,4 @@ class Http3WebTransportFacadeTest {
         }
 }
 
-private fun <T> Outcome<T>.value(): T = fold({ it }, { error("failed: $it") })
+private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { error("failed: $it") })

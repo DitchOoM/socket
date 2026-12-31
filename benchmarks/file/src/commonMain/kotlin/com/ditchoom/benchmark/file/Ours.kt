@@ -15,6 +15,7 @@ import com.ditchoom.file.append
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.read
 import com.ditchoom.file.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -132,7 +133,7 @@ internal class Ours(
 
 internal fun path(text: String): FilePath = FilePath.of(text).orStop()
 
-internal fun <T> Outcome<T>.orStop(): T = fold({ it }, { error("$it") })
+internal fun <T> Outcome<T, Failure>.orStop(): T = fold({ it }, { error("$it") })
 
 /** A buffer of [size] bytes, ready to be written out. */
 internal fun filled(size: Int): PlatformBuffer {

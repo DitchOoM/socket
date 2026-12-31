@@ -51,6 +51,7 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
@@ -144,10 +145,11 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             result
         }
 
-    private fun <T> Outcome<T>.session(): T = fold({ it }, { fail("no session: $it") })
+    private fun <T> Outcome<T, Failure>.session(): T = fold({ it }, { fail("no session: $it") })
 
     /** Why no session was made. */
-    private fun Outcome<*>.why(): WebTransportFailure = assertIs<WebTransportRejected>(fold({ fail("a session was made") }, { it })).failure
+    private fun Outcome<*, *>.why(): WebTransportFailure =
+        assertIs<WebTransportRejected>(fold({ fail("a session was made") }, { it })).failure
 
     private suspend fun WebTransportSendStream.writeText(text: String) {
         val buffer = textBuffer(text)

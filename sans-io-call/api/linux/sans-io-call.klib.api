@@ -225,7 +225,7 @@ final value class com.ditchoom.sansio.call/RetrySetting { // com.ditchoom.sansio
 }
 
 sealed class <#A: out kotlin/Any?> com.ditchoom.sansio.call/CallResult { // com.ditchoom.sansio.call/CallResult|null[0]
-    final fun outcome(): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.sansio.call/CallResult.outcome|outcome(){}[0]
+    final fun outcome(): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.sansio.call/CallResult.outcome|outcome(){}[0]
     final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.outcome/Failure, #A1>): #A1 // com.ditchoom.sansio.call/CallResult.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>}[0]
 
     final class <#A1: out kotlin/Any?> Ok : com.ditchoom.sansio.call/CallResult<#A1> { // com.ditchoom.sansio.call/CallResult.Ok|null[0]

@@ -126,7 +126,7 @@ internal class H3ServerExchange(
     // A final answer is not an interim head: nothing of it is written (RFC 9114 section 4.1).
     private fun refused(head: ResponseHead): Responded = Responded.NotSent(StatusNotAllowedHere(head.status))
 
-    override suspend fun interim(head: ResponseHead): Outcome<Unit> = response.interim(head.status, head.fields)
+    override suspend fun interim(head: ResponseHead): Outcome<Unit, Failure> = response.interim(head.status, head.fields)
 
     override suspend fun reset(code: QuicAppErrorCode): Responded = response.reset(code.value)
 
@@ -156,14 +156,15 @@ internal class H3ResponseBody(
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) sends else ClippedSends(sends, clip)
 
     /** Waits until every write already made was written to the stream: a message is in the link's queue when `queue` returns. */
-    suspend fun flushOwed(): Outcome<Unit> {
+    suspend fun flushOwed(): Outcome<Unit, Failure> {
         val owed = sends.flushed(Deadline.UntilClosed)
         return if (owed is Failure) Outcome.failed(owed) else Outcome.Ok
     }
 
-    override suspend fun closeWrite(): Outcome<Unit> = flushOwed().fold({ response.endOf(response.finish()) }, { Outcome.failed(it) })
+    override suspend fun closeWrite(): Outcome<Unit, Failure> =
+        flushOwed().fold({ response.endOf(response.finish()) }, { Outcome.failed(it) })
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> =
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> =
         flushOwed().fold({ response.endOf(response.finish(trailers)) }, { Outcome.failed(it) })
 
     /** Each write is the DATA frames of its bytes; the stream's own flow control is the wait. */
@@ -209,7 +210,7 @@ internal class H3ResponseBody(
 
 /** How the answer ended, as a close of the response's write side says it: ok when the whole response went out, else the end it came to. */
 @OptIn(InternalHttpApi::class)
-internal fun Responded.ended(): Outcome<Unit> =
+internal fun Responded.ended(): Outcome<Unit, Failure> =
     when (this) {
         is Responded.Sent -> Outcome.Ok
         is Responded.SentNoAck -> Outcome.failed(why)

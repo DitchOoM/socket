@@ -29,7 +29,7 @@ public sealed class CallResult<out T> {
         }
 
     /** This answer as the call's caller gets it. */
-    public fun outcome(): Outcome<T> =
+    public fun outcome(): Outcome<T, Failure> =
         when (this) {
             is Ok -> Outcome.ok(value)
             is Failed -> Outcome.failed(failure)

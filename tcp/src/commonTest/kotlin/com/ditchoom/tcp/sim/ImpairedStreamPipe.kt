@@ -6,6 +6,7 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.testkit.fault.ByteEdit
@@ -138,7 +139,7 @@ class ImpairedStreamPipe(
         override val readPolicy: Deadline = config.readPolicy
         override val writePolicy: Deadline = config.writePolicy
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
             try {
                 val buffer =
                     if (deadline.isFinite()) {

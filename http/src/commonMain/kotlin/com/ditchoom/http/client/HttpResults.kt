@@ -27,7 +27,7 @@ import com.ditchoom.sansio.call.CallResult
  */
 @PublishedApi
 internal fun httpResultOf(
-    outcome: Outcome<Any>,
+    outcome: Outcome<Any, Failure>,
     head: ResponseHead,
     withHead: Boolean,
     declared: Map<Int, DeclaredStatus<Any>>,
@@ -49,7 +49,7 @@ internal fun httpResultOf(
 /** The success [outcome] of a call answered with the 2xx [status], as the one [HttpResult.Success] it is. */
 @PublishedApi
 internal fun plainSuccessOf(
-    outcome: Outcome<Any>,
+    outcome: Outcome<Any, Failure>,
     status: Int,
 ): Any =
     outcome.fold(
@@ -64,7 +64,7 @@ internal fun plainSuccessOf(
  */
 @PublishedApi
 internal fun unansweredResultOf(
-    outcome: Outcome<Any>,
+    outcome: Outcome<Any, Failure>,
     sent: Boolean,
 ): Any =
     outcome.fold(

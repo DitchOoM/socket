@@ -68,7 +68,7 @@ internal class Origin(
 
     fun open(): MachineHarness = net.open()
 
-    suspend fun get(path: String): Outcome<String> {
+    suspend fun get(path: String): Outcome<String, Failure> {
         val ex = http.begin(GET)
         ex.path(path)
         return BuiltRequest(ex).read(Bodies.Text)
@@ -78,7 +78,7 @@ internal class Origin(
         path: String,
         text: String,
         idempotencyKey: String = "",
-    ): Outcome<String> {
+    ): Outcome<String, Failure> {
         val ex = http.begin(POST)
         ex.path(path)
         if (idempotencyKey.isNotEmpty()) ex.header(com.ditchoom.sansio.FieldName("idempotency-key"), idempotencyKey)
@@ -93,7 +93,7 @@ internal class Origin(
         suspend fun get(
             http: HttpOrigin,
             path: String,
-        ): Outcome<String> {
+        ): Outcome<String, Failure> {
             val ex = http.begin(GET)
             ex.path(path)
             return BuiltRequest(ex).read(Bodies.Text)
@@ -126,10 +126,10 @@ internal fun httpForTest(
     pause: (Int) -> Unit = Pool.NoPause,
 ): HttpOrigin = httpOn(ConnectionScope(CoroutineScope(SupervisorJob())), transport, origin, buffers, settings, pause)
 
-internal fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
+internal fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
 
 /** Why it failed; its evidence is released on the way out, as for any caller who keeps the failure and not a copy. */
-internal fun <T> Outcome<T>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
+internal fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
 
 /** The request line of what [this] link was sent since the last take. */
 internal fun MachineHarness.requestLine(): String {

@@ -16,6 +16,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -261,7 +262,7 @@ class QuicMutualTlsTests {
         ) = fail("restored a ticket that was never taken")
     }
 
-    private fun rejected(result: Outcome<*>): QuicRefusal =
+    private fun rejected(result: Outcome<*, *>): QuicRefusal =
         result.fold({ fail("expected a refusal") }, { assertIs<QuicRejected>(it).refusal })
 
     private suspend fun assertRefusal(
@@ -292,7 +293,7 @@ class QuicMutualTlsTests {
     private suspend fun exchange(
         port: Int,
         options: QuicClientOptions,
-    ): Outcome<Boolean> =
+    ): Outcome<Boolean, Failure> =
         connectQuic(Quiche, Dial("127.0.0.1", port), protocol, options) {
             assertEquals(host.hash, assertIs<QuicPeerLeaf.Presented>(handshake.peerLeaf).sha256)
             openStream {

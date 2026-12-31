@@ -97,6 +97,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.http.h3.webtransport.placing
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.tell
 import com.ditchoom.quic.QuicConnectionEnd
@@ -295,7 +296,9 @@ public class Http3ServerConnection internal constructor(
             is WebTransportRouting.On -> wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
         }
         link.connection.layerAbove(layer)
-        return link.acceptEachStream(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream -> serveStream(stream) }
+        return link.acceptEachStream(serverDecoder?.abandonments ?: ReceiveAbandoned.Nobody) { stream ->
+            webTransport.placing(stream) { serveStream(stream) }
+        }
     }
 
     /**
@@ -379,7 +382,9 @@ public class Http3ServerConnection internal constructor(
         val frames = Http3StreamReader(stream)
         try {
             val until = stream.begins(waits.headDuration)
-            when (readStreamType(stream, frames, until)) {
+            val type = readStreamType(stream, frames, until)
+            if (type != WebTransportWire.WT_UNI_STREAM_TYPE) webTransport.placed(stream)
+            when (type) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
                         handleControl(frames)
@@ -437,6 +442,7 @@ public class Http3ServerConnection internal constructor(
         } finally {
             frames.release()
         }
+        webTransport.placed(stream)
         handleRequest(stream, until)
     }
 

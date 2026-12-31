@@ -105,7 +105,14 @@ private class Pages {
             InteropAsk.Echo -> offer.serve { echo() }
             InteropAsk.Reset -> offer.serve { acceptEach { it.confirmedStream().resetOnceRead() }.let { } }
             is InteropAsk.Take -> offer.serve { take(ask.name).complete(hearAll()).let { } }
-            is InteropAsk.TakeOne -> offer.serve { acceptUniEach { take(ask.name).complete(it.confirmedStream().heard()).let { } }.let { } }
+            is InteropAsk.TakeOne ->
+                offer.serve {
+                    acceptUniEach {
+                        take(
+                            ask.name,
+                        ).complete(hearOne(it.confirmedStream())).let { }
+                    }.let { }
+                }
             is InteropAsk.Pour ->
                 offer.serve {
                     take(ask.name).complete(pour()).let { }
@@ -155,6 +162,18 @@ private class Pages {
         acceptUniEach { streams.add(it.confirmedStream().heard()) }.let { }
         return (streams.sorted() + "${awaitEnd()}").joinToString("\n").also { println("heard: $it") }
     }
+
+    /** What came on [stream]; the page is told once the first bytes are here. */
+    private suspend fun WebTransportServerSession.hearOne(stream: ByteIn): String =
+        coroutineScope {
+            val begun = CompletableDeferred<Unit>()
+            val telling =
+                launch {
+                    begun.await()
+                    openedUni().say(InteropAsk.READING)
+                }
+            stream.heard { begun.complete(Unit).let { } }.also { if (!begun.isCompleted) telling.cancel() }
+        }
 
     /** How the writes ended. */
     private suspend fun WebTransportServerSession.pour(): String {

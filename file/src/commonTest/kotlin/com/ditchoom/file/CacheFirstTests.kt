@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.OsCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -39,14 +40,14 @@ class CacheFirstTests {
 
     /** The lane, which counts what it is asked. */
     private class Drive(
-        private val answer: () -> Outcome<ReadAt>,
+        private val answer: () -> Outcome<ReadAt, Failure>,
     ) : Reads {
         var asked = 0
 
         override suspend fun read(
             at: FilePosition,
             into: WriteBuffer,
-        ): Outcome<ReadAt> {
+        ): Outcome<ReadAt, Failure> {
             asked++
             return answer()
         }

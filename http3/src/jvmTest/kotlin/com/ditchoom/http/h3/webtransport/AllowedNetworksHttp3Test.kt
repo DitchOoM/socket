@@ -52,7 +52,7 @@ class AllowedNetworksHttp3Test {
                 )
             }
 
-    private fun whyNot(outcome: Outcome<*>): NetworkRefusal {
+    private fun whyNot(outcome: Outcome<*, *>): NetworkRefusal {
         val failure = outcome.fold({ error("connected") }, { it })
         return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
     }

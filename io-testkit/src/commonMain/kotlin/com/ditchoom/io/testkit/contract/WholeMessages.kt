@@ -21,6 +21,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.edge.OpaqueBuffer
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -60,7 +61,7 @@ suspend fun ByteOut.writeMessage(
     size: ByteCount,
     shape: MessageShape,
     policy: Deadline = writePolicy,
-): Outcome<Unit> = writeMessage(letter, size, shape, policy) { }
+): Outcome<Unit, Failure> = writeMessage(letter, size, shape, policy) { }
 
 /** [writeMessage], telling how many bytes a buffer of the caller's says were taken of a write that did not go: [stoppedAt]. */
 private suspend inline fun ByteOut.writeMessage(
@@ -69,7 +70,7 @@ private suspend inline fun ByteOut.writeMessage(
     shape: MessageShape,
     policy: Deadline,
     stoppedAt: (Int) -> Unit,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     if (shape == MessageShape.ManyPieces) {
         return runOf(letter).use { run ->
             write(policy) {
@@ -111,7 +112,7 @@ private suspend inline fun ByteOut.writeMessage(
     }
 }
 
-private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
+private fun Outcome<Unit, Failure>.isOk(): Boolean = fold({ true }, { false })
 
 /** [RUN] bytes of [letter]: messages are made and compared a run at a time, since a native test build is not optimised. */
 private fun runOf(letter: Char): PlatformBuffer =
@@ -312,7 +313,7 @@ class WholeMessages(
         letter: Char,
         shape: MessageShape,
         policy: Deadline = Deadline.UntilClosed,
-    ): Outcome<Unit> = writeMessage(letter, size, shape, policy) { claimed = it }
+    ): Outcome<Unit, Failure> = writeMessage(letter, size, shape, policy) { claimed = it }
 
     private inner class Hearing {
         private val runs = ArrayList<Pair<Char, Long>>()
@@ -341,7 +342,7 @@ class WholeMessages(
         }
 
         /** [rest], as the writer's [finish] runs; one that failed cut the stream, which the peer may have to ask about ([peerSends]). */
-        suspend fun restAfter(finish: suspend () -> Outcome<Unit>): Heard = restAfterEnd { finish().fold({ true }, { false }) }
+        suspend fun restAfter(finish: suspend () -> Outcome<Unit, Failure>): Heard = restAfterEnd { finish().fold({ true }, { false }) }
 
         /** [rest], as the writer's side is closed, which does not say how the end went. */
         suspend fun restAfterClose(close: suspend () -> Unit): Heard =
@@ -366,7 +367,7 @@ class WholeMessages(
             return heard
         }
 
-        private suspend fun next(): Outcome<Unit> =
+        private suspend fun next(): Outcome<Unit, Failure> =
             into.read {
                 val bytes = unguarded()
                 // per-byte: a turn is a run of up to 16 KiB, and its first byte says which letter it is

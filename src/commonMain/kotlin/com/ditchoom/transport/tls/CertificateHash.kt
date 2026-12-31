@@ -44,7 +44,7 @@ class CertificateHash
         @OptIn(InternalSocketApi::class)
         companion object {
             /** The hash whose bytes are what [digest] holds from its position to its limit, or [NotACertificateHash] when those are not 32. */
-            fun sha256(digest: ReadBuffer): Outcome<CertificateHash> =
+            fun sha256(digest: ReadBuffer): Outcome<CertificateHash, Failure> =
                 if (digest.remaining() == SHA256_BYTES) {
                     Outcome.ok(CertificateHash(digest))
                 } else {

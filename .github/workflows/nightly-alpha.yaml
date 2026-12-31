@@ -16,6 +16,7 @@ name: Nightly alpha
 #   stage 2  deep           Lincheck at a larger budget, fuzzing, soaks, ThreadSanitizer, Android memory checks (nightly-deep-checks.yaml)
 #            bogo           BoringSSL's TLS suite against our TLS over TCP (bogo.yaml)
 #            browser        the JS and Wasm tests in headless Chrome (browser-tests.yaml)
+#            safari         our browser WebTransport client in Safari on macOS and in an iOS simulator (safari-interop.yaml)
 #   stage 3  interop        every foreign QUIC client and server (quic-interop.yaml)
 #            report         one page, and one tracking issue while a night is red
 #
@@ -578,10 +579,17 @@ jobs:
     if: ${{ !cancelled() && needs.gate-deep.outputs.go == 'true' }}
     uses: ./.github/workflows/browser-tests.yaml
 
+  safari:
+    needs: [gate-deep, natives]
+    if: ${{ !cancelled() && needs.gate-deep.outputs.go == 'true' }}
+    uses: ./.github/workflows/safari-interop.yaml
+    with:
+      natives-run-id: ${{ needs.natives.outputs.apple || github.run_id }}
+
   # ── Stage 3: foreign QUIC endpoints ─────────────────────────────────────────────────────────────
   gate-interop:
     name: "Gate: interop"
-    needs: [gate, deep, bogo, browser]
+    needs: [gate, deep, bogo, browser, safari]
     if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && inputs.scope != 'timing' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -607,7 +615,7 @@ jobs:
 
   report:
     name: Report
-    needs: [gate, natives, timing-linux, timing-linux-arm64, timing-windows, timing-apple, named-suites, slow-machine, deep, bogo, browser, interop]
+    needs: [gate, natives, timing-linux, timing-linux-arm64, timing-windows, timing-apple, named-suites, slow-machine, deep, bogo, browser, safari, interop]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

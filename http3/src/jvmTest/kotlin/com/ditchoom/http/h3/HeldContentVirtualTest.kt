@@ -208,7 +208,7 @@ class HeldContentVirtualTest {
     private suspend fun writes(
         content: ByteCount,
         each: ByteCount,
-        write: suspend (PlatformBuffer) -> Outcome<Unit>,
+        write: suspend (PlatformBuffer) -> Outcome<Unit, Failure>,
     ) {
         val piece = block(each.toIntOrThrow())
         try {

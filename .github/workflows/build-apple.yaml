@@ -613,9 +613,9 @@ jobs:
           - name: "iOS simulator"
             storeLane: "apple-ios-sim"
             requireAllTests: ""
-            tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test -x :http:iosSimulatorArm64Test -x :http1:iosSimulatorArm64Test -x :http2:iosSimulatorArm64Test -x :http3:iosSimulatorArm64Test -x :http-core:iosSimulatorArm64Test -x :http-json:iosSimulatorArm64Test -x :http-testkit:iosSimulatorArm64Test -x :http-tunnel:iosSimulatorArm64Test -x :http2-testkit:iosSimulatorArm64Test -x :webtransport:iosSimulatorArm64Test"
+            tasks: "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test -x :http:iosSimulatorArm64Test -x :http1:iosSimulatorArm64Test -x :websocket:iosSimulatorArm64Test -x :http2:iosSimulatorArm64Test -x :http3:iosSimulatorArm64Test -x :http-core:iosSimulatorArm64Test -x :http-json:iosSimulatorArm64Test -x :http-testkit:iosSimulatorArm64Test -x :http-tunnel:iosSimulatorArm64Test -x :http2-testkit:iosSimulatorArm64Test -x :webtransport:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64 -x :http:linkDebugTestIosSimulatorArm64 -x :http1:linkDebugTestIosSimulatorArm64 -x :http2:linkDebugTestIosSimulatorArm64 -x :http3:linkDebugTestIosSimulatorArm64 -x :http-core:linkDebugTestIosSimulatorArm64 -x :http-json:linkDebugTestIosSimulatorArm64 -x :http-testkit:linkDebugTestIosSimulatorArm64 -x :http-tunnel:linkDebugTestIosSimulatorArm64 -x :http2-testkit:linkDebugTestIosSimulatorArm64 -x :webtransport:linkDebugTestIosSimulatorArm64"
+            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64 -x :http:linkDebugTestIosSimulatorArm64 -x :http1:linkDebugTestIosSimulatorArm64 -x :websocket:linkDebugTestIosSimulatorArm64 -x :http2:linkDebugTestIosSimulatorArm64 -x :http3:linkDebugTestIosSimulatorArm64 -x :http-core:linkDebugTestIosSimulatorArm64 -x :http-json:linkDebugTestIosSimulatorArm64 -x :http-testkit:linkDebugTestIosSimulatorArm64 -x :http-tunnel:linkDebugTestIosSimulatorArm64 -x :http2-testkit:linkDebugTestIosSimulatorArm64 -x :webtransport:linkDebugTestIosSimulatorArm64"
             natives: "later"
             libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
@@ -629,9 +629,9 @@ jobs:
           - name: "iOS simulator (http)"
             storeLane: "apple-ios-sim-http"
             requireAllTests: ""
-            tasks: ":http:iosSimulatorArm64Test :http1:iosSimulatorArm64Test :http2:iosSimulatorArm64Test :http3:iosSimulatorArm64Test :http-core:iosSimulatorArm64Test :http-json:iosSimulatorArm64Test :http-testkit:iosSimulatorArm64Test :http-tunnel:iosSimulatorArm64Test :http2-testkit:iosSimulatorArm64Test :webtransport:iosSimulatorArm64Test"
+            tasks: ":http:iosSimulatorArm64Test :http1:iosSimulatorArm64Test :websocket:iosSimulatorArm64Test :http2:iosSimulatorArm64Test :http3:iosSimulatorArm64Test :http-core:iosSimulatorArm64Test :http-json:iosSimulatorArm64Test :http-testkit:iosSimulatorArm64Test :http-tunnel:iosSimulatorArm64Test :http2-testkit:iosSimulatorArm64Test :webtransport:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: ":http:linkDebugTestIosSimulatorArm64 :http1:linkDebugTestIosSimulatorArm64 :http2:linkDebugTestIosSimulatorArm64 :http3:linkDebugTestIosSimulatorArm64 :http-core:linkDebugTestIosSimulatorArm64 :http-json:linkDebugTestIosSimulatorArm64 :http-testkit:linkDebugTestIosSimulatorArm64 :http-tunnel:linkDebugTestIosSimulatorArm64 :http2-testkit:linkDebugTestIosSimulatorArm64 :webtransport:linkDebugTestIosSimulatorArm64"
+            linkFirst: ":http:linkDebugTestIosSimulatorArm64 :http1:linkDebugTestIosSimulatorArm64 :websocket:linkDebugTestIosSimulatorArm64 :http2:linkDebugTestIosSimulatorArm64 :http3:linkDebugTestIosSimulatorArm64 :http-core:linkDebugTestIosSimulatorArm64 :http-json:linkDebugTestIosSimulatorArm64 :http-testkit:linkDebugTestIosSimulatorArm64 :http-tunnel:linkDebugTestIosSimulatorArm64 :http2-testkit:linkDebugTestIosSimulatorArm64 :webtransport:linkDebugTestIosSimulatorArm64"
             natives: "later"
             libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
@@ -1406,8 +1406,8 @@ jobs:
     name: "Link macosArm64 test binaries"
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    # Plus 20 for the wait for `natives`.
-    timeout-minutes: 50
+    # 33 to 45 on most runners, over 50 on a slow one (2026-12-31), the wait for `natives` among them.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1627,8 +1627,8 @@ jobs:
     name: "Allocation gates and measurement tables (macOS ARM64)"
     if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: macos-26
-    # Plus 20 for the wait for `natives`.
-    timeout-minutes: 50
+    # 33 to 45 on most runners, over 50 on a slow one (2026-12-31), the wait for `natives` among them.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

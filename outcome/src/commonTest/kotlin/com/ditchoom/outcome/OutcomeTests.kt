@@ -14,27 +14,27 @@ class OutcomeTests {
 
     @Test
     fun aFailureFoldsToNo() {
-        val failed: Outcome<Int> = Outcome.failed(End.PeerFinished)
+        val failed: Outcome<Int, Failure> = Outcome.failed(End.PeerFinished)
         assertEquals("f", failed.fold({ "v" }, { "f" }))
     }
 
     @Test
     fun aSuccessWhoseValueIsAFailureStaysASuccess() {
         val value: Failure = Busy(BusyKind.Queue)
-        val o: Outcome<Failure> = Outcome.ok(value)
+        val o: Outcome<Failure, Failure> = Outcome.ok(value)
         assertSame(value, o.fold({ it }, { error("a success folded to no") }))
     }
 
     @Test
     fun getOrElseAnswersTheValueOrTheFallback() {
         assertEquals(5, Outcome.ok(5).getOrElse { -1 })
-        val failed: Outcome<Int> = Outcome.failed(DeadlinePassed(0))
+        val failed: Outcome<Int, Failure> = Outcome.failed(DeadlinePassed(0))
         assertEquals(-1, failed.getOrElse { -1 })
     }
 
     @Test
     fun orReturnLeavesOnAFailure() {
-        fun pick(o: Outcome<Int>): String {
+        fun pick(o: Outcome<Int, Failure>): String {
             val v = o.orReturn { f -> return "left:$f" }
             return "got:$v"
         }
@@ -44,7 +44,7 @@ class OutcomeTests {
 
     @Test
     fun aNullableValueIsAValue() {
-        val o: Outcome<String?> = Outcome.ok(null)
+        val o: Outcome<String?, Failure> = Outcome.ok(null)
         assertEquals("null", o.fold({ it.toString() }, { "f" }))
     }
 

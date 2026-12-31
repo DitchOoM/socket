@@ -12,6 +12,7 @@ import com.ditchoom.http.Undecodable
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -38,7 +39,7 @@ public object HttpBusy {
 public fun <E : Any> Evidence.body(
     decoder: BodyDecoder<E>,
     buffers: BufferFactory,
-): Outcome<E> {
+): Outcome<E, Failure> {
     val content = buffers.allocate(size.bytes)
     @Suppress("NoByteArrayInProd") // the evidence is held as an array: one bulk copy into the buffer
     writeTo { bytes, length -> content.writeBytes(bytes, 0, length) }

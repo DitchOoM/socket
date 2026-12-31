@@ -10,6 +10,7 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.CallerPayloads
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
@@ -175,7 +176,7 @@ class WriteOwnershipTests {
             refusal
         }
 
-    private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
+    private fun Outcome<Unit, Failure>.isOk(): Boolean = fold({ true }, { false })
 
     private companion object {
         const val SMALL = 64

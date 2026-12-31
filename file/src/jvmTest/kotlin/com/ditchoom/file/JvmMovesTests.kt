@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
@@ -34,9 +35,9 @@ class JvmMovesTests {
     private fun movedOnWindows(
         from: Path,
         to: Path,
-    ): Outcome<Unit> = moved(from, to, at, onto, onWindows = true)
+    ): Outcome<Unit, Failure> = moved(from, to, at, onto, onWindows = true)
 
-    private inline fun <reified F> Outcome<Unit>.refusal(): F = assertIs<F>(fold({ error("the move was made") }, { it }))
+    private inline fun <reified F> Outcome<Unit, Failure>.refusal(): F = assertIs<F>(fold({ error("the move was made") }, { it }))
 
     @Test
     fun aFileMadeAtTheTargetRightBeforeADirectoryIsMovedThereIsKept() {

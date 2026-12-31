@@ -18,6 +18,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
@@ -130,7 +131,7 @@ internal class LinuxSocketWrapper(
         ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer, Failure> = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 
@@ -281,7 +282,7 @@ internal class LinuxSocketWrapper(
     }
 
     /** Ends our direction with a FIN after every byte written; reads go on. */
-    override suspend fun closeWrite(): Outcome<Unit> =
+    override suspend fun closeWrite(): Outcome<Unit, Failure> =
         endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             ourDirection.endWith(abort = ::closeInternal) { begins ->
                 begins()

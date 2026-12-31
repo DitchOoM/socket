@@ -9,6 +9,7 @@ import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.Redirects
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.call.Attempt
@@ -61,7 +62,7 @@ class LateEventTest {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> =
+            ): Outcome<Unit, Failure> =
                 BuiltRequest(ex).read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
@@ -71,13 +72,13 @@ class LateEventTest {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.readPieces { got.append(it.readString()) }
+            ): Outcome<Unit, Failure> = ex.readPieces { got.append(it.readString()) }
         }, ;
 
         abstract suspend fun from(
             ex: Exchange,
             got: StringBuilder,
-        ): Outcome<Unit>
+        ): Outcome<Unit, Failure>
     }
 
     /** The first attempt's lane stops at [point], the second attempt gets half its response, and the first lane goes on. */

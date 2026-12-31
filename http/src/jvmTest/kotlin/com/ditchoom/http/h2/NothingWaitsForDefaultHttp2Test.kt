@@ -23,6 +23,7 @@ import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TcpConnection
@@ -43,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  * unless the app says otherwise, so this one says otherwise.
  */
 class NothingWaitsForDefaultHttp2Test {
-    private fun <T> Outcome<T>.value(): T = fold({ it }, { fail("failed: $it") })
+    private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("failed: $it") })
 
     @Test
     fun aServerAcceptsAnswersAndStops() =

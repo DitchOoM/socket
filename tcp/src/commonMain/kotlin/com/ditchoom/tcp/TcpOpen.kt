@@ -7,6 +7,7 @@ import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.transport.ConnectionScope
@@ -47,7 +48,7 @@ suspend fun ConnectionScope.connectTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection> = connectTcp(to, config, onThrow, tls, options, Reach.Os)
+): Outcome<TcpConnection, Failure> = connectTcp(to, config, onThrow, tls, options, Reach.Os)
 
 /**
  * [connectTcp] on this owner, then [block] with the connection as its receiver. When [block] ends the connection ends: gracefully
@@ -69,7 +70,7 @@ suspend fun <R> ConnectionScope.connectTcp(
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectTcp(to, config, onThrow, tls, options, Reach.Os, block)
 }
@@ -86,7 +87,7 @@ suspend fun <R> connectTcp(
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return standalone.connectTcp(to, config, onThrow, tls, options, block)
 }
@@ -150,7 +151,7 @@ suspend fun ConnectionScope.bindTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os)
+): Outcome<TcpListener, Failure> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os)
 
 /**
  * [bindTcp] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. Answers
@@ -170,7 +171,7 @@ suspend fun <R> ConnectionScope.bindTcp(
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os, block)
 }
@@ -184,7 +185,7 @@ suspend fun <R> bindTcp(
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, tls, options, block) }
 }

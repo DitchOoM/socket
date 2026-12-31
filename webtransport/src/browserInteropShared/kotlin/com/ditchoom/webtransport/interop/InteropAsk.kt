@@ -27,7 +27,10 @@ internal sealed interface InteropAsk {
         override val path: String get() = "$TAKE$name"
     }
 
-    /** The server reads one unidirectional stream to its end and keeps what it heard under [name] at once, with the session going on. */
+    /**
+     * The server reads one unidirectional stream to its end and keeps what it heard under [name] at once, with the session going on. It says
+     * [READING] on a stream of its own as soon as it has the first bytes.
+     */
     data class TakeOne(
         val name: String,
     ) : InteropAsk {
@@ -80,6 +83,9 @@ internal sealed interface InteropAsk {
 
         /** The top bit is set: a code that went through a signed 32-bit number is not this one. */
         const val CLOSE_CODE: UInt = 0xC0DE0007u
+
+        /** What the server says to [TakeOne] once it reads. */
+        const val READING: String = "reading"
 
         /** Not ASCII: the reason is UTF-8 on the wire. */
         const val CLOSE_REASON: String = "genug für heute"

@@ -13,6 +13,7 @@ import com.ditchoom.file.FileSystem
 import com.ditchoom.file.ReadScope
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.read
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -47,7 +48,7 @@ suspend fun stations(
     fs: FileSystem,
     path: FilePath,
     parts: Int,
-): Outcome<Map<String, Seen>> =
+): Outcome<Map<String, Seen>, Failure> =
     fs.read(path) {
         val size = size().fold({ it.inWholeBytes }, { return@read Outcome.failed(it) })
         val all = HashMap<String, Seen>()

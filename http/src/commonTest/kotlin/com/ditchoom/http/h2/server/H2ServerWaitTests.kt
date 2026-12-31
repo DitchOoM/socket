@@ -44,6 +44,7 @@ import com.ditchoom.io.testkit.wait.WaitSuite
 import com.ditchoom.io.testkit.wait.WaitWire
 import com.ditchoom.io.testkit.wait.handClock
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Fields
@@ -98,7 +99,7 @@ internal abstract class H2ServerContent : WaitSubject {
     abstract suspend fun content(
         body: ReceiveStream,
         deadline: Duration,
-    ): Outcome<List<Int>>
+    ): Outcome<List<Int>, Failure>
 
     // No idle watch: it sleeps on the workers, whose time is the machine's, and its timer would keep Node from ending.
     open val options: Http2ServerOptions =
@@ -211,7 +212,7 @@ class H2ServerUnsetReadEachWaitTests :
             override suspend fun content(
                 body: ReceiveStream,
                 deadline: Duration,
-            ): Outcome<List<Int>> = Outcome.failed(body.readEach { return Outcome.ok(bytes()) })
+            ): Outcome<List<Int>, Failure> = Outcome.failed(body.readEach { return Outcome.ok(bytes()) })
         },
     )
 
@@ -234,7 +235,7 @@ class H2ServerUnsetCodecWaitTests :
             override suspend fun content(
                 body: ReceiveStream,
                 deadline: Duration,
-            ): Outcome<List<Int>> = Outcome.failed(body.readEach(OneByte) { return Outcome.ok(listOf(it)) })
+            ): Outcome<List<Int>, Failure> = Outcome.failed(body.readEach(OneByte) { return Outcome.ok(listOf(it)) })
         },
     )
 
@@ -243,18 +244,18 @@ class H2ServerWholeContentWaitTests {
     private suspend fun TestScope.whole(
         readPolicy: Deadline,
         vararg script: TimedPiece,
-    ): Pair<Outcome<Long>, Duration> {
+    ): Pair<Outcome<Long, Failure>, Duration> {
         val rig =
             object : H2ServerContent() {
                 override val name = "HTTP/2 server, all of the content"
                 override val documented = Documented.Stated("Http2ServerOptions.readPolicy", "in all for that read")
                 override val options = super.options.withReadPolicy(readPolicy)
-                var answer: Outcome<Long> = Outcome.failed(LinkFailures.lost)
+                var answer: Outcome<Long, Failure> = Outcome.failed(LinkFailures.lost)
 
                 override suspend fun content(
                     body: ReceiveStream,
                     deadline: Duration,
-                ): Outcome<List<Int>> {
+                ): Outcome<List<Int>, Failure> {
                     answer = body.readAll(1.KiB) { it.size.inWholeBytes }
                     return Outcome.ok(emptyList())
                 }

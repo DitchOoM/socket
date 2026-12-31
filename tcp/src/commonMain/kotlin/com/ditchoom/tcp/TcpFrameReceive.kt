@@ -84,7 +84,7 @@ interface FeedPort : ReplyNow {
     suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit>
+    ): Outcome<Unit, Failure>
 }
 
 /** What came of the replies [ReplyNow.sendNow] took on: exactly one of the two is told, once nothing reads their memory any more. */

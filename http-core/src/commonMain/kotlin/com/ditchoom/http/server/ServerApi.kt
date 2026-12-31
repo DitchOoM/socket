@@ -59,7 +59,7 @@ public interface ServerResponseBody : SendStream {
      * Ends the response with a trailing field section after every byte written before it, and answers when the connection took
      * [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in [trailers] is `FieldNotAllowed`.
      */
-    public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure>
 }
 
 /**
@@ -122,7 +122,7 @@ public interface ServerExchange {
      * An interim head (103 Early Hints) before the final response. `100 Continue` is the connection's own (sent when the request's content is first read, and only to a request that expects it), so it is refused here too. A final, 100 or 101 status, and any status once the final response began, is [com.ditchoom.http.StatusNotAllowedHere]; a stream that
      * is over is the end it came to.
      */
-    public suspend fun interim(head: ResponseHead): Outcome<Unit>
+    public suspend fun interim(head: ResponseHead): Outcome<Unit, Failure>
 }
 
 /** A server that accepts connections, whatever the HTTP version it speaks. */

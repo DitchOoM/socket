@@ -1,6 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.Url
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ConnectionScope
@@ -29,9 +30,11 @@ import kotlin.test.assertSame
 class WebTransportSurfaceSmokeTest {
     @Test
     fun connectWebTransport_resolvesOnBrowserTargetsInItsThreeForms() {
-        val plain: suspend ConnectionScope.(Url.Https) -> Outcome<WebTransportSession> = { connectWebTransport(BrowserWebTransport(), it) }
-        val onOwner: suspend ConnectionScope.(Url.Https) -> Outcome<Unit> = { connectWebTransport(BrowserWebTransport(), it) { } }
-        val ownOwner: suspend (Url.Https) -> Outcome<Unit> = { connectWebTransport(BrowserWebTransport(), it) { } }
+        val plain: suspend ConnectionScope.(
+            Url.Https,
+        ) -> Outcome<WebTransportSession, Failure> = { connectWebTransport(BrowserWebTransport(), it) }
+        val onOwner: suspend ConnectionScope.(Url.Https) -> Outcome<Unit, Failure> = { connectWebTransport(BrowserWebTransport(), it) { } }
+        val ownOwner: suspend (Url.Https) -> Outcome<Unit, Failure> = { connectWebTransport(BrowserWebTransport(), it) { } }
         assertNotNull(plain)
         assertNotNull(onOwner)
         assertNotNull(ownOwner)

@@ -139,7 +139,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withEcho { port ->
-                val ended: Outcome<End> = connectTcp(Dial(LOOPBACK, port)) { End.PeerFinished }
+                val ended: Outcome<End, Failure> = connectTcp(Dial(LOOPBACK, port)) { End.PeerFinished }
                 assertSame(End.PeerFinished, ended.fold({ it }, { fail("the dial did not fail: $it") }))
             }
         }

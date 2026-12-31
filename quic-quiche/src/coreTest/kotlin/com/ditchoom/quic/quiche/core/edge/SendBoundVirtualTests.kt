@@ -38,7 +38,7 @@ class SendBoundVirtualTests {
             it.resetForRead()
         }
 
-    private fun Outcome<Unit>.why(): Any = fold({ "written" }, { it })
+    private fun Outcome<Unit, Failure>.why(): Any = fold({ "written" }, { it })
 
     /** A stream with no room for one more byte, once the pair is quiet. */
     private suspend fun fullStream(pair: VirtualPair): CoreSendStream {

@@ -49,7 +49,7 @@ fun WriteScope.link(
     var at = writeAt
     val sink =
         object : Sink {
-            override suspend fun put(bytes: ReadBuffer): Outcome<Unit> {
+            override suspend fun put(bytes: ReadBuffer): Outcome<Unit, Failure> {
                 val size = bytes.remaining().bytes
                 return file.write(at, bytes).fold({
                     at += size
@@ -57,7 +57,7 @@ fun WriteScope.link(
                 }, { Outcome.failed(it) })
             }
 
-            override suspend fun settle(): Outcome<Unit> = file.sync(durability).fold({ Outcome.Ok }, { Outcome.failed(it) })
+            override suspend fun settle(): Outcome<Unit, Failure> = file.sync(durability).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
     return FileLink(Reach(this, from, extent), from, extent, sink)
 }
@@ -69,19 +69,20 @@ fun AppendScope.link(durability: Durability = Durability.InSystem): ByteLink {
     val file = this
     val sink =
         object : Sink {
-            override suspend fun put(bytes: ReadBuffer): Outcome<Unit> = file.append(bytes).fold({ Outcome.Ok }, { Outcome.failed(it) })
+            override suspend fun put(bytes: ReadBuffer): Outcome<Unit, Failure> =
+                file.append(bytes).fold({ Outcome.Ok }, { Outcome.failed(it) })
 
-            override suspend fun settle(): Outcome<Unit> = file.sync(durability).fold({ Outcome.Ok }, { Outcome.failed(it) })
+            override suspend fun settle(): Outcome<Unit, Failure> = file.sync(durability).fold({ Outcome.Ok }, { Outcome.failed(it) })
         }
     return FileLink(null, FilePosition.Start, Extent.Bytes(ByteCount.ZERO), sink)
 }
 
 /** Where a link's bytes go. */
 private interface Sink {
-    suspend fun put(bytes: ReadBuffer): Outcome<Unit>
+    suspend fun put(bytes: ReadBuffer): Outcome<Unit, Failure>
 
     /** The link's send direction ends: what was put is made as durable as the link was asked to. */
-    suspend fun settle(): Outcome<Unit>
+    suspend fun settle(): Outcome<Unit, Failure>
 }
 
 /**

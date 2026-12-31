@@ -25,6 +25,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.within
 import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.EngineApi
@@ -55,13 +56,13 @@ public suspend fun ConnectionScope.connectHttp2(
     transport: Transport,
     origin: Origin,
     options: Http2Options = Http2Options.Default,
-): Outcome<Http2Connection> {
+): Outcome<Http2Connection, Failure> {
     val core = Http2Core(transport, origin, options, onThrow)
     if (!core.takenOnto(this)) return Outcome.failed(refuse(core))
     // At once, with nothing between that could leave: from here an end of the owner waits for the pump.
     core.start()
     // Its caller's until it is answered: one that leaves during the dial, or as it is answered, ends it.
-    return heldUntilReturned<Http2Core, Outcome<Http2Connection>>({ it.closeAlone(Shutdown.Immediate).let { } }) { hold ->
+    return heldUntilReturned<Http2Core, Outcome<Http2Connection, Failure>>({ it.closeAlone(Shutdown.Immediate).let { } }) { hold ->
         hold(core)
         when (val answer = core.dialed.await()) {
             Dialed.Up -> Outcome.ok(Http2Connection(core))
@@ -82,7 +83,7 @@ public suspend fun <R> ConnectionScope.connectHttp2(
     origin: Origin,
     options: Http2Options = Http2Options.Default,
     block: @IoDsl suspend Http2Connection.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     val connection = connectHttp2(transport, origin, options).orReturn { return Outcome.failed(it) }
     return Outcome.ok(connection.ran(onThrow, block))
 }
@@ -97,7 +98,7 @@ public suspend fun <R> connectHttp2(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend Http2Connection.() -> R,
-): Outcome<R> = connectionScope(config, onThrow) { connectHttp2(transport, origin, options, block) }
+): Outcome<R, Failure> = connectionScope(config, onThrow) { connectHttp2(transport, origin, options, block) }
 
 private suspend fun <R> Http2Connection.ran(
     onThrow: OnThrow,
@@ -139,13 +140,13 @@ public class Http2Connection internal constructor(
     public val memory: BufferFactory get() = core.memory
 
     /** A request with no content: its HEADERS carries END_STREAM (GET, HEAD, DELETE without content). */
-    public suspend fun send(request: RequestHead): Outcome<Http2Call> {
+    public suspend fun send(request: RequestHead): Outcome<Http2Call, Failure> {
         val lane = start(request, withBody = false).orReturn { return Outcome.failed(it) }
         return Outcome.ok(CallHandle(lane))
     }
 
     /** A request whose content is written through [Http2Exchange.body], full duplex with the response. */
-    public suspend fun open(request: RequestHead): Outcome<Http2Exchange> {
+    public suspend fun open(request: RequestHead): Outcome<Http2Exchange, Failure> {
         val lane = start(request, withBody = true).orReturn { return Outcome.failed(it) }
         return Outcome.ok(ExchangeHandle(lane))
     }
@@ -158,7 +159,7 @@ public class Http2Connection internal constructor(
     public suspend fun <R> exchange(
         request: RequestHead,
         block: @IoDsl suspend Http2Exchange.() -> R,
-    ): Outcome<R> {
+    ): Outcome<R, Failure> {
         val lane = start(request, withBody = true).orReturn { return Outcome.failed(it) }
         try {
             val result = ExchangeHandle(lane).block()
@@ -191,7 +192,7 @@ public class Http2Connection internal constructor(
      * [Http2Call.response] is the server's answer (a 2xx opened it), or why none: [com.ditchoom.http.ExtendedConnectNotEnabled] (nothing
      * was sent), `Busy(HttpBusy.Streams)`, [com.ditchoom.http.FieldNotAllowed], or the end the connection came to.
      */
-    public suspend fun tunnel(connect: ExtendedConnect): Outcome<Http2Tunnel> {
+    public suspend fun tunnel(connect: ExtendedConnect): Outcome<Http2Tunnel, Failure> {
         val lane = ask(StreamLane(core, Start.Tunnel(connect), withBody = true)).orReturn { return Outcome.failed(it) }
         return Outcome.ok(TunnelHandle(lane))
     }
@@ -204,7 +205,7 @@ public class Http2Connection internal constructor(
     public suspend fun answerTo(
         tunnel: Http2Tunnel,
         wait: Deadline,
-    ): Outcome<Http2Response> =
+    ): Outcome<Http2Response, Failure> =
         when (tunnel) {
             is TunnelHandle -> tunnel.answer(wait)
         }
@@ -212,14 +213,14 @@ public class Http2Connection internal constructor(
     private suspend fun start(
         request: RequestHead,
         withBody: Boolean,
-    ): Outcome<StreamLane> {
+    ): Outcome<StreamLane, Failure> {
         val built = hosted(request)
         val sent = if (built is Built.Hosted) request.withFields(built.fields) else request
         return ask(StreamLane(core, Start.Plain(sent, built), withBody))
     }
 
     // Asks the lane for a stream and waits for the answer, at most the slot wait.
-    private suspend fun ask(lane: StreamLane): Outcome<StreamLane> {
+    private suspend fun ask(lane: StreamLane): Outcome<StreamLane, Failure> {
         if (core.asks.trySend(Ask.Open(lane)).isFailure) {
             val why = core.endOfConnection()
             lane.refuse(why)

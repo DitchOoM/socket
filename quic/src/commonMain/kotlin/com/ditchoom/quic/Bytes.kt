@@ -5,6 +5,7 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -38,4 +39,4 @@ object Bytes : SizedEncoder<ReadBuffer> {
 fun QuicSendStream.trySend(
     bytes: ReadBuffer,
     end: SendEnd = SendEnd.More,
-): Outcome<Unit> = trySend(bytes, Bytes, end)
+): Outcome<Unit, Failure> = trySend(bytes, Bytes, end)

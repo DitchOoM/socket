@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.AnsweredNo
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
@@ -42,7 +43,7 @@ class StreamTest {
         path: String,
         through: HttpOrigin = http,
         each: suspend (com.ditchoom.io.Lent) -> Unit,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val ex = through.begin(Origin.GET)
         ex.path(path)
         return ex.readPieces(each)

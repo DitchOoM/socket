@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.IpFamily
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformCode
@@ -29,7 +30,7 @@ internal class MulticastNodeDatagramChannel(
     TellsWhenGone by base {
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
-    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit> =
+    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit, Failure> =
         membership(MulticastOperation.JoinGroup, membership) { group, on ->
             when (on) {
                 NodeInterface.OfTheKernel -> socket.addMembership(group)
@@ -37,7 +38,7 @@ internal class MulticastNodeDatagramChannel(
             }
         }
 
-    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit> =
+    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit, Failure> =
         membership(MulticastOperation.LeaveGroup, membership) { group, on ->
             when (on) {
                 NodeInterface.OfTheKernel -> socket.dropMembership(group)
@@ -49,7 +50,7 @@ internal class MulticastNodeDatagramChannel(
         operation: MulticastOperation,
         membership: MulticastMembership,
         call: (group: String, on: NodeInterface) -> Unit,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         if (!base.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(operation))
         if (!membership.isGroupOf(if (ipv6) IpFamily.V6 else IpFamily.V4)) {
             return Outcome.failed(MulticastRefused.Membership.NotAGroup(membership))
@@ -68,13 +69,13 @@ internal class MulticastNodeDatagramChannel(
         )
     }
 
-    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> =
+    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit, Failure> =
         option(MulticastOperation.SetHopLimit) { socket.setMulticastTTL(hops.value) }
 
-    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =
+    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit, Failure> =
         option(MulticastOperation.SetLoopback) { socket.setMulticastLoopback(loopback == MulticastLoopback.Delivered) }
 
-    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit> {
+    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit, Failure> {
         if (!base.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(MulticastOperation.SetOutboundInterface))
         return nodeInterface(networkInterface).fold(
             { on ->
@@ -92,7 +93,7 @@ internal class MulticastNodeDatagramChannel(
     private inline fun option(
         operation: MulticastOperation,
         call: () -> Unit,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         if (!base.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(operation))
         return try {
             call()
@@ -102,7 +103,7 @@ internal class MulticastNodeDatagramChannel(
         }
     }
 
-    private fun nodeInterface(iface: MulticastInterface): Outcome<NodeInterface> =
+    private fun nodeInterface(iface: MulticastInterface): Outcome<NodeInterface, Failure> =
         when (iface) {
             MulticastInterface.Default -> Outcome.ok(NodeInterface.OfTheKernel)
             is MulticastInterface.ByName -> {

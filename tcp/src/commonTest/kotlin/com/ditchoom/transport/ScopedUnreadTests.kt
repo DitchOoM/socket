@@ -34,9 +34,9 @@ internal abstract class ScopedUnreadTests(
     private val link = rig.link
     private val seen = mutableListOf<String>()
 
-    private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
+    private fun <R> Outcome<R, Failure>.value(): R = fold({ it }, { error("failed: $it") })
 
-    private fun Outcome<*>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
+    private fun Outcome<*, *>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
 
     private fun Lent.peeked(): String = (0 until remaining).map { this[it].toInt().toChar() }.joinToString("")
 

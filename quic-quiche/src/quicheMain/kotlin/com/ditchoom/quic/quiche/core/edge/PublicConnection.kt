@@ -225,6 +225,9 @@ internal class CoreQuicConnection(
         heard: (List<QuicStreamId>) -> Unit,
     ) = core.whenAcknowledged(streams, within, heard)
 
+    @InternalQuicApi
+    override fun peerStreamsSoFar(heard: (Long) -> Unit) = core.peerStreamsSoFar(heard)
+
     /**
      * Runs [block] as a served connection's block. When it ends, the plain-form streams still open are cut, and the
      * connection closes by how the block ended ([ConnectionBlockEnd]): gracefully after a return; gracefully with NO_ERROR within

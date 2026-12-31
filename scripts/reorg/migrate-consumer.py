@@ -73,7 +73,8 @@ WORDS = {"Accept": "ConnectionArrival", "QuicArrival": "ConnectionArrival", "Unr
          "SubprotocolMismatch": "ProtocolMismatch", "SubprotocolUnencodable": "ProtocolUnencodable", "SubprotocolNotOffered": "ProtocolNotOffered"}
 # A `word` row whose old name is a common word applies only to a file that holds the text on the right: `subprotocol` is
 # WebSocket's word too, and `PathGone` is no other library's, but a short name is not rewritten where it means something else.
-WORD_ONLY_IN = {"subprotocol": "WebTransport", "subprotocols": "WebTransport", "PathGone": r"Dropped|DatagramDrop"}
+WORD_ONLY_IN = {"subprotocol": "WebTransport", "subprotocols": "WebTransport", "withSubprotocol": "WebTransport", "withSubprotocols": "WebTransport",
+                "offeredSubprotocols": "WebTransport", "PathGone": r"Dropped|DatagramDrop"}
 
 
 def tcp_name(simple):

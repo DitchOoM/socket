@@ -18,6 +18,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -56,7 +57,7 @@ class FailedWriteReleasesTests {
     private val pool =
         BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 64, defaultBufferSize = 4096.bytes, factory = BufferFactory.Default)
 
-    private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
+    private fun Outcome<Unit, Failure>.isOk(): Boolean = fold({ true }, { false })
 
     private fun out(): Long = pool.stats().let { it.poolMisses - it.currentPoolSize }
 
@@ -145,11 +146,11 @@ class FailedWriteReleasesTests {
             ): Unit = throw EncoderBroke()
         }
 
-    private suspend fun ByteOut.typed(): Outcome<Unit> = write(7, encoder)
+    private suspend fun ByteOut.typed(): Outcome<Unit, Failure> = write(7, encoder)
 
-    private suspend fun ByteOut.built(): Outcome<Unit> = write { repeat(4) { writeInt(7) } }
+    private suspend fun ByteOut.built(): Outcome<Unit, Failure> = write { repeat(4) { writeInt(7) } }
 
-    private suspend fun ByteOut.segmented(): Outcome<Unit> {
+    private suspend fun ByteOut.segmented(): Outcome<Unit, Failure> {
         val chain = scopedSends.chain()
         repeat(4) { chain.writeInt(7) }
         return write(byteSegmentsOf(chain.sealHandle()))
@@ -157,13 +158,13 @@ class FailedWriteReleasesTests {
 
     /** The write parks in the route holding its bytes; [how] ends the route's write; the write's memory is back and was not before. */
     private fun TestScope.endsWith(
-        verb: suspend ByteOut.() -> Outcome<Unit>,
+        verb: suspend ByteOut.() -> Outcome<Unit, Failure>,
         how: Throwable?,
         cancelled: Boolean = false,
     ) {
         val route = ParkedRoute()
         val link = link(route)
-        var answer: Outcome<Unit>? = null
+        var answer: Outcome<Unit, Failure>? = null
         val job: Job = launch { answer = link.verb() }
         runCurrent()
         assertTrue(route.entered.isCompleted, "the write never reached the route")
@@ -205,10 +206,10 @@ class FailedWriteReleasesTests {
     @Test
     fun segmentedWriteGivesItsRunBackWhenCancelledWhileParked() = runTest { endsWith({ segmented() }, null, cancelled = true) }
 
-    private fun TestScope.endsWith2Ok(verb: suspend ByteOut.() -> Outcome<Unit>) {
+    private fun TestScope.endsWith2Ok(verb: suspend ByteOut.() -> Outcome<Unit, Failure>) {
         val route = ParkedRoute()
         val link = link(route)
-        var answer: Outcome<Unit>? = null
+        var answer: Outcome<Unit, Failure>? = null
         launch { answer = link.verb() }
         runCurrent()
         assertEquals(1L, out())
@@ -218,7 +219,7 @@ class FailedWriteReleasesTests {
         assertEquals(0L, out())
     }
 
-    private fun Outcome<Unit>.notEncoded(): Throwable? = fold({ null }, { (it as? NotEncoded)?.cause })
+    private fun Outcome<Unit, Failure>.notEncoded(): Throwable? = fold({ null }, { (it as? NotEncoded)?.cause })
 
     @Test
     fun typedWriteThatCannotBeEncodedIsNotEncodedGivesItsRunBackAndTheLinkGoesOn() =
@@ -326,7 +327,7 @@ class FailedWriteReleasesTests {
             assertTrue(route.entered.isCompleted)
             route.end(LinkEnded())
             runCurrent()
-            var next: Outcome<Unit>? = null
+            var next: Outcome<Unit, Failure>? = null
             launch { next = link.queue(2, Message(64)) }
             runCurrent()
             assertFalse(next!!.isOk(), "a write after the failed flush is told")
@@ -356,7 +357,7 @@ class FailedWriteReleasesTests {
             val link = link(route, budget)
             launch { link.queue(1, Message(4096)) }
             runCurrent()
-            var late: Outcome<Unit>? = null
+            var late: Outcome<Unit, Failure>? = null
             launch { late = link.queue(2, Message(64), Deadline.Within(50.milliseconds)) }
             runCurrent()
             route.clock.advance(51.milliseconds.inWholeNanoseconds)

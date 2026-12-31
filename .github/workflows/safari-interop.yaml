@@ -1,0 +1,149 @@
+name: Safari WebTransport interop
+
+# Our browser WebTransport client in a real Safari, on macOS and in an iOS simulator (the Safari of an iPhone), against our own HTTP/3 server: the
+# counterpart of build-linux.yaml's browser-interop job, with the same tests as JS and as Wasm (webtransport/scripts/browser-interop.sh). It fails when the
+# browser has no WebTransport, when the page does not say that it is in Safari, and unless each run opened a session of every kind on the server.
+#
+# Nothing here publishes or writes a cache that another lane reads.
+
+on:
+  workflow_call:
+    inputs:
+      natives-run-id:
+        description: "The run that holds the Apple natives of this commit; empty means the calling run."
+        required: false
+        default: ""
+        type: string
+      keep-evidence:
+        description: "Upload the traces, logs and screenshots of a green run too."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # build.gradle.kts refuses a CI build with no version. Nothing here is published.
+  ORG_GRADLE_PROJECT_version: "0.0.0-safari-interop"
+  # JVM + JS/Wasm only: no module declares the Apple Kotlin/Native targets (see build-apple.yaml's jvm-tests).
+  ORG_GRADLE_PROJECT_appleTargets: "false"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # The macOS runner compiled all of this from nothing in more than 15 minutes (run 52873839918). Here it takes less, and the build cache's entries fit
+  # both systems: build-apple.yaml's JVM legs compile in 87 to 112 s with what its `JVM build cache` job hands them, in 500 to 713 s without.
+  compile:
+    name: "Compile for the Safari job"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ORG_GRADLE_PROJECT_linuxTargets: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Restore Gradle build outputs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.gradle/caches
+          key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-linux-
+      - name: Restore Gradle wrapper distribution
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.gradle/wrapper
+          key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Mark the start of the compile
+        run: touch "$RUNNER_TEMP/build-cache-marker"
+      - name: Compile the server and the client
+        timeout-minutes: 20
+        run: >-
+          .github/scripts/gradle-retry.sh :http3:jvmTestClasses :webtransport:compileKotlinJs :webtransport:compileKotlinWasmJs
+          --no-configuration-cache
+      - name: Stage the build-cache entries it stored
+        run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/safari-build-cache"
+      # The entries are gzip files already: no further compression.
+      - name: Upload the build-cache entries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: safari-build-cache
+          path: ${{ runner.temp }}/safari-build-cache/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  safari-interop:
+    name: "WebTransport interop (Safari on macOS and iOS)"
+    needs: compile
+    runs-on: macos-26
+    # The steps' own lids: 18 for the setup, 15 to compile, 25 for the browsers, 10 for the upload. A job timeout that arrives first uploads nothing.
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Its simctl boots the simulator.
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
+      - uses: ./.github/actions/apple-quiche-env
+        timeout-minutes: 10
+        with:
+          konan: "false"
+          libs: "macos-arm64"
+          natives-run-id: ${{ inputs.natives-run-id }}
+          github-token: ${{ github.token }}
+      # The first simctl of a fresh runner took 68 s (run 52873839918).
+      - name: The Safaris of this image
+        timeout-minutes: 5
+        run: |
+          sw_vers
+          defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+          xcrun simctl list runtimes
+      # When it booted between the two browsers that took 2:38, and the first page came only when it was opened again, 3 minutes later.
+      - name: Begin to boot the simulator
+        timeout-minutes: 5
+        env:
+          WT_SAFARI: ios
+          WT_WORK: ${{ runner.temp }}
+        run: bash webtransport/scripts/safari.sh boot
+      - name: Take the compile of the Linux job
+        timeout-minutes: 3
+        uses: ./.github/actions/download-artifact-retry
+        with:
+          name: safari-build-cache
+          path: ${{ runner.temp }}/safari-build-cache
+          github-token: ${{ github.token }}
+      - name: Install it into the build cache
+        run: .github/scripts/jvm-build-cache.sh install "$RUNNER_TEMP/safari-build-cache"
+      # What is not the browser's: the server, the client's main code and Kotlin's npm packages. A repository that does not answer is retried here.
+      - name: Compile the server and the client
+        timeout-minutes: 15
+        run: >-
+          .github/scripts/gradle-retry.sh :http3:browserInteropServerArgs :webtransport:compileKotlinJs :webtransport:compileKotlinWasmJs
+          kotlinNpmInstall kotlinWasmNpmInstall --no-configuration-cache
+      - name: Run the browser WebTransport interop lane
+        timeout-minutes: 25
+        env:
+          WT_BROWSERS: "safari-macos safari-ios"
+          WT_KEEP_EVIDENCE: ${{ inputs.keep-evidence }}
+        run: bash webtransport/scripts/browser-interop.sh --no-configuration-cache
+      - name: Upload the screenshots, the page's console, the system log, the server's log and connection traces
+        if: ${{ failure() || cancelled() || inputs.keep-evidence }}
+        timeout-minutes: 10
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: safari-interop
+          path: |
+            webtransport/build/wt-interop/
+            webtransport/build/reports/tests/
+            **/build/core-flight/
+            **/hs_err_pid*.log
+          retention-days: 14
+          if-no-files-found: ignore

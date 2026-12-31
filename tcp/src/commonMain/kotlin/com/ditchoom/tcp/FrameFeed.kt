@@ -945,7 +945,7 @@ class FrameFeed<T>(
     private suspend fun writeBoth(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val to = port
         if (to != null) return to.write(queued, bytes)
         if (queued != null) link.write(queued).orReturn { return Outcome.failed(it) }

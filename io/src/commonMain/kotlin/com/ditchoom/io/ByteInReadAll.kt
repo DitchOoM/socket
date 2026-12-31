@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -132,7 +133,7 @@ class KeptBytesClosed
  * The failure is the [End] the link ended with when it did not end as [End.PeerFinished]; a body the peer got wrong throws as
  * its reads do, with what was held released first.
  */
-suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes> {
+suspend fun ByteIn.retainAll(limit: ByteCount): Outcome<KeptBytes, Failure> {
     val reads = scopedReads
     if (!reads.hasAll()) return Outcome.failed(PartAlreadyRead)
     val bound = minOf(limit.inWholeBytes, Int.MAX_VALUE.toLong())
@@ -251,7 +252,7 @@ private class Keeping(
 suspend fun <R> ByteIn.readAll(
     limit: ByteCount,
     block: suspend (KeptBytes) -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     val kept = retainAll(limit).orReturn { why -> return Outcome.failed(why) }
     return kept.use { Outcome.ok(block(it)) }
 }

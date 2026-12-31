@@ -75,7 +75,7 @@ internal class JvmFileEngine private constructor(
 
     private fun path(p: FilePath): Path = Paths.get(p.text)
 
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
         lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
@@ -89,7 +89,7 @@ internal class JvmFileEngine private constructor(
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope> =
+    ): Outcome<WriteScope, Failure> =
         lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
@@ -105,7 +105,7 @@ internal class JvmFileEngine private constructor(
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope> =
+    ): Outcome<WriteScope, Failure> =
         lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
@@ -137,7 +137,7 @@ internal class JvmFileEngine private constructor(
         p: Path,
         old: FilePath,
         access: Access,
-    ): Outcome<WriteScope> {
+    ): Outcome<WriteScope, Failure> {
         val made = setOf(StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)
         val channel =
             madeNew(p) {
@@ -172,7 +172,7 @@ internal class JvmFileEngine private constructor(
      * The access of the file [old] leads to, to give its replacement: the bits, owner and group where the volume has POSIX permissions,
      * its access list where it has only that (Windows); none when there is no such file (or only a dangling link), or it is no plain file.
      */
-    private fun keptAccess(old: FilePath): Outcome<OldFile<Access>> {
+    private fun keptAccess(old: FilePath): Outcome<OldFile<Access>, Failure> {
         val p = path(old)
         val views = p.fileSystem.supportedFileAttributeViews()
         if (views.contains("posix")) {
@@ -204,7 +204,7 @@ internal class JvmFileEngine private constructor(
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope> =
+    ): Outcome<AppendScope, Failure> =
         lane.make({ val _ = it.close() }) {
             guard(path) {
                 val p = path(path)
@@ -233,7 +233,7 @@ internal class JvmFileEngine private constructor(
     /** What tells the file at [at] from any other, where the system has such a thing. */
     private fun keyOf(at: Path): String = "${Files.readAttributes(at, BasicFileAttributes::class.java).fileKey()}"
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
         lane.run {
             guard(path) {
                 val a = Files.readAttributes(path(path), BasicFileAttributes::class.java)
@@ -248,7 +248,7 @@ internal class JvmFileEngine private constructor(
             }
         }
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit> =
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> =
         lane.run {
             guard(path) {
                 val p = path(path)
@@ -261,33 +261,33 @@ internal class JvmFileEngine private constructor(
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> = lane.run { deleted(path, missing) }
+    ): Outcome<Unit, Failure> = lane.run { deleted(path, missing) }
 
     private fun deleted(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         guard(path) {
             val gone = Files.deleteIfExists(path(path))
             if (!gone && missing == Missing.Fail) Outcome.failed(FileFailure.NotFound(path)) else Outcome.Ok
         }
 
-    override suspend fun discardReplacement(path: FilePath): Outcome<Unit> = lane.always { deleted(path, Missing.Ignore) }
+    override suspend fun discardReplacement(path: FilePath): Outcome<Unit, Failure> = lane.always { deleted(path, Missing.Ignore) }
 
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = lane.run { guard(from) { moved(path(from), path(to), from, to) } }
+    ): Outcome<Unit, Failure> = lane.run { guard(from) { moved(path(from), path(to), from, to) } }
 
     override suspend fun moveReplacement(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = lane.always { guard(from) { moved(path(from), path(to), from, to) } }
+    ): Outcome<Unit, Failure> = lane.always { guard(from) { moved(path(from), path(to), from, to) } }
 
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         lane.run {
             guard(dir) { listing(dir) }.fold({ listing -> listing.use { each(it, dir, block) } }, { Outcome.failed(it) })
         }
@@ -296,7 +296,7 @@ internal class JvmFileEngine private constructor(
         listing: DirectoryStream<Path>,
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val entries = listing.iterator()
         while (true) {
             when (val next = nextOf(entries, dir)) {
@@ -326,7 +326,7 @@ internal class JvmFileEngine private constructor(
         ) : Listed
     }
 
-    private fun listing(dir: FilePath): Outcome<DirectoryStream<Path>> {
+    private fun listing(dir: FilePath): Outcome<DirectoryStream<Path>, Failure> {
         val base = path(dir)
         if (Files.exists(base) && !Files.isDirectory(base)) return Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
         return Outcome.ok(Files.newDirectoryStream(base))
@@ -368,7 +368,7 @@ internal class JvmFileEngine private constructor(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability> {
+    ): Outcome<Durability, Failure> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
         return lane.run {
             guard(dir) {
@@ -393,7 +393,7 @@ internal class JvmFileEngine private constructor(
         }
     }
 
-    override suspend fun lock(path: FilePath): Outcome<FileLock> = locks.lock(path)
+    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> = locks.lock(path)
 }
 
 internal fun Create.options(): Array<StandardOpenOption> =
@@ -433,7 +433,7 @@ internal open class JvmHandle(
 ) {
     private val closed = AtomicBoolean(false)
 
-    fun <T> openOr(op: () -> Outcome<T>): Outcome<T> =
+    fun <T> openOr(op: () -> Outcome<T, Failure>): Outcome<T, Failure> =
         if (closed.get()) {
             Outcome.failed(FileFailure.Closed)
         } else {
@@ -448,9 +448,9 @@ internal open class JvmHandle(
     protected open fun closing() {}
 
     /** Called once on the lane, after the channel is closed: lets go of what else has the file open. */
-    protected open fun letGo(): Outcome<Unit> = Outcome.Ok
+    protected open fun letGo(): Outcome<Unit, Failure> = Outcome.Ok
 
-    suspend fun close(): Outcome<Unit> {
+    suspend fun close(): Outcome<Unit, Failure> {
         if (!closed.compareAndSet(false, true)) return Outcome.Ok
         closing()
         // On the lane's threads, since a network volume or shared storage takes what was written now. A read in flight answers Closed.
@@ -476,7 +476,7 @@ internal open class JvmHandle(
     /** What a sync that did not fail reached on this file's volume; asked of it once. */
     private val reached: Durability by lazy(LazyThreadSafetyMode.PUBLICATION) { volumeKeeps(Paths.get(path.text)) }
 
-    protected fun syncNow(durability: Durability): Outcome<Durability> =
+    protected fun syncNow(durability: Durability): Outcome<Durability, Failure> =
         syncs.soFar().fold({
             val answer =
                 openOr {
@@ -501,7 +501,7 @@ internal open class JvmReadScope(
     private val cache: FileCache = FileCache.None,
 ) : JvmHandle(path, channel, lane),
     ReadScope {
-    override suspend fun size(): Outcome<ByteCount> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
+    override suspend fun size(): Outcome<ByteCount, Failure> = lane.run { openOr { Outcome.ok(channel.size().bytes) } }
 
     private val onLane =
         Reads { at, into ->
@@ -522,9 +522,9 @@ internal open class JvmReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = if (into.hasRemaining()) reads.read(at, into) else Outcome.ok(ReadAt.NoRoom)
+    ): Outcome<ReadAt, Failure> = if (into.hasRemaining()) reads.read(at, into) else Outcome.ok(ReadAt.NoRoom)
 
-    override fun letGo(): Outcome<Unit> =
+    override fun letGo(): Outcome<Unit, Failure> =
         when (cache) {
             FileCache.None -> Outcome.Ok
             is FileCache.Of -> cache.reads.close()
@@ -550,9 +550,9 @@ internal open class JvmReadScope(
         at: FilePosition,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer> {
+    ): Outcome<PlatformBuffer, Failure> {
         val taken = ahead.getAndUpdate { if (it is Ahead.Closed) it else Ahead.None }
-        val answer: Outcome<PlatformBuffer> =
+        val answer: Outcome<PlatformBuffer, Failure> =
             if (taken is Ahead.Pending && taken.at == at.fromStart) {
                 val ready =
                     try {
@@ -575,7 +575,7 @@ internal open class JvmReadScope(
         at: Long,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer> =
+    ): Outcome<PlatformBuffer, Failure> =
         when (cache) {
             // The chunk may be in memory as a whole or in part, which the read finds out.
             is FileCache.Of if want <= MOST_IN_PLACE -> plainChunk(this, FilePosition.endOf(at.bytes), want, memory)
@@ -584,11 +584,11 @@ internal open class JvmReadScope(
 
     /** Notes where the stream stands after [answer]; after two reads in sequence that came back full, starts the next one ahead. */
     private fun followUp(
-        answer: Outcome<PlatformBuffer>,
+        answer: Outcome<PlatformBuffer, Failure>,
         at: Long,
         want: Int,
         memory: BufferFactory,
-    ): Outcome<PlatformBuffer> {
+    ): Outcome<PlatformBuffer, Failure> {
         val buffer = answer.fold({ it }, { return Outcome.failed(it) })
         val got = buffer.remaining()
         val inSequence = at == sequenceEnd.get()
@@ -597,14 +597,14 @@ internal open class JvmReadScope(
         return answer
     }
 
-    private fun reachedEnd(answer: Outcome<PlatformBuffer>): Boolean = answer.fold({ false }, { it === End.PeerFinished })
+    private fun reachedEnd(answer: Outcome<PlatformBuffer, Failure>): Boolean = answer.fold({ false }, { it === End.PeerFinished })
 
     private fun startAhead(
         at: Long,
         want: Int,
         memory: BufferFactory,
     ) {
-        val done = CompletableDeferred<Outcome<PlatformBuffer>>()
+        val done = CompletableDeferred<Outcome<PlatformBuffer, Failure>>()
         val pending = Ahead.Pending(at, done)
         if (!ahead.compareAndSet(Ahead.None, pending)) return
         if (!lane.launch {
@@ -621,7 +621,7 @@ internal open class JvmReadScope(
         want: Int,
         memory: BufferFactory,
         ahead: Boolean = false,
-    ): Outcome<PlatformBuffer> {
+    ): Outcome<PlatformBuffer, Failure> {
         val chunk = memory.allocate(want.bytes)
         chunk.setLimit(want)
         try {
@@ -674,7 +674,7 @@ internal open class JvmReadScope(
 
         class Pending(
             val at: Long,
-            val done: CompletableDeferred<Outcome<PlatformBuffer>>,
+            val done: CompletableDeferred<Outcome<PlatformBuffer, Failure>>,
         ) : Ahead
     }
 }
@@ -690,7 +690,7 @@ internal class JvmWriteScope(
     override suspend fun write(
         at: FilePosition,
         from: ReadBuffer,
-    ): Outcome<ByteCount> =
+    ): Outcome<ByteCount, Failure> =
         lane.run {
             var done = 0L
             try {
@@ -711,7 +711,7 @@ internal class JvmWriteScope(
 
     private fun openOrClosed(): Boolean = !channel.isOpen
 
-    override suspend fun truncate(to: ByteCount): Outcome<Unit> =
+    override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
         lane.run {
             try {
                 openOr { sized(to) }
@@ -720,7 +720,7 @@ internal class JvmWriteScope(
             }
         }
 
-    private fun sized(to: ByteCount): Outcome<Unit> {
+    private fun sized(to: ByteCount): Outcome<Unit, Failure> {
         syncs.soFar().fold({ }, { return Outcome.failed(it) })
         val size = channel.size()
         if (to.inWholeBytes < size) {
@@ -732,7 +732,7 @@ internal class JvmWriteScope(
         return Outcome.Ok
     }
 
-    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
 }
 
 /** Where an append channel's last write ended. The channel's own `position()` is the file's size, which may be somebody else's write. */
@@ -776,7 +776,7 @@ internal class JvmAppendScope(
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
-    ): Outcome<FilePosition> =
+    ): Outcome<FilePosition, Failure> =
         inOrder.run {
             fromMemory(from, memory) {
                 val bytes = it.jvmBytes()
@@ -787,7 +787,7 @@ internal class JvmAppendScope(
     override suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition> =
+    ): Outcome<FilePosition, Failure> =
         inOrder.run { if (allShowMemory(from)) gathered(from, durability) else gatheredThroughCopies(from, durability) }
 
     /** By index: an iterator would be an object for each append. */
@@ -800,7 +800,7 @@ internal class JvmAppendScope(
     private fun gatheredThroughCopies(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition> {
+    ): Outcome<FilePosition, Failure> {
         val lent = from.map { if (it.showsMemory()) it else copyOf(it, memory) }
         try {
             return gathered(lent, durability)
@@ -816,7 +816,7 @@ internal class JvmAppendScope(
     private fun gathered(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition> {
+    ): Outcome<FilePosition, Failure> {
         val count = from.size
         if (gather.size < count) gather = Array(count) { NOTHING }
         val buffers = gather
@@ -839,7 +839,7 @@ internal class JvmAppendScope(
         durability: Durability,
         total: Long,
         write: () -> Long,
-    ): Outcome<FilePosition> {
+    ): Outcome<FilePosition, Failure> {
         var done = 0L
         var landed = end
         try {
@@ -869,7 +869,7 @@ internal class JvmAppendScope(
      */
     private fun began(stored: Long): Long = if (channel.size() == end + stored) end else cursor.lastWriteEnd() - stored
 
-    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
 
     private companion object {
         val NOTHING: ByteBuffer = ByteBuffer.allocate(0)

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.loop.uring.IoUringFailure
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_read
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -109,7 +110,7 @@ internal class RingReads(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> {
+    ): Outcome<ReadAt, Failure> {
         if (!ring.isTurning()) return lane.read(at, into)
         var refused = 0
         val answer =

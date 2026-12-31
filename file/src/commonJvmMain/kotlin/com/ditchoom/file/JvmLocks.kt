@@ -1,6 +1,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -43,7 +44,7 @@ internal class JvmLocks(
         ) : Slot
     }
 
-    suspend fun lock(path: FilePath): Outcome<FileLock> =
+    suspend fun lock(path: FilePath): Outcome<FileLock, Failure> =
         lane.make({ it.release() }) {
             guard(path) {
                 val real = Paths.get(path.text).toRealPath()
@@ -60,7 +61,7 @@ internal class JvmLocks(
 
     private sealed interface Attempt {
         class Done(
-            val outcome: Outcome<FileLock>,
+            val outcome: Outcome<FileLock, Failure>,
         ) : Attempt
 
         /** Somebody deleted the lock file while it was being locked: the lock is on a file no one else will find. */

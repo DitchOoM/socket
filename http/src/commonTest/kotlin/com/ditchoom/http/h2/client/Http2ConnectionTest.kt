@@ -76,9 +76,9 @@ class Http2ConnectionTest {
 
     private val example = Origin.Https("example.test")
 
-    private fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
+    private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
 
-    private fun <T> Outcome<T>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
+    private fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
 
     private suspend fun TestScope.connected(
         options: Http2Options = Http2Options.Default,

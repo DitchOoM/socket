@@ -161,7 +161,7 @@ private suspend fun dialThrough(
     to: Dial,
     config: TcpConfig,
     reach: Reach,
-): Outcome<TcpConnection> {
+): Outcome<TcpConnection, Failure> {
     val chain = config.transport.interceptorChain
     return if (chain === Interceptors.None) {
         dialSocket(to, config, reach)
@@ -178,7 +178,7 @@ private suspend fun dialSocket(
     to: Dial,
     config: TcpConfig,
     reach: Reach,
-): Outcome<TcpConnection> = config.dialed(reach, to) { dialEnd(it, Dialed.Target(to)) }
+): Outcome<TcpConnection, Failure> = config.dialed(reach, to) { dialEnd(it, Dialed.Target(to)) }
 
 /**
  * What [dialAhead] made: the open connection's [tls] (what ALPN agreed), and the [transport] whose first run pumps a session over it.
@@ -221,7 +221,7 @@ suspend fun TcpConnection.Companion.dialAhead(
     tls: ClientTls,
     options: TcpOptions,
     reach: Reach,
-): Outcome<DialledAhead> {
+): Outcome<DialledAhead, Failure> {
     val tcp = TcpConfig.client(disclosedThrough(reach, config), tls, options)
     val socket = dialThrough(to, tcp, reach).getOrElse { return Outcome.failed(it) }
     return Outcome.ok(DialledAhead(socket.tls, socket, tcp.transport, to))

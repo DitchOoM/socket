@@ -177,9 +177,9 @@ class CallAllocationTest {
         check(sink != 0)
     }
 
-    private fun sent(): Outcome<Unit> = Outcome.Ok
+    private fun sent(): Outcome<Unit, Failure> = Outcome.Ok
 
-    private fun received(i: Int): Outcome<Int> = Outcome.ok(i and 1)
+    private fun received(i: Int): Outcome<Int, Failure> = Outcome.ok(i and 1)
 
     /** A stream handing the same message to its receiver [CALLS] times, then finished. */
     private class Repeating {
@@ -190,7 +190,7 @@ class CallAllocationTest {
             return End.WeFinished
         }
 
-        suspend fun <R> read(block: suspend (String) -> R): Outcome<R> = Outcome.ok(block(ANSWER))
+        suspend fun <R> read(block: suspend (String) -> R): Outcome<R, Failure> = Outcome.ok(block(ANSWER))
     }
 
     /**

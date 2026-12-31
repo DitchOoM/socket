@@ -78,7 +78,7 @@ suspend inline fun QuicSendStream.write(
     bytes: ReadBuffer,
     end: SendEnd,
     policy: Deadline = writePolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     var sent = sends.sendNow(bytes, end)
     if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, end, policy)
@@ -92,7 +92,7 @@ suspend inline fun <T> QuicSendStream.write(
     encoder: Encoder<T>,
     end: SendEnd,
     policy: Deadline = writePolicy,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     val sends = scopedSends
     var sent = sends.valueNow(value, encoder, end)
     if (sent !== Unit && sent !is Failure) sent = sends.valueWaiting(value, encoder, end, policy)

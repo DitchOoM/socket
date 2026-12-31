@@ -18,6 +18,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.flight.recordedTest
@@ -56,7 +57,7 @@ class Http3BufferReturnTests {
         override val readPolicy: Deadline = Deadline.Within(Duration.INFINITE)
         override val writePolicy: Deadline = Deadline.Within(Duration.INFINITE)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = awaitCancellation()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = awaitCancellation()
 
         override suspend fun writeAvailable(
             buffer: ReadBuffer,

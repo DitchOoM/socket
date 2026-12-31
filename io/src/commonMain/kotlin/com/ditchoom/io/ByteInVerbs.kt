@@ -39,7 +39,7 @@ suspend inline fun <R> ByteIn.read(
     policy: Deadline = readPolicy,
     atLeast: Int = 1,
     block: Lent.() -> R,
-): Outcome<R> {
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
     if (reads.turnDue()) reads.giveTurn()
@@ -104,7 +104,7 @@ suspend inline fun <T, D, R> ByteIn.read(
     maxFrameBytes: ByteCount = this.maxFrameBytes,
     policy: Deadline = readPolicy,
     block: (T) -> R,
-): Outcome<R> where D : Decoder<T>, D : FrameDetector {
+): Outcome<R, Failure> where D : Decoder<T>, D : FrameDetector {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
     if (reads.turnDue()) reads.giveTurn()

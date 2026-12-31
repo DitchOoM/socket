@@ -19,6 +19,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -204,7 +205,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): Outcome<SocketAddress> = lookedUp(host, port) { JvmSocketAddressResolver.resolve(host, port) }
+    ): Outcome<SocketAddress, Failure> = lookedUp(host, port) { JvmSocketAddressResolver.resolve(host, port) }
 
     /**
      * Turns a freshly opened channel into the [setup] result, and closes the channel if anything in

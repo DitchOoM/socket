@@ -10,6 +10,7 @@ import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -66,7 +67,7 @@ interface WebTransportSession :
      * start nothing new and [close]. The session stays usable meanwhile. The session's end, when it ended with nobody asking. A browser
      * that does not tell its page of a drain answers only at the end.
      */
-    suspend fun awaitDrain(): Outcome<Unit>
+    suspend fun awaitDrain(): Outcome<Unit, Failure>
 
     /**
      * The session's datagrams (draft section 4.4): the one datagram endpoint every transport shares: one peer (the server or client at
@@ -117,5 +118,5 @@ interface WebTransportServerSession : WebTransportSession {
      * Asks the client to wind the session down (`WT_DRAIN_SESSION`, sent once, whoever asks again); its [awaitDrain] answers. The session
      * stays usable until a side closes it. The session's end, when it ended before this side asked.
      */
-    fun drain(): Outcome<Unit>
+    fun drain(): Outcome<Unit, Failure>
 }

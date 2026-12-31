@@ -71,7 +71,7 @@ class Http3FirstTest {
         private val rig: () -> ClientRig,
     ) : ClientConnector {
         /** The dials under way or over, oldest first: complete one to answer it. */
-        val dials = ArrayList<CompletableDeferred<Outcome<Unit>>>()
+        val dials = ArrayList<CompletableDeferred<Outcome<Unit, Failure>>>()
         var givenUp = 0
 
         /** A dial that was given up is over when this is. */
@@ -80,8 +80,8 @@ class Http3FirstTest {
 
         override val version: HttpVersion get() = HttpVersion.Http3
 
-        override suspend fun connect(origin: Origin): Outcome<ClientConnection> {
-            val dial = CompletableDeferred<Outcome<Unit>>()
+        override suspend fun connect(origin: Origin): Outcome<ClientConnection, Failure> {
+            val dial = CompletableDeferred<Outcome<Unit, Failure>>()
             dials.add(dial)
             val answer =
                 try {

@@ -182,7 +182,7 @@ internal class StreamLane(
 
     private val trailers = AtomicReference<Trailers>(Trailers.NotReached)
     private val pendingTrailers = AtomicReference<Fields>(Fields.Empty)
-    private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
+    private val trailersTaken = CompletableDeferred<Outcome<Unit, Failure>>()
 
     /** What the lane runs the request's content from: this stream's writes, or none (HEADERS carries END_STREAM). */
     val content: MessageContent = if (withBody) this else MessageContent.None
@@ -218,7 +218,7 @@ internal class StreamLane(
 
     // ── the callers' side ────────────────────────────────────────────────────────────────────────────────────────────
 
-    suspend fun response(told: InterimHeads): Outcome<Http2Response> {
+    suspend fun response(told: InterimHeads): Outcome<Http2Response, Failure> {
         interim.store(told)
         // The option is read twice and held in no local: a local would be kept in this suspension's state (8 bytes a spilled duration).
         val got =
@@ -231,10 +231,10 @@ internal class StreamLane(
     }
 
     /** The final head of the answer to a tunnel, waited for at most [wait] in all: the opener's own, whatever the read policy is. */
-    suspend fun answer(wait: Deadline): Outcome<Http2Response> =
+    suspend fun answer(wait: Deadline): Outcome<Http2Response, Failure> =
         answered(core.clock.within(wait.toDuration(), { HeadResult.Failed(DeadlinePassed(0)) }) { head.await() })
 
-    private fun answered(got: HeadResult): Outcome<Http2Response> =
+    private fun answered(got: HeadResult): Outcome<Http2Response, Failure> =
         when (got) {
             is HeadResult.Arrived -> Outcome.ok(responseOf(got.head))
             is HeadResult.Failed -> Outcome.failed(got.failure)
@@ -334,7 +334,7 @@ internal class StreamLane(
     }
 
     /** `closeWrite(trailers)`: the fields are lent to the lane, which answers when it wrote them. */
-    suspend fun closeWrite(fields: Fields): Outcome<Unit> {
+    suspend fun closeWrite(fields: Fields): Outcome<Unit, Failure> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
             if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
@@ -484,7 +484,7 @@ internal open class CallHandle(
 ) : Http2Call {
     override val stream: H2Stream get() = lane.id
 
-    override suspend fun response(interim: InterimHeads): Outcome<Http2Response> = lane.response(interim)
+    override suspend fun response(interim: InterimHeads): Outcome<Http2Response, Failure> = lane.response(interim)
 
     override fun reset(code: H2StreamCode): Unit = lane.resetBoth(code.code)
 }
@@ -501,7 +501,7 @@ internal class TunnelHandle(
     override suspend fun goodbye(bound: Duration): Goodbye = lane.goodbye(bound)
 
     /** The server's answer, waited for at most [wait] in all. */
-    suspend fun answer(wait: Deadline): Outcome<Http2Response> = lane.answer(wait)
+    suspend fun answer(wait: Deadline): Outcome<Http2Response, Failure> = lane.answer(wait)
 
     override fun close(): Unit = lane.release()
 }
@@ -526,9 +526,9 @@ private class RequestBodyHandle(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = lane.sends
 
-    override suspend fun closeWrite(): Outcome<Unit> = lane.pipe.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = lane.pipe.closeWrite()
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = lane.closeWrite(trailers)
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = lane.closeWrite(trailers)
 }
 
 @ExperimentalHttpApi

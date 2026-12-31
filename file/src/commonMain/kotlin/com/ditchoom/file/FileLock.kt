@@ -39,7 +39,7 @@ private val RELEASED: suspend () -> Unit = {}
  * Runs [block] while this caller has the lock of the file or directory at [path], which one owner at a time can have, whether the others are in
  * other processes or in this one, and gives the lock up however [block] ends. A program that keeps a directory to itself runs inside the block.
  *
- * ```kotlin given="fs: FileSystem, dir: FilePath, inUse: () -> Unit, serve: suspend (FilePath) -> Outcome<Unit>"
+ * ```kotlin given="fs: FileSystem, dir: FilePath, inUse: () -> Unit, serve: suspend (FilePath) -> Outcome<Unit, Failure>"
  * fs.lock(dir) { serve(dir) }.orReturn { why ->
  *     if (why is FileFailure.Locked) inUse()
  *     return Outcome.failed(why)
@@ -75,8 +75,8 @@ private val RELEASED: suspend () -> Unit = {}
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.lock(
     path: FilePath,
-    block: () -> Outcome<R>,
-): Outcome<R> {
+    block: () -> Outcome<R, Failure>,
+): Outcome<R, Failure> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val taken = takenLock(path)
     if (taken is Failure) return Outcome.failed(taken)
@@ -99,4 +99,4 @@ internal const val LOCK_SUFFIX: String = ".lock"
 internal fun lockFileOf(
     real: String,
     kind: FileKind,
-): Outcome<FilePath> = FilePath.of(if (kind == FileKind.Directory) "${real.trimEnd('/')}/$LOCK_SUFFIX" else real + LOCK_SUFFIX)
+): Outcome<FilePath, Failure> = FilePath.of(if (kind == FileKind.Directory) "${real.trimEnd('/')}/$LOCK_SUFFIX" else real + LOCK_SUFFIX)

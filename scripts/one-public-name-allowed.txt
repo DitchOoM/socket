@@ -32,3 +32,5 @@ Unclaimed io,udp a holder for what nobody ever takes (:io), and what a shared po
 WaitEnd quic,testkit when a QUIC read's wait ends (:quic), and how a walk of a test ends (:testkit)
 Wanted io-loop,sans-io what a lane's cell wants re-armed (:io-loop), and what a machine answered an offer of bytes with (:sans-io replay inputs)
 WebTransport http3,webtransport a double the WebTransport work is removing: the HTTP/3 module's own WebTransport model, against the neutral one in :webtransport
+ReceivedMessage io,websocket the same idea twice: a message read piece by piece, lent to a block; WebSocket's own (:websocket) is shaped on io's (:io) and one of the two goes when the signatures are applied
+WaitOutOfRange http-core,websocket the same exception twice: a wait that is not above zero; WebSocket's own (:websocket) goes for http-core's when the signatures are applied

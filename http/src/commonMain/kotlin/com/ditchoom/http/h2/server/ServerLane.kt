@@ -95,7 +95,7 @@ internal sealed interface InterimAsk {
 
     class Head(
         val head: ResponseHead,
-        val answer: CompletableDeferred<Outcome<Unit>>,
+        val answer: CompletableDeferred<Outcome<Unit, Failure>>,
     ) : InterimAsk
 }
 
@@ -238,7 +238,7 @@ internal class ServerLane(
     val reads: ScopedReads get() = pipe.reads
     val sends: ScopedSends get() = pipe.sends
 
-    suspend fun closeWrite(fields: Fields): Outcome<Unit> {
+    suspend fun closeWrite(fields: Fields): Outcome<Unit, Failure> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
             if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
@@ -344,7 +344,7 @@ internal class ServerLane(
                 ask.answer.complete(Outcome.failed(FieldNotAllowed(e.name)))
                 return
             }
-        val told: Outcome<Unit> =
+        val told: Outcome<Unit, Failure> =
             when (answer) {
                 com.ditchoom.http.h2.H2Answer.Busy -> return // Asked again at the next flush.
                 com.ditchoom.http.h2.H2Answer.Taken -> Outcome.Ok
@@ -365,7 +365,7 @@ internal class ServerLane(
     }
 
     /** The handler asks for an interim [head]; [InterimAsk.Head.answer] has what came of it. */
-    suspend fun interim(head: ResponseHead): Outcome<Unit> {
+    suspend fun interim(head: ResponseHead): Outcome<Unit, Failure> {
         val ask = InterimAsk.Head(head, CompletableDeferred())
         interim.store(ask)
         pipe.wake()
@@ -567,7 +567,7 @@ internal class ResponseBodyHandle(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) lane.sends else ClippedSends(lane.sends, clip)
 
-    override suspend fun closeWrite(): Outcome<Unit> = lane.pipe.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = lane.pipe.closeWrite()
 
-    override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = lane.closeWrite(trailers)
+    override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = lane.closeWrite(trailers)
 }

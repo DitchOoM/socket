@@ -249,10 +249,10 @@ internal fun assertTells(
 ) = assertEquals(expected.toString(), actual.toString(), message)
 
 /** Why a read, a write or a wait answered no value. */
-internal fun <T> Outcome<T>.failure(): Failure = fold({ fail("answered $it") }, { it })
+internal fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("answered $it") }, { it })
 
 /** The session a connect made. */
-internal fun Outcome<Http3WebTransportSession>.session(): Http3WebTransportSession = fold({ it }, { fail("no session: $it") })
+internal fun Outcome<Http3WebTransportSession, Failure>.session(): Http3WebTransportSession = fold({ it }, { fail("no session: $it") })
 
 /** Why a connect made no session. */
-internal fun Outcome<Http3WebTransportSession>.why(): WebTransportFailure = assertIs<WebTransportRejected>(failure()).failure
+internal fun Outcome<Http3WebTransportSession, Failure>.why(): WebTransportFailure = assertIs<WebTransportRejected>(failure()).failure

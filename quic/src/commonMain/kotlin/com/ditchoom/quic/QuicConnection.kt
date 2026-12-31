@@ -225,6 +225,14 @@ interface QuicConnection :
         heard: (List<QuicStreamId>) -> Unit,
     ) = heard(emptyList())
 
+    /**
+     * Tells [heard], once, how many streams the peer had opened, of both kinds, when the connection looked: every stream of a datagram it had taken in
+     * before this call is counted, whether or not [acceptEach] and [acceptUniEach] have handed it over yet. [heard] runs inside the connection, on its
+     * loop, or at once when the connection has ended: it must return at once. A connection that cannot tell answers 0.
+     */
+    @InternalQuicApi
+    fun peerStreamsSoFar(heard: (Long) -> Unit) = heard(0L)
+
     /** The connection's counters and its paths. Nothing is counted for it while nobody asks. */
     suspend fun stats(): QuicStatsRead
 

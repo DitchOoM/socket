@@ -212,7 +212,7 @@ class ByteOutContract(
     }
 
     private fun passed(
-        answer: Outcome<*>,
+        answer: Outcome<*, *>,
         bound: Duration,
         clock: Clock,
         asked: Long,
@@ -265,7 +265,7 @@ class ByteOutContract(
         return source to text.toString()
     }
 
-    private fun Outcome<Unit>.went(what: String) = fold({ }, { throw AssertionError("$what failed: $it") })
+    private fun Outcome<Unit, Failure>.went(what: String) = fold({ }, { throw AssertionError("$what failed: $it") })
 
     internal companion object {
         /** How many of the bytes [read] lends were not lent by [everyBufferIsItsOwnersOnceItsWriteReturned]. */

@@ -40,7 +40,7 @@ The simplest use: connect, write, read, close. The block scope handles cleanup:
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
-val response: Outcome<String> =
+val response: Outcome<String, Failure> =
     connectTcp(Dial("api.example.com", 443), tls = tlsConfig) {
         write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
@@ -167,7 +167,7 @@ For protocols that exchange many messages, put a length in front of each frame. 
 ```kotlin
 import com.ditchoom.buffer.compression.*
 
-suspend fun TcpConnection.sendCompressed(text: String): Outcome<Unit> {
+suspend fun TcpConnection.sendCompressed(text: String): Outcome<Unit, Failure> {
     // The compressed buffer is yours, so free it in `finally`.
     val compressed = compress(text.toReadBuffer(), CompressionAlgorithm.Gzip).getOrThrow()
     try {
@@ -191,7 +191,7 @@ import com.ditchoom.outcome.Limit
 
 val MAX_FRAME = 64 * 1024
 
-suspend fun TcpConnection.receiveCompressed(): Outcome<String> {
+suspend fun TcpConnection.receiveCompressed(): Outcome<String, Failure> {
     val length = read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
     if (length !in 1..MAX_FRAME) return Outcome.failed(End.Overrun(Limit.MessageBytes, MAX_FRAME.toLong()))
     val frame = BufferFactory.Default.allocate(length.bytes)

@@ -37,9 +37,9 @@ import kotlin.test.assertTrue
 class UdpOwnerTests {
     private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).leaked()
 
-    private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
+    private fun <T> okOf(outcome: Outcome<T, Failure>): T? = outcome.fold({ it }, { null })
 
-    private fun failureOf(outcome: Outcome<*>): Failure = outcome.fold({ error("expected a failure, got $it") }, { it })
+    private fun failureOf(outcome: Outcome<*, *>): Failure = outcome.fold({ error("expected a failure, got $it") }, { it })
 
     @Test
     fun aBoundChannelEndsWithItsOwner() =

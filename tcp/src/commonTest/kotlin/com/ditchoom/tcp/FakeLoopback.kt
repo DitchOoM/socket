@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.DialRoute
@@ -27,8 +28,8 @@ internal fun FakeNetwork.bindLoopback(
     backlog: Int = 0,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpListener> {
-    var bound: Outcome<TcpListener>? = null
+): Outcome<TcpListener, Failure> {
+    var bound: Outcome<TcpListener, Failure>? = null
     val net = this
     host(FAKE_SERVER) {
         launch { bound = TcpListener.bindLoopback(port, config, backlog, tls, options, Reach.Through(net)) }

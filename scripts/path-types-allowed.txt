@@ -10,3 +10,4 @@ http2-testkit/src/commonMain/kotlin/com/ditchoom/http/h2/testkit/H2Fixture.kt|Fi
 sans-io-testkit/src/commonMain/kotlin/com/ditchoom/sansio/testkit/conformance/CaseId.kt|CaseId.*.file|the name of a case in the public conformance suite, part of its id
 tcp-natives/src/jvmMain/kotlin/com/ditchoom/tcp/natives/TcpNatHost.kt|TcpNatHost.directory|the folder of a resource inside the jar, a constant
 udp-natives/src/commonJvmMain/kotlin/com/ditchoom/udp/natives/QnetHost.kt|QnetHost.directory|the folder of a resource inside the jar, a constant
+websocket/src/commonMain/kotlin/com/ditchoom/websocket/WsRequest.kt|WsRequest.path|the request target of the upgrade (path and query), not a file

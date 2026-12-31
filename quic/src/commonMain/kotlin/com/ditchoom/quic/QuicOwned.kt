@@ -5,6 +5,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.address.Port
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -109,7 +110,7 @@ private fun QuicConnection.linkName(): Where.Link =
 suspend fun ConnectionScope.takenOnto(
     connection: QuicConnection,
     onThrow: OnThrow,
-): Outcome<QuicConnection> {
+): Outcome<QuicConnection, Failure> {
     val owned = OwnedQuic(connection, this, connection.linkName(), onThrow, NoDrain)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     owned.placed(place)
@@ -131,7 +132,7 @@ private fun ConnectionScope.counting(endpoint: Any): DisposableHandle =
 suspend fun ConnectionScope.listenedOn(
     inner: QuicListener,
     onThrow: OnThrow,
-): Outcome<QuicListener> {
+): Outcome<QuicListener, Failure> {
     val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"), counting(inner))
     val place = admit(listener) ?: return Outcome.failed(refuse(listener))
     listener.placed(place)

@@ -7,6 +7,7 @@ import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Gone
@@ -147,7 +148,7 @@ internal class OwnedReads(
     private val stream = CoreReceiveStream(half.connection, half, Arrival.Confirmed, half.connection.codes, NoRoomSource)
 
     /** The next chunk, or the peer's end of the stream; the connection's end and a passed [deadline] raise. */
-    suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+    suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> =
         stream.seam
             .read(if (deadline.isFinite()) Deadline.Within(deadline) else Deadline.UntilClosed) { copyOf(it) }
             .fold(
@@ -263,7 +264,7 @@ internal class CoreStream(
     val id: QuicStreamId get() = stream.id
     val writes = OwnedWrites(stream.send)
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.read(deadline)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = reads.read(deadline)
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
@@ -304,7 +305,7 @@ internal class CoreSendOnlyStream(
     override val writePolicy: Deadline get() = send.writePolicy
     override val isOpen: Boolean get() = send.isOpen()
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = absent(send.id, QuicStreamSide.Read)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = absent(send.id, QuicStreamSide.Read)
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
@@ -330,7 +331,7 @@ private class ReceiveOnlyByteStream(
 
     private val reads = OwnedReads(receive)
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.read(deadline)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = reads.read(deadline)
 
     override suspend fun writeAvailable(
         buffer: ReadBuffer,

@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
+import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.consume
@@ -186,7 +187,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
 
     private suspend fun CoroutineScope.assertAReadQueuedAtCloseEndsClosed(
         number: Int,
-        read: suspend () -> com.ditchoom.outcome.Outcome<Int>,
+        read: suspend () -> com.ditchoom.outcome.Outcome<Int, Failure>,
         close: suspend () -> Unit,
     ) {
         val hold = PollerHold.engage()

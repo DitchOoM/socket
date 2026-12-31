@@ -110,7 +110,7 @@ internal suspend fun <R> withConnection(
     }
 
 /** Why [this] has no value, or null when it has one. */
-internal fun <T> Outcome<T>.failure(): Failure? = fold({ null }, { it })
+internal fun <T> Outcome<T, Failure>.failure(): Failure? = fold({ null }, { it })
 
 /** The default transport with [timeout] as the bound of a whole connect. */
 internal fun within(timeout: Duration): TransportConfig = TransportConfig.Default.withConnectTimeout(timeout)

@@ -13,6 +13,7 @@ import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.io.readEach
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
@@ -83,7 +84,7 @@ class GeneratedGetAllocationTest {
     private val handCall: suspend () -> Any? = { handPing().getOrElse { error("$it") } }
 
     /** What the processor writes for `ping`, by hand. */
-    private suspend fun handPing(): Outcome<Unit> = http.call(route) { path("/ping") }.read(Bodies.Discard)
+    private suspend fun handPing(): Outcome<Unit, Failure> = http.call(route) { path("/ping") }.read(Bodies.Discard)
 
     private val lentRead: suspend HttpResponse.() -> Int = {
         body.readEach { skip() }

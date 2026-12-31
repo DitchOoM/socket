@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 private suspend fun greet(
     socket: TcpConnection,
     name: String,
-): Outcome<String> {
+): Outcome<String, Failure> {
     val hello = BufferFactory.Default.allocate((name.length * 3 + 16).bytes)
     hello.writeText("hello $name\n")
     hello.resetForRead()
@@ -36,9 +36,9 @@ private suspend fun greet(
 
 @OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 class FakeTcpConnectionTests {
-    private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
+    private fun <R> Outcome<R, Failure>.value(): R = fold({ it }, { error("failed: $it") })
 
-    private fun Outcome<*>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
+    private fun Outcome<*, *>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
 
     @Test
     fun theCodeUnderTestReadsWhatWasQueuedAndWhatItSentIsKept() =

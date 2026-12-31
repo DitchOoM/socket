@@ -240,9 +240,13 @@ internal class WebTransportSessionStreams(
     /**
      * Holds the peer's stream [raw] for the session's accepters, in the caller's coroutine (the stream's routing handler, whose return
      * completes the stream), until the block that took it ended. The session's end resets what this side sends on it; what the peer sent before
-     * is there for the block, or for one that takes the stream yet, until the app is done with the session ([sweep]).
+     * is there for the block, or for one that takes the stream yet, until the app is done with the session ([sweep]). [placed] is told once the
+     * accepters have the stream before them.
      */
-    suspend fun incoming(raw: RawStream) {
+    suspend fun incoming(
+        raw: RawStream,
+        placed: () -> Unit = {},
+    ) {
         val stream =
             when (val adopted = adopt(raw)) {
                 is StreamAdoption.SessionEnded -> return
@@ -258,7 +262,7 @@ internal class WebTransportSessionStreams(
                             stream,
                         ) { send.finishAsked() }
                     // After the session's end, seen since the stream was adopted, nobody takes it: it was reset with the rest.
-                    if (bidi.offer(held) == Offered.Kept &&
+                    if (bidi.offer(held).also { placed() } == Offered.Kept &&
                         awaitBlock(held) == SendAfterBlock.Finish
                     ) {
                         send.flush(Http3ErrorCode.INTERNAL_ERROR)
@@ -266,7 +270,7 @@ internal class WebTransportSessionStreams(
                 }
                 is RawStream.ReceiveOnly -> {
                     val held = Held<WebTransportReceiveStream>(SessionReceiveStream(raw.receive.seam, stream), stream) { FinishAsked.No }
-                    if (uni.offer(held) == Offered.Kept) awaitBlock(held).let { }
+                    if (uni.offer(held).also { placed() } == Offered.Kept) awaitBlock(held).let { }
                 }
                 // A stream the peer opened always has a receiving direction (H3Stream.incoming makes no other).
                 is RawStream.SendOnly -> Unit

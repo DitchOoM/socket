@@ -18,6 +18,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -148,7 +149,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): Outcome<SocketAddress> =
+    ): Outcome<SocketAddress, Failure> =
         if (isNode()) {
             lookedUp(host, port) {
                 NodeSocketAddressResolver.resolve(host, port)

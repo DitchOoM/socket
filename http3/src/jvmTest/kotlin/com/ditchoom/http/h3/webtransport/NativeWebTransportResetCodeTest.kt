@@ -17,6 +17,7 @@ import com.ditchoom.io.Arrival
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
@@ -91,7 +92,7 @@ class NativeWebTransportResetCodeTest {
         val out = text("hi")
         stream.write(out)
         out.freeIfNeeded()
-        val read: Outcome<Int> = withTimeout(10.seconds) { stream.read { remaining } }
+        val read: Outcome<Int, Failure> = withTimeout(10.seconds) { stream.read { remaining } }
         return read.fold({ fail("expected the reset to end the read, got bytes for code $resetCode") }, { it as End })
     }
 

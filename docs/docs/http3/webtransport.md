@@ -39,6 +39,8 @@ The end of the block and `close(code, reason)` lose nothing that was finished. T
 what the peer has not acknowledged by then is cut, and the `ShutdownReport` of the connection lists it as a `WebTransportUnfinished`. A stream you
 did not finish ends with the session. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
 In a browser the page tells us when a finished stream has arrived, so the same holds there, but it does not say what was cut at the limit.
+Safari is the exception: it calls a stream finished before the server has it, and its close can cut the end of it. For a page in Safari, let the server close,
+or have it answer that it has everything before the page closes.
 
 Arrived means that the peer's machine has acknowledged the bytes, not that its app has read them. A browser drops what its page has not read when it
 is told of the close. So when a server sends to a page, let the page close once it has read to the finish, or have it answer that it has everything.
@@ -185,7 +187,7 @@ Reads lend the stream's bytes: they are valid only while the block runs, and a u
 
 `reset(code)` ends the sending direction and `stop(code)` the receiving one. The code is a `WebTransportAppErrorCode`, the
 browser's `WebTransportError.streamErrorCode`; it is mapped into HTTP/3's code space as the draft's section 4.4 says, and a peer's own comes
-back as `End.PeerReset(code)`. A stream cut because its session ended reads as the session's end, never as a finished stream; the bytes that had
+back as `End.PeerReset(code)`. A reset right after the first write can overtake it, and then the peer never hears of the stream. A stream cut because its session ended reads as the session's end, never as a finished stream; the bytes that had
 arrived before a clean close stay readable.
 
 ## A protocol of your own on a session's streams

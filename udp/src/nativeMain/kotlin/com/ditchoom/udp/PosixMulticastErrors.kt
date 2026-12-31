@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformCode
@@ -30,7 +31,7 @@ import platform.posix.strerror
 internal fun optionAnswer(
     result: Int,
     operation: MulticastOperation,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     if (result == 0) return Outcome.Ok
     val code = errno
     return Outcome.failed(MulticastRefused.OptionFailed(operation, PlatformCode.Errno(code), wordsOf(code)))
@@ -42,7 +43,7 @@ internal fun membershipAnswer(
     result: Int,
     membership: MulticastMembership,
     operation: MulticastOperation,
-): Outcome<Unit> {
+): Outcome<Unit, Failure> {
     if (result == 0) return Outcome.Ok
     val code = errno
     return Outcome.failed(groupRefusal(code, operation).of(membership, operation, PlatformCode.Errno(code), wordsOf(code)))

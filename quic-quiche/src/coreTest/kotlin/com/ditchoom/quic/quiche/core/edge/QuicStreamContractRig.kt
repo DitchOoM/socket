@@ -25,6 +25,7 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.ObservableQuicLink
@@ -471,5 +472,5 @@ private class FlightGatedSend(
     private val inner: QuicSendStream,
     private val release: () -> Unit,
 ) : QuicSendStream by inner {
-    override suspend fun closeWrite(): Outcome<Unit> = inner.closeWrite().also { release() }
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = inner.closeWrite().also { release() }
 }

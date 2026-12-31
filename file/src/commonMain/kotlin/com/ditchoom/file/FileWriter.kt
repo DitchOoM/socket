@@ -15,6 +15,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.UnqueuedSends
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -31,7 +32,7 @@ import com.ditchoom.outcome.Outcome
 class FileWriter internal constructor(
     start: FilePosition,
     memory: BufferFactory,
-    private val put: suspend (FilePosition, ReadBuffer) -> Outcome<FilePosition>,
+    private val put: suspend (FilePosition, ReadBuffer) -> Outcome<FilePosition, Failure>,
 ) : ByteOut {
     /** Where the next send lands: after every byte the sends so far stored. */
     var position: FilePosition = start
@@ -71,5 +72,5 @@ fun AppendScope.appender(): FileWriter =
 private fun sink(
     from: FilePosition,
     memory: BufferFactory = BufferPool.io,
-    put: suspend (FilePosition, ReadBuffer) -> Outcome<FilePosition>,
+    put: suspend (FilePosition, ReadBuffer) -> Outcome<FilePosition, Failure>,
 ): FileWriter = FileWriter(from, memory, put)

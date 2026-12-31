@@ -118,7 +118,7 @@ class NodeCancelledByTheEndTests {
         return writing.await().failure()
     }
 
-    private fun Outcome<*>.failure(): Failure = fold({ error("the write answered that it went") }, { it })
+    private fun Outcome<*, *>.failure(): Failure = fold({ error("the write answered that it went") }, { it })
 
     @Test
     fun aWriteCancelledByThePeersResetAnswersTheReset() =

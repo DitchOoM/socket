@@ -120,7 +120,7 @@ class SeatFeedPortTests {
     }
 
     private class Told : RepliesOut {
-        val how = CompletableDeferred<Outcome<Unit>>()
+        val how = CompletableDeferred<Outcome<Unit, Failure>>()
 
         override fun sent() {
             check(how.complete(Outcome.Ok)) { "told twice" }

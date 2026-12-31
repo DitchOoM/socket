@@ -22,6 +22,7 @@ import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CompletableDeferred
@@ -527,8 +528,8 @@ class CodecWriteTests {
             assertEquals(0, memory.outstanding, "no run leaked")
         }
 
-    private fun com.ditchoom.outcome.Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
+    private fun com.ditchoom.outcome.Outcome<Unit, Failure>.isOk(): Boolean = fold({ true }, { false })
 
-    private fun notEncodedCause(answer: com.ditchoom.outcome.Outcome<Unit>): Throwable? =
+    private fun notEncodedCause(answer: com.ditchoom.outcome.Outcome<Unit, Failure>): Throwable? =
         answer.fold({ null }, { (it as? com.ditchoom.outcome.NotEncoded)?.cause })
 }

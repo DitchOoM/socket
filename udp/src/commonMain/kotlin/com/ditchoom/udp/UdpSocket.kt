@@ -13,6 +13,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -133,7 +134,7 @@ expect object UdpSocket {
     suspend fun resolve(
         host: Host,
         port: Port,
-    ): Outcome<SocketAddress>
+    ): Outcome<SocketAddress, Failure>
 }
 
 /** What [lookup] answers for [host] on [port]: a name that did not resolve is the caller's answer and no exception. */
@@ -142,7 +143,7 @@ internal suspend inline fun lookedUp(
     host: Host,
     port: Port,
     lookup: () -> SocketAddress,
-): Outcome<SocketAddress> =
+): Outcome<SocketAddress, Failure> =
     try {
         Outcome.ok(lookup())
     } catch (e: TransportException) {

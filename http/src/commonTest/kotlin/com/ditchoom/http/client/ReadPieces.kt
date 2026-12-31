@@ -9,10 +9,11 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
 /** The content of a 2xx to [each], piece by piece as it comes, and how the call went: `Ok` when it was whole. */
-internal suspend fun Exchange.readPieces(each: suspend (Lent) -> Unit): Outcome<Unit> =
+internal suspend fun Exchange.readPieces(each: suspend (Lent) -> Unit): Outcome<Unit, Failure> =
     when (val result = BuiltRequest(this).readLent { body.readEach { each(this) }.let { } }) {
         is HttpResult.Success -> Outcome.Ok
         is HttpResult.Incomplete -> Outcome.failed(result.why)

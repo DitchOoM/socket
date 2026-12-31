@@ -371,8 +371,22 @@ package app
 import okhttp3.WebSocket
 
 fun other(socket: WebSocket) = socket.subprotocol
+
+fun ask(request: WsRequest) = request.withSubprotocol("mqtt").withSubprotocols(listOf("chat"))
 K
 cp "$tmp/wd2/Socket.kt" "$tmp/Socket.before"
+mkdir -p "$tmp/wd3"
+cat > "$tmp/wd3/N.kt" <<'K'
+package app
+
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.ScriptedNetworkMonitor
+
+fun forget() = NetworkMonitor.resetProcessDefaultForTesting()
+K
+n_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd3") || true
+expect "alpha19: the scripted monitor is the test kit's" "$(cat "$tmp/wd3/N.kt")" 'import com.ditchoom.testkit.ScriptedNetworkMonitor'
+expect "alpha19: forgetting the installed monitor is reported" "$n_out" 'forgetInstalledNetworkMonitor()'
 wd_out=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd") || true
 python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/wd2" >/dev/null || true
 w=$(cat "$tmp/wd/W.kt")

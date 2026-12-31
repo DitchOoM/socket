@@ -19,6 +19,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
@@ -244,7 +245,7 @@ internal open class NWSocketWrapper(
         ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer, Failure> = translateRead { readRaw(deadline) }
 
     /**
      * Zero-copy read operation (RFC §3.2 orphaned-read single-flight). Returns a buffer backed by
@@ -498,7 +499,7 @@ internal open class NWSocketWrapper(
      * 1.3, for the shared final context, a custom `is_final` context, the final context carrying data, and the default
      * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
-    override suspend fun closeWrite(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit, Failure> {
         if (underTls) return Outcome.failed(HalfCloseNotOnTheWire)
         return endingOurDirection(writesLeft = { packerNow()?.endWrites() }) {
             if (closedLocally) throw whyClosed()

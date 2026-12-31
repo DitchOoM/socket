@@ -22,6 +22,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Began
 import com.ditchoom.sansio.Connections
@@ -75,7 +76,7 @@ private fun NetworkState.word(): String =
  */
 private class Roamer(
     private val monitor: NetworkMonitor,
-    private val connect: suspend () -> Outcome<TcpConnection>,
+    private val connect: suspend () -> Outcome<TcpConnection, Failure>,
     private val now: () -> Long,
     private val scope: CoroutineScope,
 ) {

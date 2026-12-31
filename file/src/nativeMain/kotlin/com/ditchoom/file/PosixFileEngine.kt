@@ -99,7 +99,7 @@ internal class PosixFileEngine(
         ditchoom_file_no_size_signal()
     }
 
-    override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope, Failure> =
         lane.make({ val _ = it.close() }) {
             openFd(
                 path,
@@ -110,7 +110,7 @@ internal class PosixFileEngine(
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteScope> =
+    ): Outcome<WriteScope, Failure> =
         lane.make({ val _ = it.close() }) {
             openFd(
                 path,
@@ -121,7 +121,7 @@ internal class PosixFileEngine(
     override suspend fun openReplacement(
         path: FilePath,
         of: FilePath,
-    ): Outcome<WriteScope> =
+    ): Outcome<WriteScope, Failure> =
         lane.make({ val _ = it.close() }) {
             // The new file of a replace has the old file's access from its creation (see FileSystem.replace): made with its
             // owner's and others' bits, then given its owner and group, then the group's bits, so it is never wider.
@@ -142,7 +142,7 @@ internal class PosixFileEngine(
         }
 
     /** The bits, owner and group of the file [old] leads to, to give its replacement; none when it is no plain file or not there. */
-    private fun keptAccess(old: FilePath): Outcome<OldFile<Access>> =
+    private fun keptAccess(old: FilePath): Outcome<OldFile<Access>, Failure> =
         memScoped {
             val st = alloc<stat>()
             if (platform.posix.stat(old.text, st.ptr) != 0) {
@@ -163,7 +163,7 @@ internal class PosixFileEngine(
         fd: Int,
         old: Access,
         at: FilePath,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         var now = accessOf(fd, at).fold({ it }, { return Outcome.failed(it) })
         if (now.uid != old.uid) {
             fchown(fd, old.uid, old.gid)
@@ -192,7 +192,7 @@ internal class PosixFileEngine(
     private fun accessOf(
         fd: Int,
         at: FilePath,
-    ): Outcome<Access> =
+    ): Outcome<Access, Failure> =
         memScoped {
             val st = alloc<stat>()
             if (fstat(fd, st.ptr) != 0) {
@@ -205,7 +205,7 @@ internal class PosixFileEngine(
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendScope> =
+    ): Outcome<AppendScope, Failure> =
         lane.make({ val _ = it.close() }) {
             openFd(path, O_WRONLY or O_APPEND or create.flags()).fold({
                 Outcome.ok(PosixAppendScope(path, it, lane) as AppendScope)
@@ -223,7 +223,7 @@ internal class PosixFileEngine(
         path: FilePath,
         flags: Int,
         mode: Int = DEFAULT_MODE,
-    ): Outcome<Int> {
+    ): Outcome<Int, Failure> {
         val fd = uninterrupted { open(path.text, flags or O_CLOEXEC, mode) }
         if (fd < 0) return Outcome.failed(failureOf(errno, path))
         // open(2) on a directory succeeds for O_RDONLY, so the kind is read from the descriptor.
@@ -235,7 +235,7 @@ internal class PosixFileEngine(
         return Outcome.ok(fd)
     }
 
-    override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata, Failure> =
         lane.run {
             memScoped {
                 val st = alloc<stat>()
@@ -244,7 +244,7 @@ internal class PosixFileEngine(
             }
         }
 
-    override suspend fun createDirectories(path: FilePath): Outcome<Unit> =
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit, Failure> =
         lane.run {
             var prefix = if (path.isAbsolute) "" else null
             for (segment in path.segments) {
@@ -269,14 +269,14 @@ internal class PosixFileEngine(
     override suspend fun delete(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> = lane.run { removed(path, missing) }
+    ): Outcome<Unit, Failure> = lane.run { removed(path, missing) }
 
-    override suspend fun discardReplacement(path: FilePath): Outcome<Unit> = lane.always { removed(path, Missing.Ignore) }
+    override suspend fun discardReplacement(path: FilePath): Outcome<Unit, Failure> = lane.always { removed(path, Missing.Ignore) }
 
     private fun removed(
         path: FilePath,
         missing: Missing,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val isDir = kindOfPath(path.text) == FileKind.Directory
         val rc = uninterrupted { if (isDir) rmdir(path.text) else unlink(path.text) }
         if (rc == 0) return Outcome.Ok
@@ -287,17 +287,17 @@ internal class PosixFileEngine(
     override suspend fun move(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = lane.run { renamed(from, to) }
+    ): Outcome<Unit, Failure> = lane.run { renamed(from, to) }
 
     override suspend fun moveReplacement(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> = lane.always { renamed(from, to) }
+    ): Outcome<Unit, Failure> = lane.always { renamed(from, to) }
 
     private fun renamed(
         from: FilePath,
         to: FilePath,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         if (uninterrupted { rename(from.text, to.text) } == 0) return Outcome.Ok
         val e = errno
         return Outcome.failed(if (e == EXDEV) FileFailure.CrossDevice(from, to) else failureOf(e, from).ofMoveTo(to))
@@ -306,7 +306,7 @@ internal class PosixFileEngine(
     override suspend fun listEach(
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         lane.run {
             var d = opendir(dir.text)
             while (d == null && errno == EINTR) d = opendir(dir.text)
@@ -335,7 +335,7 @@ internal class PosixFileEngine(
     override suspend fun syncDirectory(
         dir: FilePath,
         durability: Durability,
-    ): Outcome<Durability> {
+    ): Outcome<Durability, Failure> {
         if (durability == Durability.InSystem) return Outcome.ok(durability)
         return lane.run {
             val fd = uninterrupted { open(dir.text, O_RDONLY or O_DIRECTORY or O_CLOEXEC) }
@@ -348,7 +348,7 @@ internal class PosixFileEngine(
 
     override fun withBufferFactory(factory: BufferFactory): FileEngine = PosixFileEngine(lane, factory, readsFor)
 
-    override suspend fun lock(path: FilePath): Outcome<FileLock> = lane.make({ it.release() }) { posixLock(path, lane) }
+    override suspend fun lock(path: FilePath): Outcome<FileLock, Failure> = lane.make({ it.release() }) { posixLock(path, lane) }
 }
 
 /** 0644, the mode a new file is made with. */
@@ -430,7 +430,7 @@ internal open class PosixHandle(
     private val uses = Uses()
 
     /** Runs [op] with the descriptor, or answers [FileFailure.Closed] when the handle is closing. */
-    inline fun <T> use(op: (Int) -> Outcome<T>): Outcome<T> {
+    inline fun <T> use(op: (Int) -> Outcome<T, Failure>): Outcome<T, Failure> {
         if (!uses.enter()) return Outcome.failed(FileFailure.Closed)
         try {
             return op(fd)
@@ -441,10 +441,10 @@ internal open class PosixHandle(
     }
 
     /** What the system said to the close, when no call was under way: with one, the descriptor goes when the last of them returns. */
-    suspend fun closeHandle(): Outcome<Unit> = if (uses.close() == Uses.Close.Now) lane.always { closeNow() } else Outcome.Ok
+    suspend fun closeHandle(): Outcome<Unit, Failure> = if (uses.close() == Uses.Close.Now) lane.always { closeNow() } else Outcome.Ok
 
     /** Never a second time: a close that failed has let the number go, and a signal does not keep it from that (`close(2)`). */
-    private fun closeNow(): Outcome<Unit> {
+    private fun closeNow(): Outcome<Unit, Failure> {
         if (close(fd) == 0) return Outcome.Ok
         val e = errno
         return if (e == EINTR) Outcome.Ok else Outcome.failed(failureOf(e, path))
@@ -455,7 +455,7 @@ internal open class PosixHandle(
     /** This file's calls that must come one after another: its appends and its syncs. */
     protected val inOrder: FileLane = lane.oneAtATime()
 
-    protected fun syncNow(durability: Durability): Outcome<Durability> =
+    protected fun syncNow(durability: Durability): Outcome<Durability, Failure> =
         use { fd ->
             syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
             if (durability ==
@@ -487,7 +487,7 @@ internal class LaneReads(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> =
+    ): Outcome<ReadAt, Failure> =
         handle.lane.run {
             handle.use { fd ->
                 answerOf(
@@ -521,7 +521,7 @@ internal inline fun answerOf(
 }
 
 /** The answer of a read of the file at [path]: a count, 0 at the end, or the negative `errno`. */
-internal fun Long.toReadAt(path: FilePath): Outcome<ReadAt> =
+internal fun Long.toReadAt(path: FilePath): Outcome<ReadAt, Failure> =
     when {
         this < 0 -> Outcome.failed(failureOf(-toInt(), path))
         this == 0L -> Outcome.ok(ReadAt.End)
@@ -536,7 +536,7 @@ private open class PosixReadScope(
     readsFor: ReadsFor,
 ) : PosixHandle(path, fd, lane),
     ReadScope {
-    override suspend fun size(): Outcome<ByteCount> =
+    override suspend fun size(): Outcome<ByteCount, Failure> =
         lane.run {
             use { fd ->
                 memScoped {
@@ -551,9 +551,10 @@ private open class PosixReadScope(
     override suspend fun read(
         at: FilePosition,
         into: WriteBuffer,
-    ): Outcome<ReadAt> = if (into.hasRemaining()) intoMemory(into, bufferFactory) { reads.read(at, it) } else Outcome.ok(ReadAt.NoRoom)
+    ): Outcome<ReadAt, Failure> =
+        if (into.hasRemaining()) intoMemory(into, bufferFactory) { reads.read(at, it) } else Outcome.ok(ReadAt.NoRoom)
 
-    override suspend fun close(): Outcome<Unit> = closeHandle()
+    override suspend fun close(): Outcome<Unit, Failure> = closeHandle()
 }
 
 private class PosixWriteScope(
@@ -567,7 +568,7 @@ private class PosixWriteScope(
     override suspend fun write(
         at: FilePosition,
         from: ReadBuffer,
-    ): Outcome<ByteCount> =
+    ): Outcome<ByteCount, Failure> =
         lane.run {
             use { fd ->
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
@@ -591,7 +592,7 @@ private class PosixWriteScope(
             }
         }
 
-    override suspend fun truncate(to: ByteCount): Outcome<Unit> =
+    override suspend fun truncate(to: ByteCount): Outcome<Unit, Failure> =
         lane.run {
             use { fd ->
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
@@ -599,7 +600,7 @@ private class PosixWriteScope(
             }
         }
 
-    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
 }
 
 private class PosixAppendScope(
@@ -611,7 +612,7 @@ private class PosixAppendScope(
     override suspend fun append(
         from: ReadBuffer,
         durability: Durability,
-    ): Outcome<FilePosition> =
+    ): Outcome<FilePosition, Failure> =
         inOrder.run {
             use { fd ->
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
@@ -643,7 +644,7 @@ private class PosixAppendScope(
     override suspend fun append(
         from: List<ReadBuffer>,
         durability: Durability,
-    ): Outcome<FilePosition> =
+    ): Outcome<FilePosition, Failure> =
         inOrder.run {
             use { fd ->
                 syncs.soFar().fold({ }, { return@use Outcome.failed(it) })
@@ -660,11 +661,12 @@ private class PosixAppendScope(
         landed: FilePosition,
         stored: ByteCount,
         durability: Durability,
-    ): Outcome<FilePosition> = syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
+    ): Outcome<FilePosition, Failure> =
+        syncNow(durability).fold({ Outcome.ok(landed) }, { Outcome.failed(appendFailure(landed, stored, it)) })
 
-    override suspend fun sync(durability: Durability): Outcome<Durability> = inOrder.run { syncNow(durability) }
+    override suspend fun sync(durability: Durability): Outcome<Durability, Failure> = inOrder.run { syncNow(durability) }
 
-    override suspend fun close(): Outcome<Unit> = closeHandle()
+    override suspend fun close(): Outcome<Unit, Failure> = closeHandle()
 }
 
 /**

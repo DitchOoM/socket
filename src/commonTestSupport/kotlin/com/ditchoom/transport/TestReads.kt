@@ -91,7 +91,7 @@ suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): Plat
 fun Lent.consume(): Int = remaining.also { skip() }
 
 /** A failed send thrown as the exception the tests catch for it (a closed connection, a deadline); nothing when it was sent. */
-fun Outcome<Unit>.orThrow(deadline: Duration = Duration.INFINITE) {
+fun Outcome<Unit, Failure>.orThrow(deadline: Duration = Duration.INFINITE) {
     fold({ }, { throw it.asWriteException(deadline) })
 }
 

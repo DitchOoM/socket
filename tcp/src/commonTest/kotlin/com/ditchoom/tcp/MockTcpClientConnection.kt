@@ -13,6 +13,7 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.transport.ClosedFault
@@ -80,7 +81,7 @@ class MockTcpClientConnection(
     override val scopedSends: ChunkedSends =
         ScopedSends(OrderedWrites(VirtualClock(), ::take, { buffers, deadline -> buffers.forEach { take(it, deadline) } }), reads)
 
-    private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
+    private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer, Failure> =
         translateRead {
             if (!open) throw TransportException(ClosedFault.Closed)
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
@@ -103,7 +104,7 @@ class MockTcpClientConnection(
     var writeFinished = false
         private set
 
-    override suspend fun closeWrite(): Outcome<Unit> {
+    override suspend fun closeWrite(): Outcome<Unit, Failure> {
         if (!open) return Outcome.failed(End.WeClosed(EndCode.None))
         writeFinished = true
         return Outcome.ok(Unit)

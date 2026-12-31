@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -46,7 +47,7 @@ class ByteStreamOriginTests {
             it.resetForRead()
         }
 
-    private fun Outcome<ReadBuffer>.release() {
+    private fun Outcome<ReadBuffer, Failure>.release() {
         freeIfData()
     }
 

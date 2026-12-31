@@ -18,6 +18,7 @@ import com.ditchoom.http.tell
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.Fields
@@ -58,7 +59,7 @@ internal class Http3WebTransportOffer(
     override suspend fun <R> accept(
         answer: WebTransportAnswer,
         block: @IoDsl suspend WebTransportServerSession.() -> R,
-    ): Outcome<R> {
+    ): Outcome<R, Failure> {
         val chosen =
             when (val sub = answer.protocol) {
                 WebTransportProtocol.None -> emptyList()
@@ -94,7 +95,7 @@ internal class Http3WebTransportOffer(
         return run.after { Outcome.ok(it) }
     }
 
-    override suspend fun refuse(status: Status): Outcome<Unit> {
+    override suspend fun refuse(status: Status): Outcome<Unit, Failure> {
         if (status.code !in 400..599) return notAnswered(WebTransportFailure.Offer.NotAnErrorStatus(status))
         val section = connect.encode(listOf(QpackHeaderField(":status", status.code.toString())))
         if (!answered.compareAndSet(OPEN, ANSWERED)) {
@@ -111,7 +112,7 @@ internal class Http3WebTransportOffer(
         }
     }
 
-    private fun notAnswered(why: WebTransportFailure.Offer): Outcome<Nothing> = Outcome.failed(WebTransportRejected(why))
+    private fun notAnswered(why: WebTransportFailure.Offer): Outcome<Nothing, Failure> = Outcome.failed(WebTransportRejected(why))
 
     override fun toString(): String = "WebTransportOffer($authority$path)"
 

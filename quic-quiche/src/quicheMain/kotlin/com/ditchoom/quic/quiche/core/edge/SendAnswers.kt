@@ -30,7 +30,7 @@ internal sealed interface Waits {
 internal val SENDER_IN_USE = Busy(BusyKind.Sender)
 internal val NO_ROOM = Busy(BusyKind.FlowWindow)
 
-internal fun CoreSendStream.ended(written: StreamWrite): Outcome<Unit> =
+internal fun CoreSendStream.ended(written: StreamWrite): Outcome<Unit, Failure> =
     when (written) {
         is StreamWrite.Written -> Outcome.Ok
         is StreamWrite.NotWritten -> Outcome.failed(failureOf(written))

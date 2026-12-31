@@ -3,6 +3,7 @@ package com.ditchoom.file
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -31,7 +32,7 @@ internal expect fun openFile(
     path: FilePath,
     opening: Opening,
     lane: FileLane,
-): Outcome<OpenFile>
+): Outcome<OpenFile, Failure>
 
 /** How an engine opens its files: the platform's own call, or the one a test hands it. */
 internal fun interface FileOpens {
@@ -39,7 +40,7 @@ internal fun interface FileOpens {
         path: FilePath,
         opening: Opening,
         lane: FileLane,
-    ): Outcome<OpenFile>
+    ): Outcome<OpenFile, Failure>
 
     companion object {
         val Platform = FileOpens(::openFile)
@@ -119,10 +120,10 @@ internal class DescriptorReads(
         }
     }
 
-    fun close(): Outcome<Unit> = if (uses.close() == Uses.Close.Now) letGo() else Outcome.Ok
+    fun close(): Outcome<Unit, Failure> = if (uses.close() == Uses.Close.Now) letGo() else Outcome.Ok
 
     /** The number is released either way, and nothing was written through it that a failure could be about. */
-    private fun letGo(): Outcome<Unit> {
+    private fun letGo(): Outcome<Unit, Failure> {
         try {
             descriptor.close()
         } catch (_: IOException) {

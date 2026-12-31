@@ -135,7 +135,7 @@ abstract class FileContract {
             .read(path(name)) { Outcome.ok(all()) }
             .fold({ it }, { error("read open failed: $it") })
 
-    private inline fun <reified F> Outcome<*>.failure(): F = fold({ error("expected a failure, got $it") }, { assertIs<F>(it) })
+    private inline fun <reified F> Outcome<*, *>.failure(): F = fold({ error("expected a failure, got $it") }, { assertIs<F>(it) })
 
     @Test
     @JupiterTest
@@ -503,7 +503,7 @@ abstract class FileContract {
                 }
             }
             assertEquals("new!", rig.contentOf("entry"))
-            val failed: Outcome<Unit> =
+            val failed: Outcome<Unit, Failure> =
                 rig.fs.replace(path, Durability.Ordered) {
                     write(FilePosition.Start, text("half")).fold({ }, { })
                     Outcome.failed(FileFailure.ReadOnlyVolume)
@@ -675,7 +675,7 @@ abstract class FileContract {
         runTest {
             val rig = rig()
             val sinks =
-                listOf<suspend (FilePath, suspend (ByteOut) -> Unit) -> Outcome<Unit>>(
+                listOf<suspend (FilePath, suspend (ByteOut) -> Unit) -> Outcome<Unit, Failure>>(
                     { path, use -> rig.fs.write(path) { Outcome.ok(use(writer())) } },
                     { path, use -> rig.fs.append(path) { Outcome.ok(use(appender())) } },
                 )
@@ -746,7 +746,7 @@ abstract class FileContract {
             assertFalse(rig.fs.metadata(path).fold({ true }, { false }))
         }
 
-    private fun <T> Outcome<T>.ok(): T = fold({ it }, { fail("expected an answer, got $it") })
+    private fun <T> Outcome<T, Failure>.ok(): T = fold({ it }, { fail("expected an answer, got $it") })
 
     /** [value] in memory of its own kind: a native buffer or an array. */
     private fun text(
@@ -895,7 +895,7 @@ abstract class FileContract {
                     Outcome.ok("done")
                 }
             assertEquals("done", answer.ok())
-            val own: Outcome<Unit> = rig.fs.lock(again) { Outcome.failed(FileFailure.Closed) }
+            val own: Outcome<Unit, Failure> = rig.fs.lock(again) { Outcome.failed(FileFailure.Closed) }
             own.failure<FileFailure.Closed>()
             assertFailsWith<OwnFailure> { rig.fs.lock<Unit>(store) { throw OwnFailure() }.fold({ }, { }) }
             rig.fs.lock(store) { Outcome.Ok }.ok()
@@ -942,7 +942,7 @@ abstract class FileContract {
                 }
             val fs = rig.fs.withBufferFactory(counting)
 
-            suspend fun ReadScope.takesOneChunkEach(): Outcome<Unit> {
+            suspend fun ReadScope.takesOneChunkEach(): Outcome<Unit, Failure> {
                 val before = given
                 read(FilePosition.Start, 3.bytes) { skip() }.ok()
                 assertEquals(1, given - before, "a lent read")

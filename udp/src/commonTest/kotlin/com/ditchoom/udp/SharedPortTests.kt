@@ -563,6 +563,6 @@ class SharedPortTests {
             assertEquals(listOf(DatagramSend.Sent, DatagramSend.Dropped.Full), answers, "the second finds the one-slot outbox taken")
         }
 
-    private fun failureOf(outcome: com.ditchoom.outcome.Outcome<*>): com.ditchoom.outcome.Failure =
+    private fun failureOf(outcome: com.ditchoom.outcome.Outcome<*, *>): com.ditchoom.outcome.Failure =
         outcome.fold<com.ditchoom.outcome.Failure>({ throw AssertionError("expected a refusal, got $it") }, { it })
 }

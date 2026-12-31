@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
@@ -656,7 +657,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
-                        var told: Outcome<Unit>? = null
+                        var told: Outcome<Unit, Failure>? = null
                         val answer =
                             request(Method.Post, Authority("localhost"), RequestTarget("/up")) {
                                 val first = textBuffer("f".repeat(window.toInt()))

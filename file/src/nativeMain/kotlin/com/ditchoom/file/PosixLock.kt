@@ -3,6 +3,7 @@
 package com.ditchoom.file
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -35,7 +36,7 @@ import platform.posix.stat
 internal fun posixLock(
     path: FilePath,
     lane: FileLane,
-): Outcome<FileLock> {
+): Outcome<FileLock, Failure> {
     val resolved = realpath(path.text, null) ?: return Outcome.failed(failureOf(errno, path))
     val real = resolved.toKString()
     free(resolved)

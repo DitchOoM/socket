@@ -44,7 +44,7 @@ runs the protocol itself. See [QUIC](./quic/intro) and [Apple platforms](./platf
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
-val response: Outcome<String> =
+val response: Outcome<String, Failure> =
     connectTcp(Dial("example.com", 443), tls = tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })

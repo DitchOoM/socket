@@ -4,6 +4,7 @@ import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpKind
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.kind
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformCode
@@ -42,7 +43,7 @@ internal class MulticastNioDatagramChannel(
 
     override val capabilities: DatagramCapabilities = base.capabilities.withMulticast()
 
-    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit> {
+    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit, Failure> {
         if (!channel.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(MulticastOperation.JoinGroup))
         if (membership.group.ip.kind != IpKind.Multicast) return Outcome.failed(MulticastRefused.Membership.NotAGroup(membership))
         val group = membership.group.toInetAddress()
@@ -54,7 +55,7 @@ internal class MulticastNioDatagramChannel(
         membership: MulticastMembership,
         group: InetAddress,
         nif: NetworkInterface,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val key = MembershipPair(group, nif.index)
         // The JDK answers a second join with the first one's key, where a system says that the socket is a member.
         if (memberships[key]?.isValid == true) return Outcome.failed(MulticastRefused.Membership.AlreadyJoined(membership))
@@ -77,7 +78,7 @@ internal class MulticastNioDatagramChannel(
         }
     }
 
-    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit> {
+    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit, Failure> {
         if (!channel.isOpen) return Outcome.failed(MulticastRefused.ChannelClosed(MulticastOperation.LeaveGroup))
         if (membership.group.ip.kind != IpKind.Multicast) return Outcome.failed(MulticastRefused.Membership.NotAGroup(membership))
         val group = membership.group.toInetAddress()
@@ -88,22 +89,22 @@ internal class MulticastNioDatagramChannel(
         membership: MulticastMembership,
         group: InetAddress,
         nif: NetworkInterface,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         val joined =
             memberships.remove(MembershipPair(group, nif.index)) ?: return Outcome.failed(MulticastRefused.Membership.NotJoined(membership))
         joined.drop()
         return Outcome.Ok
     }
 
-    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit> =
+    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit, Failure> =
         setOption(StandardSocketOptions.IP_MULTICAST_TTL, hops.value, MulticastOperation.SetHopLimit)
 
-    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit> =
+    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit, Failure> =
         // NIO normalizes IP_MULTICAST_LOOP so `true` means loopback ENABLED (the raw setsockopt sense is
         // inverted; the JDK hides that). Enabled is the kernel default and what same-host tests need.
         setOption(StandardSocketOptions.IP_MULTICAST_LOOP, loopback == MulticastLoopback.Delivered, MulticastOperation.SetLoopback)
 
-    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit> {
+    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit, Failure> {
         // Default resolves to a concrete multicast-capable interface (NIO's IP_MULTICAST_IF has no "any").
         return resolveInterface(networkInterface, group = null).fold(
             { setOption(StandardSocketOptions.IP_MULTICAST_IF, it, MulticastOperation.SetOutboundInterface) },
@@ -115,7 +116,7 @@ internal class MulticastNioDatagramChannel(
         option: SocketOption<T>,
         value: T,
         operation: MulticastOperation,
-    ): Outcome<Unit> =
+    ): Outcome<Unit, Failure> =
         try {
             channel.setOption(option, value)
             Outcome.Ok
@@ -132,7 +133,7 @@ internal class MulticastNioDatagramChannel(
     private fun resolveInterface(
         iface: MulticastInterface,
         group: InetAddress?,
-    ): Outcome<NetworkInterface> {
+    ): Outcome<NetworkInterface, Failure> {
         val found =
             try {
                 when (iface) {

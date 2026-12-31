@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.file.path.FilePath
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -15,7 +16,7 @@ import com.ditchoom.quic.trace.TrafficSecretsLog
 internal fun keyLogDirectory(): EnvironmentSetting = environmentSetting("quic.keylog.dir", "QUIC_KEYLOG_DIR")
 
 /** The file [name] in the directory this setting names. */
-private fun EnvironmentSetting.Value.file(name: String): Outcome<FilePath> =
+private fun EnvironmentSetting.Value.file(name: String): Outcome<FilePath, Failure> =
     FilePath.of(text).orReturn { return Outcome.failed(it) }.resolve(name)
 
 /**

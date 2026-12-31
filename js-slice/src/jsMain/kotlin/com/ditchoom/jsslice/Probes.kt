@@ -5,6 +5,7 @@ package com.ditchoom.jsslice
 
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
@@ -19,7 +20,7 @@ import kotlin.time.Duration
 
 @JsExport fun libraryValueClass(p: Port): Int = 0
 
-@JsExport fun outcomeReturn(): Outcome<String> = Outcome.ok("x")
+@JsExport fun outcomeReturn(): Outcome<String, Failure> = Outcome.ok("x")
 
 @JsExport fun longParam(n: Long): Long = n + 1
 

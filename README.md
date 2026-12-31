@@ -180,7 +180,7 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 // Connect, write, read; the socket closes when the block ends: on return, throw or cancel.
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
 val tlsConfig = TlsConfig.Default
-val response: Outcome<String> =
+val response: Outcome<String, Failure> =
     connectTcp(Dial("example.com", 443), tls = tlsConfig) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })

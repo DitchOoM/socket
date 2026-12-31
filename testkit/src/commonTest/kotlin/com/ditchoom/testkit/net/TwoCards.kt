@@ -165,14 +165,14 @@ internal object TwoCards {
     private suspend fun connected(config: TransportConfig): TcpConnection = dial(config).fold({ it }, { error("not connected: $it") })
 
     private fun notServed(
-        dialled: com.ditchoom.outcome.Outcome<TcpConnection>,
+        dialled: com.ditchoom.outcome.Outcome<TcpConnection, Failure>,
         because: String,
     ) {
         val failure = dialled.fold({ error("connected, though $because") }, { it })
         if (failure is NotOpened) assertIsNot<TransportFailure.Connect.NoAllowedNetwork>(failure.why, "$because, not $failure")
     }
 
-    private fun whyNot(dialled: com.ditchoom.outcome.Outcome<TcpConnection>): NetworkRefusal {
+    private fun whyNot(dialled: com.ditchoom.outcome.Outcome<TcpConnection, Failure>): NetworkRefusal {
         val failure: Failure = dialled.fold({ error("connected") }, { it })
         return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
     }

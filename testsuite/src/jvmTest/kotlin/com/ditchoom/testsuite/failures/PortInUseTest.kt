@@ -48,7 +48,7 @@ class PortInUseTest {
 
     private fun refusal(
         who: String,
-        answer: Outcome<Unit>,
+        answer: Outcome<Unit, Failure>,
     ): Failure = answer.fold({ fail("$who got a port that is held") }, { it })
 
     private fun inUse(

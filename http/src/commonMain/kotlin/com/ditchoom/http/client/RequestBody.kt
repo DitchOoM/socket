@@ -62,7 +62,7 @@ public interface RequestBody : SendStream {
      * caller's again then). A field a trailer may not carry is [FieldNotAllowed]. HTTP/1.1 carries trailers only after content whose size was
      * not declared: with a known size this is [Unsupported], and the content is still to be ended with [closeWrite].
      */
-    public suspend fun closeWrite(trailers: Fields): Outcome<Unit>
+    public suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure>
 
     /**
      * Ends the call because the source of the content failed for [why] (a file that cannot be read, a stream that broke): the call's result is
@@ -87,7 +87,7 @@ internal class Outflow(
     private val on = AtomicReference<Placement>(NotPlaced)
     private val lease = AtomicReference(0L)
     private val trailers = AtomicReference<Fields>(Fields.Empty)
-    private val trailersTaken = CompletableDeferred<Outcome<Unit>>()
+    private val trailersTaken = CompletableDeferred<Outcome<Unit, Failure>>()
 
     /** What a connection answered to an offer. */
     sealed interface LastOffer {
@@ -204,7 +204,7 @@ internal class Outflow(
 
     override fun letGo(lent: ReadBuffer) = on.load().letGo(lent)
 
-    suspend fun closeWrite(fields: Fields): Outcome<Unit> {
+    suspend fun closeWrite(fields: Fields): Outcome<Unit, Failure> {
         for (i in 0 until fields.size) {
             val name = fields.name(i)
             if (name.text.startsWith(':') || FieldRules.isConnectionSpecificName(name)) return Outcome.failed(FieldNotAllowed(name))
@@ -228,9 +228,9 @@ internal class Outflow(
             override val writePolicy: Deadline get() = Deadline.UntilClosed
             override val scopedSends: ScopedSends get() = pipe.sends
 
-            override suspend fun closeWrite(): Outcome<Unit> = pipe.closeWrite()
+            override suspend fun closeWrite(): Outcome<Unit, Failure> = pipe.closeWrite()
 
-            override suspend fun closeWrite(trailers: Fields): Outcome<Unit> = this@Outflow.closeWrite(trailers)
+            override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = this@Outflow.closeWrite(trailers)
 
             override fun fail(why: Failure): Nothing {
                 givenUp.store(Wrote.Failed(why))

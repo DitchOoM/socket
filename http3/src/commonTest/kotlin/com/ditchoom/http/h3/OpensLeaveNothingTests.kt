@@ -34,6 +34,7 @@ import com.ditchoom.io.StreamOpen
 import com.ditchoom.io.testkit.OpenCase
 import com.ditchoom.io.testkit.cancelledAtEveryStep
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.InternalQuicApi
@@ -208,10 +209,10 @@ class OpensLeaveNothingTests {
             val steps =
                 cancelledAtEveryStep { on ->
                     val world = World(this, on, PassesOn)
-                    object : OpenCase<Outcome<Http3Connection>> {
+                    object : OpenCase<Outcome<Http3Connection, Failure>> {
                         override suspend fun open() = world.owner.connectHttp3(world, ORIGIN, config = world.config)
 
-                        override suspend fun close(opened: Outcome<Http3Connection>) = opened.fold({ it.close().let { } }, { })
+                        override suspend fun close(opened: Outcome<Http3Connection, Failure>) = opened.fold({ it.close().let { } }, { })
 
                         override fun leftOpen() = world.connectionsLeftOpen()
 
@@ -281,10 +282,10 @@ class OpensLeaveNothingTests {
             val world = World(this, on, interceptor)
             val http3 = world.http3()
             world.answers()
-            object : OpenCase<Outcome<Http3WebTransportSession>> {
+            object : OpenCase<Outcome<Http3WebTransportSession, Failure>> {
                 override suspend fun open() = http3.connectWebTransport(WebTransportRequest(Authority("h.test"), "/a"))
 
-                override suspend fun close(opened: Outcome<Http3WebTransportSession>) {
+                override suspend fun close(opened: Outcome<Http3WebTransportSession, Failure>) {
                     opened.fold({ it.close().let { } }, { })
                 }
 

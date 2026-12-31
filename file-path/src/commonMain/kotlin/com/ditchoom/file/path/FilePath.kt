@@ -47,7 +47,7 @@ public value class FilePath private constructor(
      * The path of [child] inside this one: one segment or several, relative. A child that starts at the root, or climbs out
      * with `..`, is refused: a join never escapes its directory.
      */
-    public fun resolve(child: String): Outcome<FilePath> {
+    public fun resolve(child: String): Outcome<FilePath, Failure> {
         if (child.startsWith(SEPARATOR)) return Outcome.failed(InvalidPath(PathProblem.EscapesDirectory))
         if (child.split(SEPARATOR).any { it == ".." }) return Outcome.failed(InvalidPath(PathProblem.EscapesDirectory))
         return of(if (text.endsWith(SEPARATOR)) text + child else "$text$SEPARATOR$child")
@@ -65,7 +65,7 @@ public value class FilePath private constructor(
          * [text] as a path, or why it is not one: empty, holding a NUL (no platform's path can), or text that is not
          * Unicode (a lone surrogate, which no UTF-8 file name carries and a `?` would silently stand in for).
          */
-        public fun of(text: String): Outcome<FilePath> {
+        public fun of(text: String): Outcome<FilePath, Failure> {
             if (text.isEmpty()) return Outcome.failed(InvalidPath(PathProblem.Empty))
             var i = 0
             while (i < text.length) {

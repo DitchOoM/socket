@@ -64,6 +64,7 @@ import com.ditchoom.io.datagram.DatagramDrop
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.receiveEach
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -94,7 +95,7 @@ internal fun interface UdpTargetOpener {
         scope: ConnectionScope,
         target: Dial.HostPort,
         config: TransportConfig,
-    ): Outcome<OnePeerDatagramChannel>
+    ): Outcome<OnePeerDatagramChannel, Failure>
 
     companion object {
         /** [openUdp]. The channel drops a packet over [LONGEST_FROM_TARGET], a jumbo frame's: no datagram of the connection carries it. */

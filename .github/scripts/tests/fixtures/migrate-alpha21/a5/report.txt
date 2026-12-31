@@ -1,0 +1,1 @@
+src/A.kt:6: by hand: transport: ClientTls.Plaintext was written out; this call sent clear text without saying so. Is that what you want?

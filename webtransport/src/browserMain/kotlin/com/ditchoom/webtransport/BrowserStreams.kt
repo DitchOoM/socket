@@ -77,7 +77,7 @@ internal class BrowserSendStream(
     private suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): Outcome<Unit> {
+    ): Outcome<Unit, Failure> {
         when (val now = state) {
             is SendState.Over -> return Outcome.failed(now.end)
             SendState.Closing -> return Outcome.failed(End.WeFinished)
@@ -105,9 +105,9 @@ internal class BrowserSendStream(
             is SendState.Over -> if (now.end === End.WeFinished) FinishAsked.Yes else FinishAsked.No
         }
 
-    override suspend fun closeWrite(): Outcome<Unit> = finishes.counted { closeInOrder() }
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = finishes.counted { closeInOrder() }
 
-    private suspend fun closeInOrder(): Outcome<Unit> {
+    private suspend fun closeInOrder(): Outcome<Unit, Failure> {
         if (state === SendState.Open) state = SendState.Finishing
         // What is queued leaves before our direction ends, as every stream's closeWrite does. A call that is cancelled leaves
         // the direction finishing: the block's end goes on with it.
@@ -120,7 +120,7 @@ internal class BrowserSendStream(
     }
 
     /** Ends our direction, after every write before it. */
-    private suspend fun finished(): Outcome<Unit> {
+    private suspend fun finished(): Outcome<Unit, Failure> {
         when (val now = state) {
             is SendState.Over -> return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
             SendState.Closing -> return Outcome.Ok

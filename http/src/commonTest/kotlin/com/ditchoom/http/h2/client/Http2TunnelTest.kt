@@ -64,9 +64,9 @@ class Http2TunnelTest {
     private val example = Origin.Https("example.test")
     private val chat = ExtendedConnect(ProtocolName.WebSocket, Scheme.Https, Authority("example.test"), RequestTarget("/chat"))
 
-    private fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
+    private fun <T> Outcome<T, Failure>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
 
-    private fun <T> Outcome<T>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
+    private fun <T> Outcome<T, Failure>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
 
     // [hello]: the server's SETTINGS, sent at once, or left to the test (a tunnel asked for before they were read).
     private suspend fun TestScope.connected(

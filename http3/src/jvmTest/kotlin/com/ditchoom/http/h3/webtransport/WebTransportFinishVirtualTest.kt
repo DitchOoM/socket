@@ -17,6 +17,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.Http3Alpn
+import com.ditchoom.http.h3.PROTOCOL_WAIT
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -38,6 +39,8 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.public
@@ -69,6 +72,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.quic.quiche.core.edge.End as PairEnd
@@ -108,6 +112,7 @@ class WebTransportFinishVirtualTest {
     /** What the reader of the one stream heard. */
     private class Heard {
         var bytes = 0L
+        var finished = 0
         val end = CompletableDeferred<Failure>()
         val sessionEnd = CompletableDeferred<End>()
     }
@@ -117,6 +122,7 @@ class WebTransportFinishVirtualTest {
         val pair: VirtualPair,
         val scope: CoroutineScope,
         val h3: Http3Connection,
+        val quic: QuicConnection,
         val config: TransportConfig,
         val heard: Heard,
     )
@@ -183,7 +189,7 @@ class WebTransportFinishVirtualTest {
             }
         try {
             pair.runUntil(within = 30.seconds) { made.isCompleted }
-            Both(pair, this, made.await(), config, heard).client()
+            Both(pair, this, made.await(), quic, config, heard).client()
         } finally {
             clientRun.cancel()
             serving.cancel()
@@ -285,6 +291,74 @@ class WebTransportFinishVirtualTest {
                 assertIs<End.PeerClosed>(heard.sessionEnd.await())
             }
         }
+    }
+
+    /**
+     * A peer that does not wait for our acknowledgement, as a browser may: streams with their finish and then the session's close, together. The server
+     * can read the CONNECT stream before it has looked at what those streams are, and they are still the app's.
+     */
+    @Test
+    fun streamsThatCameTogetherWithThePeersCloseAreTheApps() {
+        for (streams in listOf(1, 3, 20)) {
+            run(served = { heard ->
+                acceptUniEach { arrival ->
+                    val end = (arrival as Arrival.Confirmed).stream.readEach { heard.bytes += remaining.also { skip() } }
+                    if (end === End.PeerFinished) heard.finished++
+                }
+                heard.sessionEnd.complete(awaitEnd())
+            }) {
+                val ended =
+                    scope.launch {
+                        session {
+                            val id = (this as Http3WebTransportSession).core.id
+                            repeat(streams) {
+                                val stream = assertIs<StreamOpen.Opened<QuicSendStream>>(quic.openUni()).stream
+                                stream
+                                    .write {
+                                        (uniHeader(id.id) + List(8) { 7 }).forEach { writeByte(it.toByte()) }
+                                    }.fold({ }, { error("$it") })
+                                stream.closeWrite().fold({ }, { error("$it") })
+                            }
+                            // The peer's close at once: [WebTransportSession.close] would wait until the streams are acknowledged.
+                            core.settle(SessionOver.weClosed(42u, "done")).let { }
+                        }
+                    }
+                pair.runUntil(within = 30.seconds) { ended.isCompleted && heard.sessionEnd.isCompleted }
+                assertEquals(streams, heard.finished, "of $streams streams")
+                assertEquals(8L * streams, heard.bytes, "of $streams streams")
+                assertClosedWith42()
+            }
+        }
+    }
+
+    /** A stream of a session that is not there yet is held, and does not hold back the end of this one. */
+    @Test
+    fun aStreamHeldForAnotherSessionDoesNotDelayTheEnd() = theCloseIsHeardWithin(1.seconds, behind = uniHeader(4))
+
+    /** A stream that stops inside its header may still be the session's: the end waits for it as long as for any stream's first bytes, no longer. */
+    @Test
+    fun aStreamThatStopsInsideItsHeaderDelaysTheEndByItsHeadWaitAtMost() =
+        theCloseIsHeardWithin(PROTOCOL_WAIT + 1.seconds, behind = uniHeader(0).take(1))
+
+    /** The peer's close is heard [within], with a stream before it of which only [behind] came. */
+    private fun theCloseIsHeardWithin(
+        within: Duration,
+        behind: List<Int>,
+    ) = run(served = { it.sessionEnd.complete(awaitEnd()).let { } }) {
+        val closed = CompletableDeferred<Unit>()
+        val ended =
+            scope.launch {
+                session {
+                    val stream = assertIs<StreamOpen.Opened<QuicSendStream>>(quic.openUni()).stream
+                    stream.write { behind.forEach { writeByte(it.toByte()) } }.fold({ }, { error("$it") })
+                    (this as Http3WebTransportSession).core.settle(SessionOver.weClosed(42u, "done")).let { }
+                    closed.complete(Unit)
+                }
+            }
+        pair.runUntil(within = 30.seconds) { closed.isCompleted }
+        pair.runUntil(within = within) { heard.sessionEnd.isCompleted }
+        assertClosedWith42()
+        pair.runUntil(within = 30.seconds) { ended.isCompleted }
     }
 
     /** What the peer finished before its close is the app's to read, also when it reads only long after the session ended. */

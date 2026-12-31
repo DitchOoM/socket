@@ -7,6 +7,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.io.testkit.edge.HostSystem
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
@@ -97,7 +98,7 @@ private fun FakeNetwork.dialAll(
     val dialled = Array(clients) { Dialled.Waiting }
     repeat(clients) { n ->
         test.backgroundScope.launch {
-            val came: Outcome<TcpConnection> = connect(Dial("server.test", 7000))
+            val came: Outcome<TcpConnection, Failure> = connect(Dial("server.test", 7000))
             dialled[n] = Dialled.of(came)
         }
     }

@@ -14,6 +14,7 @@ import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpOrigin
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.json.JsonBody
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
@@ -43,7 +44,7 @@ private class UserApiImpl(
 
   private val encoder2: BodyEncoder<NewUser> = JsonBody.encoder(json, serializer<NewUser>())
 
-  override suspend fun user(id: Long): Outcome<User> = http.call(route0_user) {
+  override suspend fun user(id: Long): Outcome<User, Failure> = http.call(route0_user) {
     path("/users/")
     segment(id)
   }.read(decoder0)
@@ -54,7 +55,7 @@ private class UserApiImpl(
     order: Order,
     page: Int?,
     trace: String,
-  ): Outcome<List<User>> = http.call(route1_search) {
+  ): Outcome<List<User>, Failure> = http.call(route1_search) {
     path("/users")
     query("q", text)
     for (element in tags) query("tags", element)
@@ -63,23 +64,23 @@ private class UserApiImpl(
     header(FieldName("x-trace"), trace)
   }.read(decoder1)
 
-  override suspend fun create(user: NewUser): Outcome<User> = http.call(route2_create) {
+  override suspend fun create(user: NewUser): Outcome<User, Failure> = http.call(route2_create) {
     path("/users")
     body(encoder2, user)
   }.read(decoder0)
 
-  override suspend fun upload(path: String, content: ReadBuffer): Outcome<Unit> = http.call(route3_upload) {
+  override suspend fun upload(path: String, content: ReadBuffer): Outcome<Unit, Failure> = http.call(route3_upload) {
     path("/files/")
     rawPath(path)
     body(Bodies.OctetStream, content)
   }.read(Bodies.Discard)
 
-  override suspend fun props(name: String): Outcome<String> = http.call(route4_props) {
+  override suspend fun props(name: String): Outcome<String, Failure> = http.call(route4_props) {
     path("/dav/")
     segment(name)
   }.read(Bodies.Text)
 
-  override suspend fun delete(id: Long, key: String): Outcome<Unit> = http.call(route5_delete) {
+  override suspend fun delete(id: Long, key: String): Outcome<Unit, Failure> = http.call(route5_delete) {
     path("/users/")
     segment(id)
     header(FieldName("idempotency-key"), key)

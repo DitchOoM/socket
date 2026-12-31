@@ -8,6 +8,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.testkit.contract.MessageShape
 import com.ditchoom.io.testkit.contract.writeMessage
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.testkit.contract.TcpPair
 import com.ditchoom.transport.isNodeJs
@@ -77,7 +78,7 @@ class NodePassedBoundTests {
             }
         }
 
-    private fun Outcome<Unit>.orFail(what: String) = fold({ }, { throw AssertionError("$what failed: $it") })
+    private fun Outcome<Unit, Failure>.orFail(what: String) = fold({ }, { throw AssertionError("$what failed: $it") })
 
     /** The letters this end reads with how many of each came, once the peer's clean end came after them. */
     private suspend fun TcpConnection.heardToTheEnd(): List<Pair<Char, Long>> {

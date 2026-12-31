@@ -53,6 +53,7 @@ import com.ditchoom.io.retainAll
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicConnectionEnd
@@ -119,7 +120,7 @@ class Http3ConnectionTests {
             ),
         )
 
-    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer, Failure> {
         val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
@@ -156,7 +157,7 @@ class Http3ConnectionTests {
 
     /** A [OwnedStream] that records everything written, replays a scripted read sequence, then [endsWith]. */
     private class RecordingByteStream(
-        readScript: List<Outcome<ReadBuffer>> = emptyList(),
+        readScript: List<Outcome<ReadBuffer, Failure>> = emptyList(),
         private val endsWith: StreamEnding = StreamEnding.PeerFin,
     ) : OwnedStream,
         PeerSees {
@@ -180,7 +181,7 @@ class Http3ConnectionTests {
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.removeFirstOrNull() ?: endsWith.read()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = reads.removeFirstOrNull() ?: endsWith.read()
 
         override suspend fun writeAvailable(
             buffer: ReadBuffer,
@@ -1082,7 +1083,7 @@ class Http3ConnectionTests {
         override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer, Failure> = Outcome.failed(End.PeerFinished)
 
         override suspend fun writeAvailable(
             buffer: ReadBuffer,

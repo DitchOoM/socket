@@ -31,6 +31,7 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -229,7 +230,7 @@ internal class OpensDoors(
         scope: ConnectionScope,
         at: BindTo,
         config: TransportConfig,
-    ): Outcome<AnyPeerDatagramChannel> {
+    ): Outcome<AnyPeerDatagramChannel, Failure> {
         asked += at
         return Outcome.ok(doors.removeFirst())
     }

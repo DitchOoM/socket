@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReadSeam
@@ -34,13 +35,13 @@ internal abstract class SeamSendStream :
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-    ): Outcome<Unit> = throw UnsupportedOperationException()
+    ): Outcome<Unit, Failure> = throw UnsupportedOperationException()
 
-    override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
+    override suspend fun awaitRoom(policy: Deadline): Outcome<Unit, Failure> = throw UnsupportedOperationException()
 
-    override suspend fun closeWrite(): Outcome<Unit> = throw UnsupportedOperationException()
+    override suspend fun closeWrite(): Outcome<Unit, Failure> = throw UnsupportedOperationException()
 
-    override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
+    override fun tryFinish(): Outcome<Unit, Failure> = throw UnsupportedOperationException()
 
     override fun reprioritize(priority: StreamPriority) = Unit
 

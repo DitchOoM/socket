@@ -167,9 +167,9 @@ class OneBoundBehindWhatIsOwedTests {
         return rig
     }
 
-    private fun Outcome<Unit>.ok() = fold({ }, { error("$it") })
+    private fun Outcome<Unit, Failure>.ok() = fold({ }, { error("$it") })
 
-    private fun Outcome<Unit>.passed(): DeadlinePassed = assertIs<DeadlinePassed>(fold({ error("it went") }, { it }))
+    private fun Outcome<Unit, Failure>.passed(): DeadlinePassed = assertIs<DeadlinePassed>(fold({ error("it went") }, { it }))
 
     private fun buffer(): PlatformBuffer =
         BufferFactory.managed().allocate(4.bytes).also {
