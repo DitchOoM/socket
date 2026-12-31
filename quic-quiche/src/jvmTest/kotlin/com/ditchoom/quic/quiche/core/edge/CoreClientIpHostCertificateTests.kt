@@ -18,6 +18,9 @@ import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TrustedRoots
 import kotlinx.coroutines.awaitCancellation
@@ -90,7 +93,7 @@ class CoreClientIpHostCertificateTests {
         serverName: Host,
     ) = recordedBlocking {
         withIdentityServer(identity, bindIpv6 = false) { port, options ->
-            // BoringSSL's own name check fails the handshake: the client ends it with the bad_certificate alert.
+            // BoringSSL's own name check fails the handshake, and says so.
             val end =
                 assertFailsWith<QuicCloseException> {
                     connectCore(
@@ -102,9 +105,10 @@ class CoreClientIpHostCertificateTests {
                         loops = realClock.loops,
                     )
                 }.end
+            val chain = assertIs<TrustFailure.Chain>(assertIs<QuicConnectionEnd.Refused.Certificate.Theirs>(end).refusal)
             assertEquals(
-                QuicConnectionEnd.Closed.ByUs.App(QuicError.CryptoError(BAD_CERTIFICATE)),
-                end,
+                ChainFault.NameMismatch,
+                assertIs<PeerCertificateRejection.ChainNotVerified>(chain.rejection).verdict.fault,
                 "$serverName does not match the $identity certificate",
             )
         }
@@ -141,10 +145,5 @@ class CoreClientIpHostCertificateTests {
             CoreClientIpHostCertificateTests::class.java.classLoader.getResource("certs/$name")
                 ?: error("missing test resource certs/$name")
         return java.io.File(url.toURI())
-    }
-
-    private companion object {
-        /** TLS `bad_certificate` (RFC 8446 section 6.2). */
-        const val BAD_CERTIFICATE = 42
     }
 }
