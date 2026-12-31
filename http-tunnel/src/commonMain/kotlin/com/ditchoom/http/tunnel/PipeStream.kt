@@ -13,8 +13,8 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.io.startOwed
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -45,7 +45,7 @@ internal open class PipeStream(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = pipe.sends
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = pipe.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = pipe.closeWrite()
 
     override suspend fun close() {
         orAborted { pipe.closeWrite().fold({ }, { }) }

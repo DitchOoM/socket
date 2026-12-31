@@ -15,7 +15,6 @@ import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.loop.Published
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
@@ -270,7 +269,7 @@ internal class CoreConnection(
      * As [established], with the end of a connection whose handshake never completed as a value: the success once the handshake
      * completed, whatever ended the connection since.
      */
-    suspend fun confirmedOutcome(): Outcome<Unit, Failure> {
+    suspend fun confirmedOutcome(): Outcome<Unit, End> {
         state.first { it !is ConnectionPhase.Handshaking }
         return when (val end = edge.end()) {
             is EdgeEnd.Open -> Outcome.Ok

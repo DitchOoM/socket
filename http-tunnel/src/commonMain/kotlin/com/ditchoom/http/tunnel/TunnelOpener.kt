@@ -10,6 +10,8 @@ import com.ditchoom.io.BidiStream
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
@@ -154,6 +156,9 @@ public sealed interface TunnelRefusal {
 @ExperimentalIoApi
 @OptIn(InternalIoApi::class)
 public interface TunnelStream : BidiStream {
+    /** Ends our direction as described above. Its failures are those of a write: the tunnel or the connection ended first, or the wait passed. */
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed>
+
     /** Ends the tunnel in order: [closeWrite], then the connection (HTTP/1.1) or the stream (HTTP/2) goes once the peer ends too. */
     public suspend fun close()
 

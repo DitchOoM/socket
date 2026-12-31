@@ -1,4 +1,4 @@
-public final class com/ditchoom/outcome/Busy : com/ditchoom/outcome/Failure {
+public final class com/ditchoom/outcome/Busy : com/ditchoom/outcome/SendFailed, com/ditchoom/outcome/TrySendFailed {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getWhat-B1HowhM ()I
@@ -28,6 +28,9 @@ public final class com/ditchoom/outcome/BusyKind$Companion {
 	public final fun getStreams-B1HowhM ()I
 }
 
+public abstract interface class com/ditchoom/outcome/CloseWriteFailed : com/ditchoom/outcome/Failure {
+}
+
 public abstract interface class com/ditchoom/outcome/CodeBase {
 }
 
@@ -54,7 +57,7 @@ public final class com/ditchoom/outcome/CodesKt {
 	public static final fun describe (Lcom/ditchoom/outcome/EndCode;)Ljava/lang/String;
 }
 
-public final class com/ditchoom/outcome/DeadlinePassed : com/ditchoom/outcome/Failure {
+public final class com/ditchoom/outcome/DeadlinePassed : com/ditchoom/outcome/TransferFailed {
 	public fun <init> (J)V
 	public final fun getBytesTaken ()J
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
@@ -111,7 +114,7 @@ public final class com/ditchoom/outcome/Delivery$Undelivered$SentNoAck : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/End : com/ditchoom/outcome/Failure {
+public abstract interface class com/ditchoom/outcome/End : com/ditchoom/outcome/ReadAllFailed, com/ditchoom/outcome/ReadEachStopped, com/ditchoom/outcome/TransferFailed, com/ditchoom/outcome/TrySendFailed {
 }
 
 public abstract interface class com/ditchoom/outcome/End$Broke : com/ditchoom/outcome/End {
@@ -437,10 +440,24 @@ public final class com/ditchoom/outcome/FrameKind$Companion {
 	public final fun getNone-Sj986dQ ()I
 }
 
+public final class com/ditchoom/outcome/HalfCloseNotOnTheWire : com/ditchoom/outcome/CloseWriteFailed {
+	public static final field INSTANCE Lcom/ditchoom/outcome/HalfCloseNotOnTheWire;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface annotation class com/ditchoom/outcome/Handle : java/lang/annotation/Annotation {
 }
 
 public abstract interface annotation class com/ditchoom/outcome/InternalOutcomeApi : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/outcome/LengthMismatch : com/ditchoom/outcome/SendFailed {
+	public fun <init> (JJ)V
+	public final fun getDeclared ()J
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getSent ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/Limit {
@@ -466,7 +483,7 @@ public final class com/ditchoom/outcome/Limit$Companion {
 	public final fun getQueuedSendBytes-455H-uU ()I
 }
 
-public final class com/ditchoom/outcome/LimitExceeded : com/ditchoom/outcome/Failure {
+public final class com/ditchoom/outcome/LimitExceeded : com/ditchoom/outcome/ReadAtLeastFailed {
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAllowed ()J
 	public final fun getAsked ()J
@@ -522,7 +539,20 @@ public final class com/ditchoom/outcome/LossKind$Companion {
 	public final fun getStatelessReset-0OPBoro ()I
 }
 
-public final class com/ditchoom/outcome/NotEncoded : com/ditchoom/outcome/Failure {
+public abstract interface class com/ditchoom/outcome/MessageNotRead : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/MessageNotSent : com/ditchoom/outcome/Failure {
+}
+
+public final class com/ditchoom/outcome/NotDecoded : com/ditchoom/outcome/ReadEachStopped, com/ditchoom/outcome/ReadFailed {
+	public fun <init> (Ljava/lang/Exception;)V
+	public final fun getCause ()Ljava/lang/Exception;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/NotEncoded : com/ditchoom/outcome/WriteFailed {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
@@ -587,6 +617,12 @@ public final class com/ditchoom/outcome/OutcomeKt {
 	public static final fun orReturn-hjJ88XU (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/outcome/PartAlreadyRead : com/ditchoom/outcome/MessageNotRead, com/ditchoom/outcome/ReadAllFailed {
+	public static final field INSTANCE Lcom/ditchoom/outcome/PartAlreadyRead;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/outcome/PeerReason {
 	public static final field Companion Lcom/ditchoom/outcome/PeerReason$Companion;
 	public static final field MAX_CHARS I
@@ -628,6 +664,18 @@ public final class com/ditchoom/outcome/RawCode$Companion {
 	public final fun recorded (JLcom/ditchoom/outcome/FailureKind;)Lcom/ditchoom/outcome/RawCode;
 }
 
+public abstract interface class com/ditchoom/outcome/ReadAllFailed : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/ReadAtLeastFailed : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/ReadEachStopped : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/ReadFailed : com/ditchoom/outcome/Failure {
+}
+
 public abstract interface class com/ditchoom/outcome/RefusedDial : com/ditchoom/outcome/Failure {
 }
 
@@ -662,6 +710,9 @@ public final class com/ditchoom/outcome/Retry$WhenNetworkChanges : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/outcome/SendFailed : com/ditchoom/outcome/WriteFailed {
+}
+
 public final class com/ditchoom/outcome/SpecRef {
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/outcome/SpecRef;
 	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
@@ -676,12 +727,18 @@ public final class com/ditchoom/outcome/SpecRef {
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/Failure {
+public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/MessageNotSent, com/ditchoom/outcome/SendFailed, com/ditchoom/outcome/TrySendFailed {
 	public fun <init> (JJ)V
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getMax ()J
 	public final fun getSize ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/TransferFailed : com/ditchoom/outcome/CloseWriteFailed, com/ditchoom/outcome/MessageNotRead, com/ditchoom/outcome/MessageNotSent, com/ditchoom/outcome/ReadAtLeastFailed, com/ditchoom/outcome/ReadFailed, com/ditchoom/outcome/SendFailed {
+}
+
+public abstract interface class com/ditchoom/outcome/TrySendFailed : com/ditchoom/outcome/Failure {
 }
 
 public final class com/ditchoom/outcome/UserAction {
@@ -737,5 +794,8 @@ public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/out
 public final class com/ditchoom/outcome/WireCode$DefaultImpls {
 	public static fun getKind (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getWritten (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/outcome/CodeBase;
+}
+
+public abstract interface class com/ditchoom/outcome/WriteFailed : com/ditchoom/outcome/Failure {
 }
 

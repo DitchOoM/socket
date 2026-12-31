@@ -15,8 +15,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.StagedPieces
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.BytesWritten
@@ -290,7 +290,7 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     override fun toString() = "${this::class.simpleName}(close=${closeState.get()}, open=$isOpen, tls=${tlsHandler != null})"
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
-    final override suspend fun closeWrite(): Outcome<Unit, Failure> =
+    final override suspend fun closeWrite(): Outcome<Unit, TransferFailed> =
         endingOurDirection(writesLeft = { endPlainWrites() }) {
             offTheAndroidMainThread {
                 if (!isOpen) throw TransportException(ClosedFault.Closed)

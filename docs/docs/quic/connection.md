@@ -187,7 +187,7 @@ A value is atomic: it is queued whole or not at all. One whose encoding needs mo
 (1 MiB) answers `TooLarge`, queues nothing and leaves the send side open. Your encoder runs once, on
 your thread, and must not suspend or block; what it throws is rethrown unchanged, with nothing queued.
 
-A message is held in one piece up to `maxFrameBytes`. One the decoder throws on answers `DecodeRejected` and is skipped. One
+A message is held in one piece up to `maxFrameBytes`. One the decoder throws on answers `NotDecoded` and is skipped. One
 over the limit (`End.Overrun`), or whose size cannot be told, ends the reads and stops the stream; a stream finished
 inside a message answers `End.Truncated`.
 

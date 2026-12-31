@@ -4398,6 +4398,41 @@ tasks
 if (!providers.gradleProperty("runMeasureTests").isPresent) {
     tasks.withType<Test>().configureEach { measureTestClasses.forEach { filter.excludeTestsMatching(it) } }
 }
+
+// --- One slice of the Kotlin/Native tests: -PnativeTestSlice=1|2|3 ---
+//
+// The iOS simulator shards of .github/workflows/build-apple.yaml run the quic-quiche tests in three parts, as the macOS and Linux ARM64 integration
+// jobs run the binary in three. Same lists, same rule (scripts/native-slices.py, which proves the three together are the whole binary): slices 1 and 2
+// run what test-slices.txt names, slice 3 everything else, so a class added later lands in slice 3. Gradle's filter takes the same `*` patterns.
+// Without the property every test runs, as before.
+providers.gradleProperty("nativeTestSlice").orNull?.let { slice ->
+    val named = mutableMapOf(1 to mutableListOf<String>(), 2 to mutableListOf<String>())
+    var current = 0
+    file("test-slices.txt")
+        .readLines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .forEach { line ->
+            val header = Regex("slice ([12])").matchEntire(line)
+            if (header != null) {
+                current = header.groupValues[1].toInt()
+            } else {
+                named.getValue(current.takeIf { it != 0 } ?: error("test-slices.txt: a pattern before the first `slice`")).add(line)
+            }
+        }
+    require(slice in listOf("1", "2", "3") && named.values.all { it.isNotEmpty() }) {
+        "-PnativeTestSlice must be 1, 2 or 3 and test-slices.txt needs patterns in slices 1 and 2; got '$slice'"
+    }
+    tasks
+        .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+        .matching { !it.name.endsWith("MeasureTest") && it.name != "macosArm64AllocationGateTest" }
+        .configureEach {
+            when (slice) {
+                "3" -> (named.getValue(1) + named.getValue(2)).forEach { filter.excludeTestsMatching(it) }
+                else -> named.getValue(slice.toInt()).forEach { filter.includeTestsMatching(it) }
+            }
+        }
+}
 tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
     doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
 }

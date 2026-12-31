@@ -26,6 +26,7 @@ import com.ditchoom.io.testkit.message.memoryMessagePair
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
@@ -119,7 +120,7 @@ class OneBoundBehindWhatIsOwedTests {
             clock.within(deadline, { throw Late() }) { one.taken.await() }
         }
 
-        override fun failure(thrown: Throwable): Failure = if (thrown is Late) DeadlinePassed(0) else throw thrown
+        override fun failure(thrown: Throwable): TransferFailed = if (thrown is Late) DeadlinePassed(0) else throw thrown
 
         private class Late : Exception()
     }

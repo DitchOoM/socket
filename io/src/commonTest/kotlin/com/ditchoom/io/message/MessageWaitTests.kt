@@ -21,13 +21,13 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.PartAlreadyRead
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.testkit.wait.handClock
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PartAlreadyRead
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos

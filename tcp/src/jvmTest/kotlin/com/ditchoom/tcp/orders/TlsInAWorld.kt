@@ -23,8 +23,8 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.tcp.CloseNotifyEnd
@@ -207,7 +207,7 @@ internal class TlsInAWorld(
 
         override val isOpen: Boolean get() = ::records.isInitialized && !closed
 
-        override suspend fun closeWrite(): Outcome<Unit, Failure> {
+        override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
             when (records.sendCloseNotify(Duration.INFINITE)) {
                 CloseNotifyEnd.Sent, CloseNotifyEnd.AlreadySent -> Unit
                 else -> error("the goodbye was cut")

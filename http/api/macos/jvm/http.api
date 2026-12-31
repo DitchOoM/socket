@@ -607,6 +607,7 @@ public final class com/ditchoom/http/client/PoolLimits$Companion {
 }
 
 public abstract interface class com/ditchoom/http/client/RequestBody : com/ditchoom/io/SendStream {
+	public abstract fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun closeWrite-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun fail (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Void;
 	public abstract fun getUpload ()Lcom/ditchoom/sansio/TransferProgress;
@@ -779,6 +780,7 @@ public final class com/ditchoom/http/h2/client/Http2Options$Companion {
 }
 
 public abstract interface class com/ditchoom/http/h2/client/Http2RequestBody : com/ditchoom/io/SendStream {
+	public abstract fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun closeWrite-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

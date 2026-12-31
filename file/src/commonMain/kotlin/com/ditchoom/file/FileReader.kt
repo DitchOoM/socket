@@ -27,6 +27,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.Outcome
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -139,7 +140,8 @@ internal class FileChunks(
                 return when (it) {
                     End.PeerFinished -> reach.endAt(at)
                     FileFailure.Closed -> End.WeClosed(EndCode.None)
-                    else -> it
+                    // The file's own failure ends the stream as a lost link: it stays the cause, and its kind is the cause's.
+                    else -> End.Lost(FileLoss.ReadFailed, LossCause.Failed(it))
                 }
             })
         val got = chunk.remaining()

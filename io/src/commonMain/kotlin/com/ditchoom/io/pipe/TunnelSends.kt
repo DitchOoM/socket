@@ -14,8 +14,8 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -63,7 +63,8 @@ class TunnelSends internal constructor(
     ): Any = if (now === NotNow) slow.sendWaiting(now, bytes, policy) else pipe.lentWrite(bytes)
 
     /** [OneByOneSends.finishing], for the pipe's finish. */
-    internal suspend fun finishing(finish: suspend () -> Outcome<Unit, Failure>): Outcome<Unit, Failure> = slow.finishing(finish)
+    internal suspend fun finishing(finish: suspend () -> Outcome<Unit, TransferFailed>): Outcome<Unit, TransferFailed> =
+        slow.finishingTransfer(finish)
 
     override fun <T> valueNow(
         value: T,

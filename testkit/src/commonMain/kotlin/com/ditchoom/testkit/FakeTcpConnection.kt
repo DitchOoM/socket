@@ -13,11 +13,13 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.transferFailed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
@@ -108,11 +110,11 @@ open class FakeTcpConnection internal constructor(
     }
 
     /** A FIN: sends fail from now on, and reads go on. A closed socket has nothing left to end. */
-    override suspend fun closeWrite(): Outcome<Unit, Failure> {
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
         if (!open) return Outcome.failed(End.WeClosed(EndCode.None))
         // As every engine's closeWrite: what is queued leaves before our direction ends.
         val owed = link.scopedSends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return Outcome.failed(owed)
+        if (owed is Failure) return Outcome.failed(transferFailed(owed))
         link.finishSends()
         return Outcome.ok(Unit)
     }

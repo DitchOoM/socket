@@ -8,7 +8,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.BadUrl
 import com.ditchoom.http.FieldNames
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.NotFollowed
 import com.ditchoom.http.ReceivedHead
@@ -31,6 +30,7 @@ import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.OriginalSize
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor

@@ -11,8 +11,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import kotlin.time.Duration
 
 /** What [Http2ServerExchange.answerStreaming] came to: the stream is the caller's now, or the exchange was answered already. */
@@ -47,7 +47,7 @@ public class ServedStream internal constructor(
     public val scopedSends: ScopedSends get() = lane.sends
 
     /** END_STREAM on the response, after everything written. */
-    public suspend fun closeWrite(): Outcome<Unit, Failure> = lane.pipe.closeWrite()
+    public suspend fun closeWrite(): Outcome<Unit, TransferFailed> = lane.pipe.closeWrite()
 
     /** RST_STREAM([code]): both directions end. Never suspends; the first end wins. */
     public fun reset(code: H2StreamCode): Unit = lane.askReset(code.code)

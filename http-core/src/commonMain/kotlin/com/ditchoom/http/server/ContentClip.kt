@@ -9,13 +9,13 @@ import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.InternalHttpApi
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.first
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.outcome.LengthMismatch
 
 /**
  * What a response does with the content its handler gives it, the same in every HTTP version (RFC 9110 sections 6.4.1, 9.3.2):

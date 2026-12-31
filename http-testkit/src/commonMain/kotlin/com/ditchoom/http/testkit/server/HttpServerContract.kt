@@ -22,7 +22,6 @@ import com.ditchoom.file.writer
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.Responded
@@ -46,6 +45,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.WireCode

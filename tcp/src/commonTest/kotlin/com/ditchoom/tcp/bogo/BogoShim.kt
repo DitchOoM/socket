@@ -9,8 +9,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.tcp.HalfCloseNotOnTheWire
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig

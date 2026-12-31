@@ -37,6 +37,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionScope
@@ -301,7 +302,7 @@ public class H2PipeStream internal constructor(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = tunnel.body.scopedSends
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = tunnel.body.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = tunnel.body.closeWrite()
 
     /** Says our finish and returns; the goodbye then runs in the opener's scope, bounded by the write policy and five seconds. */
     override suspend fun close() {

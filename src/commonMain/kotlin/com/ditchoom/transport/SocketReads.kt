@@ -26,9 +26,9 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.CloseWaits
@@ -170,7 +170,7 @@ open class SocketReads(
         if (counted is LinkTally.On) counted.told(End.Threw(cause))
     }
 
-    override fun failureOf(thrown: Throwable): Failure? {
+    override fun failureOf(thrown: Throwable): TransferFailed? {
         val failure = (thrown as? TransportException)?.asFailure(ourSide) ?: return null
         val told = hook.load()
         return if (told is OnNetwork) told.named(failure) else failure
@@ -369,7 +369,7 @@ class OnNetwork(
         }
 
     /** [failure], or the loss of the network when that is what it came of: said before, or the system's own word that the device left it. */
-    internal fun named(failure: Failure): Failure {
+    internal fun named(failure: TransferFailed): TransferFailed {
         val now = standing.load()
         if (now is Standing.Lost) return now.end
         if (failure !is End.Lost || failure.cause !== LossCause.Unnamed) return failure

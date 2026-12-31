@@ -28,7 +28,6 @@ import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.NotProcessed
@@ -73,6 +72,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode

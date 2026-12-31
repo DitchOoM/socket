@@ -31,6 +31,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.sendAfter
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.toldItsEnd
+import com.ditchoom.io.transferFailed
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -38,6 +39,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.TransferFailed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -116,10 +118,10 @@ class MemorySendStream internal constructor(
             }
         }
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> {
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
         // What is queued leaves before our direction ends, as every stream's closeWrite does.
         val owed = scopedSends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return Outcome.failed(owed)
+        if (owed is Failure) return Outcome.failed(transferFailed(owed))
         when (val ended = pipe.writerEnd) {
             is Ending.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
             Ending.Open -> {
@@ -206,7 +208,7 @@ class MemoryStream internal constructor(
     @InternalIoApi
     override val scopedReads: ScopedReads get() = receive.scopedReads
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = send.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = send.closeWrite()
 
     override fun reset(code: MemoryStreamCode) = send.reset(code)
 
@@ -327,7 +329,7 @@ class MemoryStreamHost internal constructor(
         private val connection: MemoryConnection,
         private val host: MemoryStreamHost,
     ) : Arrival.Early<S>() {
-        override suspend fun confirmed(): Outcome<S, Failure> =
+        override suspend fun confirmed(): Outcome<S, End> =
             connection.awaitHandshake().fold({ Outcome.ok(stream) }, { Outcome.failed(connection.endFor(host)) })
 
         override fun acceptReplay(safe: ReplaySafe): S = stream

@@ -12,6 +12,7 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.io
 
@@ -17,8 +17,10 @@ import com.ditchoom.io.chunk.UnusedBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
+import com.ditchoom.outcome.NotDecoded
 import com.ditchoom.sansio.Clock
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
@@ -334,7 +336,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
             frameDone()
             // The decoder saw only the peer's bytes, so what it threw is about them, unless it used another read's.
             if (thrown !is Exception || thrown is CancellationException || thrown is LentAfterScope) throw thrown
-            return DecodeRejected(thrown)
+            return NotDecoded(thrown)
         }
     }
 

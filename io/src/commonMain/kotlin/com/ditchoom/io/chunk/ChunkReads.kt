@@ -10,8 +10,10 @@ import com.ditchoom.buffer.pool.RunRelease
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.LoopFrameAsk
+import com.ditchoom.io.transferFailed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import kotlinx.coroutines.yield
 import kotlin.time.Duration
 
@@ -80,14 +82,14 @@ interface ChunkReads {
 /** An `Outcome<ReadBuffer>` as [ChunkReads.next] answers it: the [ReadBuffer], or the [Failure], with nothing boxed. */
 @InternalIoApi
 @Suppress("NOTHING_TO_INLINE") // inlined so the Outcome is never boxed
-inline fun Outcome<ReadBuffer, Failure>.erased(): Any = fold({ it }, { it })
+inline fun Outcome<ReadBuffer, TransferFailed>.erased(): Any = fold({ it }, { it })
 
 /** What [ChunkReads.next] answered, as the `Outcome<ReadBuffer>` it erases. */
 @InternalIoApi
-fun outcomeOf(answer: Any): Outcome<ReadBuffer, Failure> =
+fun outcomeOf(answer: Any): Outcome<ReadBuffer, TransferFailed> =
     when (answer) {
         is ReadBuffer -> Outcome.ok(answer)
-        is Failure -> Outcome.failed(answer)
+        is Failure -> Outcome.failed(transferFailed(answer))
         else -> error("a chunk read answers a buffer or a failure, not $answer")
     }
 
@@ -105,7 +107,7 @@ object NotNow
 @InternalIoApi
 @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 class OwnedChunks(
-    private val read: suspend (Duration) -> Outcome<ReadBuffer, Failure>,
+    private val read: suspend (Duration) -> Outcome<ReadBuffer, TransferFailed>,
     private val arrivals: Boolean = false,
     private val release: (ReadBuffer) -> Unit = FREED,
 ) : ChunkReads {

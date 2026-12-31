@@ -4,8 +4,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
@@ -26,7 +26,7 @@ public class Http3TransportException(
  * This as the write it stopped answers it: the bound that passed, the peer's reset, our own, the connection's end. What is left is a bug of
  * this module's or a value QUIC does not take, which stays what was thrown.
  */
-internal fun Http3TransportException.asFailure(): Failure =
+internal fun Http3TransportException.asFailure(): TransferFailed =
     when (val why = failure) {
         is Http3TransportFailure.Gone.ConnectionEnded -> why.end.asHttp3End()
         is Http3TransportFailure.Gone.PeerStopped -> End.PeerReset(H3Code.decode(why.code.value))

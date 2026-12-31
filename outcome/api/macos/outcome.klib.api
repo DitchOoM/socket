@@ -58,6 +58,8 @@ abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/EndCode 
         open fun <get-written>(): com.ditchoom.outcome/CodeBase // com.ditchoom.outcome/WireCode.written.<get-written>|<get-written>(){}[0]
 }
 
+sealed interface com.ditchoom.outcome/CloseWriteFailed : com.ditchoom.outcome/Failure // com.ditchoom.outcome/CloseWriteFailed|null[0]
+
 sealed interface com.ditchoom.outcome/CodeBase { // com.ditchoom.outcome/CodeBase|null[0]
     final object Decimal : com.ditchoom.outcome/CodeBase { // com.ditchoom.outcome/CodeBase.Decimal|null[0]
         final fun toString(): kotlin/String // com.ditchoom.outcome/CodeBase.Decimal.toString|toString(){}[0]
@@ -111,7 +113,7 @@ sealed interface com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Deliver
     }
 }
 
-sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/End|null[0]
+sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/ReadAllFailed, com.ditchoom.outcome/ReadEachStopped, com.ditchoom.outcome/TransferFailed, com.ditchoom.outcome/TrySendFailed { // com.ditchoom.outcome/End|null[0]
     abstract interface Violated : com.ditchoom.outcome/End.Broke, com.ditchoom.outcome/Evidenced { // com.ditchoom.outcome/End.Violated|null[0]
         abstract val at // com.ditchoom.outcome/End.Violated.at|{}at[0]
             abstract fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.outcome/End.Violated.at.<get-at>|<get-at>(){}[0]
@@ -352,6 +354,10 @@ sealed interface com.ditchoom.outcome/LossCause { // com.ditchoom.outcome/LossCa
     }
 }
 
+sealed interface com.ditchoom.outcome/MessageNotRead : com.ditchoom.outcome/Failure // com.ditchoom.outcome/MessageNotRead|null[0]
+
+sealed interface com.ditchoom.outcome/MessageNotSent : com.ditchoom.outcome/Failure // com.ditchoom.outcome/MessageNotSent|null[0]
+
 sealed interface com.ditchoom.outcome/OriginalSize { // com.ditchoom.outcome/OriginalSize|null[0]
     abstract val bytes // com.ditchoom.outcome/OriginalSize.bytes|{}bytes[0]
         abstract fun <get-bytes>(): kotlin/Long // com.ditchoom.outcome/OriginalSize.bytes.<get-bytes>|<get-bytes>(){}[0]
@@ -401,6 +407,14 @@ sealed interface com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerR
     }
 }
 
+sealed interface com.ditchoom.outcome/ReadAllFailed : com.ditchoom.outcome/Failure // com.ditchoom.outcome/ReadAllFailed|null[0]
+
+sealed interface com.ditchoom.outcome/ReadAtLeastFailed : com.ditchoom.outcome/Failure // com.ditchoom.outcome/ReadAtLeastFailed|null[0]
+
+sealed interface com.ditchoom.outcome/ReadEachStopped : com.ditchoom.outcome/Failure // com.ditchoom.outcome/ReadEachStopped|null[0]
+
+sealed interface com.ditchoom.outcome/ReadFailed : com.ditchoom.outcome/Failure // com.ditchoom.outcome/ReadFailed|null[0]
+
 sealed interface com.ditchoom.outcome/Retry { // com.ditchoom.outcome/Retry|null[0]
     final class After : com.ditchoom.outcome/Retry { // com.ditchoom.outcome/Retry.After|null[0]
         constructor <init>(kotlin.time/Duration) // com.ditchoom.outcome/Retry.After.<init>|<init>(kotlin.time.Duration){}[0]
@@ -430,6 +444,12 @@ sealed interface com.ditchoom.outcome/Retry { // com.ditchoom.outcome/Retry|null
     }
 }
 
+sealed interface com.ditchoom.outcome/SendFailed : com.ditchoom.outcome/WriteFailed // com.ditchoom.outcome/SendFailed|null[0]
+
+sealed interface com.ditchoom.outcome/TransferFailed : com.ditchoom.outcome/CloseWriteFailed, com.ditchoom.outcome/MessageNotRead, com.ditchoom.outcome/MessageNotSent, com.ditchoom.outcome/ReadAtLeastFailed, com.ditchoom.outcome/ReadFailed, com.ditchoom.outcome/SendFailed // com.ditchoom.outcome/TransferFailed|null[0]
+
+sealed interface com.ditchoom.outcome/TrySendFailed : com.ditchoom.outcome/Failure // com.ditchoom.outcome/TrySendFailed|null[0]
+
 sealed interface com.ditchoom.outcome/Wait { // com.ditchoom.outcome/Wait|null[0]
     final class AtLeast : com.ditchoom.outcome/Wait { // com.ditchoom.outcome/Wait.AtLeast|null[0]
         constructor <init>(kotlin.time/Duration) // com.ditchoom.outcome/Wait.AtLeast.<init>|<init>(kotlin.time.Duration){}[0]
@@ -447,7 +467,9 @@ sealed interface com.ditchoom.outcome/Wait { // com.ditchoom.outcome/Wait|null[0
     }
 }
 
-final class com.ditchoom.outcome/Busy : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/Busy|null[0]
+sealed interface com.ditchoom.outcome/WriteFailed : com.ditchoom.outcome/Failure // com.ditchoom.outcome/WriteFailed|null[0]
+
+final class com.ditchoom.outcome/Busy : com.ditchoom.outcome/SendFailed, com.ditchoom.outcome/TrySendFailed { // com.ditchoom.outcome/Busy|null[0]
     constructor <init>(com.ditchoom.outcome/BusyKind) // com.ditchoom.outcome/Busy.<init>|<init>(com.ditchoom.outcome.BusyKind){}[0]
 
     final val kind // com.ditchoom.outcome/Busy.kind|{}kind[0]
@@ -465,7 +487,7 @@ final class com.ditchoom.outcome/CodeOutOfRange : kotlin/IllegalArgumentExceptio
         final fun <get-wire>(): kotlin/Long // com.ditchoom.outcome/CodeOutOfRange.wire.<get-wire>|<get-wire>(){}[0]
 }
 
-final class com.ditchoom.outcome/DeadlinePassed : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/DeadlinePassed|null[0]
+final class com.ditchoom.outcome/DeadlinePassed : com.ditchoom.outcome/TransferFailed { // com.ditchoom.outcome/DeadlinePassed|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.outcome/DeadlinePassed.<init>|<init>(kotlin.Long){}[0]
 
     final val bytesTaken // com.ditchoom.outcome/DeadlinePassed.bytesTaken|{}bytesTaken[0]
@@ -555,7 +577,20 @@ final class com.ditchoom.outcome/EvidenceReleased : kotlin/IllegalStateException
         final fun <get-size>(): kotlin/Int // com.ditchoom.outcome/EvidenceReleased.size.<get-size>|<get-size>(){}[0]
 }
 
-final class com.ditchoom.outcome/LimitExceeded : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/LimitExceeded|null[0]
+final class com.ditchoom.outcome/LengthMismatch : com.ditchoom.outcome/SendFailed { // com.ditchoom.outcome/LengthMismatch|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.outcome/LengthMismatch.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val declared // com.ditchoom.outcome/LengthMismatch.declared|{}declared[0]
+        final fun <get-declared>(): kotlin/Long // com.ditchoom.outcome/LengthMismatch.declared.<get-declared>|<get-declared>(){}[0]
+    final val kind // com.ditchoom.outcome/LengthMismatch.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.outcome/LengthMismatch.kind.<get-kind>|<get-kind>(){}[0]
+    final val sent // com.ditchoom.outcome/LengthMismatch.sent|{}sent[0]
+        final fun <get-sent>(): kotlin/Long // com.ditchoom.outcome/LengthMismatch.sent.<get-sent>|<get-sent>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/LengthMismatch.toString|toString(){}[0]
+}
+
+final class com.ditchoom.outcome/LimitExceeded : com.ditchoom.outcome/ReadAtLeastFailed { // com.ditchoom.outcome/LimitExceeded|null[0]
     constructor <init>(com.ditchoom.outcome/Limit, kotlin/Long, kotlin/Long) // com.ditchoom.outcome/LimitExceeded.<init>|<init>(com.ditchoom.outcome.Limit;kotlin.Long;kotlin.Long){}[0]
 
     final val allowed // com.ditchoom.outcome/LimitExceeded.allowed|{}allowed[0]
@@ -570,7 +605,18 @@ final class com.ditchoom.outcome/LimitExceeded : com.ditchoom.outcome/Failure { 
     final fun toString(): kotlin/String // com.ditchoom.outcome/LimitExceeded.toString|toString(){}[0]
 }
 
-final class com.ditchoom.outcome/NotEncoded : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/NotEncoded|null[0]
+final class com.ditchoom.outcome/NotDecoded : com.ditchoom.outcome/ReadEachStopped, com.ditchoom.outcome/ReadFailed { // com.ditchoom.outcome/NotDecoded|null[0]
+    constructor <init>(kotlin/Exception) // com.ditchoom.outcome/NotDecoded.<init>|<init>(kotlin.Exception){}[0]
+
+    final val cause // com.ditchoom.outcome/NotDecoded.cause|{}cause[0]
+        final fun <get-cause>(): kotlin/Exception // com.ditchoom.outcome/NotDecoded.cause.<get-cause>|<get-cause>(){}[0]
+    final val kind // com.ditchoom.outcome/NotDecoded.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.outcome/NotDecoded.kind.<get-kind>|<get-kind>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/NotDecoded.toString|toString(){}[0]
+}
+
+final class com.ditchoom.outcome/NotEncoded : com.ditchoom.outcome/WriteFailed { // com.ditchoom.outcome/NotEncoded|null[0]
     constructor <init>(kotlin/Throwable) // com.ditchoom.outcome/NotEncoded.<init>|<init>(kotlin.Throwable){}[0]
 
     final val cause // com.ditchoom.outcome/NotEncoded.cause|{}cause[0]
@@ -614,7 +660,7 @@ final class com.ditchoom.outcome/RawCode : com.ditchoom.outcome/WireCode { // co
     }
 }
 
-final class com.ditchoom.outcome/TooLarge : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/TooLarge|null[0]
+final class com.ditchoom.outcome/TooLarge : com.ditchoom.outcome/MessageNotSent, com.ditchoom.outcome/SendFailed, com.ditchoom.outcome/TrySendFailed { // com.ditchoom.outcome/TooLarge|null[0]
     constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.outcome/TooLarge.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
     final val kind // com.ditchoom.outcome/TooLarge.kind|{}kind[0]
@@ -800,6 +846,20 @@ final value class com.ditchoom.outcome/UserAction { // com.ditchoom.outcome/User
 
         final fun recorded(kotlin/Int): com.ditchoom.outcome/UserAction // com.ditchoom.outcome/UserAction.Companion.recorded|recorded(kotlin.Int){}[0]
     }
+}
+
+final object com.ditchoom.outcome/HalfCloseNotOnTheWire : com.ditchoom.outcome/CloseWriteFailed { // com.ditchoom.outcome/HalfCloseNotOnTheWire|null[0]
+    final val kind // com.ditchoom.outcome/HalfCloseNotOnTheWire.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.outcome/HalfCloseNotOnTheWire.kind.<get-kind>|<get-kind>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/HalfCloseNotOnTheWire.toString|toString(){}[0]
+}
+
+final object com.ditchoom.outcome/PartAlreadyRead : com.ditchoom.outcome/MessageNotRead, com.ditchoom.outcome/ReadAllFailed { // com.ditchoom.outcome/PartAlreadyRead|null[0]
+    final val kind // com.ditchoom.outcome/PartAlreadyRead.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.outcome/PartAlreadyRead.kind.<get-kind>|<get-kind>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/PartAlreadyRead.toString|toString(){}[0]
 }
 
 final val com.ditchoom.outcome/anotherLinkMayDo // com.ditchoom.outcome/anotherLinkMayDo|@com.ditchoom.outcome.End.Lost{}anotherLinkMayDo[0]

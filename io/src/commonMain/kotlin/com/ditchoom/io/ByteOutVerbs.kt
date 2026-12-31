@@ -16,6 +16,8 @@ import com.ditchoom.buffer.pool.segmentsRunTotal
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.SendFailed
+import com.ditchoom.outcome.WriteFailed
 import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.coroutineContext
 
@@ -26,7 +28,8 @@ import kotlin.coroutines.coroutineContext
  * handed over when it does not (bytes behind the position may be out too, unless the link goes on: then none is). The limit stays where it was.
  * For every outcome, sent, refused, past [policy]'s bound or cancelled: the link never frees [bytes], never gives them back to a pool, and keeps no reference to them once the call has returned or thrown. Safe from any number of coroutines: each call's bytes go out whole.
  *
- * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
+ * The answer is `Failure`, not a closed list: a stream's own rule may refuse a write (the content of an HTTP answer with no content is
+ * `LengthMismatch`), so no list of cases would hold for every stream. The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed, or what a message queued before it met: then nothing of [bytes] is sent. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);
  * one that passes with part of them out ends the link. A write that ends as cancelled may have been sent whole.
  *
@@ -37,12 +40,12 @@ import kotlin.coroutines.coroutineContext
 suspend inline fun ByteOut.write(
     bytes: ReadBuffer,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, SendFailed> {
     val sends = scopedSends
     var sent = sends.sendNow(bytes, policy)
     if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
     if (sends.turnDue()) sends.giveTurn()
-    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+    return if (sent is Failure) Outcome.failed(sendFailed(sent)) else Outcome.Ok
 }
 
 /**
@@ -56,7 +59,7 @@ suspend inline fun ByteOut.write(
 suspend inline fun ByteOut.write(
     segments: ByteSegments,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, SendFailed> {
     val sends = scopedSends
     var sent: Any = Unit
     try {
@@ -76,7 +79,7 @@ suspend inline fun ByteOut.write(
         segments.close()
     }
     if (sends.turnDue()) sends.giveTurn()
-    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+    return if (sent is Failure) Outcome.failed(sendFailed(sent)) else Outcome.Ok
 }
 
 /**
@@ -95,7 +98,7 @@ suspend inline fun ByteOut.write(
 suspend inline fun ByteOut.write(
     policy: Deadline = writePolicy,
     build: WriteBuffer.() -> Unit,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, WriteFailed> {
     val sends = scopedSends
     val chain = sends.chain()
     try {
@@ -138,7 +141,7 @@ suspend inline fun ByteIn.forwardTo(
 suspend inline fun ByteOut.write(
     lent: Lent,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> = write(lent.unguarded(), policy)
+): Outcome<Unit, SendFailed> = write(lent.unguarded(), policy)
 
 /**
  * [value] as [encoder] writes it, sent as [write] sends bytes: success says that the link took it, and all that was [queued][queue] before it. A
@@ -150,7 +153,7 @@ suspend inline fun <T> ByteOut.write(
     value: T,
     encoder: Encoder<T>,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, WriteFailed> {
     val sends = scopedSends
     val bytes =
         try {
@@ -176,7 +179,7 @@ suspend inline fun <T> ByteOut.write(
         }
     }
     if (sends.turnDue()) sends.giveTurn()
-    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+    return if (sent is Failure) Outcome.failed(sendFailed(sent)) else Outcome.Ok
 }
 
 /**
@@ -208,7 +211,7 @@ suspend inline fun <T> ByteOut.queue(
     value: T,
     codec: Codec<T>,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, WriteFailed> {
     val sends = scopedSends
     val context = coroutineContext
     var done: Any
@@ -219,7 +222,7 @@ suspend inline fun <T> ByteOut.queue(
         if (e is CancellationException) throw e
         return Outcome.failed(NotEncoded(e))
     }
-    return if (done is Failure) Outcome.failed(done) else Outcome.Ok
+    return if (done is Failure) Outcome.failed(writeFailed(done)) else Outcome.Ok
 }
 
 /**
@@ -233,7 +236,7 @@ suspend inline fun <T> ByteOut.queue(
  * It waits until nothing is queued, so also for what other coroutines queue meanwhile. When [policy]'s bound passes, or the caller is
  * cancelled, only the wait ends: what is queued still leaves.
  */
-suspend inline fun ByteOut.flush(policy: Deadline = writePolicy): Outcome<Unit, Failure> {
+suspend inline fun ByteOut.flush(policy: Deadline = writePolicy): Outcome<Unit, SendFailed> {
     val done = scopedSends.flushed(policy)
-    return if (done is Failure) Outcome.failed(done) else Outcome.Ok
+    return if (done is Failure) Outcome.failed(sendFailed(done)) else Outcome.Ok
 }

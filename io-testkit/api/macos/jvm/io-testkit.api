@@ -226,7 +226,7 @@ public final class com/ditchoom/io/testkit/MemoryByteOut : com/ditchoom/io/ByteO
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/io/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun breaksAfter-pBctZPI (JLcom/ditchoom/outcome/Failure;)V
+	public final fun breaksAfter-pBctZPI (JLcom/ditchoom/outcome/TransferFailed;)V
 	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getReceived ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;

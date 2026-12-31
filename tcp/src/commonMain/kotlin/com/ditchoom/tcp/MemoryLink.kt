@@ -25,9 +25,9 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.transport.ClosedFault
@@ -92,7 +92,7 @@ class MemoryLink(
 
     /** The hold the reader has reached and not yet passed. */
     private var holding: Step.Hold? = null
-    private val ends = Channel<Outcome<ReadBuffer, Failure>>(Channel.UNLIMITED)
+    private val ends = Channel<Outcome<ReadBuffer, TransferFailed>>(Channel.UNLIMITED)
     private val outgoing = AtomicReference<List<ReadBuffer>>(emptyList())
 
     /** How sends go: at once, or after [stallSends] only once [resumeSends]. */
@@ -245,7 +245,7 @@ class MemoryLink(
     }
 
     private fun ends(
-        end: Outcome<ReadBuffer, Failure>,
+        end: Outcome<ReadBuffer, TransferFailed>,
         gone: TransportException?,
     ) {
         if (gone != null) peerGone.store(gone).also { resumeSends() }

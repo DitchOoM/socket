@@ -13,8 +13,8 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpReads
 import kotlinx.coroutines.channels.Channel
@@ -28,7 +28,7 @@ import kotlin.time.Duration
 internal class ScriptedChunks : ChunkReads {
     private var undelivered: ReadBuffer = ReadBuffer.EMPTY_BUFFER
     private val arrivals = Channel<ReadBuffer>(Channel.UNLIMITED) { undelivered = it }
-    private val end = Channel<Outcome<ReadBuffer, Failure>>(Channel.UNLIMITED)
+    private val end = Channel<Outcome<ReadBuffer, TransferFailed>>(Channel.UNLIMITED)
     val given = mutableListOf<ReadBuffer>()
     val back = mutableListOf<ReadBuffer>()
 

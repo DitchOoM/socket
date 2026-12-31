@@ -54,7 +54,9 @@ import com.ditchoom.io.pipe.StreamEnder
 import com.ditchoom.io.pipe.TunnelPipe
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import kotlinx.coroutines.CompletableDeferred
@@ -312,7 +314,7 @@ internal class ServerLane(
             } catch (e: ContentLengthMismatch) {
                 val why =
                     when (e) {
-                        is ContentLengthMismatch.Counted -> com.ditchoom.http.LengthMismatch(e.declared, e.offered)
+                        is ContentLengthMismatch.Counted -> LengthMismatch(e.declared, e.offered)
                         is ContentLengthMismatch.Unreadable -> com.ditchoom.http.UnreadableContentLength
                     }
                 responded.complete(Responded.NotSent(why))
@@ -567,7 +569,7 @@ internal class ResponseBodyHandle(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) lane.sends else ClippedSends(lane.sends, clip)
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = lane.pipe.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = lane.pipe.closeWrite()
 
     override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = lane.closeWrite(trailers)
 }

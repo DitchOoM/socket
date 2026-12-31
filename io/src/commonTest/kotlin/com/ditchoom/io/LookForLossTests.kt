@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.TransferFailed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -32,7 +32,7 @@ class LookForLossTests {
     private class Reads(
         source: ChunkReads,
     ) : ChunkedReads(source, clock = MonotonicClock) {
-        override fun failureOf(thrown: Throwable): Failure? = if (thrown is Reset) LinkFailures.peerReset else null
+        override fun failureOf(thrown: Throwable): TransferFailed? = if (thrown is Reset) LinkFailures.peerReset else null
     }
 
     private class Reset : RuntimeException()

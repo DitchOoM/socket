@@ -5,8 +5,8 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TrySendFailed
 
 /**
  * Raw bytes as a value: a [ReadBuffer]'s remaining bytes, copied as they are. The source is read in place and never
@@ -39,4 +39,4 @@ object Bytes : SizedEncoder<ReadBuffer> {
 fun QuicSendStream.trySend(
     bytes: ReadBuffer,
     end: SendEnd = SendEnd.More,
-): Outcome<Unit, Failure> = trySend(bytes, Bytes, end)
+): Outcome<Unit, TrySendFailed> = trySend(bytes, Bytes, end)

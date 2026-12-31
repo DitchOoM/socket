@@ -17,8 +17,9 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StoppableReceiveStream
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
+import com.ditchoom.outcome.TrySendFailed
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.jvm.JvmInline
@@ -70,16 +71,16 @@ interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
         value: T,
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
-    ): Outcome<Unit, Failure>
+    ): Outcome<Unit, TrySendFailed>
 
     /** Waits until the send queue has room, as [policy] allows; a passed deadline leaves the direction open. */
-    suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): Outcome<Unit, Failure>
+    suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): Outcome<Unit, TransferFailed>
 
     /**
      * Ends this direction after the sends made before it (our FIN): the peer reads everything sent, then the end. Its failure
      * is the one that ended this direction. Closing twice answers the same.
      */
-    override suspend fun closeWrite(): Outcome<Unit, Failure>
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed>
 
     /** Abandons this direction with [code] (RESET_STREAM): the peer may never read what was sent. Once only. */
     override fun reset(code: QuicAppErrorCode)
@@ -93,7 +94,7 @@ interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
     fun reprioritize(priority: StreamPriority)
 
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
-    fun tryFinish(): Outcome<Unit, Failure>
+    fun tryFinish(): Outcome<Unit, TrySendFailed>
 
     /**
      * Our FIN is owed after the bytes sent before it, whoever sends now: where [tryFinish] would answer
@@ -248,7 +249,7 @@ interface QuicStream :
     override val scopedSends: ScopedSends get() = send.scopedSends
 
     /** Ends the sending direction after the sends made before it, as [QuicSendStream.closeWrite] does. */
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = send.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = send.closeWrite()
 
     /** Abandons the sending direction with [code], as [QuicSendStream.reset] does. */
     override fun reset(code: QuicAppErrorCode) = send.reset(code)

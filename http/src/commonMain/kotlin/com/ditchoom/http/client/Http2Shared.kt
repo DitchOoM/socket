@@ -23,7 +23,6 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.ReceivedHead
@@ -48,6 +47,7 @@ import com.ditchoom.io.startOwed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.ExperimentalSansIoApi

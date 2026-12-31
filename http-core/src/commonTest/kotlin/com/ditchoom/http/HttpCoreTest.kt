@@ -198,7 +198,6 @@ class HttpCoreTest {
             is TlsNotPossible -> "TLS asks ${why.asked}"
             is VersionNotSpoken -> "no ${why.version} there"
             is FieldNotAllowed -> "field ${why.name.text}"
-            is LengthMismatch -> "length ${why.declared} != ${why.sent}"
             ExtendedConnectNotEnabled -> "extended CONNECT not enabled"
             UnreadableContentLength -> "unreadable content-length"
             is StatusNotAllowedHere -> "status ${why.status}"

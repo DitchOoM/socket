@@ -11,6 +11,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.testkit.contract.TlsHalfClose
 import com.ditchoom.transport.InternalSocketApi

@@ -22,6 +22,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Fields
 
@@ -109,7 +110,7 @@ public class H2ServedTunnelStream internal constructor(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = stream.scopedSends
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = stream.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = stream.closeWrite()
 
     override suspend fun close() {
         try {

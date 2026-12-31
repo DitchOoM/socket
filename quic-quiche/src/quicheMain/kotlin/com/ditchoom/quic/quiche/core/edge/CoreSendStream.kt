@@ -20,9 +20,10 @@ import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.outcome.TransferFailed
+import com.ditchoom.outcome.TrySendFailed
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
@@ -312,7 +313,7 @@ internal class CoreSendStream(
     }
 
     // Few locals across its waits: they are its frame, and a short stream pays for one.
-    override suspend fun closeWrite(): Outcome<Unit, Failure> {
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
         if (gate.claim() == SenderClaim.Busy && !gate.standInLine(Deadline.UntilClosed)) return Outcome.failed(DEADLINE_PASSED)
         try {
             val asked = endAsked()
@@ -326,9 +327,9 @@ internal class CoreSendStream(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-    ): Outcome<Unit, Failure> = tried(end.writeEnd()) { outbox.place(value, encoder, end.writeEnd()) }
+    ): Outcome<Unit, TrySendFailed> = tried(end.writeEnd()) { outbox.place(value, encoder, end.writeEnd()) }
 
-    override fun tryFinish(): Outcome<Unit, Failure> = tried(WriteEnd.Finish) { outbox.finishAsked() }
+    override fun tryFinish(): Outcome<Unit, TrySendFailed> = tried(WriteEnd.Finish) { outbox.finishAsked() }
 
     override fun finishOwed() {
         outbox.finishOwed()
@@ -337,7 +338,7 @@ internal class CoreSendStream(
     private inline fun tried(
         end: WriteEnd,
         place: () -> Placed,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TrySendFailed> {
         if (gate.claim() == SenderClaim.Busy) return Outcome.failed(SENDER_IN_USE)
         // The loop gets the feed after the sender is given back, so a reply it makes at once is not refused for this send.
         val placed = outbox.sendingNow({ if (it is Queued) outbox.settled(it, end) else it }, place)
@@ -349,7 +350,7 @@ internal class CoreSendStream(
         }
     }
 
-    override suspend fun awaitRoom(policy: Deadline): Outcome<Unit, Failure> {
+    override suspend fun awaitRoom(policy: Deadline): Outcome<Unit, TransferFailed> {
         val until = CallEnd.of(policy, gate.clocks)
         if (!gate.awaitTurn(until)) return Outcome.failed(DEADLINE_PASSED)
         try {

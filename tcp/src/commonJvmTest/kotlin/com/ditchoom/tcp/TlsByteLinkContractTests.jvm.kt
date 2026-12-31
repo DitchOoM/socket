@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.tcp.testkit.contract.TcpByteLinkContract
 import com.ditchoom.transport.InternalSocketApi
 

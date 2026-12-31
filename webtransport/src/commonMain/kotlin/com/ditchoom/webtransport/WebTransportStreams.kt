@@ -11,8 +11,8 @@ import com.ditchoom.io.ResettableSendStream
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.StoppableReceiveStream
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.transport.InternalSocketApi
 
 /**
@@ -28,7 +28,14 @@ import com.ditchoom.transport.InternalSocketApi
  */
 @ExperimentalIoApi
 @SubclassOptInRequired(InternalSocketApi::class)
-interface WebTransportSendStream : ResettableSendStream<WebTransportAppErrorCode>
+interface WebTransportSendStream : ResettableSendStream<WebTransportAppErrorCode> {
+    /**
+     * Ends the sending direction after the writes made before it (the stream's FIN): the peer reads everything sent, then the end. A
+     * WebTransport stream always has a FIN on the wire, so the failures are those of a write: the stream or the session [End]ed first, or the wait
+     * passed.
+     */
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed>
+}
 
 /**
  * The receiving half of a WebTransport stream: the read verbs of a [com.ditchoom.io.ByteIn], and
@@ -68,7 +75,7 @@ interface WebTransportStream :
     override val scopedSends: ScopedSends get() = send.scopedSends
 
     /** Ends the sending direction after the writes made before it, as [WebTransportSendStream]'s `closeWrite` does. */
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = send.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = send.closeWrite()
 
     /** Abandons the sending direction with [code], as [WebTransportSendStream.reset] does. */
     override fun reset(code: WebTransportAppErrorCode) = send.reset(code)

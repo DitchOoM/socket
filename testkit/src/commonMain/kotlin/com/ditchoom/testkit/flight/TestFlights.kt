@@ -1078,6 +1078,10 @@ object TestFlights {
         watch: WatchHold,
         body: () -> T,
     ): T {
+        // A test fails on an engine that answers a failure its verb does not name (the one place: io's UnnamedFailures).
+        @OptIn(com.ditchoom.io.InternalIoApi::class)
+        com.ditchoom.io.UnnamedFailures
+            .failTests()
         val entry = enter(BodyCapture(site, root, trail), watch)
         try {
             return body().also {

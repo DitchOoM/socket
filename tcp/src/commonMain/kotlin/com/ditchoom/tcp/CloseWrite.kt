@@ -7,13 +7,13 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.transferFailed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClosedFault
@@ -35,10 +35,10 @@ import kotlin.time.Duration
 internal suspend inline fun TcpConnection.endingOurDirection(
     writesLeft: () -> Unit,
     block: () -> Unit,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, TransferFailed> {
     try {
         val owed = scopedSends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return Outcome.failed(owed)
+        if (owed is Failure) return Outcome.failed(transferFailed(owed))
         writesLeft()
         // Some platforms accept a FIN on a connection the peer reset: the answer is what ended it, whatever the platform says.
         val lost = lossSeenByReads()
@@ -95,16 +95,4 @@ internal fun TcpConnection.closeWriteEnd(e: Throwable): End =
 private fun TcpConnection.lossSeenByReads(): LinkLoss {
     val reads = scopedReads
     return if (reads is ChunkedReads) reads.lossSeen() else LinkLoss.NotSeen
-}
-
-/**
- * `closeWrite()` on a connection whose platform cannot put a FIN on the wire while reads stay open: Network.framework under
- * TLS completes the final send and sends nothing, neither close_notify nor a FIN (measured, see `NWSocketWrapper`). Nothing was
- * sent; the direction is still open, and ends only when the connection does ([TcpConnection.close] or [TcpConnection.abort]).
- */
-@OptIn(ProtocolAuthor::class)
-object HalfCloseNotOnTheWire : Failure {
-    override val kind: FailureKind get() = FailureKind.wrongCall
-
-    override fun toString(): String = "Failure/Tcp/HalfCloseNotOnTheWire"
 }

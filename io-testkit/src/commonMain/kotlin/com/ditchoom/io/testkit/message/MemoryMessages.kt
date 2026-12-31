@@ -33,8 +33,8 @@ import com.ditchoom.io.testkit.takeWithin
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.time.Duration
@@ -188,7 +188,7 @@ class MemoryMessageChannel internal constructor(
     @InternalIoApi
     override val scopedMessageSends: MessageSends<MemoryKind> = sends
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> {
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
         when (val ended = outgoing.writerEnd) {
             is Over.Ended -> return if (ended.end === End.WeFinished) Outcome.Ok else Outcome.failed(ended.end)
             Over.Open -> {

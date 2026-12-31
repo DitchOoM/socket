@@ -1,10 +1,10 @@
 package com.ditchoom.http.okhttp
 
 import com.ditchoom.http.BadUrl
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Silent
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.NotOpened

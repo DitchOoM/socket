@@ -23,6 +23,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -224,7 +225,7 @@ internal class Http3ServerResponse(
     }
 
     /** How [responded], the end of this response, is told to who closes or writes it: a reset is the peer's or our own. */
-    fun endOf(responded: Responded): Outcome<Unit, Failure> {
+    fun endOf(responded: Responded): Outcome<Unit, TransferFailed> {
         body.ifEnded {
             if (it is Http3BodyWriter.EndOfBody.StoppedByPeer) {
                 return Outcome.failed(End.PeerReset(H3Code.decode(it.code.value)))

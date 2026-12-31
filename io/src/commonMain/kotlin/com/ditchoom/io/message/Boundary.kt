@@ -1,8 +1,8 @@
 package com.ditchoom.io.message
 
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Value
 
 /** Where one piece of a message sits in it: the message goes on ([More]) or this piece is its last ([End]). */
@@ -37,6 +37,6 @@ sealed interface MessageEnd {
      */
     @Value
     class NotYet(
-        val why: Failure,
+        val why: DeadlinePassed,
     ) : MessageEnd
 }

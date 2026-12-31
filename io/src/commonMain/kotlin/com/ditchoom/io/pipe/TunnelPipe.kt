@@ -25,11 +25,13 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.afterSending
 import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.transferFailed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LaneWake
 import kotlinx.coroutines.NonCancellable
@@ -356,7 +358,7 @@ class TunnelPipe(
     private suspend fun write(
         bytes: ReadBuffer,
         wait: Duration,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TransferFailed> {
         val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
@@ -370,7 +372,7 @@ class TunnelPipe(
     private suspend fun writeAll(
         buffers: List<ReadBuffer>,
         wait: Duration,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TransferFailed> {
         val bound = CallBound.of(wait, clock)
         if (!claimedWithin(wait)) return Outcome.failed(DeadlinePassed(0))
         try {
@@ -406,7 +408,7 @@ class TunnelPipe(
     private suspend fun writeInTurn(
         bytes: ReadBuffer,
         bound: CallBound,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TransferFailed> {
         val from = bytes.position()
         while (bytes.hasRemaining()) {
             var answer = lend(bytes)
@@ -430,7 +432,7 @@ class TunnelPipe(
                 }
                 if (answer === Unit) answer = pieceLetGo(bytes)
             }
-            if (answer is Failure) return Outcome.failed(answer)
+            if (answer is Failure) return Outcome.failed(transferFailed(answer))
         }
         return Outcome.Ok
     }
@@ -486,7 +488,7 @@ class TunnelPipe(
     }
 
     /** [SendStream.closeWrite][com.ditchoom.io.SendStream.closeWrite]: our direction ends in order, after everything written. */
-    suspend fun closeWrite(): Outcome<Unit, Failure> {
+    suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
         val now = writeEnd.load()
         if (now is WriteEnd.Ended) return finishedAs(now)
         return tunnelSends.finishing {
@@ -503,7 +505,7 @@ class TunnelPipe(
         }
     }
 
-    private fun finishedAs(over: WriteEnd.Ended): Outcome<Unit, Failure> =
+    private fun finishedAs(over: WriteEnd.Ended): Outcome<Unit, TransferFailed> =
         if (over.end ===
             End.WeFinished
         ) {

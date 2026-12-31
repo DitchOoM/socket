@@ -21,6 +21,7 @@ import com.ditchoom.io.writeAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
@@ -134,7 +135,9 @@ abstract class ByteLinkContract {
             val buffers = List(MOST_LENT / LENT) { BufferFactory.Default.allocate(LENT.bytes) }
             for (b in buffers) b.filledWith(LENT_BYTE)
             withContext(elsewhere()) {
-                val writing = launch { writes.writeAll(buffers, Ignored()) }
+                // Not dispatched: the write is under way when this line is over, and only what it lent can be let go of. A write that a slow machine
+                // began later would send what the owner had put there by then, and rightly.
+                val writing = launch(start = CoroutineStart.UNDISPATCHED) { writes.writeAll(buffers, Ignored()) }
                 // A write to a peer that reads nothing waits for ever: any bound shows it, and one that came too soon proves the same.
                 withTimeoutOrNull(PATIENCE) { writing.join() }
                 for (b in buffers) {

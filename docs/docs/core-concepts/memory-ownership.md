@@ -90,7 +90,7 @@ Use this form when you send the same buffer more than once or need the bytes aft
 A scoped read lends you the socket's own bytes. They are valid only inside the block. Read what you need there:
 
 ```kotlin
-suspend fun readInPlace(socket: TcpConnection): Outcome<Int, Failure> = socket.read(atLeast = 4) { readInt() }
+suspend fun readInPlace(socket: TcpConnection): Outcome<Int, ReadAtLeastFailed> = socket.read(atLeast = 4) { readInt() }
 ```
 
 A value you return from the block, such as an `Int` or a `String`, is yours. Do not return the `Lent` itself, and do not store
@@ -98,7 +98,7 @@ it: using it after the block throws `LentAfterScope`. To keep the bytes, copy th
 buffer you own and must free:
 
 ```kotlin
-suspend fun readAndKeep(socket: TcpConnection): Outcome<PlatformBuffer, Failure> = socket.read { copy() }
+suspend fun readAndKeep(socket: TcpConnection): Outcome<PlatformBuffer, ReadAtLeastFailed> = socket.read { copy() }
 // later: kept.freeIfNeeded()
 ```
 

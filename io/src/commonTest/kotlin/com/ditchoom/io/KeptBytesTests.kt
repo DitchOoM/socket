@@ -17,6 +17,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.PartAlreadyRead
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch

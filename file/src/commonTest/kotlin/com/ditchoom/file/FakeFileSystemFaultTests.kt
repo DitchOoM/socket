@@ -75,7 +75,7 @@ class FakeFileSystemFaultTests {
                             Outcome.ok(failed)
                         }
                     }.fold({ it }, { error("$it") })
-            assertIs<FileFailure.NoSpace>(why)
+            assertIs<FileFailure.NoSpace>(causeOf(why))
         }
 
     @Test
@@ -227,7 +227,7 @@ class FakeFileSystemFaultTests {
                 .write(path("/f")) {
                     val out = writer()
                     val why = out.write("toolong".toReadBuffer()).fold({ error("sent") }, { it })
-                    assertEquals(4.bytes, assertIs<FileFailure.NoSpace>(why).written)
+                    assertEquals(4.bytes, assertIs<FileFailure.NoSpace>(causeOf(why)).written)
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
         }
@@ -401,4 +401,8 @@ class FakeFileSystemFaultTests {
             fs.syncDirectory(path("/"), Durability.Ordered).refused()
             assertEquals("oldab", fake.text(path("/f")))
         }
+
+    /** A file's error ends the stream as [com.ditchoom.outcome.End.Lost], with the file's failure as its cause. */
+    private fun causeOf(why: com.ditchoom.outcome.Failure): com.ditchoom.outcome.Failure =
+        (assertIs<com.ditchoom.outcome.End.Lost>(why).cause as com.ditchoom.outcome.LossCause.Failed).failure
 }

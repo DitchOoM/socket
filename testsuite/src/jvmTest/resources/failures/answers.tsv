@@ -43,7 +43,7 @@ DatagramSend.Failed(error=DatagramSendError.PlatformError)	Unexpected	NotAsIs	Ne
 DatagramSend.Failed(error=DatagramSendError.SourceAddressUnavailable(reason=SourceAddressRejection.NotAssigned))	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 DatagramSend.Failed(error=DatagramSendError.Transport)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 DeadlinePassed	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-DecodeRejected	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotDecoded	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 EarlyDataRefused(change=QuicEarlyDataChange.ApplicationProtocol)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 EarlyDataRefused(change=QuicEarlyDataChange.BidirectionalStreams)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 EarlyDataRefused(change=QuicEarlyDataChange.DatagramFrameSize)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

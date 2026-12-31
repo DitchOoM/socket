@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.Arrival
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReplaySafe
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -17,8 +17,7 @@ internal class CoreEarlyArrival<S : CoreIncoming>(
     private val connection: CoreConnection,
     private val receive: CoreReceiveStream,
 ) : Arrival.Early<S>() {
-    override suspend fun confirmed(): Outcome<S, Failure> =
-        connection.confirmedOutcome().fold({ Outcome.ok(stream) }, { Outcome.failed(it) })
+    override suspend fun confirmed(): Outcome<S, End> = connection.confirmedOutcome().fold({ Outcome.ok(stream) }, { Outcome.failed(it) })
 
     override fun acceptReplay(safe: ReplaySafe): S {
         when (safe) {

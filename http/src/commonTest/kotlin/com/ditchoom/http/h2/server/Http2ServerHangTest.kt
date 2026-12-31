@@ -7,7 +7,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.Responded
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
@@ -17,6 +16,7 @@ import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FieldName

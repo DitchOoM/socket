@@ -4,8 +4,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.outcome.Handle
-import com.ditchoom.tcp.HalfCloseNotOnTheWire
 import com.ditchoom.tcp.TcpConnection
 import kotlin.jvm.JvmInline
 import kotlin.test.Test

@@ -31,6 +31,8 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Retry
+import com.ditchoom.outcome.TransferFailed
+import com.ditchoom.outcome.TrySendFailed
 import com.ditchoom.outcome.retry
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -350,11 +352,11 @@ internal class ScriptedStream : QuicStream {
                 value: T,
                 encoder: Encoder<T>,
                 end: SendEnd,
-            ): Outcome<Unit, Failure> = throw UnsupportedOperationException()
+            ): Outcome<Unit, TrySendFailed> = throw UnsupportedOperationException()
 
-            override suspend fun awaitRoom(policy: Deadline): Outcome<Unit, Failure> = throw UnsupportedOperationException()
+            override suspend fun awaitRoom(policy: Deadline): Outcome<Unit, TransferFailed> = throw UnsupportedOperationException()
 
-            override suspend fun closeWrite(): Outcome<Unit, Failure> {
+            override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
                 this@ScriptedStream.finishes++
                 return Outcome.Ok
             }
@@ -365,7 +367,7 @@ internal class ScriptedStream : QuicStream {
 
             override fun reprioritize(priority: StreamPriority) = Unit
 
-            override fun tryFinish(): Outcome<Unit, Failure> = throw UnsupportedOperationException()
+            override fun tryFinish(): Outcome<Unit, TrySendFailed> = throw UnsupportedOperationException()
         }
 
     override val receive: QuicReceiveStream =

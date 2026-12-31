@@ -95,5 +95,5 @@ private class OutcomeWritesRoute :
         deadline: kotlin.time.Duration,
     ) = Unit
 
-    override fun failure(thrown: Throwable): com.ditchoom.outcome.Failure = throw thrown
+    override fun failure(thrown: Throwable): com.ditchoom.outcome.TransferFailed = throw thrown
 }

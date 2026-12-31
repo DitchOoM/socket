@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kotlin_alpha21 as k  # noqa: E402
 import alpha21_names  # noqa: E402,F401  (registers A2 to A12)
 import alpha21_reports  # noqa: E402,F401  (registers the reports)
+import alpha21_streams  # noqa: E402,F401  (registers B9, B1 and B10)
 
 SKIP_DIRS = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules", ".claude"}
 

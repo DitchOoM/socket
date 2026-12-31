@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
+
 /** [TcpConnection.closeWrite] that must put our end on the wire: anything else fails the test. */
 internal suspend fun TcpConnection.closeWriteOrFail() {
     closeWrite().fold({ }, { throw AssertionError("closeWrite failed: $it") })

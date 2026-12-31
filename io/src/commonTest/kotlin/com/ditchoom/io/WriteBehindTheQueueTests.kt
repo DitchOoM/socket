@@ -19,6 +19,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CompletableDeferred
@@ -69,12 +70,12 @@ class WriteBehindTheQueueTests {
         ) : Next
 
         class Fails(
-            val why: Failure,
+            val why: TransferFailed,
         ) : Next
     }
 
     private class Broken(
-        val why: Failure,
+        val why: TransferFailed,
     ) : Exception()
 
     /** A link that takes a write at once, or has it wait or fail as [next] says. */
@@ -112,7 +113,7 @@ class WriteBehindTheQueueTests {
             for (buffer in buffers) while (buffer.hasRemaining()) took.add(buffer.readByte().toInt())
         }
 
-        override fun failure(thrown: Throwable): Failure = if (thrown is Broken) thrown.why else throw thrown
+        override fun failure(thrown: Throwable): TransferFailed = if (thrown is Broken) thrown.why else throw thrown
     }
 
     private fun TestScope.over(link: Link): ByteOut {

@@ -12,7 +12,11 @@ package com.ditchoom.outcome
  * is right for who wanted more and nothing for who had it all.
  */
 @OptIn(ProtocolAuthor::class)
-public sealed interface End : Failure {
+public sealed interface End :
+    TransferFailed,
+    ReadAllFailed,
+    TrySendFailed,
+    ReadEachStopped {
     /** The peer ended it. */
     public sealed interface ByPeer : End
 

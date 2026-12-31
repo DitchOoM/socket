@@ -16,14 +16,19 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LentDsl
 import com.ditchoom.io.LinkFailures
-import com.ditchoom.io.PartAlreadyRead
+import com.ditchoom.io.UnnamedFailures
 import com.ditchoom.io.asLoopEnd
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.transferFailed
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.MessageNotRead
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.PartAlreadyRead
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlinx.coroutines.currentCoroutineContext
@@ -301,7 +306,7 @@ class ReceivedMessage<out K>
          * The message's bytes in one buffer of [factory]; what came of it stays [held] when the wait for the rest ends. [PartAlreadyRead] when a
          * block was lent a piece of it before, or it was read to its end.
          */
-        internal suspend fun whole(factory: BufferFactory): Outcome<PlatformBuffer, Failure> {
+        internal suspend fun whole(factory: BufferFactory): Outcome<PlatformBuffer, MessageNotRead> {
             if (phase == Phase.Between || seen == Seen.Pieces) {
                 return Outcome.failed(if (over === NotOver) PartAlreadyRead else over as End)
             }
@@ -367,7 +372,7 @@ class ReceivedMessage<out K>
             if (step is MessageEnd) return step
             if (step is Failure) {
                 rest = Rest.GoesOn
-                return MessageEnd.NotYet(step)
+                return if (step is DeadlinePassed) MessageEnd.NotYet(step) else MessageEnd.Cut(UnnamedFailures.lost("receive", step))
             }
             rest = Rest.Skipped
             current = step
@@ -633,12 +638,12 @@ class ReceivedMessage<out K>
 suspend inline fun <K, R> MessageIn<K>.receive(
     policy: Deadline = readPolicy,
     block: ReceivedMessage<K>.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, TransferFailed> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val message = scopedMessages
     var began = message.beginNow(policy)
     if (message.isNotNow(began)) began = message.beginWaiting()
-    if (began is Failure) return Outcome.failed(began)
+    if (began is Failure) return Outcome.failed(transferFailed(began))
     try {
         return Outcome.ok(message.block())
     } finally {
@@ -693,5 +698,5 @@ suspend inline fun <K> ReceivedMessage<K>.readEach(each: Lent.(Boundary) -> Unit
  * (an empty piece took nothing of it). To look at the beginning first and go on, do not ask for the whole afterwards: read the rest with [readEach] as well,
  * and keep what is needed of each piece (`copy()` or `retain()`), or have the channel as a stream and read on it.
  */
-suspend fun <K> ReceivedMessage<K>.readAll(factory: BufferFactory = BufferFactory.Default): Outcome<PlatformBuffer, Failure> =
+suspend fun <K> ReceivedMessage<K>.readAll(factory: BufferFactory = BufferFactory.Default): Outcome<PlatformBuffer, MessageNotRead> =
     whole(factory)

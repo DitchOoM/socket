@@ -1,0 +1,10 @@
+needs :quic-quiche:buildQuicheStaticIosSimulatorArm64
+needs :quic-quiche:cinteropQuicheIosSimulatorArm64
+needs :quic-quiche:compileKotlinIosSimulatorArm64
+needs :quic-quiche:compileTestKotlinIosSimulatorArm64
+needs :quic-quiche:generateQuicheEmbedDefIosSimulatorArm64
+needs :quic-quiche:iosSimulatorArm64MainKlibrary
+needs :quic-quiche:kspKotlinIosSimulatorArm64
+needs :quic-quiche:kspTestKotlinIosSimulatorArm64
+needs :quic-quiche:linkDebugTestIosSimulatorArm64
+needs :testsuite:compileKotlinIosSimulatorArm64

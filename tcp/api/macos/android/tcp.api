@@ -185,12 +185,6 @@ public final class com/ditchoom/tcp/FrameFeed {
 	public final fun runOnWorkers (Lcom/ditchoom/io/ByteIn;)Lcom/ditchoom/tcp/TcpReceiving;
 }
 
-public final class com/ditchoom/tcp/HalfCloseNotOnTheWire : com/ditchoom/outcome/Failure {
-	public static final field INSTANCE Lcom/ditchoom/tcp/HalfCloseNotOnTheWire;
-	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/tcp/HalfClosed : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;

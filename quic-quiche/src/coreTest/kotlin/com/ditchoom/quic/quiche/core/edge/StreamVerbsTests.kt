@@ -4,7 +4,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.DecodeRejected
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.ReadInProgress
@@ -17,6 +16,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.NotDecoded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReceiveStream
@@ -56,7 +56,7 @@ class StreamVerbsTests {
             val (near, far) = ends.stream()
             far.send.put(framed("a") + framed(TextCodec.REFUSED) + framed("b"), SendEnd.Finish)
             assertEquals("a", near.receive.text().getOrElse { throw AssertionError("$it") })
-            assertIs<DecodeRejected>(near.receive.text().failed())
+            assertIs<NotDecoded>(near.receive.text().failed())
             assertEquals("b", near.receive.text().getOrElse { throw AssertionError("$it") })
             assertSame<Failure>(End.PeerFinished, near.receive.text().failed())
         }

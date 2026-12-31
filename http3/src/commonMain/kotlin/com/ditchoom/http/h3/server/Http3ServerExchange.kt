@@ -26,10 +26,13 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.ThrownFailures
+import com.ditchoom.io.asTransferFailed
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.io.transferFailed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Fields
@@ -156,12 +159,12 @@ internal class H3ResponseBody(
     override val scopedSends: ScopedSends = if (clip === ContentClip.Pass) sends else ClippedSends(sends, clip)
 
     /** Waits until every write already made was written to the stream: a message is in the link's queue when `queue` returns. */
-    suspend fun flushOwed(): Outcome<Unit, Failure> {
+    suspend fun flushOwed(): Outcome<Unit, TransferFailed> {
         val owed = sends.flushed(Deadline.UntilClosed)
-        return if (owed is Failure) Outcome.failed(owed) else Outcome.Ok
+        return if (owed is Failure) Outcome.failed(transferFailed(owed)) else Outcome.Ok
     }
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> =
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> =
         flushOwed().fold({ response.endOf(response.finish()) }, { Outcome.failed(it) })
 
     override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> =
@@ -194,7 +197,7 @@ internal class H3ResponseBody(
         /** A write after the end answers that end, as every stream's does. */
         private fun stillOpen() = response.ifOver { throw Over(response.endOf(it).fold({ End.WeFinished }, { why -> why })) }
 
-        override fun failure(thrown: Throwable): Failure =
+        override fun failure(thrown: Throwable): TransferFailed =
             when {
                 thrown is Over -> thrown.why
                 thrown is Http3TransportException -> thrown.asFailure()
@@ -203,18 +206,18 @@ internal class H3ResponseBody(
 
         /** The answer was over before the write: carried from the write to its failure. */
         private class Over(
-            val why: Failure,
+            val why: TransferFailed,
         ) : Exception()
     }
 }
 
 /** How the answer ended, as a close of the response's write side says it: ok when the whole response went out, else the end it came to. */
 @OptIn(InternalHttpApi::class)
-internal fun Responded.ended(): Outcome<Unit, Failure> =
+internal fun Responded.ended(): Outcome<Unit, TransferFailed> =
     when (this) {
         is Responded.Sent -> Outcome.Ok
-        is Responded.SentNoAck -> Outcome.failed(why)
-        is Responded.NotSent -> Outcome.failed(why)
+        is Responded.SentNoAck -> Outcome.failed(why.asTransferFailed())
+        is Responded.NotSent -> Outcome.failed(why.asTransferFailed())
         is Responded.Reset -> Outcome.failed(End.WeReset(code))
         is Responded.AlreadyAnswered -> first.ended()
     }

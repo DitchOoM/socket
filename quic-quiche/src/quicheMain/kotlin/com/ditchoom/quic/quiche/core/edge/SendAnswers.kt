@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.transferFailed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -9,6 +10,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
@@ -30,10 +32,10 @@ internal sealed interface Waits {
 internal val SENDER_IN_USE = Busy(BusyKind.Sender)
 internal val NO_ROOM = Busy(BusyKind.FlowWindow)
 
-internal fun CoreSendStream.ended(written: StreamWrite): Outcome<Unit, Failure> =
+internal fun CoreSendStream.ended(written: StreamWrite): Outcome<Unit, TransferFailed> =
     when (written) {
         is StreamWrite.Written -> Outcome.Ok
-        is StreamWrite.NotWritten -> Outcome.failed(failureOf(written))
+        is StreamWrite.NotWritten -> Outcome.failed(transferFailed(failureOf(written)))
     }
 
 /** [written] as the verbs' primitives answer it: [Unit], or the [Failure]. */
@@ -43,7 +45,7 @@ internal fun CoreSendStream.answer(written: StreamWrite): Any =
         is StreamWrite.NotWritten -> failureOf(written)
     }
 
-internal fun CoreSendStream.failureOf(why: Gone.Over): Failure =
+internal fun CoreSendStream.failureOf(why: Gone.Over): End =
     when (why) {
         is Gone.Finished -> ourEnd()
         is Gone.PeerStopped -> why.failure

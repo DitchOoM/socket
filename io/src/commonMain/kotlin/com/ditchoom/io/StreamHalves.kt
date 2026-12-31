@@ -2,7 +2,7 @@
 
 package com.ditchoom.io
 
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.CloseWriteFailed
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -31,7 +31,7 @@ interface SendStream : ByteOut {
      * Success is that our end was handed over, not that the peer has it: over TLS the goodbye (close_notify) went to the transport, and
      * what the peer reads of it, or whether it reads before it resets, is its own. Nothing is waited for from the peer.
      */
-    suspend fun closeWrite(): Outcome<Unit, Failure>
+    suspend fun closeWrite(): Outcome<Unit, CloseWriteFailed>
 }
 
 /**

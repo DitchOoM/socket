@@ -34,7 +34,7 @@ ClosedFault.Platform	Soon	-	-	TryOthers	-	-	-	-	-	-
 ClosedFault.WriteCancelledInFlight	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 ClosedFault.WriteFinished	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 DeadlinePassed	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-DecodeRejected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotDecoded	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 EarlyDataRefused(change=QuicEarlyDataChange.ApplicationProtocol)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 EarlyDataRefused(change=QuicEarlyDataChange.BidirectionalStreams)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 EarlyDataRefused(change=QuicEarlyDataChange.DatagramFrameSize)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

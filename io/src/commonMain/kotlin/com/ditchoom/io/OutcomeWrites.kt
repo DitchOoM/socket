@@ -11,9 +11,11 @@ import com.ditchoom.io.chunk.CallBound
 import com.ditchoom.io.chunk.MessageTurn
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.CloseWriteFailed
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.coroutines.CoroutineContext
@@ -70,7 +72,7 @@ internal class OutcomeWrites(
     }
 
     /** [finish] in its place in the order: after every write before it, and with no write running beside it. */
-    suspend fun finishing(finish: suspend () -> Outcome<Unit, Failure>): Outcome<Unit, Failure> = turn.holding { finish() }
+    suspend fun <F : Failure> finishing(finish: suspend () -> Outcome<Unit, F>): Outcome<Unit, F> = turn.holding { finish() }
 
     override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown
 
@@ -81,11 +83,12 @@ internal class OutcomeWrites(
 }
 
 /** What a message of several buffers ends with whose next one failed with this: a bound that passed counts the [before] bytes of those ahead of it. */
-internal fun Failure.afterSending(before: Long): Failure =
+@Suppress("UNCHECKED_CAST") // a DeadlinePassed becomes a DeadlinePassed: the answer is of the type this was
+internal fun <F : Failure> F.afterSending(before: Long): F =
     if (this is DeadlinePassed &&
         before > 0
     ) {
-        DeadlinePassed(before + bytesTaken)
+        DeadlinePassed(before + bytesTaken) as F
     } else {
         this
     }
@@ -120,9 +123,15 @@ class OneByOneSends internal constructor(
      * Runs [finish], which ends the sink's direction, after everything written before it, what is queued too; no other write runs
      * beside it. Every `closeWrite` over these sends goes through it, so that a clean end follows whole messages only.
      */
-    suspend fun finishing(finish: suspend () -> Outcome<Unit, Failure>): Outcome<Unit, Failure> {
+    suspend fun finishing(finish: suspend () -> Outcome<Unit, CloseWriteFailed>): Outcome<Unit, CloseWriteFailed> {
         val owed = flushed(Deadline.UntilClosed)
-        return if (owed is Failure) Outcome.failed(owed) else writes.finishing(finish)
+        return if (owed is Failure) Outcome.failed(transferFailed(owed)) else writes.finishing(finish)
+    }
+
+    /** [finishing], for a finish that can fail only as a write does: the answer says so too. */
+    suspend fun finishingTransfer(finish: suspend () -> Outcome<Unit, TransferFailed>): Outcome<Unit, TransferFailed> {
+        val owed = flushed(Deadline.UntilClosed)
+        return if (owed is Failure) Outcome.failed(transferFailed(owed)) else writes.finishing(finish)
     }
 }
 

@@ -18,10 +18,12 @@ import com.ditchoom.io.SendAfterBlock
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.sendAfter
+import com.ditchoom.io.transferFailed
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
@@ -77,7 +79,7 @@ internal class BrowserSendStream(
     private suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TransferFailed> {
         when (val now = state) {
             is SendState.Over -> return Outcome.failed(now.end)
             SendState.Closing -> return Outcome.failed(End.WeFinished)
@@ -105,22 +107,22 @@ internal class BrowserSendStream(
             is SendState.Over -> if (now.end === End.WeFinished) FinishAsked.Yes else FinishAsked.No
         }
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = finishes.counted { closeInOrder() }
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = finishes.counted { closeInOrder() }
 
-    private suspend fun closeInOrder(): Outcome<Unit, Failure> {
+    private suspend fun closeInOrder(): Outcome<Unit, TransferFailed> {
         if (state === SendState.Open) state = SendState.Finishing
         // What is queued leaves before our direction ends, as every stream's closeWrite does. A call that is cancelled leaves
         // the direction finishing: the block's end goes on with it.
         val owed = sends.flushed(Deadline.UntilClosed)
         if (owed is Failure && state === SendState.Finishing) {
             state = SendState.Open
-            return Outcome.failed(owed)
+            return Outcome.failed(transferFailed(owed))
         }
-        return sends.finishing { finished() }
+        return sends.finishingTransfer { finished() }
     }
 
     /** Ends our direction, after every write before it. */
-    private suspend fun finished(): Outcome<Unit, Failure> {
+    private suspend fun finished(): Outcome<Unit, TransferFailed> {
         when (val now = state) {
             is SendState.Over -> return if (now.end === End.WeFinished) Outcome.Ok else Outcome.failed(now.end)
             SendState.Closing -> return Outcome.Ok

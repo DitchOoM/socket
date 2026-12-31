@@ -23,6 +23,10 @@ internal fun runContractTest(
 ): TestResult {
     // Made before the coroutine starts: inside it, the frames name the machinery and not the test that called.
     TestStartMarker.record(Throwable())
+    // A contract fails on an engine that answers a failure its verb does not name (the one place: io's UnnamedFailures).
+    @OptIn(com.ditchoom.io.InternalIoApi::class)
+    com.ditchoom.io.UnnamedFailures
+        .failTests()
     return runTest {
         withContext(Dispatchers.Default.limitedParallelism(1)) {
             try {

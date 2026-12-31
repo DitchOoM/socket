@@ -3088,7 +3088,7 @@ final class com.ditchoom.io.testkit.message/MemoryMessageChannel : com.ditchoom.
 
     final fun reset(com.ditchoom.io.testkit/MemoryStreamCode) // com.ditchoom.io.testkit.message/MemoryMessageChannel.reset|reset(com.ditchoom.io.testkit.MemoryStreamCode){}[0]
     final fun sendPastTheLimit(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.testkit.message/MemoryMessageChannel.sendPastTheLimit|sendPastTheLimit(com.ditchoom.buffer.ReadBuffer){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.io.testkit.message/MemoryMessageChannel.closeWrite|closeWrite(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.io.testkit.message/MemoryMessageChannel.closeWrite|closeWrite(){}[0]
 }
 
 final class com.ditchoom.io.testkit.wait/Deviation { // com.ditchoom.io.testkit.wait/Deviation|null[0]
@@ -3296,7 +3296,7 @@ final class com.ditchoom.io.testkit/MemoryByteOut : com.ditchoom.io/ByteOut { //
     final val writePolicy // com.ditchoom.io.testkit/MemoryByteOut.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io.testkit/MemoryByteOut.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
-    final fun breaksAfter(com.ditchoom.buffer/ByteCount, com.ditchoom.outcome/Failure) // com.ditchoom.io.testkit/MemoryByteOut.breaksAfter|breaksAfter(com.ditchoom.buffer.ByteCount;com.ditchoom.outcome.Failure){}[0]
+    final fun breaksAfter(com.ditchoom.buffer/ByteCount, com.ditchoom.outcome/TransferFailed) // com.ditchoom.io.testkit/MemoryByteOut.breaksAfter|breaksAfter(com.ditchoom.buffer.ByteCount;com.ditchoom.outcome.TransferFailed){}[0]
 }
 
 final class com.ditchoom.io.testkit/MemoryConnection { // com.ditchoom.io.testkit/MemoryConnection|null[0]
@@ -3327,7 +3327,7 @@ final class com.ditchoom.io.testkit/MemorySendStream : com.ditchoom.io/Resettabl
         final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io.testkit/MemorySendStream.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     final fun reset(com.ditchoom.io.testkit/MemoryStreamCode) // com.ditchoom.io.testkit/MemorySendStream.reset|reset(com.ditchoom.io.testkit.MemoryStreamCode){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.io.testkit/MemorySendStream.closeWrite|closeWrite(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.io.testkit/MemorySendStream.closeWrite|closeWrite(){}[0]
 }
 
 final class com.ditchoom.io.testkit/MemoryStream : com.ditchoom.io/BidiStream, com.ditchoom.io/ResettableSendStream<com.ditchoom.io.testkit/MemoryStreamCode>, com.ditchoom.io/StoppableReceiveStream<com.ditchoom.io.testkit/MemoryStreamCode> { // com.ditchoom.io.testkit/MemoryStream|null[0]
@@ -3346,7 +3346,7 @@ final class com.ditchoom.io.testkit/MemoryStream : com.ditchoom.io/BidiStream, c
 
     final fun reset(com.ditchoom.io.testkit/MemoryStreamCode) // com.ditchoom.io.testkit/MemoryStream.reset|reset(com.ditchoom.io.testkit.MemoryStreamCode){}[0]
     final fun stop(com.ditchoom.io.testkit/MemoryStreamCode) // com.ditchoom.io.testkit/MemoryStream.stop|stop(com.ditchoom.io.testkit.MemoryStreamCode){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.io.testkit/MemoryStream.closeWrite|closeWrite(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.io.testkit/MemoryStream.closeWrite|closeWrite(){}[0]
 }
 
 final class com.ditchoom.io.testkit/MemoryStreamCode : com.ditchoom.io/StreamCode { // com.ditchoom.io.testkit/MemoryStreamCode|null[0]

@@ -178,9 +178,9 @@ abstract interface com.ditchoom.tcp/TcpOwnership { // com.ditchoom.tcp/TcpOwners
 }
 
 abstract interface com.ditchoom.tcp/TcpReply { // com.ditchoom.tcp/TcpReply|null[0]
-    abstract fun <#A1: kotlin/Any?> trySend(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.tcp/TcpReply.trySend|trySend(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
-    abstract fun trySend(com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.buffer/WriteBuffer, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.tcp/TcpReply.trySend|trySend(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.WriteBuffer,kotlin.Unit>){}[0]
-    abstract fun trySend(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.tcp/TcpReply.trySend|trySend(com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract fun <#A1: kotlin/Any?> trySend(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TrySendFailed> // com.ditchoom.tcp/TcpReply.trySend|trySend(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    abstract fun trySend(com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.buffer/WriteBuffer, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TrySendFailed> // com.ditchoom.tcp/TcpReply.trySend|trySend(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.WriteBuffer,kotlin.Unit>){}[0]
+    abstract fun trySend(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TrySendFailed> // com.ditchoom.tcp/TcpReply.trySend|trySend(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract suspend fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>) // com.ditchoom.tcp/TcpReply.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
     abstract suspend fun send(com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.buffer/WriteBuffer, kotlin/Unit>) // com.ditchoom.tcp/TcpReply.send|send(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.WriteBuffer,kotlin.Unit>){}[0]
     abstract suspend fun send(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.tcp/TcpReply.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -726,7 +726,7 @@ final class com.ditchoom.tcp/AdaptiveReadSize { // com.ditchoom.tcp/AdaptiveRead
 }
 
 final class com.ditchoom.tcp/ClientRecording { // com.ditchoom.tcp/ClientRecording|null[0]
-    final suspend fun closeWrite(kotlin.coroutines/SuspendFunction0<com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure>>): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.tcp/ClientRecording.closeWrite|closeWrite(kotlin.coroutines.SuspendFunction0<com.ditchoom.outcome.Outcome<kotlin.Unit,com.ditchoom.outcome.Failure>>){}[0]
+    final suspend fun <#A1: com.ditchoom.outcome/CloseWriteFailed> closeWrite(kotlin.coroutines/SuspendFunction0<com.ditchoom.outcome/Outcome<kotlin/Unit, #A1>>): com.ditchoom.outcome/Outcome<kotlin/Unit, #A1> // com.ditchoom.tcp/ClientRecording.closeWrite|closeWrite(kotlin.coroutines.SuspendFunction0<com.ditchoom.outcome.Outcome<kotlin.Unit,0:0>>){0§<com.ditchoom.outcome.CloseWriteFailed>}[0]
     final suspend fun open(com.ditchoom.tcp/TcpClientConnection, com.ditchoom.address/Dial, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.tcp/ClientRecording.open|open(com.ditchoom.tcp.TcpClientConnection;com.ditchoom.address.Dial;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 
@@ -1082,13 +1082,6 @@ open class com.ditchoom.tcp/TcpReads : com.ditchoom.tcp/HandoffSink, com.ditchoo
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.tcp/TcpReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun told(com.ditchoom.tcp/HandoffKind, kotlin/Long, kotlin/String) // com.ditchoom.tcp/TcpReads.told|told(com.ditchoom.tcp.HandoffKind;kotlin.Long;kotlin.String){}[0]
     open fun wrote(kotlin/Long) // com.ditchoom.tcp/TcpReads.wrote|wrote(kotlin.Long){}[0]
-}
-
-final object com.ditchoom.tcp/HalfCloseNotOnTheWire : com.ditchoom.outcome/Failure { // com.ditchoom.tcp/HalfCloseNotOnTheWire|null[0]
-    final val kind // com.ditchoom.tcp/HalfCloseNotOnTheWire.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.tcp/HalfCloseNotOnTheWire.kind.<get-kind>|<get-kind>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.tcp/HalfCloseNotOnTheWire.toString|toString(){}[0]
 }
 
 final object com.ditchoom.tcp/Tcp : com.ditchoom.sansio/Layer<com.ditchoom.transport/SocketObserved> // com.ditchoom.tcp/Tcp|null[0]

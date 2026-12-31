@@ -315,6 +315,7 @@ abstract interface com.ditchoom.http.server/ServerRequest { // com.ditchoom.http
 }
 
 abstract interface com.ditchoom.http.server/ServerResponseBody : com.ditchoom.io/SendStream { // com.ditchoom.http.server/ServerResponseBody|null[0]
+    abstract suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(){}[0]
     abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.http.server/ServerResponseBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
 }
 
@@ -2134,19 +2135,6 @@ final class com.ditchoom.http/InvalidUrl : kotlin/IllegalArgumentException { // 
     final fun toString(): kotlin/String // com.ditchoom.http/InvalidUrl.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http/LengthMismatch : com.ditchoom.http/HttpFailure { // com.ditchoom.http/LengthMismatch|null[0]
-    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http/LengthMismatch.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
-
-    final val declared // com.ditchoom.http/LengthMismatch.declared|{}declared[0]
-        final fun <get-declared>(): kotlin/Long // com.ditchoom.http/LengthMismatch.declared.<get-declared>|<get-declared>(){}[0]
-    final val kind // com.ditchoom.http/LengthMismatch.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.http/LengthMismatch.kind.<get-kind>|<get-kind>(){}[0]
-    final val sent // com.ditchoom.http/LengthMismatch.sent|{}sent[0]
-        final fun <get-sent>(): kotlin/Long // com.ditchoom.http/LengthMismatch.sent.<get-sent>|<get-sent>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.http/LengthMismatch.toString|toString(){}[0]
-}
-
 final class com.ditchoom.http/NeitherConnected : com.ditchoom.http/HttpFailure { // com.ditchoom.http/NeitherConnected|null[0]
     constructor <init>(com.ditchoom.outcome/Failure, com.ditchoom.outcome/Failure) // com.ditchoom.http/NeitherConnected.<init>|<init>(com.ditchoom.outcome.Failure;com.ditchoom.outcome.Failure){}[0]
 
@@ -3402,7 +3390,7 @@ final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/retryAfter(): com.ditch
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/textOr(com.ditchoom.sansio/FieldName, kotlin/String): kotlin/String // com.ditchoom.http/textOr|textOr@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/valueText(kotlin/Int): kotlin/String // com.ditchoom.http/valueText|valueText@com.ditchoom.sansio.Fields(kotlin.Int){}[0]
 final fun com.ditchoom.http.server/headWithLength(com.ditchoom.http/ResponseHead, kotlin/Long, com.ditchoom.buffer/BufferFactory): com.ditchoom.http.server/Lengthened // com.ditchoom.http.server/headWithLength|headWithLength(com.ditchoom.http.ResponseHead;kotlin.Long;com.ditchoom.buffer.BufferFactory){}[0]
-final fun com.ditchoom.http.server/noContentFor(kotlin/Long): com.ditchoom.http/LengthMismatch // com.ditchoom.http.server/noContentFor|noContentFor(kotlin.Long){}[0]
+final fun com.ditchoom.http.server/noContentFor(kotlin/Long): com.ditchoom.outcome/LengthMismatch // com.ditchoom.http.server/noContentFor|noContentFor(kotlin.Long){}[0]
 final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/checkField(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http/checkField|checkField(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
 final fun com.ditchoom.http/copyField(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.buffer/WriteBuffer): com.ditchoom.http/FieldLengths // com.ditchoom.http/copyField|copyField(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]

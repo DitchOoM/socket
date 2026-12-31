@@ -4,8 +4,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 
@@ -30,7 +30,7 @@ import com.ditchoom.transport.TransportFailure
  * ([ClosedFault]), a broken pipe, or a transport's typed close are not that, and
  * reporting them as `End` let a caller take a failed connection for a finished exchange.
  */
-internal suspend inline fun translateRead(read: () -> ReadBuffer): Outcome<ReadBuffer, Failure> =
+internal suspend inline fun translateRead(read: () -> ReadBuffer): Outcome<ReadBuffer, TransferFailed> =
     try {
         val buffer = read()
         if (buffer.remaining() <= 0) {

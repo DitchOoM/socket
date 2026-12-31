@@ -44,6 +44,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import kotlinx.coroutines.CompletableDeferred
@@ -526,7 +527,7 @@ private class RequestBodyHandle(
     @com.ditchoom.io.InternalIoApi
     override val scopedSends: ScopedSends get() = lane.sends
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> = lane.pipe.closeWrite()
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = lane.pipe.closeWrite()
 
     override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = lane.closeWrite(trailers)
 }

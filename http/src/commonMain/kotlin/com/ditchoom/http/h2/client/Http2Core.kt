@@ -17,7 +17,6 @@ import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.LengthMismatch
 import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestUnfinished
@@ -40,6 +39,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.InternalOutcomeApi
+import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.anotherLinkMayDo
 import com.ditchoom.sansio.EngineApi

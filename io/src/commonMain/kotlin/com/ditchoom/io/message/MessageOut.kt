@@ -9,7 +9,10 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.messageNotSent
+import com.ditchoom.outcome.CloseWriteFailed
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.MessageNotSent
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
 import com.ditchoom.sansio.Clock
@@ -42,7 +45,7 @@ interface MessageOut<in K> {
      * Ends our direction after everything sent: the peer reads every message and then `End.PeerFinished`; reads of this channel go
      * on. Idempotent. A message under way when it is called is cut.
      */
-    suspend fun closeWrite(): Outcome<Unit, Failure>
+    suspend fun closeWrite(): Outcome<Unit, CloseWriteFailed>
 }
 
 /** What an engine takes to send a message, one piece at a time. */
@@ -90,13 +93,13 @@ suspend inline fun <K> MessageOut<K>.send(
     kind: K,
     payload: ReadBuffer,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, MessageNotSent> {
     val size = payload.remaining().toLong()
     if (!peerMax.admits(size)) return Outcome.failed(messageTooLarge(size, peerMax))
     val sends = scopedMessageSends
     var sent = sends.pieceNow(kind, payload, Boundary.End)
     if (sent === NotNow) sent = sends.pieceWaiting(kind, payload, Boundary.End, policy.toDuration())
-    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+    return if (sent is Failure) Outcome.failed(messageNotSent(sent)) else Outcome.Ok
 }
 
 /**
@@ -108,7 +111,7 @@ suspend fun <K> MessageOut<K>.sendPieces(
     kind: K,
     policy: Deadline = writePolicy,
     body: suspend PieceWriter<K>.() -> Unit,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, MessageNotSent> {
     val writer = PieceWriter(kind, scopedMessageSends, peerMax, policy.toDuration())
     try {
         writer.body()
@@ -131,15 +134,15 @@ class PieceWriter<K> internal constructor(
 
     private var phase = Phase.Open
     private var total = 0L
-    private var failure: Failure = NOT_FAILED
+    private var failure: MessageNotSent = NOT_FAILED
 
     /** Sends [piece] as a piece of the message, with more to follow. The caller's buffer is borrowed, as for [send]. */
-    suspend fun more(piece: ReadBuffer): Outcome<Unit, Failure> = send(piece, Boundary.More)
+    suspend fun more(piece: ReadBuffer): Outcome<Unit, MessageNotSent> = send(piece, Boundary.More)
 
     /** Sends [piece] as the message's last piece. Nothing more can be sent. */
-    suspend fun end(piece: ReadBuffer): Outcome<Unit, Failure> = send(piece, Boundary.End)
+    suspend fun end(piece: ReadBuffer): Outcome<Unit, MessageNotSent> = send(piece, Boundary.End)
 
-    internal suspend fun finish(): Outcome<Unit, Failure> =
+    internal suspend fun finish(): Outcome<Unit, MessageNotSent> =
         when (phase) {
             Phase.Open -> send(ReadBuffer.EMPTY_BUFFER, Boundary.End)
             Phase.Ended -> Outcome.Ok
@@ -149,7 +152,7 @@ class PieceWriter<K> internal constructor(
     private suspend fun send(
         piece: ReadBuffer,
         boundary: Boundary,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, MessageNotSent> {
         when (phase) {
             Phase.Failed -> return Outcome.failed(failure)
             Phase.Ended -> throw MessageAlreadyEnded()
@@ -162,19 +165,19 @@ class PieceWriter<K> internal constructor(
         }
         var sent = sends.pieceNow(kind, piece, boundary)
         if (sent === NotNow) sent = sends.pieceWaiting(kind, piece, boundary, deadline)
-        if (sent is Failure) return fail(sent)
+        if (sent is Failure) return fail(messageNotSent(sent))
         if (boundary == Boundary.End) phase = Phase.Ended
         return Outcome.Ok
     }
 
-    private fun fail(why: Failure): Outcome<Unit, Failure> {
+    private fun fail(why: MessageNotSent): Outcome<Unit, MessageNotSent> {
         failure = why
         phase = Phase.Failed
         return Outcome.failed(why)
     }
 
     private companion object {
-        val NOT_FAILED: Failure = TooLarge(0L, 0L)
+        val NOT_FAILED: MessageNotSent = TooLarge(0L, 0L)
     }
 }
 

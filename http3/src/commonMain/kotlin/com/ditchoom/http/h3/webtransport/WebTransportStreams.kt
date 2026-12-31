@@ -24,6 +24,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.transferFailed
 import com.ditchoom.io.within
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
@@ -33,6 +34,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.InternalQuicApi
@@ -145,27 +147,27 @@ internal class SessionSendStream(
         return taken.fold({ Outcome.ok(bytes.position(bytes.position() + length)) }, { Outcome.failed(it) })
     }
 
-    override suspend fun closeWrite(): Outcome<Unit, Failure> {
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed> {
         // A call that is cancelled leaves it so: the stream's owner finishes what was asked for.
         val asked = direction.compareAndSet(Sending.Open, Sending.Finishing)
         if (asked) live.endBegins()
-        val finished = sends.finishing { finish() }
+        val finished = sends.finishingTransfer { finish() }
         if (asked) finished.fold({ }, { if (direction.compareAndSet(Sending.Finishing, Sending.Open)) live.endRefused() })
         return finished
     }
 
     /** Ends the direction, after every write before it: the FIN alone, or with the header where nothing was sent. */
-    private suspend fun finish(): Outcome<Unit, Failure> =
+    private suspend fun finish(): Outcome<Unit, TransferFailed> =
         writing(WaitEnd.of(writePolicy.toDuration(), live.session.table.link.clock)) {
             headed({ quic.writeEnd() }) { quic.writeValue(it, HeaderOnly, SendEnd.Finish, writePolicy) }
         }.fold(
             { finished() },
             // Finished before is finished.
-            { if (it === End.WeFinished) Outcome.Ok else Outcome.failed(it) },
+            { if (it === End.WeFinished) Outcome.Ok else Outcome.failed(transferFailed(it)) },
         )
 
     /** QUIC took the finish: the direction is finished, unless the session's end or its block's cut had it first and reset it. */
-    private fun finished(): Outcome<Unit, Failure> {
+    private fun finished(): Outcome<Unit, TransferFailed> {
         if (live.left(LiveStream.SEND) || live.hasArrived()) {
             over(End.WeFinished)
             return Outcome.Ok

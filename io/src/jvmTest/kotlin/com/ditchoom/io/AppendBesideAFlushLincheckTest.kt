@@ -13,7 +13,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -95,7 +95,7 @@ abstract class AppendBesideAFlushModel {
             deadline: Duration,
         ) = error("not asked")
 
-        override fun failure(thrown: Throwable): Failure = throw thrown
+        override fun failure(thrown: Throwable): TransferFailed = throw thrown
     }
 
     private object OneByte : Codec<Byte> {

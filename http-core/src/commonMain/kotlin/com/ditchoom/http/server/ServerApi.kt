@@ -19,6 +19,7 @@ import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Fields
 
 // The server lane every HTTP version shares: the exchange a handler is given, the request it reads, the response it writes, and the server
@@ -55,6 +56,12 @@ public interface ServerRequest {
 @SubclassOptInRequired(InternalHttpApi::class)
 @OptIn(InternalIoApi::class)
 public interface ServerResponseBody : SendStream {
+    /**
+     * Ends our direction after every byte written: END_STREAM on HTTP/2 and HTTP/3, the chunked content's last chunk or the connection's
+     * end on HTTP/1.1. Its failures are those of a write: the exchange or the connection [com.ditchoom.outcome.End]ed first, or the wait passed.
+     */
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed>
+
     /**
      * Ends the response with a trailing field section after every byte written before it, and answers when the connection took
      * [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in [trailers] is `FieldNotAllowed`.

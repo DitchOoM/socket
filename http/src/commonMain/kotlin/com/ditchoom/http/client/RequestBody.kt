@@ -27,6 +27,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
@@ -56,6 +57,12 @@ import kotlin.time.Duration.Companion.seconds
 public interface RequestBody : SendStream {
     /** How far this content has come. */
     public val upload: TransferProgress
+
+    /**
+     * Ends our direction after every byte written: END_STREAM on HTTP/2 and HTTP/3, the chunked content's last chunk or the connection's
+     * end on HTTP/1.1. Its failures are those of a write: the exchange or the connection [com.ditchoom.outcome.End]ed first, or the wait passed.
+     */
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed>
 
     /**
      * Ends the content with a trailing field section after every byte written, and answers when the connection took [trailers] (they are the
@@ -228,7 +235,7 @@ internal class Outflow(
             override val writePolicy: Deadline get() = Deadline.UntilClosed
             override val scopedSends: ScopedSends get() = pipe.sends
 
-            override suspend fun closeWrite(): Outcome<Unit, Failure> = pipe.closeWrite()
+            override suspend fun closeWrite(): Outcome<Unit, TransferFailed> = pipe.closeWrite()
 
             override suspend fun closeWrite(trailers: Fields): Outcome<Unit, Failure> = this@Outflow.closeWrite(trailers)
 

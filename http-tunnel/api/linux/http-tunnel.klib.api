@@ -14,6 +14,7 @@ abstract interface com.ditchoom.http.tunnel/TunnelOpener { // com.ditchoom.http.
 abstract interface com.ditchoom.http.tunnel/TunnelStream : com.ditchoom.io/BidiStream { // com.ditchoom.http.tunnel/TunnelStream|null[0]
     abstract fun abort() // com.ditchoom.http.tunnel/TunnelStream.abort|abort(){}[0]
     abstract suspend fun close() // com.ditchoom.http.tunnel/TunnelStream.close|close(){}[0]
+    abstract suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.tunnel/TunnelStream.closeWrite|closeWrite(){}[0]
 }
 
 sealed interface com.ditchoom.http.tunnel/TunnelNotAccepted : com.ditchoom.outcome/Failure { // com.ditchoom.http.tunnel/TunnelNotAccepted|null[0]
@@ -163,7 +164,7 @@ final class com.ditchoom.http.tunnel/H2PipeStream : com.ditchoom.http.tunnel/Tun
     final fun abort() // com.ditchoom.http.tunnel/H2PipeStream.abort|abort(){}[0]
     final fun reset(com.ditchoom.http.h2/H2StreamCode) // com.ditchoom.http.tunnel/H2PipeStream.reset|reset(com.ditchoom.http.h2.H2StreamCode){}[0]
     final suspend fun close() // com.ditchoom.http.tunnel/H2PipeStream.close|close(){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.http.tunnel/H2PipeStream.closeWrite|closeWrite(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.tunnel/H2PipeStream.closeWrite|closeWrite(){}[0]
 }
 
 final class com.ditchoom.http.tunnel/H2ServedTunnelStream : com.ditchoom.http.tunnel/TunnelStream { // com.ditchoom.http.tunnel/H2ServedTunnelStream|null[0]
@@ -179,7 +180,7 @@ final class com.ditchoom.http.tunnel/H2ServedTunnelStream : com.ditchoom.http.tu
     final fun abort() // com.ditchoom.http.tunnel/H2ServedTunnelStream.abort|abort(){}[0]
     final fun reset(com.ditchoom.http.h2/H2StreamCode) // com.ditchoom.http.tunnel/H2ServedTunnelStream.reset|reset(com.ditchoom.http.h2.H2StreamCode){}[0]
     final suspend fun close() // com.ditchoom.http.tunnel/H2ServedTunnelStream.close|close(){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.http.tunnel/H2ServedTunnelStream.closeWrite|closeWrite(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.tunnel/H2ServedTunnelStream.closeWrite|closeWrite(){}[0]
     final suspend fun ended(): com.ditchoom.http/Responded // com.ditchoom.http.tunnel/H2ServedTunnelStream.ended|ended(){}[0]
 }
 

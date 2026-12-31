@@ -9,14 +9,39 @@ import re, sys
 t = open(sys.argv[1]).read(); bad = []
 kn = re.search(r"\n  kn-tests:\n(.*?)(?=\n  [a-z0-9-]+:\n)", t, re.S)[1]
 sh = {m[0]: m[1] for m in re.findall(r'          - name: "(iOS simulator[^"]*)"\n((?:            [^\n]*\n)+)', kn)}
-if set(sh) != {"iOS simulator", "iOS simulator (quiche)", "iOS simulator (http)"}: bad.append(f"shards: {sorted(sh)}")
+qs = ["iOS simulator (quiche)", "iOS simulator (quiche 2)", "iOS simulator (quiche 3)"]
+if set(sh) != {"iOS simulator", "iOS simulator (http)", *qs}: bad.append(f"shards: {sorted(sh)}")
 else:
     f = lambda n, k: re.search(r'%s: "([^"]*)"' % k, sh[n])[1].split()
+    # The quiche module runs in three slices (quic-quiche/test-slices.txt): the same tasks, each slice once; only the first hands the binary on and saves.
+    got = [re.search(r"-PnativeTestSlice=(\d)", sh[n])[1] if re.search(r"-PnativeTestSlice=(\d)", sh[n]) else "" for n in qs]
+    if got != ["1", "2", "3"]: bad.append(f"quiche slices {got}")
+    for key in ("tasks", "linkFirst", "storeLane", "libs"):
+        if len({f(n, key)[0] if f(n, key) else "" for n in qs}) != 1 or len({tuple(f(n, key)) for n in qs}) != 1: bad.append(f"quiche slices differ in {key}")
+    if [bool(re.search(r'noStoreSave: "1"', sh[n])) for n in qs] != [False, True, True]: bad.append("only the first quiche slice saves the store")
+    if [bool(re.search(r"binaryArtifact:", sh[n])) for n in qs] != [True, False, False]: bad.append("only the first quiche slice hands the binary on")
     for key, task in (("tasks", "iosSimulatorArm64Test"), ("linkFirst", "linkDebugTestIosSimulatorArm64")):
         w = f("iOS simulator", key); left = [w[i + 1] for i, x in enumerate(w) if x == "-x"]
-        named = f("iOS simulator (quiche)", key) + f("iOS simulator (http)", key)
+        named = f("iOS simulator (quiche)", key) + f("iOS simulator (http)", key)  # the other two quiche slices repeat the first's
         if w[0] != task or sorted(left) != sorted(named) or len(set(named)) != len(named): bad.append(f"{key}: left out and named differ: {sorted(set(left) ^ set(named))}")
         if any(not x.endswith(":" + task) for x in named): bad.append(f"{key}: a task of another kind")
+# The macOS binaries are linked in two parts (the job `link`): the part `quic` names its tasks, the part `rest` is unqualified minus those names.
+lk = re.search(r"\n  link:\n(.*?)(?=\n  [a-z0-9-]+:\n)", t, re.S)[1]
+parts = {m[0]: m[1] for m in re.findall(r'          - name: "([a-z]+)"\n((?:            [^\n]*\n)+)', lk.split("matrix:")[1].split("steps:")[0])}
+if set(parts) != {"quic", "rest"}: bad.append(f"link parts: {sorted(parts)}")
+else:
+    g = lambda n, k: re.search(r'%s: "([^"]*)"' % k, parts[n])[1].split()
+    named, w = g("quic", "tasks"), g("rest", "tasks")
+    left = [w[i + 1] for i, x in enumerate(w) if x == "-x"]
+    if w[0] != "linkDebugTestMacosArm64" or sorted(left) != sorted(named) or len(set(named)) != len(named): bad.append(f"link parts: left out {left} against named {named}")
+    if any(not x.endswith(":linkDebugTestMacosArm64") for x in named): bad.append("link parts: a task of another kind")
+    if g("quic", "storeLane") == g("rest", "storeLane"): bad.append("link parts share one store lane")
+    if g("quic", "certs") != [":quic-quiche:verifyGeneratedTestCerts"] or g("rest", "certs"): bad.append("only the quic part mints the generated TLS fixtures")
+    if ":quic-quiche:linkDebugTestMacosArm64" not in named: bad.append("link parts: quic-quiche is not in the quic part")
+integ = re.search(r"\n  integration-macos-arm64:\n(.*)", t, re.S)[1]
+if "pattern: macos-arm64-test-binaries-*" not in integ or "merge-multiple: true" not in integ: bad.append("the integration jobs do not take both link parts")
+for part in ("quic", "rest"):
+    if f"macos-arm64-test-binaries-{part}" in integ: bad.append("the integration jobs name a part")
 mac = re.search(r"\n  integration-macos-arm64:\n(.*)", t, re.S)[1]
 only = re.findall(r'^            only: "([^"]*)"$', mac, re.M); named = re.search(r'named="([^"]*)"', mac)
 slices = re.findall(r'^            slice: "([^"]*)"$', mac, re.M)

@@ -21,8 +21,8 @@ import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import kotlin.time.Duration
 
 /**
@@ -103,7 +103,7 @@ class MemoryByteOut(
 ) : ByteOut {
     private val chunks = ArrayList<ReadBuffer>()
     private var budget: Long = Long.MAX_VALUE
-    private var breaks: Failure? = null
+    private var breaks: TransferFailed? = null
 
     @InternalIoApi
     override val scopedSends: ScopedSends =
@@ -125,7 +125,7 @@ class MemoryByteOut(
     /** After [count] more bytes, a send takes what fits and fails with [how]. */
     fun breaksAfter(
         count: ByteCount,
-        how: Failure,
+        how: TransferFailed,
     ) {
         budget = count.inWholeBytes
         breaks = how

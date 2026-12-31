@@ -19,6 +19,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
@@ -209,7 +210,7 @@ internal class SeatFeedPort<L>(
 }
 
 /** What [thrown], a read's or a write's of the seat, says of the connection. */
-private fun TcpConnection.failureOf(thrown: Throwable): Failure =
+private fun TcpConnection.failureOf(thrown: Throwable): TransferFailed =
     try {
         (scopedReads as ChunkedReads).failure(thrown)
     } catch (_: Throwable) {

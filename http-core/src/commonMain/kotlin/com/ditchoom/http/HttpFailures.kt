@@ -339,17 +339,6 @@ public object ExtendedConnectNotEnabled : HttpFailure {
     override fun toString(): String = "Failure/Http/ExtendedConnectNotEnabled"
 }
 
-/** The request declared [declared] bytes of content and its content is [sent] bytes. */
-@ExperimentalHttpApi
-public class LengthMismatch(
-    public val declared: Long,
-    public val sent: Long,
-) : HttpFailure {
-    override val kind: FailureKind get() = FailureKind.wrongCall
-
-    override fun toString(): String = "Failure/Http/LengthMismatch(declared=$declared, sent=$sent)"
-}
-
 /**
  * A response was given with a status of the wrong class for the call: a final answer takes 200 to 599, an interim head 100 to 199
  * but 101 (switching protocols is not an interim head), and none once the final answer began. Nothing was sent.

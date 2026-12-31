@@ -17,9 +17,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TooLarge
+import com.ditchoom.outcome.TrySendFailed
 import com.ditchoom.transport.InternalSocketApi
 
 /**
@@ -42,7 +42,7 @@ interface TcpReply {
      * pass or still going out leave no room for them, also while another thread has the queue; [TooLarge] for bytes that no queue
      * takes whole; [End.WeFinished] once the connection's replies are over. Never suspends.
      */
-    fun trySend(bytes: ReadBuffer): Outcome<Unit, Failure>
+    fun trySend(bytes: ReadBuffer): Outcome<Unit, TrySendFailed>
 
     /**
      * Encodes [value] with [encoder] into the queue, all of it or none, with the answers of [trySend] of its bytes. The
@@ -51,7 +51,7 @@ interface TcpReply {
     fun <V> trySend(
         value: V,
         encoder: Encoder<V>,
-    ): Outcome<Unit, Failure>
+    ): Outcome<Unit, TrySendFailed>
 
     /**
      * Lends the queue's buffer to [write], which writes at most [maxBytes] into it: nothing is copied. All of it or none
@@ -60,7 +60,7 @@ interface TcpReply {
     fun trySend(
         maxBytes: ByteCount,
         write: (WriteBuffer) -> Unit,
-    ): Outcome<Unit, Failure>
+    ): Outcome<Unit, TrySendFailed>
 
     /**
      * Queues all of [bytes]. Small ones are copied into the queue (a few KiB at most); larger ones are written from where they are,
@@ -176,7 +176,7 @@ internal class ReplyQueue(
 ) : TcpReply {
     val turns = ReplyTurns(memory, cap, route)
 
-    override fun trySend(bytes: ReadBuffer): Outcome<Unit, Failure> {
+    override fun trySend(bytes: ReadBuffer): Outcome<Unit, TrySendFailed> {
         val size = bytes.remaining()
         if (size > cap) return Outcome.failed(TooLarge(size.toLong(), cap.toLong()))
         return answer(turns.copy(bytes, size))
@@ -185,7 +185,7 @@ internal class ReplyQueue(
     override fun <V> trySend(
         value: V,
         encoder: Encoder<V>,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TrySendFailed> {
         val max = maxOf(value, encoder)
         if (max < 0 || max > cap) return tooLarge(value, encoder, max)
         return answer(turns.encode(value, encoder, max.toInt()))
@@ -194,13 +194,13 @@ internal class ReplyQueue(
     override fun trySend(
         maxBytes: ByteCount,
         write: (WriteBuffer) -> Unit,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, TrySendFailed> {
         val max = maxBytes.inWholeBytes
         if (max > cap) return Outcome.failed(TooLarge(max, cap.toLong()))
         return answer(turns.lend(max.toInt(), write))
     }
 
-    private fun answer(came: Queueing): Outcome<Unit, Failure> =
+    private fun answer(came: Queueing): Outcome<Unit, TrySendFailed> =
         when (came) {
             Queueing.Queued -> Outcome.Ok
             Queueing.Full, Queueing.Taken -> BUSY
@@ -340,11 +340,11 @@ internal class ReplyQueue(
         value: V,
         encoder: Encoder<V>,
         max: Long,
-    ): Outcome<Unit, Failure> = Outcome.failed(TooLarge(leastOf(value, encoder, max), cap.toLong()))
+    ): Outcome<Unit, TrySendFailed> = Outcome.failed(TooLarge(leastOf(value, encoder, max), cap.toLong()))
 
     private companion object {
-        val BUSY: Outcome<Unit, Failure> = Outcome.failed(Busy(BusyKind.Queue))
-        val OVER: Outcome<Unit, Failure> = Outcome.failed(End.WeFinished)
+        val BUSY: Outcome<Unit, TrySendFailed> = Outcome.failed(Busy(BusyKind.Queue))
+        val OVER: Outcome<Unit, TrySendFailed> = Outcome.failed(End.WeFinished)
 
         /** The most a reply is copied into the queue rather than written from where it is. */
         const val COPY_LIMIT = 4_096

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.io
 
@@ -27,7 +27,10 @@ import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.NotDecoded
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.Volatile
@@ -91,7 +94,7 @@ open class ChunkedReads(
     private var ending: Ending = Ending.None
 
     /** What [thrown], which the source threw or answered as a value, ended the link with; null for a bug, which is thrown on. */
-    protected open fun failureOf(thrown: Throwable): Failure? = null
+    protected open fun failureOf(thrown: Throwable): TransferFailed? = null
 
     /** [bytes] came from the source: a transport counts them for its observer. Called inside the read, after its own resumption. */
     open fun counted(bytes: ReadBuffer) {}
@@ -332,10 +335,10 @@ open class ChunkedReads(
     /** What a link that our side closed answers: that we closed it, or why a transport had to. */
     protected open fun ourEnd(): End = LinkFailures.weClosed
 
-    final override fun afterOurClose(): Failure = ourEnd()
+    final override fun afterOurClose(): TransferFailed = ourEnd()
 
     /** What a send that threw [thrown] came to: a link its reads already saw lost is closed for that, not by us. */
-    final override fun failure(thrown: Throwable): Failure {
+    final override fun failure(thrown: Throwable): TransferFailed {
         val told = failureOf(thrown) ?: throw thrown
         val failure = if (told is End) asEnd(told) else told
         if (failure is End && failure !is End.ByUs && ourSide == OurSide.Open) sendsFoundTheEnd(failure)
@@ -499,7 +502,7 @@ open class ChunkedReads(
             leaveFrame()
             // The decoder saw only the peer's bytes, so what it threw is about them, unless it used another read's.
             if (thrown !is Exception || thrown is CancellationException || thrown is LentAfterScope) throw thrown
-            return DecodeRejected(thrown)
+            return NotDecoded(thrown)
         }
     }
 
@@ -530,7 +533,7 @@ open class ChunkedReads(
         }
 
     /** The link answered [failure]: this, with the [ending] noted, when it is an end. */
-    private fun ended(failure: Failure): Any {
+    private fun ended(failure: TransferFailed): Any {
         if (failure !is End) return failure
         val end = asEnd(failure)
         ending = if (end === End.PeerFinished) Finished else Ending.OfLink(end)
@@ -615,7 +618,7 @@ open class ChunkedReads(
                     counted(read)
                     held.add(read)
                 }
-            is Failure -> ended(read)
+            is Failure -> ended(transferFailed(read))
             else -> error("a chunk read answers a buffer or a failure, not $read")
         }
 

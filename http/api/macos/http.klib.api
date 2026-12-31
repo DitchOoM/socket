@@ -56,6 +56,7 @@ abstract interface com.ditchoom.http.client/RequestBody : com.ditchoom.io/SendSt
         abstract fun <get-upload>(): com.ditchoom.sansio/TransferProgress // com.ditchoom.http.client/RequestBody.upload.<get-upload>|<get-upload>(){}[0]
 
     abstract fun fail(com.ditchoom.outcome/Failure): kotlin/Nothing // com.ditchoom.http.client/RequestBody.fail|fail(com.ditchoom.outcome.Failure){}[0]
+    abstract suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.client/RequestBody.closeWrite|closeWrite(){}[0]
     abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.http.client/RequestBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
 }
 
@@ -73,6 +74,7 @@ abstract interface com.ditchoom.http.h2.client/Http2Exchange : com.ditchoom.http
 }
 
 abstract interface com.ditchoom.http.h2.client/Http2RequestBody : com.ditchoom.io/SendStream { // com.ditchoom.http.h2.client/Http2RequestBody|null[0]
+    abstract suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.h2.client/Http2RequestBody.closeWrite|closeWrite(){}[0]
     abstract suspend fun closeWrite(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.http.h2.client/Http2RequestBody.closeWrite|closeWrite(com.ditchoom.sansio.Fields){}[0]
 }
 
@@ -807,7 +809,7 @@ final class com.ditchoom.http.h2.server/ServedStream { // com.ditchoom.http.h2.s
     final fun leave() // com.ditchoom.http.h2.server/ServedStream.leave|leave(){}[0]
     final fun reset(com.ditchoom.http.h2/H2StreamCode) // com.ditchoom.http.h2.server/ServedStream.reset|reset(com.ditchoom.http.h2.H2StreamCode){}[0]
     final suspend fun awaitPeerEnd(kotlin.time/Duration): kotlin/Boolean // com.ditchoom.http.h2.server/ServedStream.awaitPeerEnd|awaitPeerEnd(kotlin.time.Duration){}[0]
-    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.http.h2.server/ServedStream.closeWrite|closeWrite(){}[0]
+    final suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.http.h2.server/ServedStream.closeWrite|closeWrite(){}[0]
     final suspend fun ended(): com.ditchoom.http/Responded // com.ditchoom.http.h2.server/ServedStream.ended|ended(){}[0]
 }
 

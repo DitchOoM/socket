@@ -193,6 +193,7 @@ io/SendsOver.kt:SendsOver modelled SendsOverLincheckTest.kt
 io/SharedRun.kt:SharedRun modelled SharedRunLincheckTest.kt
 io/Signal.kt:Signal modelled TunnelPipeLincheckTest.kt via TunnelPipe.kt
 io/Staging.kt:Staging modelled StagingLifeLincheckTest.kt
+io/StreamAnswers.kt:UnnamedFailures reason one reference to a function, set once by a test kit before its tests and never in production: a reader that sees the old one or the new one answers right either way
 io/StreamsTransport.kt:StreamLink reason two bits, each set once by a compare-and-set whose winner alone makes the call on the stream; a stop sets its bit before it stops, so the read it ends finds the bit
 io/TakeOnce.kt:TakeOnce modelled TakeOnceLincheckTest.kt
 io/TunnelPipe.kt:TunnelPipe modelled TunnelPipeLincheckTest.kt

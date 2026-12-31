@@ -16,6 +16,7 @@ import com.ditchoom.io.UnqueuedSends
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -46,7 +47,17 @@ class FileWriter internal constructor(
             put(position, bytes).fold({
                 position = it
                 Outcome.Ok
-            }, { Outcome.failed(if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it) })
+            }, {
+                Outcome.failed(
+                    if (it ===
+                        FileFailure.Closed
+                    ) {
+                        End.WeClosed(EndCode.None)
+                    } else {
+                        End.Lost(FileLoss.WriteFailed, LossCause.Failed(it))
+                    },
+                )
+            })
         }
 }
 

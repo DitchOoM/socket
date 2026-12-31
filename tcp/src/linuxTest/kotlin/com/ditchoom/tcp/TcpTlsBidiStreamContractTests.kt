@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.HalfCloseNotOnTheWire
 import com.ditchoom.tcp.testkit.contract.TcpBidiStreamContract
 
 /**

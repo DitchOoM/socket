@@ -28,7 +28,9 @@ abstract interface com.ditchoom.webtransport/WebTransportOffer { // com.ditchoom
 
 abstract interface com.ditchoom.webtransport/WebTransportReceiveStream : com.ditchoom.io/StoppableReceiveStream<com.ditchoom.webtransport/WebTransportAppErrorCode> // com.ditchoom.webtransport/WebTransportReceiveStream|null[0]
 
-abstract interface com.ditchoom.webtransport/WebTransportSendStream : com.ditchoom.io/ResettableSendStream<com.ditchoom.webtransport/WebTransportAppErrorCode> // com.ditchoom.webtransport/WebTransportSendStream|null[0]
+abstract interface com.ditchoom.webtransport/WebTransportSendStream : com.ditchoom.io/ResettableSendStream<com.ditchoom.webtransport/WebTransportAppErrorCode> { // com.ditchoom.webtransport/WebTransportSendStream|null[0]
+    abstract suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.webtransport/WebTransportSendStream.closeWrite|closeWrite(){}[0]
+}
 
 abstract interface com.ditchoom.webtransport/WebTransportServerSession : com.ditchoom.webtransport/WebTransportSession { // com.ditchoom.webtransport/WebTransportServerSession|null[0]
     abstract fun drain(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportServerSession.drain|drain(){}[0]
@@ -67,7 +69,7 @@ abstract interface com.ditchoom.webtransport/WebTransportStream : com.ditchoom.i
 
     open fun reset(com.ditchoom.webtransport/WebTransportAppErrorCode) // com.ditchoom.webtransport/WebTransportStream.reset|reset(com.ditchoom.webtransport.WebTransportAppErrorCode){}[0]
     open fun stop(com.ditchoom.webtransport/WebTransportAppErrorCode) // com.ditchoom.webtransport/WebTransportStream.stop|stop(com.ditchoom.webtransport.WebTransportAppErrorCode){}[0]
-    open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.webtransport/WebTransportStream.closeWrite|closeWrite(){}[0]
+    open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.webtransport/WebTransportStream.closeWrite|closeWrite(){}[0]
 }
 
 sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure|null[0]

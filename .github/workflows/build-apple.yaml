@@ -596,6 +596,13 @@ jobs:
           # that one module excluded, so a module added later lands in "iOS simulator" without anyone
           # editing this matrix. Measured (run 43900949614): one shard took 45 minutes, 27 of them
           # compiling and linking ten test binaries one after another, and was the run's critical path.
+          #
+          # The quiche module runs in THREE shards, the slices of quic-quiche/test-slices.txt that the macOS and Linux ARM64 integration jobs run
+          # too (scripts/native-slices.py; -PnativeTestSlice in quic-quiche/build.gradle.kts). Run 52917429723: 2,552 tests, 1,780 s in the
+          # tests, one shard ended at minute 44; by the slices' lists the test time is 594, 570 and 615 s, so each shard ends about 20 minutes
+          # earlier. Every shard links the whole binary (a build-store hit when the sources did not move); the first keeps the name and the
+          # lane that the interop lane and the store know, and is the only one that hands the binary on and saves the store entries and the
+          # PR build cache (noStoreSave, no prCacheSave) (the others would write the same files). ios-shards.test.sh holds the three against each other.
           - name: "iOS simulator (quiche)"
             storeLane: "apple-ios-sim-quiche"
             requireAllTests: ""
@@ -604,12 +611,36 @@ jobs:
             linkFirst: ":quic-quiche:linkDebugTestIosSimulatorArm64"
             natives: "later"
             libs: "ios-simulator-arm64"
-            testArgs: "--max-workers=1 --continue"
+            testArgs: "--max-workers=1 --continue -PnativeTestSlice=1"
             bootSimulator: "1"
             prCache: "ios-sim-quiche"
             prCacheSave: "1"
             # quic-interop-native.yaml's Kotlin/Native lane runs this binary instead of linking its own.
             binaryArtifact: "ios-simulator-arm64-quiche-test-binary"
+          - name: "iOS simulator (quiche 2)"
+            storeLane: "apple-ios-sim-quiche"
+            requireAllTests: ""
+            tasks: ":quic-quiche:iosSimulatorArm64Test"
+            ring: "sample"
+            linkFirst: ":quic-quiche:linkDebugTestIosSimulatorArm64"
+            natives: "later"
+            libs: "ios-simulator-arm64"
+            testArgs: "--max-workers=1 --continue -PnativeTestSlice=2"
+            bootSimulator: "1"
+            prCache: "ios-sim-quiche"
+            noStoreSave: "1"
+          - name: "iOS simulator (quiche 3)"
+            storeLane: "apple-ios-sim-quiche"
+            requireAllTests: ""
+            tasks: ":quic-quiche:iosSimulatorArm64Test"
+            ring: "sample"
+            linkFirst: ":quic-quiche:linkDebugTestIosSimulatorArm64"
+            natives: "later"
+            libs: "ios-simulator-arm64"
+            testArgs: "--max-workers=1 --continue -PnativeTestSlice=3"
+            bootSimulator: "1"
+            prCache: "ios-sim-quiche"
+            noStoreSave: "1"
           - name: "iOS simulator"
             storeLane: "apple-ios-sim"
             requireAllTests: ""
@@ -839,7 +870,7 @@ jobs:
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs
-        if: ${{ matrix.shard.linkFirst != '' && steps.link_first.outcome == 'success' }}
+        if: ${{ matrix.shard.linkFirst != '' && matrix.shard.noStoreSave == '' && steps.link_first.outcome == 'success' }}
         continue-on-error: true # the store never decides the job
         uses: ./.github/actions/build-store
         with:
@@ -1402,12 +1433,32 @@ jobs:
           skip-inventory: "false"
 
   # ── Stage 2c: link the macosArm64 test binaries for the integration job ──────────────────────
+  # Two jobs, because one took 36 to 44 minutes when the sources of a module everybody depends on had moved (a Kotlin/Native klib is its
+  # dependents' build-cache input with its bodies, so those runs get almost nothing from the build store: runs 52910404099 and 52860757406,
+  # 1 of 478 and 1 of 467 tasks from the cache; with the sources unmoved the job takes 9). In the cold runs the second Gradle call, the one that
+  # links what reads the quiche natives, took 16 to 21 minutes; by the end of its output the links of :quic-quiche (16.7 min of wall clock
+  # in 52860757406), :http3 (13.2) and :webtransport-testkit (3.9) are one part, 33.8 minutes beside :testsuite (8.1) and :benchmark-native (3.5)
+  # and the other 33 binaries, which are the other. Each part compiles what its binaries need. The part `quic` names its tasks and the part
+  # `rest` is unqualified minus those names (as the iOS shards): a module added later lands in `rest`, and ios-shards.test.sh holds the two
+  # lists against each other. Each part uploads its own artifact; the integration jobs download both.
   link:
-    name: "Link macosArm64 test binaries"
+    name: "Link macosArm64 test binaries (${{ matrix.part.name }})"
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    # 33 to 45 on most runners, over 50 on a slow one (2026-12-31), the wait for `natives` among them.
+    # 33 to 45 on most runners, over 50 on a slow one (2026-12-31), the wait for `natives` among them. Two parts: to be measured.
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: "quic"
+            storeLane: "apple-link-quic"
+            tasks: ":quic-quiche:linkDebugTestMacosArm64 :http3:linkDebugTestMacosArm64 :webtransport-testkit:linkDebugTestMacosArm64"
+            certs: ":quic-quiche:verifyGeneratedTestCerts"
+          - name: "rest"
+            storeLane: "apple-link"
+            tasks: "linkDebugTestMacosArm64 -x :quic-quiche:linkDebugTestMacosArm64 -x :http3:linkDebugTestMacosArm64 -x :webtransport-testkit:linkDebugTestMacosArm64"
+            certs: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1424,7 +1475,7 @@ jobs:
         uses: ./.github/actions/build-store
         with:
           mode: restore
-          lane: apple-link
+          lane: ${{ matrix.part.storeLane }}
           github-token: ${{ github.token }}
 
       # The heap is the other Apple jobs' (2560m): a 7 GB runner's default is 1.7 GB, and two large links beside each other
@@ -1434,7 +1485,7 @@ jobs:
       - name: Compile what needs no quiche natives, while they build
         continue-on-error: true
         run: >-
-          .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
+          .github/scripts/gradle-retry.sh ${{ matrix.part.tasks }}
           -Psocket.skipNativeMetadata=true
           "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
           --init-script scripts/ci-before-natives.init.gradle
@@ -1467,8 +1518,8 @@ jobs:
       - name: Link macosArm64 test binaries (+ mint and verify the generated TLS fixtures)
         id: store_compile
         run: >-
-          .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
-          :quic-quiche:verifyGeneratedTestCerts
+          .github/scripts/gradle-retry.sh ${{ matrix.part.tasks }}
+          ${{ matrix.part.certs }}
           -Psocket.skipNativeMetadata=true
           "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
           --no-configuration-cache ${{ inputs.gradle-args }}
@@ -1479,7 +1530,7 @@ jobs:
         uses: ./.github/actions/build-store
         with:
           mode: save
-          lane: apple-link
+          lane: ${{ matrix.part.storeLane }}
 
       # The artifact boundary is the other half of the guard. upload-artifact silently drops what it
       # cannot match (hidden files are the classic — that is how the cargo skip markers vanished and
@@ -1498,14 +1549,14 @@ jobs:
           {
             find . -path '*/build/bin/macosArm64/debugTest/test.kexe' -type f
             find quic-quiche/testcerts -type f
-          } | sed 's|^\./||' | { grep -vE '(^|/)\.' || true; } | LC_ALL=C sort > build/ci/macos-arm64-manifest.txt
-          count=$(wc -l < build/ci/macos-arm64-manifest.txt | tr -d ' ')
+          } | sed 's|^\./||' | { grep -vE '(^|/)\.' || true; } | LC_ALL=C sort > build/ci/macos-arm64-manifest-${{ matrix.part.name }}.txt
+          count=$(wc -l < build/ci/macos-arm64-manifest-${{ matrix.part.name }}.txt | tr -d ' ')
           if [ "$count" -eq 0 ]; then
             echo "::error::linkDebugTestMacosArm64 produced no test.kexe — nothing to ship"
             exit 1
           fi
           echo "artifact must carry $count files:"
-          cat build/ci/macos-arm64-manifest.txt
+          cat build/ci/macos-arm64-manifest-${{ matrix.part.name }}.txt
 
       # ⚠️ Two-attempt upload — see the natives upload above for the non-retryable-403 story.
       - name: Upload macosArm64 test binaries
@@ -1513,7 +1564,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: macos-arm64-test-binaries
+          name: macos-arm64-test-binaries-${{ matrix.part.name }}
           # Glob across modules; upload-artifact strips the common ancestor (repo root, since the root
           # module's path has no module prefix), so each file keeps its <module>/build/bin/... path and
           # restores there on download — exactly where it must sit to find <module>/testcerts/.
@@ -1524,7 +1575,7 @@ jobs:
           path: |
             **/build/bin/macosArm64/debugTest/test.kexe
             quic-quiche/testcerts/
-            build/ci/macos-arm64-manifest.txt
+            build/ci/macos-arm64-manifest-${{ matrix.part.name }}.txt
           retention-days: 1
           if-no-files-found: error
 
@@ -1532,11 +1583,11 @@ jobs:
         if: steps.upload_test_binaries.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: macos-arm64-test-binaries
+          name: macos-arm64-test-binaries-${{ matrix.part.name }}
           path: |
             **/build/bin/macosArm64/debugTest/test.kexe
             quic-quiche/testcerts/
-            build/ci/macos-arm64-manifest.txt
+            build/ci/macos-arm64-manifest-${{ matrix.part.name }}.txt
           retention-days: 1
           if-no-files-found: error
           # The first attempt may have registered the name before failing to finalize.
@@ -1793,7 +1844,10 @@ jobs:
       - name: Download macosArm64 test binaries
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: macos-arm64-test-binaries
+          # The two parts of the link job, each rooted at the repository: merged into one tree (the only file both carry is the committed
+          # quic-quiche/testcerts, which is the same file).
+          pattern: macos-arm64-test-binaries-*
+          merge-multiple: true
 
       # Fail HERE, at the boundary, rather than 20 minutes later inside a test — or not at all, if the
       # loss was a whole module's binary. The link job recorded what it produced; anything that did
@@ -1801,21 +1855,22 @@ jobs:
       - name: Verify the artifact carried everything the link job produced
         run: |
           set -uo pipefail
-          manifest=build/ci/macos-arm64-manifest.txt
-          if [ ! -f "$manifest" ]; then
-            echo "::error::$manifest did not arrive in macos-arm64-test-binaries — either the link job failed to record it, or upload-artifact dropped it"
-            exit 1
-          fi
           rc=0
-          while IFS= read -r f; do
-            if [ ! -e "$f" ]; then
-              echo "::error::$f was produced by the link job but did not survive the artifact round-trip"
+          for part in quic rest; do
+            manifest=build/ci/macos-arm64-manifest-$part.txt
+            if [ ! -f "$manifest" ]; then
+              echo "::error::$manifest did not arrive in macos-arm64-test-binaries-$part — either the link job (part $part) failed to record it, or upload-artifact dropped it"
               rc=1
+              continue
             fi
-          done < "$manifest"
-          if [ "$rc" -eq 0 ]; then
-            echo "all $(wc -l < "$manifest" | tr -d ' ') files from the link job are present"
-          fi
+            while IFS= read -r f; do
+              if [ ! -e "$f" ]; then
+                echo "::error::$f was produced by the link job (part $part) but did not survive the artifact round-trip"
+                rc=1
+              fi
+            done < "$manifest"
+            [ "$rc" -ne 0 ] || echo "all $(wc -l < "$manifest" | tr -d ' ') files from the link job, part $part, are present"
+          done
           exit $rc
 
       - name: Run macosArm64 tests (all modules)

@@ -8,7 +8,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ReadInProgress
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.TransferFailed
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
@@ -37,7 +37,7 @@ class ReadAgainstLookModel {
 
     private val reads =
         object : ChunkedReads(source, clock = MonotonicClock) {
-            override fun failureOf(thrown: Throwable): Failure? = if (thrown is Reset) LinkFailures.peerReset else null
+            override fun failureOf(thrown: Throwable): TransferFailed? = if (thrown is Reset) LinkFailures.peerReset else null
         }
 
     // What a read verb does (ByteIn.read): the wait is for the look's end when a look had the turn, and the read goes on from there.

@@ -13,6 +13,7 @@ import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.SendStream
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Fields
 import kotlin.time.Duration
 
@@ -63,6 +64,12 @@ public interface Http2Exchange : Http2Call {
 @SubclassOptInRequired(InternalHttpApi::class)
 @OptIn(InternalIoApi::class)
 public interface Http2RequestBody : SendStream {
+    /**
+     * Ends our direction after every byte written: END_STREAM on HTTP/2 and HTTP/3, the chunked content's last chunk or the connection's
+     * end on HTTP/1.1. Its failures are those of a write: the exchange or the connection [com.ditchoom.outcome.End]ed first, or the wait passed.
+     */
+    override suspend fun closeWrite(): Outcome<Unit, TransferFailed>
+
     /**
      * Ends the content with a trailing HEADERS and END_STREAM (RFC 9113 section 8.1), once every byte written before it went out, and
      * answers when the connection took [trailers] (they are the caller's again then). A pseudo-field or a connection-specific field in

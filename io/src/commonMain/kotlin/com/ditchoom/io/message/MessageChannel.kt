@@ -24,9 +24,12 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.transferFailed
+import com.ditchoom.outcome.CloseWriteFailed
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import kotlin.time.Duration
 
@@ -149,7 +152,7 @@ private class MessageChannelStream<K, C : StreamCode>(
                     val sent = sends.pieceNow(kind, bytes, Boundary.End)
                     bytes.setLimit(limit)
                     if (sent === NotNow) return NotNow // what was taken has moved the position; the write goes on from there
-                    if (sent is Failure) return Refused(sent)
+                    if (sent is Failure) return Refused(transferFailed(sent))
                 }
                 return Unit
             }
@@ -174,7 +177,7 @@ private class MessageChannelStream<K, C : StreamCode>(
                     bytes.setLimit(pieceEnd(bytes, limit))
                     val sent = sends.pieceWaiting(kind, bytes, Boundary.End, left)
                     bytes.setLimit(limit)
-                    if (sent is Failure) throw Refused(sent.afterSending(before))
+                    if (sent is Failure) throw Refused(transferFailed(sent).afterSending(before))
                 }
             }
 
@@ -191,7 +194,7 @@ private class MessageChannelStream<K, C : StreamCode>(
                 }
             }
 
-            override fun failure(thrown: Throwable): Failure = if (thrown is Refused) thrown.failure else throw thrown
+            override fun failure(thrown: Throwable): TransferFailed = if (thrown is Refused) thrown.failure else throw thrown
 
             private fun pieceEnd(
                 bytes: ReadBuffer,
@@ -206,9 +209,9 @@ private class MessageChannelStream<K, C : StreamCode>(
 
     // As every byte stream's closeWrite: what is queued leaves before our direction ends.
     @OptIn(InternalIoApi::class)
-    override suspend fun closeWrite(): Outcome<Unit, Failure> {
+    override suspend fun closeWrite(): Outcome<Unit, CloseWriteFailed> {
         val owed = scopedSends.flushed(Deadline.UntilClosed)
-        if (owed is Failure) return Outcome.failed(owed)
+        if (owed is Failure) return Outcome.failed(transferFailed(owed))
         return channel.closeWrite()
     }
 
@@ -217,5 +220,5 @@ private class MessageChannelStream<K, C : StreamCode>(
 
 /** The channel answered [failure] for a piece of a stream write: carried from the route's write to its failure. */
 private class Refused(
-    val failure: Failure,
+    val failure: TransferFailed,
 ) : Exception()

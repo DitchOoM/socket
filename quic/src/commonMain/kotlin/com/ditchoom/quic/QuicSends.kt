@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.quic
@@ -8,8 +8,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.transferFailed
+import com.ditchoom.io.writeFailed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TransferFailed
+import com.ditchoom.outcome.WriteFailed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 
@@ -78,12 +82,12 @@ suspend inline fun QuicSendStream.write(
     bytes: ReadBuffer,
     end: SendEnd,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, TransferFailed> {
     val sends = scopedSends
     var sent = sends.sendNow(bytes, end)
     if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, end, policy)
     if (sends.turnDue()) sends.giveTurn()
-    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+    return if (sent is Failure) Outcome.failed(transferFailed(sent)) else Outcome.Ok
 }
 
 /** [value] as [encoder] writes it, sent as [send] sends bytes. A value over 1 MiB is [com.ditchoom.outcome.TooLarge]. */
@@ -92,10 +96,10 @@ suspend inline fun <T> QuicSendStream.write(
     encoder: Encoder<T>,
     end: SendEnd,
     policy: Deadline = writePolicy,
-): Outcome<Unit, Failure> {
+): Outcome<Unit, WriteFailed> {
     val sends = scopedSends
     var sent = sends.valueNow(value, encoder, end)
     if (sent !== Unit && sent !is Failure) sent = sends.valueWaiting(value, encoder, end, policy)
     if (sends.turnDue()) sends.giveTurn()
-    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+    return if (sent is Failure) Outcome.failed(writeFailed(sent)) else Outcome.Ok
 }

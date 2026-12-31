@@ -9,7 +9,6 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.io.DecodeRejected
 import com.ditchoom.io.DecoderFindsNoFrames
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -19,6 +18,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.NotDecoded
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -182,10 +182,10 @@ internal abstract class ScopedReceiveTests(
             rig.send(framed("one") + framed(TextCodec.REFUSED) + framed("next") + framed(TextCodec.REFUSED) + "raw")
             assertEquals("one", link.read(TextCodec) { text: String -> text }.value())
             val why = link.read(TextCodec) { _: String -> error("received") }.failure()
-            assertIs<RefusedText>(assertIs<DecodeRejected>(why).thrown)
+            assertIs<RefusedText>(assertIs<NotDecoded>(why).cause)
             assertEquals<FailureKind>(FailureKind.peerBroken, why.kind)
             assertEquals("next", link.read(TextCodec) { text: String -> text }.value())
-            assertIs<DecodeRejected>(link.read(TextCodec) { _: String -> error("received") }.failure())
+            assertIs<NotDecoded>(link.read(TextCodec) { _: String -> error("received") }.failure())
             assertEquals("raw", link.read { readString() }.value())
             rig.everyChunkWentBack()
         }
@@ -206,7 +206,7 @@ internal abstract class ScopedReceiveTests(
                         context: DecodeContext,
                     ): String = buffer.readText(buffer.remaining() + 1)
                 }
-            assertIs<DecodeRejected>(link.read(greedy) { _: String -> error("received") }.failure())
+            assertIs<NotDecoded>(link.read(greedy) { _: String -> error("received") }.failure())
             assertEquals("next", link.read(TextCodec) { text: String -> text }.value())
         }
 
@@ -216,7 +216,7 @@ internal abstract class ScopedReceiveTests(
             rig.send(framed("one") + framed(TextCodec.REFUSED) + framed("two"))
             rig.end(End.PeerFinished)
             val got = mutableListOf<String>()
-            assertIs<DecodeRejected>(link.readEach(TextCodec) { text: String -> got += text })
+            assertIs<NotDecoded>(link.readEach(TextCodec) { text: String -> got += text })
             assertEquals(listOf("one"), got)
             assertEquals<Any>(End.PeerFinished, link.readEach(TextCodec) { text: String -> got += text })
             assertEquals(listOf("one", "two"), got)

@@ -6,6 +6,7 @@ import com.ditchoom.io.OurSide
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.TransferFailed
 import kotlin.time.Duration
 
 /** What a failed read of [deadline] is thrown as, for callers that prefer exceptions to an `Outcome`. */
@@ -31,7 +32,7 @@ private fun Failure.asClosedException(): TransportException =
     }
 
 /** What the socket threw, as the outcome of a read or a send on a link this side keeps as [ourSide]. */
-internal fun TransportException.asFailure(ourSide: OurSide): Failure =
+internal fun TransportException.asFailure(ourSide: OurSide): TransferFailed =
     when (val failure = this.failure) {
         is TransportFailure.Timeout.Write -> if (failure.bytesTaken == 0L) LinkFailures.deadline else DeadlinePassed(failure.bytesTaken)
         is TransportFailure.Timeout -> LinkFailures.deadline

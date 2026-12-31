@@ -359,6 +359,7 @@ public final class com/ditchoom/webtransport/WebTransportRejected : com/ditchoom
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportSendStream : com/ditchoom/io/ResettableSendStream {
+	public abstract fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/WebTransportSendStream$DefaultImpls {

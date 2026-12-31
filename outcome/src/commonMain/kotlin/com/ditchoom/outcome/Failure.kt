@@ -49,7 +49,7 @@ public interface RefusedDial : Failure
 @OptIn(ProtocolAuthor::class)
 public class DeadlinePassed(
     public val bytesTaken: Long,
-) : Failure {
+) : TransferFailed {
     override val kind: FailureKind get() = FailureKind.tooSlow
 
     override fun toString(): String = "Failure/DeadlinePassed(bytesTaken=$bytesTaken)"
@@ -59,7 +59,8 @@ public class DeadlinePassed(
 @OptIn(ProtocolAuthor::class)
 public class Busy(
     public val what: BusyKind,
-) : Failure {
+) : TrySendFailed,
+    SendFailed {
     override val kind: FailureKind get() = FailureKind.busy
 
     override fun toString(): String = "Failure/Busy(what=$what)"
@@ -70,7 +71,9 @@ public class Busy(
 public class TooLarge(
     public val size: Long,
     public val max: Long,
-) : Failure {
+) : TrySendFailed,
+    SendFailed,
+    MessageNotSent {
     override val kind: FailureKind get() = FailureKind.wrongCall
 
     override fun toString(): String = "Failure/TooLarge(size=$size, max=$max)"
@@ -83,7 +86,7 @@ public class TooLarge(
 @OptIn(ProtocolAuthor::class)
 public class NotEncoded(
     public val cause: Throwable,
-) : Failure {
+) : WriteFailed {
     override val kind: FailureKind get() = FailureKind.wrongCall
 
     override fun toString(): String = "Failure/NotEncoded"
@@ -95,7 +98,7 @@ public class LimitExceeded(
     public val which: Limit,
     public val asked: Long,
     public val allowed: Long,
-) : Failure {
+) : ReadAtLeastFailed {
     override val kind: FailureKind get() = FailureKind.wrongCall
 
     override fun toString(): String = "Failure/LimitExceeded(which=$which, asked=$asked, allowed=$allowed)"

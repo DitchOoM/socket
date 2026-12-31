@@ -1,0 +1,2 @@
+src/Mine.kt:4: by hand: override of closeWrite answers Failure: the stream types name the failures now (TransferFailed, CloseWriteFailed, TrySendFailed, End), so the override must answer a type that fits
+src/Streams.kt:11: by hand: `thrown` of a NotDecoded is `cause` now (if this is a NotDecoded; the exception the decoder threw)
