@@ -1139,7 +1139,7 @@ jobs:
               :io:testDebugUnitTest :io-loop:testDebugUnitTest :udp:testDebugUnitTest :udp-natives:testDebugUnitTest :outcome:testDebugUnitTest
               :sans-io:testDebugUnitTest :sans-io-testkit:testDebugUnitTest :sans-io-call:testDebugUnitTest :http-core:testDebugUnitTest :http1:testDebugUnitTest
               :http:testDebugUnitTest :http-json:testDebugUnitTest :http-okhttp:testDebugUnitTest :http2:testDebugUnitTest :address:testDebugUnitTest :file-path:testDebugUnitTest :file:testDebugUnitTest
-              :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest
+              :http-testkit:testDebugUnitTest :http-tunnel:testDebugUnitTest :http2-testkit:testDebugUnitTest :io-testkit:testDebugUnitTest :quic:testDebugUnitTest :websocket:testDebugUnitTest
               :tcp-testkit:testDebugUnitTest :docs-samples:checkDocSamples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -4829,8 +4829,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: ubuntu-24.04
-    # The steps have lids of 10 and 15 minutes, 5 for the setup, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
-    timeout-minutes: 40
+    # The steps have lids of 10 and 25 minutes, 5 for the setup, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 50
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -4863,7 +4863,7 @@ jobs:
             --tests "com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests" \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/jvm.log
       - name: Measurement tests on the optimized linuxX64 test binary
-        timeout-minutes: 15
+        timeout-minutes: 25 # it needed 14:59 on 2026-12-31
         run: |
           set -o pipefail
           .github/scripts/gradle-retry.sh :quic-quiche:linuxX64MeasureTest --no-configuration-cache ${{ inputs.gradle-args }} \

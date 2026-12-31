@@ -95,7 +95,15 @@ public class AndroidApiCheck {
             "chosen from API 29 on; API 28 takes EngineAlpn.Hidden or Absent"),
         new Accepted("com/ditchoom/tcp/EngineAlpn_androidKt",
             "javax/net/ssl/SSLParameters.getApplicationProtocols()[Ljava/lang/String;", new Guard.Catches("java/lang/NoSuchMethodError"),
-            "the look at the runtime itself: API 28 throws and is answered no"));
+            "the look at the runtime itself: API 28 throws and is answered no"),
+        new Accepted("com/ditchoom/websocket/Staging", "java/util/zip/Deflater.setInput(Ljava/nio/ByteBuffer;)V", new Guard.Catches("java/lang/NoSuchMethodError"),
+            "zlib on ByteBuffers came with API 35; older Android throws, and the arrays are used from then on"),
+        new Accepted("com/ditchoom/websocket/Staging", "java/util/zip/Deflater.deflate(Ljava/nio/ByteBuffer;I)I", new Guard.Catches("java/lang/NoSuchMethodError"),
+            "zlib on ByteBuffers came with API 35; older Android throws, and the arrays are used from then on"),
+        new Accepted("com/ditchoom/websocket/Staging", "java/util/zip/Inflater.setInput(Ljava/nio/ByteBuffer;)V", new Guard.Catches("java/lang/NoSuchMethodError"),
+            "zlib on ByteBuffers came with API 35; older Android throws, and the arrays are used from then on"),
+        new Accepted("com/ditchoom/websocket/Staging", "java/util/zip/Inflater.inflate(Ljava/nio/ByteBuffer;)I", new Guard.Catches("java/lang/NoSuchMethodError"),
+            "zlib on ByteBuffers came with API 35; older Android throws, and the arrays are used from then on"));
 
     /** The bytes of every scanned class, for the guards. */
     static final Map<String, byte[]> SCANNED = new TreeMap<>();

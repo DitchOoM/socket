@@ -103,7 +103,45 @@ public sealed class WsViolation private constructor(
 
     public companion object {
         /** A frame from the server was masked (§5.1). */
-        public val MaskedFrame: WsViolation =
+        public val MaskedFrame: WsViolation get() = Rules.MaskedFrame
+
+        /** RSV2 or RSV3 set, or RSV1 without permessage-deflate, on a control frame or on a continuation (§5.2, RFC 7692 §6). */
+        public val ReservedBits: WsViolation get() = Rules.ReservedBits
+
+        /** An opcode the spec reserves (§5.2). */
+        public val ReservedOpcode: WsViolation get() = Rules.ReservedOpcode
+
+        /** A control frame without FIN, or with more than 125 bytes (§5.5). */
+        public val BadControlFrame: WsViolation get() = Rules.BadControlFrame
+
+        /** A continuation frame with no message to continue (§5.4). */
+        public val UnexpectedContinuation: WsViolation get() = Rules.UnexpectedContinuation
+
+        /** A new text or binary frame while a fragmented message was still open (§5.4). */
+        public val ExpectedContinuation: WsViolation get() = Rules.ExpectedContinuation
+
+        /** Text that is not UTF-8, in a message or a close reason (§8.1). */
+        public val InvalidUtf8: Relaxable get() = Rules.InvalidUtf8
+
+        /** A close frame of one byte, or with a code no close frame may carry (§5.5.1, §7.4). */
+        public val BadClose: WsViolation get() = Rules.BadClose
+
+        /** A compressed message that does not inflate (RFC 7692 §7.2.2). */
+        public val InflateFailed: WsViolation get() = Rules.InflateFailed
+
+        /** A payload length with its most significant bit set (§5.2). */
+        public val BadLength: WsViolation get() = Rules.BadLength
+
+        /** A data frame after the peer's close frame (§5.5.1). */
+        public val DataAfterClose: WsViolation get() = Rules.DataAfterClose
+    }
+
+    /**
+     * The constants themselves, beside the companion and not in it: they are instances of subclasses, and a class whose initialiser makes
+     * its own subclass can keep two threads waiting for each other that each touch one of the two first.
+     */
+    private object Rules {
+        val MaskedFrame: WsViolation =
             Fixed(
                 1,
                 "MaskedFrame",
@@ -113,8 +151,7 @@ public sealed class WsViolation private constructor(
                 "the server sent a frame with the mask bit set",
             )
 
-        /** RSV2 or RSV3 set, or RSV1 without permessage-deflate, on a control frame or on a continuation (§5.2, RFC 7692 §6). */
-        public val ReservedBits: WsViolation =
+        val ReservedBits: WsViolation =
             Fixed(
                 2,
                 "ReservedBits",
@@ -124,8 +161,7 @@ public sealed class WsViolation private constructor(
                 "a reserved bit (RSV1 without compression, RSV2 or RSV3) was set",
             )
 
-        /** An opcode the spec reserves (§5.2). */
-        public val ReservedOpcode: WsViolation =
+        val ReservedOpcode: WsViolation =
             Fixed(
                 3,
                 "ReservedOpcode",
@@ -135,8 +171,7 @@ public sealed class WsViolation private constructor(
                 "the frame has an opcode the specification reserves",
             )
 
-        /** A control frame without FIN, or with more than 125 bytes (§5.5). */
-        public val BadControlFrame: WsViolation =
+        val BadControlFrame: WsViolation =
             Fixed(
                 4,
                 "BadControlFrame",
@@ -146,8 +181,7 @@ public sealed class WsViolation private constructor(
                 "a control frame was fragmented or longer than 125 bytes",
             )
 
-        /** A continuation frame with no message to continue (§5.4). */
-        public val UnexpectedContinuation: WsViolation =
+        val UnexpectedContinuation: WsViolation =
             Fixed(
                 5,
                 "UnexpectedContinuation",
@@ -157,8 +191,7 @@ public sealed class WsViolation private constructor(
                 "a continuation frame came with no message to continue",
             )
 
-        /** A new text or binary frame while a fragmented message was still open (§5.4). */
-        public val ExpectedContinuation: WsViolation =
+        val ExpectedContinuation: WsViolation =
             Fixed(
                 6,
                 "ExpectedContinuation",
@@ -168,12 +201,10 @@ public sealed class WsViolation private constructor(
                 "a new text or binary frame came while a fragmented message was still open",
             )
 
-        /** Text that is not UTF-8, in a message or a close reason (§8.1). */
-        public val InvalidUtf8: Relaxable =
+        val InvalidUtf8: Relaxable =
             Relaxable(7, "InvalidUtf8", WsCloseCode.InvalidPayload, "RFC 6455 section 8.1", WsFrames.Data, "text that is not valid UTF-8")
 
-        /** A close frame of one byte, or with a code no close frame may carry (§5.5.1, §7.4). */
-        public val BadClose: WsViolation =
+        val BadClose: WsViolation =
             Fixed(
                 8,
                 "BadClose",
@@ -183,8 +214,7 @@ public sealed class WsViolation private constructor(
                 "a close frame of one byte, or with a code no close frame may carry",
             )
 
-        /** A compressed message that does not inflate (RFC 7692 §7.2.2). */
-        public val InflateFailed: WsViolation =
+        val InflateFailed: WsViolation =
             Fixed(
                 9,
                 "InflateFailed",
@@ -194,8 +224,7 @@ public sealed class WsViolation private constructor(
                 "corrupt data: a compressed message that does not inflate",
             )
 
-        /** A payload length with its most significant bit set (§5.2). */
-        public val BadLength: WsViolation =
+        val BadLength: WsViolation =
             Fixed(
                 10,
                 "BadLength",
@@ -205,8 +234,7 @@ public sealed class WsViolation private constructor(
                 "a payload length with its most significant bit set",
             )
 
-        /** A data frame after the peer's close frame (§5.5.1). */
-        public val DataAfterClose: WsViolation =
+        val DataAfterClose: WsViolation =
             Fixed(
                 11,
                 "DataAfterClose",
