@@ -78,6 +78,9 @@ import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
+/** How often in one idle wait a connection is looked at whose client has not taken the end of its last answer. */
+private const val IDLE_LOOKS = 4
+
 private sealed interface Over {
     object No : Over
 
@@ -129,16 +132,15 @@ internal class ServedCore(
     val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
 
     private val work = CoroutineScope(SupervisorJob() + options.workers)
-    private val started = AtomicLong(0L)
     private val active = AtomicInt(0)
+
+    /** Since when the connection carries no exchange, in the nanoseconds of [clock]; read only while [active] is 0. */
+    private val quietSince = AtomicLong(clock.now().raw)
     private val over = AtomicReference<Over>(Over.No)
     private val ended = CompletableDeferred<Failure>()
     private val placed = OwnerPlace()
 
-    init {
-        val wait = options.writeWait
-        if (wait is Deadline.Within) session.watchMoves(SendWatch(wait.duration, clock, work, transport, ::sendStalled))
-    }
+    private val sends = SendWatch(options.writeWait, clock, work, transport, ::sendStalled).also { session.watchMoves(it) }
 
     private fun sendStalled(how: SendStalled) {
         sendStall.store(SendStall.Seen(how))
@@ -198,7 +200,6 @@ internal class ServedCore(
         val lane = ServerLane(this, stream, request.toHead(memory), request.kind)
         lanes.add(lane)
         work.startOwed(lane)
-        started.fetchAndAdd(1).let { }
         active.fetchAndAdd(1).let { }
         return lane
     }
@@ -208,18 +209,34 @@ internal class ServedCore(
 
     /** An exchange ended, on the lane. */
     fun exchangeOver() {
+        // Before the count: whoever reads 0 there reads this time, or a later one.
+        quietSince.store(clock.now().raw)
         active.fetchAndAdd(-1).let { }
     }
 
-    // A connection that carries no exchange for a whole idleWait says goodbye (a client that opened a connection and sent no request head).
+    // A connection that carries no exchange for a whole idleWait says goodbye (a client that opened a connection and sent no request head). One whose
+    // client has not taken the end of its last answer yet still carries it: then it is looked at four times in idleWait, and is quiet from the last
+    // look that saw bytes wait.
     private fun watchIdle() {
         val wait = options.idleWait
         if (wait !is Deadline.Within) return
         work.launch {
+            var seenWaiting = quietSince.load()
+            var due = clock.now().after(wait.duration)
             while (true) {
-                val before = started.load()
-                clock.sleepUntil(clock.now().after(wait.duration))
-                if (started.load() == before && active.load() == 0) {
+                clock.sleepUntil(due)
+                val now = clock.now()
+                if (active.load() != 0) {
+                    due = now.after(wait.duration)
+                    continue
+                }
+                if (sends.isWaiting()) {
+                    seenWaiting = now.raw
+                    due = now.after(wait.duration / IDLE_LOOKS)
+                    continue
+                }
+                due = Nanos(maxOf(quietSince.load(), seenWaiting)).after(wait.duration)
+                if (now.raw >= due.raw) {
                     closing.store(true)
                     session.laneWake.wake()
                     return@launch

@@ -290,6 +290,46 @@ class Http2ServerHandlerTest {
             assertTrue(peer.frames().any { it.type == Http2Peer.GOAWAY }, "the idle connection said goodbye")
         }
 
+    @Test
+    fun theIdleWaitBeginsWhenTheLastExchangeEnds() =
+        runTest {
+            val clock = VirtualClock()
+            val net = VirtualTransport(clock)
+            val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+            val options =
+                Http2ServerOptions.Default
+                    .withIdleWait(Deadline.Within(30.seconds))
+                    .withDispatcher(Dispatchers.Unconfined)
+                    .withWorkers(StandardTestDispatcher(testScheduler))
+            val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                owner.serveHttp2(net, options) {
+                    ready.await()
+                    respond(ok)
+                }
+            }
+            val peer = Http2ClientPeer(net.open())
+            peer.hello()
+            peer.request(1, end = true)
+            runCurrent()
+
+            // Each look at the connection has its turn, as with a clock that runs.
+            fun pass(seconds: Int) =
+                repeat(seconds) {
+                    clock.advance(1.seconds.inWholeNanoseconds)
+                    runCurrent()
+                }
+            pass(85)
+            assertTrue(peer.frames().none { it.type == Http2Peer.GOAWAY }, "a request that is still answered keeps the connection")
+            ready.complete(Unit)
+            runCurrent()
+            assertEquals(1, peer.headsOn(1, peer.frames()).size, "answered after 85 s")
+            pass(29)
+            assertTrue(peer.frames().none { it.type == Http2Peer.GOAWAY }, "the exchange ended 29 s ago, which is no whole wait")
+            pass(2)
+            assertTrue(peer.frames().any { it.type == Http2Peer.GOAWAY }, "31 s after the exchange ended the connection says goodbye")
+        }
+
     // ── Expect: 100-continue (RFC 9110 section 10.1.1) ────────────────────────────────────────────────────────────
 
     private fun Http2ClientPeer.headsOn(

@@ -9,6 +9,7 @@
 package com.ditchoom.http.h2.server
 
 import com.ditchoom.io.Begins
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.startOwed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.LinkMoves
@@ -30,13 +31,13 @@ internal class SendStalled(
 
 /**
  * Whether the client of one served connection still takes what is written to it. While bytes wait in the connection's pump it looks four
- * times in [wait], and tells [stalled] once a whole [wait] passed in which not one byte was taken. Any progress begins the wait anew, seen to the
+ * times in [limit], and tells [stalled] once a whole [limit] passed in which not one byte was taken. Any progress begins the wait anew, seen to the
  * byte where the connection can say so ([SendProgress]) and otherwise by the pump's portions of up to 64 KiB.
  *
- * It costs a message two stores and no memory. The coroutine that looks exists while bytes wait, and ends at the first look that finds none.
+ * With [Deadline.UntilClosed] it only knows whether bytes wait. It costs a message two stores and no memory. The coroutine that looks exists while bytes wait, and ends at the first look that finds none.
  */
 internal class SendWatch(
-    private val wait: Duration,
+    private val limit: Deadline,
     private val clock: Clock,
     private val scope: CoroutineScope,
     private val transport: Transport,
@@ -53,6 +54,9 @@ internal class SendWatch(
     private val taken = AtomicLong(0L)
     private val watcher = AtomicReference<Watcher>(Watcher.None)
 
+    /** Whether bytes that were written wait for the client to take them. */
+    fun isWaiting(): Boolean = waiting.load() != 0L
+
     override fun arrived() = Unit
 
     override fun left(
@@ -61,11 +65,12 @@ internal class SendWatch(
     ) {
         this.taken.store(taken)
         waiting.store(written - taken)
-        if (written == taken || watcher.load() === Watcher.Looking || !watcher.compareAndSet(Watcher.None, Watcher.Looking)) return
-        scope.startOwed(begins = Begins.WhileActive, work = ::look) { }
+        if (written == taken || limit !is Deadline.Within) return
+        if (watcher.load() === Watcher.Looking || !watcher.compareAndSet(Watcher.None, Watcher.Looking)) return
+        scope.startOwed(begins = Begins.WhileActive, work = { look(limit.duration) }) { }
     }
 
-    private suspend fun look() {
+    private suspend fun look(wait: Duration) {
         var atTaken = taken.load()
         var atProgress = progress()
         var since = clock.now()

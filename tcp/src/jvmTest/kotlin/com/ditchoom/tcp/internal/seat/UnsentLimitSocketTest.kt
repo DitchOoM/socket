@@ -241,8 +241,15 @@ class UnsentLimitSocketTest {
                             }
                         }
                     var before = settled(rig.seat::sentOut)
-                    // Settled, it stays: a peer that takes nothing is no progress.
-                    assertEquals(before, settled(rig.seat::sentOut), "limited=$limited")
+                    // It comes to rest: a peer that takes nothing is no progress. The peer's system may still take a little some seconds later, when
+                    // it grows its buffer or answers a probe of its closed window, so what is asked is that it ends, not when.
+                    withTimeout(60_000) {
+                        while (true) {
+                            val again = settled(rig.seat::sentOut)
+                            if (again == before) break
+                            before = again
+                        }
+                    }
                     val sink = ByteBuffer.allocateDirect(1 shl 20)
                     repeat(4) {
                         var taken = 0

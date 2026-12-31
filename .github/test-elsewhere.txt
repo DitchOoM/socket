@@ -79,3 +79,4 @@
 *:jsBrowserTest  # browser-tests.yaml runs it by name; never on a laptop
 *:wasmJsBrowserTest  # browser-tests.yaml runs it by name; never on a laptop
 *:iosSimulatorArm64Test  # the Linux host declares the task but cannot run it; build-apple.yaml runs it (its own coverage call)
+*:recordedRoutesTest  # by hand: it replays recordings of real phones, which hold real places and addresses and are not in this repository (-PrecordedRoutes=<folder>); RouteSequencesTests judges the same deciders on every run

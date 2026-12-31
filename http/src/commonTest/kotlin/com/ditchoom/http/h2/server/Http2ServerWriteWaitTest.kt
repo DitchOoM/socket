@@ -30,6 +30,7 @@ import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.AllLayers
@@ -107,7 +108,7 @@ class Http2ServerWriteWaitTest {
     ): Stalled {
         val net = FakeNetwork(this)
         val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-        val config = net.config(TransportConfig.Default.observe(AllLayers.Warning, recorder))
+        val config = net.config(TransportConfig.Default.leaked().observe(AllLayers.Warning, recorder))
         val thread = StandardTestDispatcher(testScheduler)
         val link = CompletableDeferred<Pair<FakeTcpConnection, Counting>>()
         val stopped = CompletableDeferred<Long>()
@@ -137,10 +138,11 @@ class Http2ServerWriteWaitTest {
                     }.let { }
             }
         }
+        val dialing = net.config(TransportConfig.Default.leaked())
         val client =
-            ConnectionScope(backgroundScope, net.config())
+            ConnectionScope(backgroundScope, dialing)
                 .connectHttp2(
-                    net.transport(Dial("server.test", 80), net.config()),
+                    net.transport(Dial("server.test", 80), dialing),
                     Origin.Http("server.test"),
                     Http2Options.Default
                         .withDispatcher(thread)
@@ -158,6 +160,7 @@ class Http2ServerWriteWaitTest {
                                         octets += remaining
                                         skip()
                                     }
+                                response.close()
                                 end to octets
                             },
                             { (it as End) to 0 },
@@ -201,6 +204,18 @@ class Http2ServerWriteWaitTest {
             assertEquals(End.PeerFinished to CONTENT, stalled.received.await())
             assertTrue(currentTime - stalled.stoppedAt > 5.minutes.inWholeMilliseconds, "it took $currentTime ms, many waits")
             assertEquals(emptyList(), stalled.facts().filterIsInstance<H2Flooded>())
+        }
+
+    /** The handler is done long before the client has everything, so the connection carries no exchange while the end of the answer waits. */
+    @Test
+    fun aClientThatHasNotTakenTheEndOfItsAnswerIsNotIdle() =
+        runTest(timeout = 60.seconds) {
+            val stalled = stalled(Http2ServerOptions.Default.withIdleWait(Deadline.Within(5.seconds)))
+            while (!stalled.received.isCompleted) {
+                delay(50.seconds)
+                stalled.takeOne()
+            }
+            assertEquals(End.PeerFinished to CONTENT, stalled.received.await())
         }
 
     @Test

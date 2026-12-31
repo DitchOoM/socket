@@ -23,6 +23,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.io.readEach
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
@@ -32,6 +33,7 @@ import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,7 +68,7 @@ class Http2ServerStopAcceptingTest {
 
     private suspend fun TestScope.begun(takes: Duration): Begun {
         val net = FakeNetwork(this)
-        val config = net.config()
+        val config = net.config(TransportConfig.Default.leaked())
         val thread = StandardTestDispatcher(testScheduler)
         val owner = ConnectionScope(backgroundScope, config)
         val started = CompletableDeferred<Unit>()
@@ -108,7 +110,9 @@ class Http2ServerStopAcceptingTest {
                         call.response().fold(
                             { response ->
                                 val text = StringBuilder()
-                                when (val end = response.body.readEach { text.append(readString()) }) {
+                                val end = response.body.readEach { text.append(readString()) }
+                                response.close()
+                                when (end) {
                                     End.PeerFinished -> Outcome.ok(text.toString())
                                     else -> Outcome.failed(end)
                                 }
