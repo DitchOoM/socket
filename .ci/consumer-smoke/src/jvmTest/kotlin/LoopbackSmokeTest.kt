@@ -28,10 +28,6 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -40,6 +36,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 /**
  * Behavioural smoke against the PUBLISHED artifacts: a real bindHttp3 and connectHttp3
@@ -74,39 +76,40 @@ class LoopbackSmokeTest {
             withContext(Dispatchers.Default) {
                 bindHttp3(
                     Quiche,
-                    tls = tls,
-                    at = BindTo.Ephemeral,
+                    BindTo.Ephemeral,
+                    tls,
                     quicOptions = serverOpts,
                     config = connOpts,
-                    onRequest = {
-                        phase("server answering a request")
-                        respond(ResponseHead(Status(200), HttpVersion.Http3, Fields.Empty))
-                    },
                 ) {
-                    phase("server bound on port $port")
-                    delay(100)
-                    val status =
-                        connectHttp3(Quiche, Origin.Https("localhost", port), clientOpts, connOpts.withConnectTimeout(15.seconds)) {
-                            phase("client connected")
-                            val r =
-                                request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
-                            phase("response headers read")
-                            try {
-                                r.body
-                                    .retainAll(
-                                        64.MiB,
-                                    ).orReturn { throw AssertionError("body: $it") }
-                                    .use { it.contiguous() }
-                                    .freeIfNeeded()
-                                phase("response body read")
-                                r.status.code
-                            } finally {
-                                r.close()
-                            }
-                        }.getOrElse { fail("not connected: $it") }
-                    phase("client closed")
-                    assertEquals(200, status, "loopback HTTP/3 GET should return the server's 200")
-                    println("[consumer-smoke] HTTP/3 loopback OK — status=$status from published artifacts")
+                    val server = this
+                    coroutineScope {
+                        launch { server.serve { phase("server answering a request"); respond(ResponseHead(Status(200), HttpVersion.Http3, Fields.Empty)) } }
+                        phase("server bound on port $port")
+                        delay(100)
+                        val status =
+                            connectHttp3(Quiche, Origin.Https("localhost", port), clientOpts, connOpts.withConnectTimeout(15.seconds)) {
+                                phase("client connected")
+                                val r =
+                                    request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
+                                phase("response headers read")
+                                try {
+                                    r.body
+                                        .retainAll(
+                                            64.MiB,
+                                        ).orReturn { throw AssertionError("body: $it") }
+                                        .use { it.contiguous() }
+                                        .freeIfNeeded()
+                                    phase("response body read")
+                                    r.status.code
+                                } finally {
+                                    r.close()
+                                }
+                            }.getOrElse { fail("not connected: $it") }
+                        phase("client closed")
+                        assertEquals(200, status, "loopback HTTP/3 GET should return the server's 200")
+                        println("[consumer-smoke] HTTP/3 loopback OK — status=$status from published artifacts")
+                        server.stopAccepting()
+                    }
                 }.getOrElse { fail("not serving: $it") }
                 phase("server closed")
             }

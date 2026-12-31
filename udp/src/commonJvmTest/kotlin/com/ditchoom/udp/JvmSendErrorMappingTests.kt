@@ -167,12 +167,11 @@ class JvmSendErrorMappingTests {
      * plain `SocketException`. All three are one member.
      */
     @Test
-    fun permissionDenied_reportsNotPermitted_onAllThreeCarriers() {
-        val error = assertIs<DatagramSendError.NotPermitted>(report(BindException("Permission denied")))
-        assertEquals(ERRNO_NOT_SURFACED, error.errno)
-        assertIs<DatagramSendError.NotPermitted>(report(IOException("Permission denied")))
+    fun permissionDenied_reportsBroadcastRefused_onAllThreeCarriers() {
+        assertIs<DatagramSendError.BroadcastRefused>(report(BindException("Permission denied")))
+        assertIs<DatagramSendError.BroadcastRefused>(report(IOException("Permission denied")))
         // Android: libcore Net.c:823-853 has no EACCES arm, so it falls to the SocketException default.
-        assertIs<DatagramSendError.NotPermitted>(report(SocketException("Permission denied")))
+        assertIs<DatagramSendError.BroadcastRefused>(report(SocketException("Permission denied")))
     }
 
     /**
@@ -181,8 +180,8 @@ class JvmSendErrorMappingTests {
      */
     @Test
     fun aSendAPacketFilterRefusesIsNotPermitted() {
-        assertIs<DatagramSendError.NotPermitted>(report(IOException("Operation not permitted")))
-        assertIs<DatagramSendError.NotPermitted>(report(SocketException("Operation not permitted")))
+        assertEquals(DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED), report(IOException("Operation not permitted")))
+        assertEquals(DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED), report(SocketException("Operation not permitted")))
     }
 
     // --- what stays Transport, and why -----------------------------------------------------------
@@ -301,7 +300,9 @@ class JvmSendErrorRealSocketTests {
             val broadcast = if (System.getProperty("os.name") == "Linux") "127.255.255.255" else "255.255.255.255"
             val channel = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
             try {
-                assertIs<DatagramSendError.NotPermitted>(failed { channel.send(SocketAddress(IpAddress(broadcast), Port(9)), payload()) })
+                assertIs<DatagramSendError.BroadcastRefused>(
+                    failed { channel.send(SocketAddress(IpAddress(broadcast), Port(9)), payload()) },
+                )
                 assertTrue(channel.isOpen, "a refused send ends no socket")
             } finally {
                 channel.close()

@@ -10,7 +10,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.http.h3.tracedTo
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.ByteIn
@@ -21,6 +21,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -60,19 +61,22 @@ fun main(args: Array<String>) {
     recordedBlocking {
         certificates.mint().use { certificate ->
             val pages = Pages()
-            bindHttp3(
-                Quiche,
-                certificate = certificate,
-                at = BindTo.loopback(LocalPort.Ephemeral),
-                quicOptions = tracedTo(directory),
-                options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
-                onWebTransport = { pages.answer(it) },
-                onRequest = { respond(h3Head(Status.NotFound)) },
-            ) {
-                println("certificate valid ${certificate.notBefore}..${certificate.notAfter}")
-                announce(directory, "https://127.0.0.1:${port.number}", certificate.hash)
-                awaitCancellation()
-            }.getOrElse { error("the browser interop server is not serving: $it") }
+            certificate
+                .withIdentity { identity ->
+                    servingHttp3(
+                        Quiche,
+                        tls = QuicTlsConfig.of(identity),
+                        at = BindTo.loopback(LocalPort.Ephemeral),
+                        quicOptions = tracedTo(directory),
+                        options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                        onWebTransport = { pages.answer(it) },
+                        onRequest = { respond(h3Head(Status.NotFound)) },
+                    ) {
+                        println("certificate valid ${certificate.notBefore}..${certificate.notAfter}")
+                        announce(directory, "https://127.0.0.1:${port.number}", certificate.hash)
+                        awaitCancellation()
+                    }
+                }.getOrElse { error("the browser interop server is not serving: $it") }
         }
     }
 }

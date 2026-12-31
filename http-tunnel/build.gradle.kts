@@ -112,6 +112,7 @@ kotlin {
             api(project(":sans-io"))
             api(libs.kotlinx.coroutines.core)
         }
+        commonTest { kotlin.srcDir("../test-shared/http-serving/kotlin") }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)

@@ -71,6 +71,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -241,28 +242,32 @@ class AndroidMainThreadSafetyTests {
         onMainThread {
             bindHttp3(
                 Quiche,
-                tls = tls,
-                at = BindTo.Ephemeral,
+                BindTo.Ephemeral,
+                tls,
                 quicOptions = h3Options.forServer(),
                 config = transport,
-                onRequest = { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) },
             ) {
-                val status =
-                    connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
-                        val response =
-                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
-                        try {
-                            response.body
-                                .retainAll(64.MiB)
-                                .orReturn { throw AssertionError("body: $it") }
-                                .use { it.contiguous() }
-                                .freeIfNeeded()
-                            response.status.code
-                        } finally {
-                            response.close()
-                        }
-                    }.getOrElse { fail("not connected: $it") }
-                assertEquals(204, status)
+                val server = this
+                coroutineScope {
+                    launch { server.serve { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) } }
+                    val status =
+                        connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
+                            val response =
+                                request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
+                            try {
+                                response.body
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
+                                    .freeIfNeeded()
+                                response.status.code
+                            } finally {
+                                response.close()
+                            }
+                        }.getOrElse { fail("not connected: $it") }
+                    assertEquals(204, status)
+                    server.stopAccepting()
+                }
             }.getOrElse { fail("not serving: $it") }
         }
 

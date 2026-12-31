@@ -12,6 +12,7 @@ import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
+import com.ditchoom.outcome.UserAction
 import com.ditchoom.outcome.Value
 
 /**
@@ -205,7 +206,8 @@ sealed interface DatagramSend {
         override val kind: FailureKind
             get() =
                 when (error) {
-                    is DatagramSendError.NotPermitted -> FailureKind.declined
+                    is DatagramSendError.BroadcastRefused -> FailureKind.wrongCall
+                    is DatagramSendError.NotPermitted -> FailureKind.needsUser(UserAction.ChangeSystemPolicy)
                     is DatagramSendError.SourceAddressUnavailable -> FailureKind.wrongCall
                     is DatagramSendError.OsError,
                     is DatagramSendError.PlatformError,

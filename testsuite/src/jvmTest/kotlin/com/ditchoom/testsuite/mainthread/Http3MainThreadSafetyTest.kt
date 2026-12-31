@@ -27,6 +27,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -49,32 +51,36 @@ class Http3MainThreadSafetyTest {
         runOnMainLike {
             bindHttp3(
                 Quiche,
-                tls = tls,
-                at = BindTo.Ephemeral,
+                BindTo.Ephemeral,
+                tls,
                 quicOptions = options.forServer(),
                 config = transport,
-                onRequest = { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) },
             ) {
-                assertOnMainLike("bindHttp3 bind")
-                val status =
-                    connectHttp3(Quiche, Origin.Https("localhost", port), options, transport.withConnectTimeout(10.seconds)) {
-                        assertOnMainLike("connectHttp3")
-                        val response =
-                            request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
-                        assertOnMainLike("request")
-                        try {
-                            response.body
-                                .retainAll(64.MiB)
-                                .orReturn { throw AssertionError("body: $it") }
-                                .use { it.contiguous() }
-                                .freeIfNeeded()
-                            response.status.code
-                        } finally {
-                            response.close()
-                        }
-                    }.getOrElse { fail("not connected: $it") }
-                assertEquals(204, status)
-                assertOnMainLike("connection close")
+                val server = this
+                coroutineScope {
+                    launch { server.serve { respond(ResponseHead(Status(204), HttpVersion.Http3, Fields.Empty)) } }
+                    assertOnMainLike("bindHttp3 bind")
+                    val status =
+                        connectHttp3(Quiche, Origin.Https("localhost", port), options, transport.withConnectTimeout(10.seconds)) {
+                            assertOnMainLike("connectHttp3")
+                            val response =
+                                request(Http3Request(method = Method.Get, authority = Authority("localhost"), path = RequestTarget("/")))
+                            assertOnMainLike("request")
+                            try {
+                                response.body
+                                    .retainAll(64.MiB)
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .use { it.contiguous() }
+                                    .freeIfNeeded()
+                                response.status.code
+                            } finally {
+                                response.close()
+                            }
+                        }.getOrElse { fail("not connected: $it") }
+                    assertEquals(204, status)
+                    assertOnMainLike("connection close")
+                    server.stopAccepting()
+                }
             }.getOrElse { fail("not serving: $it") }
             assertOnMainLike("server close")
         }

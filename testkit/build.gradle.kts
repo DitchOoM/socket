@@ -29,7 +29,7 @@ layer(LayerGroup.Support) {
 // `:trace` (com.ditchoom.trace) is re-exported here with `api`.
 //
 // Depends only on root `:socket` for the connectivity vocabulary the trace already carries
-// (NetworkAvailability / NetworkId / Liveness); those move to `:network-monitor` in P5, at which
+// (NetworkAvailability / NetworkId); those move to `:network-monitor` in P5, at which
 // point this dependency narrows.
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
@@ -98,7 +98,7 @@ kotlin {
         all { languageSettings.optIn("com.ditchoom.trace.InternalTraceApi") }
         commonMain.dependencies {
             // api: TraceEvent's replayable variants carry root's connectivity types (NetworkId /
-            // NetworkAvailability / Liveness) in their public surface, so consumers need them
+            // NetworkAvailability) in their public surface, so consumers need them
             // transitively. No QUIC dependency — that is the whole point of the split.
             api(project(":"))
             // api: NetworkMonitorRecorder and the osnet fixtures carry NetworkMonitor, NetworkState and NetworkId.

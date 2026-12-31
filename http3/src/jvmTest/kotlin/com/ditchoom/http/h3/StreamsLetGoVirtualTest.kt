@@ -45,7 +45,7 @@ class StreamsLetGoVirtualTest {
         pair.runUntil(within = 60.seconds) { accepted.isCompleted }
         val server = accepted.await().public()
         val over = CompletableDeferred<QuicConnectionEnd>()
-        val serving = launch { over.complete(server.serveHttp3 { answer() }) }
+        val serving = launch { over.complete(server.serveHttp3(InThePairsSteps) { answer() }) }
         val link = QuicLink(pair.client.connection.public(), ManualClock().config())
         try {
             use(pair, link, over)

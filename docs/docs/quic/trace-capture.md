@@ -230,7 +230,6 @@ Each `TraceEvent` is either a replayable **input** or an observed **observation*
 | `Net` | `NET` | input | `NetworkMonitor.state` emission — the whole `NetworkState`, identity included |
 | `NetGap` | `NET_GAP` | input | observations lost before the **next** `NET` line (the relay's `DROP_OLDEST` buffer overran) |
 | `NetCapability` | `NET_CAP` | input | the monitor's `MonitorCapability` (mechanism + resolution), emitted once at subscribe |
-| `Liveness` | `LIVENESS` | input | liveness probe outcome |
 | `Unrecognized` | any other | observation | a line of a newer version, as written |
 
 On the wire, `NET` is `NET <rung> [<id> [<internet>]]` — only the rungs that carry a link spend

@@ -20,7 +20,6 @@ import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2StreamCode
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
@@ -38,6 +37,7 @@ import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -77,16 +77,16 @@ public class ServedTunnelRigs(
         val server =
             owner
                 .bindHttp2(
-                    Http2Security.Cleartext,
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ServerTls.Plaintext,
                     Http2ServerOptions.Default
                         .withSettings(settings)
                         .withReadPolicy(policy)
                         .withWritePolicy(policy),
-                ) { peer.handle(this) }
-                .fold({ it }, { throw AssertionError("the server did not bind: $it") })
+                ).fold({ it }, { throw AssertionError("the server did not bind: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scopes += scope.coroutineContext[Job]!!
+        scope.launch { server.serve { peer.handle(this) } }
         val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = made)
         val request =
             TunnelRequest.Upgrade(Authority("127.0.0.1:${server.port}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)

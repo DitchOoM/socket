@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
@@ -6,6 +8,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicSessionCacheFailed
+import com.ditchoom.quic.SessionCacheCall
+import com.ditchoom.quic.SessionCacheFault
 import com.ditchoom.quic.quiche.core.testing.HandClock
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
@@ -13,6 +18,11 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
@@ -22,6 +32,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -64,6 +75,10 @@ class CacheAskTests {
             ApplicationProtocol("test"),
         )
 
+    /** What the connect's observer is told, as each fact arrives. */
+    private val told = ArrayList<QuicSessionCacheFailed>()
+    private val watch = Watch.of(Observer { if (it is QuicSessionCacheFailed) told += it }, DrainStart { it.drain() })
+
     private fun asked(
         cache: QuicSessionCache,
         resumption: QuicResumption = QuicResumption.None,
@@ -74,6 +89,7 @@ class CacheAskTests {
             Port(443),
             ClientIdentityLoan.Anonymous,
             clock,
+            CacheTold(watch, Where.Link("quic")),
         )
 
     private fun assertTicket(state: QuicSessionTicketState) =
@@ -95,6 +111,35 @@ class CacheAskTests {
                 QuicSessionTicketState.NotIssued,
                 asked(Cache { throw IllegalStateException("the disk is gone") }).ticket(),
             )
+        }
+
+    @Test
+    fun aCacheThatThrowsIsToldToTheObserver() =
+        recordedBlocking {
+            val cache = Cache { throw IllegalStateException("the disk is gone") }
+            val ask = asked(cache)
+            ask.ticket()
+            ask.over.join()
+            val fact = told.single()
+            assertEquals(SessionCacheCall.Take, fact.call)
+            assertEquals("the disk is gone", assertIs<SessionCacheFault.Threw>(fact.why).cause.message)
+        }
+
+    @Test
+    fun aCacheThatNeverAnswersIsToldToTheObserverAfterItsWait() =
+        recordedBlocking {
+            val cache = Cache { CompletableDeferred<QuicSessionTicketState>().await() }
+            val ask = asked(cache)
+            cache.takes.receive()
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { ask.ticket() }
+            clock.awaitAnySleeping()
+            clock.advance(49.milliseconds)
+            assertEquals(0, told.size, "it is told only once the wait is over")
+            clock.advance(1.milliseconds)
+            assertSame(QuicSessionTicketState.NotIssued, waiting.await())
+            val fact = told.single()
+            assertEquals(SessionCacheCall.Take, fact.call)
+            assertEquals(SessionCacheFault.TooSlow(50.milliseconds), fact.why)
         }
 
     @Test

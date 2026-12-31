@@ -109,7 +109,6 @@ internal class UnreadUploads(
             Http2ServerOptions.Default
                 .withSettings(settings)
                 .withDispatcher(pump)
-                .withWorkers(pump)
                 .withIdleWait(Deadline.UntilClosed)
         net.host("server.test") {
             launch {

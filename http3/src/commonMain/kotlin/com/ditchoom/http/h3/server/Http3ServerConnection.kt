@@ -37,7 +37,6 @@ import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3MessageRules
-import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamException
@@ -99,6 +98,8 @@ import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.placing
 import com.ditchoom.http.h3.wireType
+import com.ditchoom.http.server.EarlyAnswer
+import com.ditchoom.http.server.EarlyRequests
 import com.ditchoom.http.tell
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicPathUse
@@ -109,7 +110,9 @@ import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.HandlerRunner
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.handled
 import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -148,7 +151,7 @@ public class Http3ServerConnection internal constructor(
     private val qpackCapacity: ByteCount,
     private val onRequest: suspend Http3ServerExchange.() -> Responded,
     // Which requests that arrived as 0-RTT run before the handshake is confirmed; the rest wait for it.
-    private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
+    private val early: EarlyRequests = NoneEarly,
     // Whether client streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
     // Answers each WebTransport CONNECT when [webTransport] is on.
@@ -160,6 +163,7 @@ public class Http3ServerConnection internal constructor(
     relayOpener: UdpRelayOpener = UdpRelayOpener.Udp,
 ) {
     private val pool = link.pool
+    private val handlers = HandlerRunner(config.workers)
 
     // Declared before [serverDecoder] because that initializer takes it. Reads `qpackDecoderStream`
     // (assigned later, when the uni stream opens) only inside `write`, which cannot run until the
@@ -775,7 +779,7 @@ public class Http3ServerConnection internal constructor(
         until: WaitEnd,
     ) {
         // An early request's HEADERS are read at once — whether it may run before the handshake is
-        // confirmed depends on what they say ([replaySafety]); what runs on it is held below until then.
+        // confirmed depends on what they say ([early]); what runs on it is held below until then.
         // The request is in flight from its stream's arrival: a graceful end waits for its handler. A CONNECT leaves flight below:
         // a WebTransport session lives as long as its connection, and has its own drain.
         stream.joinFlight(flights)
@@ -828,20 +832,19 @@ public class Http3ServerConnection internal constructor(
                 val response =
                     Http3ServerResponse(stream) { head, sectionFields -> encodeSection(head, sectionFields, streamId) }
                 val exchange = H3ServerExchange(request, response, config.writePolicy, link.bufferFactory)
-                if (!replaySafety.isReplaySafe(request.head)) awaitHandshakeConfirmed(stream)
                 val responded =
-                    try {
-                        exchange.onRequest()
-                    } catch (e: CancellationException) {
-                        cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
-                        throw e
-                    } catch (e: Http3StreamException) {
-                        // A violation the handler met reading the request: answered below as reactToRequestError says, which also
+                    handled(threw = { thrown ->
+                        // A violation the handler met reading the request is answered below as reactToRequestError says, which also
                         // ends the response by reset or by the connection's end.
-                        throw e
-                    } catch (e: Throwable) {
-                        cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
-                        throw e
+                        if (thrown !is Http3StreamException) cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
+                        throw thrown
+                    }, cancelled = { cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }) {
+                        if (stream.origin is H3Origin.Early &&
+                            early.answer(request.head) == EarlyAnswer.Wait
+                        ) {
+                            awaitHandshakeConfirmed(stream)
+                        }
+                        handlers.onWorkers { exchange.onRequest() }
                     }
                 // The handler returned: the response is complete. Draining an unread body can surface a connection-level
                 // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
@@ -970,7 +973,11 @@ public class Http3ServerConnection internal constructor(
             when (val wt = webTransport) {
                 WebTransportRouting.Off -> ConnectServed.NotWebTransport
                 is WebTransportRouting.On ->
-                    WebTransportServing(wt.endpoint, config, ClientSettings(link, clientSettings), onWebTransport)
+                    WebTransportServing(
+                        wt.endpoint,
+                        config,
+                        ClientSettings(link, clientSettings),
+                    ) { offer -> handlers.onWorkers { onWebTransport(offer) } }
                         .serve(stream, reader, fields, authority, protocol, encode)
             }
         if (served == ConnectServed.NotWebTransport) refuseConnect(stream)

@@ -38,7 +38,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.CoroutineContext
@@ -66,7 +65,7 @@ class Http2ServerHandlerTest {
         onRequest: suspend Http2ServerExchange.() -> com.ditchoom.http.Responded,
     ) {
         CoroutineScope(Dispatchers.Unconfined).launch {
-            serveHttp2(net, options.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined), onRequest)
+            serveHttp2(net, options.withDispatcher(Dispatchers.Unconfined), onRequest)
         }
     }
 
@@ -276,7 +275,6 @@ class Http2ServerHandlerTest {
                 Http2ServerOptions.Default
                     .withIdleWait(Deadline.Within(30.seconds))
                     .withDispatcher(Dispatchers.Unconfined)
-                    .withWorkers(StandardTestDispatcher(testScheduler))
             CoroutineScope(Dispatchers.Unconfined).launch { owner.serveHttp2(net, options) { respond(ok) } }
             val peer = Http2ClientPeer(net.open())
             peer.hello()
@@ -300,7 +298,6 @@ class Http2ServerHandlerTest {
                 Http2ServerOptions.Default
                     .withIdleWait(Deadline.Within(30.seconds))
                     .withDispatcher(Dispatchers.Unconfined)
-                    .withWorkers(StandardTestDispatcher(testScheduler))
             val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
             CoroutineScope(Dispatchers.Unconfined).launch {
                 owner.serveHttp2(net, options) {
@@ -537,7 +534,7 @@ class Http2ServerHandlerTest {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         val answered = ArrayList<Int>()
         CoroutineScope(Dispatchers.Unconfined).launch {
-            owner.serveHttp2(net, Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Inline)) {
+            owner.serveHttp2(net, Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)) {
                 for (code in listOf(103, 102, 103)) {
                     interim(ResponseHead(Status(code), HttpVersion.Http2, Fields.Empty)).fold({ answered += code }, { error("$code: $it") })
                 }

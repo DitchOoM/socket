@@ -18,8 +18,8 @@ import com.ditchoom.http.Url
 import com.ditchoom.http.VersionNotSpoken
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
@@ -65,18 +65,20 @@ class ClientOverTlsTest {
     fun aServerThatPicksH2IsSpokenToInHttp2AndItsCallsShareOneConnection() =
         runBlocking {
             connectionScope(config) {
-                val connections = AtomicInteger()
+                // The handlers run side by side: each adds its own, none reads and writes back.
+                val streams = ConcurrentLinkedQueue<Int>()
                 val server =
-                    bindHttp2(Http2Security.Tls(TlsServerConfig.of(identity())), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) {
-                        connections.set(maxOf(connections.get(), stream.id))
-                        respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) { write { writeText("over h2") }.let { } }
-                    }.fold({ it }, { error("$it") })
+                    bindHttp2(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TlsServerConfig.of(identity()))
+                        .servedBy {
+                            streams.add(stream.id)
+                            respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) { write { writeText("over h2") }.let { } }
+                        }.fold({ it }, { error("$it") })
                 val http = httpClient(trusting)
                 val url = Url.Https(Origin.Https("127.0.0.1", server.port.number), RequestTarget("/x"))
                 val answers = coroutineScope { List(5) { async { http.get(url) { head.version to text() } } }.awaitAll() }
                 for (answer in answers) assertEquals(HttpVersion.Http2 to "over h2", answer.success())
                 // Five requests on one connection are its streams 1 to 9.
-                assertEquals(9, connections.get())
+                assertEquals(listOf(1, 3, 5, 7, 9), streams.sorted())
             }
         }
 
@@ -246,9 +248,10 @@ class ClientOverTlsTest {
         runBlocking {
             connectionScope(config) {
                 val server =
-                    bindHttp2(Http2Security.Tls(TlsServerConfig.of(identity())), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) {
-                        respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty))
-                    }.fold({ it }, { error("$it") })
+                    bindHttp2(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TlsServerConfig.of(identity()))
+                        .servedBy {
+                            respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty))
+                        }.fold({ it }, { error("$it") })
                 val origin = Origin.Https("127.0.0.1", server.port.number)
                 val url = Url.Https(origin, RequestTarget("/x"))
                 assertIs<Untrusted>(

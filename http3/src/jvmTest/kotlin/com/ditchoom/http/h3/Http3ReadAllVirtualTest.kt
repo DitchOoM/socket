@@ -79,7 +79,7 @@ class Http3ReadAllVirtualTest {
             val client = pair.client.connection.public()
             val serving =
                 launch {
-                    server.serveHttp3 {
+                    server.serveHttp3(InThePairsSteps) {
                         val body = BufferFactory.deterministic().allocate(size.bytes)
                         repeat(size) { body.writeByte((it and 0x7F).toByte()) }
                         body.resetForRead()

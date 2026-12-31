@@ -65,8 +65,10 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.handled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -113,6 +115,7 @@ internal class ServedCore(
     val options: Http2ServerOptions,
     private val handler: suspend Http2ServerExchange.() -> com.ditchoom.http.Responded,
     override val onThrow: OnThrow,
+    workers: CoroutineDispatcher,
 ) : Owned,
     H2Requests {
     override val at: Where.Link = LinkNames.next("h2s")
@@ -131,7 +134,7 @@ internal class ServedCore(
     /** What the lane saw unanswered when the link ended. */
     val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
 
-    private val work = CoroutineScope(SupervisorJob() + options.workers)
+    private val work = CoroutineScope(SupervisorJob() + workers)
     private val active = AtomicInt(0)
 
     /** Since when the connection carries no exchange, in the nanoseconds of [clock]; read only while [active] is 0. */
@@ -237,8 +240,7 @@ internal class ServedCore(
                 }
                 due = Nanos(maxOf(quietSince.load(), seenWaiting)).after(wait.duration)
                 if (now.raw >= due.raw) {
-                    closing.store(true)
-                    session.laneWake.wake()
+                    sayGoodbye()
                     return@launch
                 }
             }
@@ -256,14 +258,7 @@ internal class ServedCore(
 
     private suspend fun runHandler(lane: ServerLane) {
         val exchange = ServerExchangeHandle(lane)
-        try {
-            exchange.handler().let { }
-        } catch (e: CancellationException) {
-            lane.askReset(H2Code.Cancel)
-            throw e
-        } catch (e: Throwable) {
-            lane.handlerThrew(e)
-        }
+        handled(threw = { lane.handlerThrew(it) }, cancelled = { lane.askReset(H2Code.Cancel) }) { exchange.handler().let { } }
     }
 
     // ── ending ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -278,11 +273,16 @@ internal class ServedCore(
         why: UnfinishedWhy,
     ): OwnedEnd = immediate(why)
 
+    /** The two-step GOAWAY alone: the streams in flight finish, however long they take, and the connection ends with the last of them. */
+    fun sayGoodbye() {
+        closing.store(true)
+        session.laneWake.wake()
+    }
+
     /** The two-step GOAWAY and the streams in flight finish; what is still running at [within] is cut. */
     suspend fun graceful(within: Duration): OwnedEnd {
         askers.addAndFetch(1).let { }
-        closing.store(true)
-        session.laneWake.wake()
+        sayGoodbye()
         session.close(within, EndCode.None)
         val end =
             try {

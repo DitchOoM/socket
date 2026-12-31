@@ -51,7 +51,7 @@ class Http2ServerAllocationTest {
         val net = VirtualTransport(VirtualClock())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         val exchanges = Channel<ServerExchangeHandle>(Channel.UNLIMITED)
-        val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+        val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
         CoroutineScope(Dispatchers.Unconfined).launch {
             owner.serveHttp2(net, options) {
                 exchanges.send(this as ServerExchangeHandle)

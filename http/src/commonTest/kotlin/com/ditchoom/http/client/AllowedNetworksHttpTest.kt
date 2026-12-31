@@ -204,7 +204,7 @@ class AllowedNetworksHttpTest {
                                 ConnectionScope(backgroundScope, net.config())
                                     .serveHttp2(
                                         transport(net.config()),
-                                        Http2ServerOptions.Default.withDispatcher(turns).withWorkers(turns),
+                                        Http2ServerOptions.Default.withDispatcher(turns),
                                     ) {
                                         asked.complete(Unit)
                                         answers.await()

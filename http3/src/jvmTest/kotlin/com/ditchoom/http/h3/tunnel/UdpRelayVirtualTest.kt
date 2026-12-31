@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, InternalIoApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.http.h3.tunnel
 
@@ -43,11 +43,13 @@ import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -107,6 +109,7 @@ class UdpRelayVirtualTest {
             TransportConfig.Default
                 .withBufferFactory(leakedMemory())
                 .withClocks(pair.clocks())
+                .withWorkers(Dispatchers.Unconfined)
                 .withEndWork(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
         val accepted = async { pair.accept() }
         pair.runUntil(within = 60.seconds) { accepted.isCompleted }

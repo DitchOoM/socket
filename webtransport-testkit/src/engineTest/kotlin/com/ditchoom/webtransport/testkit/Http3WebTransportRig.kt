@@ -13,13 +13,11 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.Http3Alpn
-import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.forWebTransportServer
 import com.ditchoom.http.h3.server.serveWebTransport
 import com.ditchoom.http.h3.webtransport.Http3WebTransport
 import com.ditchoom.http.h3.webtransport.Http3WebTransportOptions
-import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.contract.BidiConnection
 import com.ditchoom.io.testkit.contract.BidiPair
@@ -211,15 +209,17 @@ internal class Http3WebTransportRig(
             scope.launch {
                 bindHttp3(
                     Quiche,
-                    tls = tls,
-                    at = BindTo.at(loopback, LocalPort.Ephemeral),
+                    BindTo.at(loopback, LocalPort.Ephemeral),
+                    tls,
                     quicOptions = options.forServer(),
-                    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.Off),
-                    onWebTransport = { fail("a plain HTTP/3 server serves no WebTransport") },
-                    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
                 ) {
-                    port.complete(this.port.number)
-                    stop.await()
+                    val server = this
+                    port.complete(server.port.number)
+                    coroutineScope {
+                        launch { server.serve { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) } }
+                        stop.await()
+                        server.stopAccepting()
+                    }
                 }.getOrElse { fail("the HTTP/3 server is not serving: $it") }
             }
         serverClosing +=

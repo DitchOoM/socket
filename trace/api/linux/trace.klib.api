@@ -968,19 +968,6 @@ sealed interface com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEven
         final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.IdIssued.toString|toString(){}[0]
     }
 
-    final class Liveness : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.Liveness|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.transport/Liveness.Result) // com.ditchoom.trace/TraceEvent.Liveness.<init>|<init>(kotlin.time.Duration;com.ditchoom.transport.Liveness.Result){}[0]
-
-        final val at // com.ditchoom.trace/TraceEvent.Liveness.at|{}at[0]
-            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.trace/TraceEvent.Liveness.at.<get-at>|<get-at>(){}[0]
-        final val result // com.ditchoom.trace/TraceEvent.Liveness.result|{}result[0]
-            final fun <get-result>(): com.ditchoom.transport/Liveness.Result // com.ditchoom.trace/TraceEvent.Liveness.result.<get-result>|<get-result>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/TraceEvent.Liveness.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.trace/TraceEvent.Liveness.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.trace/TraceEvent.Liveness.toString|toString(){}[0]
-    }
-
     final class Migration : com.ditchoom.trace/TraceEvent { // com.ditchoom.trace/TraceEvent.Migration|null[0]
         constructor <init>(kotlin.time/Duration, com.ditchoom.trace/TraceMigrationTrigger, kotlin/Int, com.ditchoom.trace/TraceMigrationOutcome) // com.ditchoom.trace/TraceEvent.Migration.<init>|<init>(kotlin.time.Duration;com.ditchoom.trace.TraceMigrationTrigger;kotlin.Int;com.ditchoom.trace.TraceMigrationOutcome){}[0]
 

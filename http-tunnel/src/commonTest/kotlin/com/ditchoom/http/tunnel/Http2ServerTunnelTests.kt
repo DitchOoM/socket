@@ -31,11 +31,11 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.http.h2.server.Http2Security
-import com.ditchoom.http.h2.server.Http2Server
 import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.BidiStream
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
@@ -47,6 +47,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -82,7 +83,7 @@ import kotlin.time.Duration.Companion.seconds
 class Http2ServerTunnelTests {
     private class Rig(
         val owner: ConnectionScope,
-        val server: Http2Server,
+        val server: HttpListener<Http2ServerExchange>,
         val opener: Http2Tunnels,
         val scope: CoroutineScope,
         val request: TunnelRequest.Upgrade,
@@ -114,11 +115,13 @@ class Http2ServerTunnelTests {
         val server =
             owner
                 .bindHttp2(
-                    Http2Security.Cleartext,
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ServerTls.Plaintext,
                     Http2ServerOptions.Default.withSettings(settings).withWritePolicy(policy),
-                    onRequest = handler,
-                ).fold({ it }, { fail("bind failed: $it") })
+                ).servedBy(handler)
+                .fold({
+                    it
+                }, { fail("bind failed: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val transport =
             TcpConnection.transport(

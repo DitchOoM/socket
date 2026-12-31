@@ -200,6 +200,7 @@ type	com.ditchoom.socket.testkit.trace.SocketRead	com.ditchoom.trace.SocketRead
 type	com.ditchoom.socket.testkit.trace.StartedLoop	com.ditchoom.trace.StartedLoop
 type	com.ditchoom.socket.testkit.trace.TraceDirection	com.ditchoom.trace.TraceDirection
 type	com.ditchoom.socket.testkit.trace.TraceEvent	com.ditchoom.trace.TraceEvent
+type	com.ditchoom.socket.testkit.trace.TraceEvent.Liveness	internal
 type	com.ditchoom.socket.testkit.trace.TraceMigrationOutcome	com.ditchoom.trace.TraceMigrationOutcome
 type	com.ditchoom.socket.testkit.trace.TraceMigrationTrigger	com.ditchoom.trace.TraceMigrationTrigger
 type	com.ditchoom.socket.testkit.trace.TracePath	com.ditchoom.trace.TracePath
@@ -274,7 +275,7 @@ type	com.ditchoom.socket.quic.ServerCertVerifier	com.ditchoom.transport.tls.Serv
 type	com.ditchoom.socket.quic.UdpBatching	com.ditchoom.quic.tuning.UdpBatching
 member	com.ditchoom.socket.quic.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE	com.ditchoom.quic.trust.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE
 facade	com.ditchoom.socket.quic.PeerCertificateKt	com.ditchoom.quic.trust.PeerCertificateKt
-type	com.ditchoom.socket.transport.Liveness	com.ditchoom.transport.Liveness
+type	com.ditchoom.socket.transport.Liveness	internal
 member	com.ditchoom.socket.io.leaseSlotCount	com.ditchoom.io.leaseSlotCount
 member	com.ditchoom.socket.io.openLeaseCount	com.ditchoom.io.openLeaseCount
 member	com.ditchoom.socket.sansio.transport	com.ditchoom.tcp.transport
@@ -503,7 +504,7 @@ type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is
 type	com.ditchoom.socket.quic.ServerCertificateRefusal	com.ditchoom.socket.TrustFailure (Pin and Chain as before; Alerted when the TLS library refused the chain itself)
 member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
 member	com.ditchoom.socket.http3.withHttp3Connection	com.ditchoom.http.h3.client.connectHttp3 (engine, Origin.Https(host, port), quicOptions, config); answers Outcome<R>
-member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.http.h3.server.bindHttp3 (engine, tls, at = BindTo.., ..); answers Outcome<R>, always offers h3
+member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.http.h3.server.bindHttp3 (engine, at, tls, ..) { serve { } }; answers Outcome<R, NotBound>, always offers h3
 type	com.ditchoom.sansio.SessionWatch	com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged (or com.ditchoom.sansio.call.SessionStates, passed to Session(…, states), for a StateFlow never behind the session)
 type	com.ditchoom.sansio.call.HandlerFailed	com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw, told to the config's com.ditchoom.sansio.Observer
 type	com.ditchoom.sansio.call.CancellationIsNotAFailure	internal
@@ -623,7 +624,7 @@ type	com.ditchoom.socket.LinkNames	com.ditchoom.transport.LinkNames
 type	com.ditchoom.socket.LinkReads	com.ditchoom.io.ChunkedReads
 type	com.ditchoom.socket.LinkSends	com.ditchoom.io.ChunkedSends
 type	com.ditchoom.socket.LinkTotals	com.ditchoom.transport.LinkTotals
-type	com.ditchoom.socket.Liveness	com.ditchoom.transport.Liveness
+type	com.ditchoom.socket.Liveness	internal
 type	com.ditchoom.socket.LocalStall	com.ditchoom.io.LocalStall
 type	com.ditchoom.socket.MemoryLink	com.ditchoom.tcp.MemoryLink
 type	com.ditchoom.socket.NameResolution	com.ditchoom.transport.NameResolution
@@ -709,12 +710,12 @@ type	com.ditchoom.socket.benchmark.baselineprofile.BaselineProfileGenerator	com.
 type	com.ditchoom.socket.benchmark.baselineprofile.FirstRequestBenchmark	com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark
 type	com.ditchoom.socket.http3.Http3Connection	com.ditchoom.http.h3.client.Http3Connection
 type	com.ditchoom.socket.http3.Http3PromisedRequest	(deleted in alpha10: Server push removed)
-type	com.ditchoom.socket.http3.Http3ReplaySafety	com.ditchoom.http.h3.Http3ReplaySafety
+type	com.ditchoom.socket.http3.Http3ReplaySafety	com.ditchoom.http.server.EarlyRequests (an argument of bindHttp3)
 type	com.ditchoom.socket.http3.Http3Request	com.ditchoom.http.h3.client.Http3Request
 type	com.ditchoom.socket.http3.Http3RequestFilter	com.ditchoom.http.h3.Http3RequestFilter
 type	com.ditchoom.socket.http3.Http3RequestHandler	com.ditchoom.http.h3.Http3RequestHandler
 type	com.ditchoom.socket.http3.Http3Response	com.ditchoom.http.h3.client.Http3Response
-type	com.ditchoom.socket.http3.Http3Server	com.ditchoom.http.h3.server.Http3Server
+type	com.ditchoom.socket.http3.Http3Server	com.ditchoom.http.h3.server.Http3Listener
 type	com.ditchoom.socket.http3.Http3ServerConnection	com.ditchoom.http.h3.server.Http3ServerConnection
 type	com.ditchoom.socket.http3.Http3ServerExchange	com.ditchoom.http.h3.server.Http3ServerExchange
 type	com.ditchoom.socket.http3.Http3ServerPush	(deleted in alpha10: HTTP/3 server push is removed, client and server; browsers do not support it)
@@ -1567,7 +1568,7 @@ type	com.ditchoom.udp.LocalAddress	com.ditchoom.transport.LocalAddress
 report	QuicConnection.connect(	connectQuic(Quiche, Dial(host, port), alpn, ..): the engine, com.ditchoom.quic.quiche.Quiche of com.ditchoom:quic-quiche, is the first argument; the contract (com.ditchoom:quic) names no engine
 report	QuicListener.bind(	bindQuic(Quiche, BindTo.., alpn, tls, ..): the engine is the first argument
 report	withHttp3Connection(	connectHttp3(Quiche, Origin.Https(host, port), ..): the engine is the first argument
-report	withHttp3Server(	bindHttp3(Quiche, tls, at = BindTo.., ..): the engine is the first argument
+report	withHttp3Server(	bindHttp3(Quiche, at, tls, ..) { serve { } }: the engine is the first argument, the handler goes to serve
 report	peerCertificates	Quiche.peerCertificates (a member of the engine, no longer a top-level property of com.ditchoom.quic)
 type	com.ditchoom.trace.TraceDirection	com.ditchoom.trace.TraceDirection
 type	com.ditchoom.trace.TraceEvent	com.ditchoom.trace.TraceEvent

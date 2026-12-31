@@ -3,10 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Port
-import com.ditchoom.io.Begins
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.startOwed
-import com.ditchoom.io.takeOnce
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
@@ -16,20 +13,22 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.HandlerRunner
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
+import com.ditchoom.transport.Seating
+import com.ditchoom.transport.ServedOnce
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CancellationException
+import com.ditchoom.transport.handled
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -59,7 +58,8 @@ interface TcpListener {
      * and with its owner. [onDrain] runs on a connection when its owner drains it, right before its graceful end: your own
      * "please move" for raw TCP. A throw out of [onDrain] is told to the observer (`ScopeDrainThrew`, naming the connection and
      * the cause) and changes nothing else: the goodbye follows whatever the owner's [OnThrow] says. A handler that throws ends
-     * only its own connection, never the server. Returns once the server stopped accepting and every handler returned; cancel
+     * only its own connection, never the server. Handlers run on the config's workers ([TransportConfig.withWorkers]), wherever this is called
+     * from, and never on the thread that accepts, reads or writes: one that blocks its thread holds up no other client. Returns once the server stopped accepting and every handler returned; cancel
      * it to stop. A connection whose owner already ended is closed, and its handler never runs.
      */
     suspend fun serve(
@@ -74,8 +74,27 @@ interface TcpListener {
      */
     suspend fun stopAccepting()
 
+    /**
+     * [serve] for a protocol above TCP that owns the connections itself, whose [handler] is the library's and runs on [on], not on the app's workers: [seat] says whom the socket belongs to, and gives [handler] what it is
+     * to know about it.
+     */
+    @InternalSocketApi
+    suspend fun <A> serveSeated(
+        on: CoroutineDispatcher,
+        seat: (ConnectionArrival) -> TcpSeat<A>,
+        onDrain: suspend TcpConnection.() -> Unit = {},
+        handler: suspend TcpConnection.(A) -> Unit,
+    )
+
     companion object
 }
+
+/** The [owner] of an accepted socket, and what its handler is to know [about] it. */
+@InternalSocketApi
+class TcpSeat<out A>(
+    val owner: ConnectionScope,
+    val about: A,
+)
 
 @OptIn(ExperimentalAtomicApi::class)
 internal class SocketServer(
@@ -85,9 +104,11 @@ internal class SocketServer(
     override val onThrow: OnThrow = OnThrow.Cut,
     private val watch: Watch = Watch.Off,
     private val slowStep: SlowStep = SlowStep.Allowed,
+    workers: CoroutineDispatcher = TransportConfig.Default.workers,
 ) : TcpListener,
     Owned {
-    private val numbers = AtomicLong(0L)
+    private val runner = HandlerRunner(workers)
+    private val served = ServedOnce()
     private val place = AtomicReference<Placed?>(null)
 
     override val at: Where.Link = LinkNames.next("tcp-server")
@@ -104,51 +125,57 @@ internal class SocketServer(
         group: (ConnectionArrival) -> ConnectionScope,
         onDrain: suspend TcpConnection.() -> Unit,
         handler: suspend TcpConnection.() -> Unit,
-    ) = coroutineScope {
-        accepted.collect { socket ->
-            // The accept delivered a socket nobody else closes: the handler's work holds it, and closes it however the handler ends (a close
-            // finishes under a cancel on every platform, CloseUnderCancellationTests), unless its owner ended it first.
-            val once = takeOnce(socket) { it.close() }
-            startOwed(once, begins = Begins.Always, work = {
-                var held: OwnedTcp? = null
-                try {
-                    val at = observeAccepted(socket)
-                    val chosen = group(ConnectionArrival(numbers.fetchAndAdd(1L), at, owner))
-                    held = socket.takenOnto(chosen, at, if (chosen === owner) onThrow else chosen.onThrow, onDrain)
-                    if (held == null) {
-                        // The owner ended first: the connection was closed for it, and its handler never runs. Taken only so that
-                        // [once] does not close it again.
-                        once.take({ }, { }, { })
-                        return@startOwed
-                    }
-                    socket.handler()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    // The handler's own throw ends its connection, never the server: its observer sees End.Threw.
-                    if (held != null) {
-                        // [held] is the same socket as its owner knows it, and ends it with the throw as the reason.
-                        once.take({ }, { }, { })
-                        held.handlerThrew(e)
-                    } else {
-                        socket.scopedReads.let { if (it is TcpReads) it.threw(e) }
-                    }
-                }
-            }) { }
-        }
+    ) = serveSeated(runner.workers, { TcpSeat(group(it), Unit) }, onDrain) { handler() }
+
+    override suspend fun <A> serveSeated(
+        on: CoroutineDispatcher,
+        seat: (ConnectionArrival) -> TcpSeat<A>,
+        onDrain: suspend TcpConnection.() -> Unit,
+        handler: suspend TcpConnection.(A) -> Unit,
+    ) {
+        served.served()
+        runner.each(accepted, on, close = { it.close() }, seat = {
+            socket,
+            number,
+            ->
+            seated(socket, number, seat, onDrain)
+        }, handler = handler)
     }
 
+    /** [socket] on the owner [seat] picks for it. */
+    private suspend fun <A> seated(
+        socket: TcpConnection,
+        number: Long,
+        seat: (ConnectionArrival) -> TcpSeat<A>,
+        onDrain: suspend TcpConnection.() -> Unit,
+    ): Seating<A> =
+        handled(threw = { thrown ->
+            socket.scopedReads.let { if (it is TcpReads) it.threw(thrown) }
+            Seating.Refused
+        }) {
+            val at = observeAccepted(socket)
+            val chosen = seat(ConnectionArrival(number, at, owner))
+            val throws = if (chosen.owner === owner) onThrow else chosen.owner.onThrow
+            val held = socket.takenOnto(chosen.owner, at, throws, onDrain) ?: return Seating.Ended
+            // [held] is the same socket as its owner knows it, and ends it with the throw as the reason: its observer sees End.Threw.
+            Seating.Held(chosen.about) { held.handlerThrew(it) }
+        }
+
     override suspend fun stopAccepting() {
+        neverServedIfSo()
         server.close()
         // A server that stopped on its own leaves its owner; the connections it accepted stay with theirs.
         place.exchange(null)?.let { owner.leave(it) }
     }
+
+    private fun neverServedIfSo() = served.ended(watch, at) { port }
 
     /** The owner's end: no new connection; the connections the server accepted end with the owner (or their groups) themselves. */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
+        neverServedIfSo()
         server.close()
         return OwnedEnd.Clean
     }
@@ -157,6 +184,7 @@ internal class SocketServer(
         by: ScopeEnd,
         why: UnfinishedWhy,
     ): OwnedEnd {
+        neverServedIfSo()
         withContext(NonCancellable) { server.close() }
         return OwnedEnd.Clean
     }

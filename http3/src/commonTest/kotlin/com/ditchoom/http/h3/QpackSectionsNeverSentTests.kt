@@ -21,11 +21,14 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,7 +96,7 @@ class QpackSectionsNeverSentTests {
         requests: Flow<QuicIncomingStream>,
         onRequest: suspend Http3ServerExchange.() -> Responded,
     ) = coroutineScope {
-        val config = TransportConfig.Default.leaked()
+        val config = TransportConfig.Default.leaked().withWorkers(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
         val sinks: ArrayDeque<QuicSendStream> = uniSinks(3L)
         sinks.addLast(FakeSend(7L, encoderSink))
         sinks.addLast(FakeSend(11L, decoderSink))

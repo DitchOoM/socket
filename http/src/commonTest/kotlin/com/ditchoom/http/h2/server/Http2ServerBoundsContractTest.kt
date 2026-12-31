@@ -55,7 +55,6 @@ class Http2ServerBoundsContractTest {
             val served =
                 Http2ServerOptions.Default
                     .withDispatcher(pump)
-                    .withWorkers(pump)
                     .withSettings(H2ServerSettings.Default.withAbuse(H2AbuseLimits.Default.withWindowStallWait(1.hours)))
             net.host("server.test") {
                 launch {

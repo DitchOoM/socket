@@ -1,4 +1,5 @@
 import com.ditchoom.conventions.LayerGroup
+import com.ditchoom.conventions.lincheckPart
 import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
@@ -924,21 +925,7 @@ afterEvaluate {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
         filter { includeTestsMatching("*Lincheck*") }
-        // -PlincheckPart=1/2: one part of the model checks, for a CI job of its own. The checks' classes are dealt out in the order of their
-        // names, so every class is in exactly one part, and a new one too.
-        providers.gradleProperty("lincheckPart").orNull?.let { asked ->
-            val part = asked.substringBefore('/').toInt()
-            val parts = asked.substringAfter('/').toInt()
-            require(part in 1..parts) { "lincheckPart=$asked: a part from 1 to $parts" }
-            val dirs = testClassesDirs
-
-            fun outer(file: String) = file.substringBefore('$').removeSuffix(".class")
-            val names by lazy {
-                val files = dirs.asFileTree.files
-                files.mapTo(sortedSetOf()) { outer(it.name) }.filter { "Lincheck" in it }
-            }
-            include { it.isDirectory || names.indexOf(outer(it.name)).let { at -> at >= 0 && at % parts == part - 1 } }
-        }
+        lincheckPart("tcp")
     }
     tasks.named<Test>("jvmTest") {
         filter {

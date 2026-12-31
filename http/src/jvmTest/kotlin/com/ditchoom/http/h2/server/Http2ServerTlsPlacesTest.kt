@@ -22,6 +22,7 @@ import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.client.success
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.write
 import com.ditchoom.sansio.AllLayers
@@ -66,9 +67,9 @@ class Http2ServerTlsPlacesTest {
                     connectionScope(config) {
                         val server =
                             bindHttp2(
-                                Http2Security.Tls(TlsServerConfig.of(ClientOverTlsTest.identity())),
                                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                            ) {
+                                TlsServerConfig.of(ClientOverTlsTest.identity()),
+                            ).servedBy {
                                 respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) { write { writeText("over h2") }.let { } }
                             }.fold({ it }, { error("$it") })
                         // One more than there are places: the first has made room for the last, so every place is taken.

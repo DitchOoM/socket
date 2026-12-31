@@ -98,24 +98,23 @@ abstract class Http3UdpTunnelLoopbackTestSuite : Http3LoopbackHarness() {
         proxyConfig: TransportConfig = connectionOptions,
         client: suspend Http3Connection.() -> R,
     ): R =
-        com.ditchoom.http.h3.server
-            .bindHttp3(
-                Quiche,
-                tls = testTlsConfig(),
-                quicOptions = serverQuicOptions,
-                config = proxyConfig,
-                options = Http3ServerOptions.Default.withUdpProxy(use),
-                onRequest = { respond(h3Head(Status(404))) },
-            ) {
-                com.ditchoom.http.h3.client
-                    .connectHttp3(
-                        Quiche,
-                        Origin.Https("localhost", port.number),
-                        clientQuicOptions.withDatagrams(DatagramSupport.Enabled()),
-                        connectionOptions.withConnectTimeout(15.seconds.scaled),
-                        block = client,
-                    ).getOrElse { fail("HTTP/3 client not connected: $it") }
-            }.getOrElse { fail("proxy not serving: $it") }
+        servingHttp3(
+            Quiche,
+            tls = testTlsConfig(),
+            quicOptions = serverQuicOptions,
+            config = proxyConfig,
+            options = Http3ServerOptions.Default.withUdpProxy(use),
+            onRequest = { respond(h3Head(Status(404))) },
+        ) {
+            com.ditchoom.http.h3.client
+                .connectHttp3(
+                    Quiche,
+                    Origin.Https("localhost", port.number),
+                    clientQuicOptions.withDatagrams(DatagramSupport.Enabled()),
+                    connectionOptions.withConnectTimeout(15.seconds.scaled),
+                    block = client,
+                ).getOrElse { fail("HTTP/3 client not connected: $it") }
+        }.getOrElse { fail("proxy not serving: $it") }
 
     private suspend fun Http3Connection.tunnelTo(
         host: String,

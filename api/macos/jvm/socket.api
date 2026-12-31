@@ -997,6 +997,25 @@ public final class com/ditchoom/transport/GoodbyeOutcome$Sent : com/ditchoom/tra
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/Goodbyes {
+	public fun <init> ()V
+	public final fun joined (Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/DisposableHandle;
+	public final fun sayToAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/HandlerRunner {
+	public fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public final fun each (Lkotlinx/coroutines/flow/Flow;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun each$default (Lcom/ditchoom/transport/HandlerRunner;Lkotlinx/coroutines/flow/Flow;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getWorkers ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun onWorkers (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/HandlerRunnerKt {
+	public static final fun handled (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public static synthetic fun handled$default (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/transport/HandshakeRefused : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public fun <init> (ILcom/ditchoom/transport/TransportException;Lcom/ditchoom/sansio/Where;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -1291,19 +1310,6 @@ public final class com/ditchoom/transport/LinkWatch$Watched : com/ditchoom/trans
 	public fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getWatch ()Lcom/ditchoom/sansio/Watch$On;
-}
-
-public abstract interface class com/ditchoom/transport/Liveness {
-	public abstract fun probe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/transport/Liveness$Result : java/lang/Enum {
-	public static final field Alive Lcom/ditchoom/transport/Liveness$Result;
-	public static final field Dead Lcom/ditchoom/transport/Liveness$Result;
-	public static final field Unknown Lcom/ditchoom/transport/Liveness$Result;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/Liveness$Result;
-	public static fun values ()[Lcom/ditchoom/transport/Liveness$Result;
 }
 
 public final class com/ditchoom/transport/LookedUpOffChoice : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
@@ -2873,6 +2879,49 @@ public final class com/ditchoom/transport/Scopes : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/transport/Scopes;
 }
 
+public abstract interface class com/ditchoom/transport/Seating {
+}
+
+public final class com/ditchoom/transport/Seating$Ended : com/ditchoom/transport/Seating {
+	public static final field INSTANCE Lcom/ditchoom/transport/Seating$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/Seating$Held : com/ditchoom/transport/Seating {
+	public fun <init> (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
+	public final fun getAbout ()Ljava/lang/Object;
+	public final fun getThrew ()Lkotlin/jvm/functions/Function1;
+}
+
+public final class com/ditchoom/transport/Seating$Refused : com/ditchoom/transport/Seating {
+	public static final field INSTANCE Lcom/ditchoom/transport/Seating$Refused;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ServedOnce {
+	public fun <init> ()V
+	public final fun ended (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where;Lkotlin/jvm/functions/Function0;)V
+	public final fun served ()V
+}
+
+public final class com/ditchoom/transport/ServerNeverServed : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getPort ()I
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/transport/ServingApartKt {
+	public static final fun servingApart (Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun stoppingAfter (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/transport/Shutdown {
 	public static final field Companion Lcom/ditchoom/transport/Shutdown$Companion;
 }
@@ -3550,6 +3599,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getSendBudget ()Lcom/ditchoom/io/chunk/SendBudget;
 	public final fun getSlowStep ()Lcom/ditchoom/transport/SlowStep;
 	public final fun getWatch ()Lcom/ditchoom/sansio/Watch;
+	public final fun getWorkers ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public final fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 	public fun hashCode ()I
 	public final fun observe (Lcom/ditchoom/sansio/Selection;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/transport/TransportConfig;
@@ -3580,6 +3630,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withShownHeaders ([Ljava/lang/String;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withShownQuery ([Ljava/lang/String;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSlowStep (Lcom/ditchoom/transport/SlowStep;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withWorkers (Lkotlinx/coroutines/CoroutineDispatcher;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withWritePolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 }
 

@@ -38,6 +38,7 @@ import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
@@ -64,7 +65,12 @@ class InputWithoutContentTests {
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
     private val clock = HeldClock()
-    private val config = TransportConfig.Default.leaked().withClocks(Clocks(clock, TestCoroutineScheduler().virtualClocks().wall))
+    private val config =
+        TransportConfig.Default
+            .leaked()
+            .withClocks(
+                Clocks(clock, TestCoroutineScheduler().virtualClocks().wall),
+            ).withWorkers(Dispatchers.Unconfined)
     private val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
 
     /**
@@ -548,7 +554,7 @@ class InputWithoutContentTests {
         recordedTest {
             for ((id, peer) in listOf(0L to Repeating(emptyList(), GREASE), 6L to Repeating(listOf(0x21), listOf(0x55)))) {
                 val told = ToldFacts()
-                val watched = told.config.withClocks(config.clocks)
+                val watched = told.config.withClocks(config.clocks).withWorkers(Dispatchers.Unconfined)
                 val connection = FakeQuicConnection(uniSinks(*serverUniIds), listOf(peerStream(id, peer, clock)))
                 val serving =
                     launch {

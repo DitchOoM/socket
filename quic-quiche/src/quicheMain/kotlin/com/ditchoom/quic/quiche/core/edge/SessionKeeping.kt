@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.SessionCacheCall
 import com.ditchoom.quic.quiche.KeptToken
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.conn.KeptTicket
@@ -54,10 +55,14 @@ internal sealed interface ClientTicketHome : TicketHome {
         val cache: QuicSessionCache,
         val key: QuicSessionKey,
         val asked: Job,
+        val told: CacheTold,
     ) : ClientTicketHome {
-        fun tell(what: suspend QuicSessionCache.() -> Unit) {
+        fun tell(
+            call: SessionCacheCall,
+            what: suspend QuicSessionCache.() -> Unit,
+        ) {
             val _ =
-                cache.inBackground {
+                cache.inBackground(told, call) {
                     asked.join()
                     what()
                 }
@@ -192,6 +197,7 @@ internal fun sessionPlan(
     /** What the app's own cache answered ([CacheAsk]), when the options name one. */
     supplied: QuicSessionTicketState = QuicSessionTicketState.NotIssued,
     asked: Job = CacheAsk.Nobody.over,
+    told: CacheTold = CacheTold.Nobody,
 ): SessionPlan {
     val key = QuicSessionKey.of(identity, port, options)
     val tokenHome = TokenHome.of(tokens, key)
@@ -203,7 +209,7 @@ internal fun sessionPlan(
         is QuicSessionStore.InMemory ->
             planned(options.resumption, store.memory.takeNow(key), ClientTicketHome.Memory(store.memory, key), tokenHome)
         is QuicSessionStore.Supplied ->
-            planned(options.resumption, supplied, ClientTicketHome.Supplied(store.cache, key, asked), tokenHome)
+            planned(options.resumption, supplied, ClientTicketHome.Supplied(store.cache, key, asked, told), tokenHome)
     }
 }
 
@@ -233,7 +239,7 @@ internal fun ClientTicketHome.keep(ticket: QuicSessionTicket) {
     when (this) {
         is ClientTicketHome.NotKept, is ClientTicketHome.Disabled -> Unit
         is ClientTicketHome.Memory -> memory.keepNow(key, ticket)
-        is ClientTicketHome.Supplied -> tell { keep(key, ticket) }
+        is ClientTicketHome.Supplied -> tell(SessionCacheCall.Keep) { keep(key, ticket) }
     }
 }
 
@@ -242,6 +248,6 @@ private fun ClientTicketHome.restore(ticket: QuicSessionTicket) {
     when (this) {
         is ClientTicketHome.NotKept, is ClientTicketHome.Disabled -> Unit
         is ClientTicketHome.Memory -> memory.restoreNow(key, ticket)
-        is ClientTicketHome.Supplied -> tell { restore(key, ticket) }
+        is ClientTicketHome.Supplied -> tell(SessionCacheCall.Restore) { restore(key, ticket) }
     }
 }

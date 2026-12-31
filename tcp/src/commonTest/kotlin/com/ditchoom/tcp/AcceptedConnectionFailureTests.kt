@@ -30,6 +30,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,12 +39,14 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -168,7 +171,7 @@ class AcceptedConnectionFailureTests {
     private suspend fun serveEchoing(
         listener: PlatformTcpListener,
         accepted: Flow<TcpConnection>,
-    ) = SocketServer(listener, accepted).serve {
+    ) = SocketServer(listener, accepted, workers = currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher).serve {
         try {
             echoUntilEnd()
         } catch (e: CancellationException) {

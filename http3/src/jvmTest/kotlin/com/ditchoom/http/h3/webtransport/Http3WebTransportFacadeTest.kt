@@ -16,7 +16,7 @@ import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.read
@@ -92,7 +92,7 @@ class Http3WebTransportFacadeTest {
         onSession: suspend (WebTransportServerSession) -> Unit = {},
         block: suspend (port: Int) -> R,
     ): R =
-        bindHttp3(
+        servingHttp3(
             Quiche,
             tls = tls,
             at = BindTo.Ephemeral,
@@ -220,7 +220,7 @@ class Http3WebTransportFacadeTest {
      * server then did (every handler here ends by refusing with 403, so the client's connect ends).
      */
     private suspend fun offerServed(handler: suspend (WebTransportOffer) -> Unit) {
-        bindHttp3(
+        servingHttp3(
             Quiche,
             tls = tls,
             at = BindTo.Ephemeral,
@@ -316,7 +316,7 @@ class Http3WebTransportFacadeTest {
         recordedBlocking {
             val chosen = CompletableDeferred<WebTransportProtocol>()
             val failures = CompletableDeferred<OfferNotTaken>()
-            bindHttp3(
+            servingHttp3(
                 Quiche,
                 tls = tls,
                 quicOptions = client.forServer(),

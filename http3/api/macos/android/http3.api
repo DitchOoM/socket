@@ -399,11 +399,6 @@ public final class com/ditchoom/http/h3/Http3ErrorCode {
 	public static final field VERSION_FALLBACK J
 }
 
-public final class com/ditchoom/http/h3/Http3FiltersKt {
-	public static final fun then (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function1;
-	public static final fun then (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function2;
-}
-
 public abstract interface class com/ditchoom/http/h3/Http3Frame {
 }
 
@@ -721,15 +716,6 @@ public final class com/ditchoom/http/h3/Http3FrameTypeCodec : com/ditchoom/buffe
 }
 
 public abstract interface class com/ditchoom/http/h3/Http3Observed : com/ditchoom/sansio/Observed {
-}
-
-public abstract interface class com/ditchoom/http/h3/Http3ReplaySafety {
-	public static final field Companion Lcom/ditchoom/http/h3/Http3ReplaySafety$Companion;
-	public abstract fun isReplaySafe (Lcom/ditchoom/http/RequestHead;)Z
-}
-
-public final class com/ditchoom/http/h3/Http3ReplaySafety$Companion {
-	public final fun getSafeMethods ()Lcom/ditchoom/http/h3/Http3ReplaySafety;
 }
 
 public final class com/ditchoom/http/h3/Http3Setting {
@@ -2479,30 +2465,36 @@ public final class com/ditchoom/http/h3/client/PeerSwitch : java/lang/Enum {
 }
 
 public final class com/ditchoom/http/h3/server/BindHttp3Kt {
-	public static final fun bindHttp3 (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindHttp3 (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/trust/PeerCertificate;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/trust/PeerCertificate;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/trust/PeerCertificate;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bindHttp3$default (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindHttp3$default (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/trust/PeerCertificate;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/trust/PeerCertificate;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/trust/PeerCertificate;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/transport/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun bindHttp3 (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp3 (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindHttp3 (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bindHttp3$default (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp3$default (Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindHttp3$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/quic/QuicServerOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun serveHttp3 (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun serveHttp3 (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serveHttp3$default (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun serveHttp3$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/http/h3/server/Http3Server : com/ditchoom/http/server/HttpServer {
-	public fun getPort-w_eRqFc ()I
-	public fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public abstract interface class com/ditchoom/http/h3/server/Http3Listener : com/ditchoom/http/server/HttpListener {
+	public abstract fun serve (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serve$default (Lcom/ditchoom/http/h3/server/Http3Listener;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/server/Http3Listener$DefaultImpls {
+	public static synthetic fun serve$default (Lcom/ditchoom/http/h3/server/Http3Listener;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h3/server/Http3ServerConnection {
 	public static final field Companion Lcom/ditchoom/http/h3/server/Http3ServerConnection$Companion;
-	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportRouting;Lkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/http/h3/server/UdpTargetOpener;Lcom/ditchoom/http/h3/server/UdpRelayOpener;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lcom/ditchoom/http/server/EarlyRequests;Lcom/ditchoom/http/h3/webtransport/WebTransportRouting;Lkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/server/Http3ServerOptions;Lcom/ditchoom/http/h3/server/UdpTargetOpener;Lcom/ditchoom/http/h3/server/UdpRelayOpener;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun serve (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -2525,7 +2517,6 @@ public final class com/ditchoom/http/h3/server/Http3ServerOptions {
 	public final fun getContentWait ()Lcom/ditchoom/io/Deadline;
 	public final fun getHeadWait ()Lcom/ditchoom/io/Deadline;
 	public final fun getQpackCapacity-6dmygjs ()J
-	public final fun getReplaySafety ()Lcom/ditchoom/http/h3/Http3ReplaySafety;
 	public final fun getUdpProxy ()Lcom/ditchoom/http/h3/tunnel/UdpProxyUse;
 	public final fun getWebTransport ()Lcom/ditchoom/http/h3/webtransport/WebTransportUse;
 	public final fun getWriteWait ()Lcom/ditchoom/io/Deadline;
@@ -2533,7 +2524,6 @@ public final class com/ditchoom/http/h3/server/Http3ServerOptions {
 	public final fun withContentWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withHeadWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withQpackCapacity-LRkh7Os (J)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
-	public final fun withReplaySafety (Lcom/ditchoom/http/h3/Http3ReplaySafety;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withUdpProxy (Lcom/ditchoom/http/h3/tunnel/UdpProxyUse;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withWebTransport (Lcom/ditchoom/http/h3/webtransport/WebTransportUse;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;
 	public final fun withWriteWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h3/server/Http3ServerOptions;

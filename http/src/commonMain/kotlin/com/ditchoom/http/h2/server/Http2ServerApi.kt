@@ -12,16 +12,10 @@ import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.positiveWait
-import com.ditchoom.http.server.HttpServer
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.tcp.TlsServerConfig
-import com.ditchoom.transport.Shutdown
-import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,26 +45,10 @@ public interface Http2ServerExchange : ServerExchange {
     public suspend fun answerStreaming(head: ResponseHead): StreamedAnswer
 }
 
-/** How a server's connections carry HTTP/2: TLS with ALPN `h2`, or cleartext with prior knowledge (RFC 9113 section 3.3). No `h2c` upgrade: RFC 9113 section 3.1 deprecates it. */
-@ExperimentalHttpApi
-public sealed interface Http2Security {
-    /** TLS with [config]; `h2` is offered through ALPN whatever [config] lists. */
-    public class Tls(
-        public val config: TlsServerConfig,
-    ) : Http2Security {
-        override fun toString(): String = "Http2Security.Tls"
-    }
-
-    /** No TLS: a client that knows the server speaks HTTP/2 sends the connection preface at once. */
-    public object Cleartext : Http2Security {
-        override fun toString(): String = "Http2Security.Cleartext"
-    }
-}
-
 /**
  * What an HTTP/2 server connection is told: the protocol's [settings] (what it advertises, and the bounds it keeps), how long a handler's
  * read of a request's content waits ([readPolicy]) and a write of a response for the peer's window ([writePolicy]), how long a client may take nothing at all ([writeWait]), where the
- * connection is pumped ([dispatcher], never a main dispatcher) and where handlers run ([workers]). Built from [Default] with one `with…`
+ * connection is pumped ([dispatcher], never a main dispatcher). Handlers run on the config's workers ([com.ditchoom.transport.TransportConfig.withWorkers]). Built from [Default] with one `with…`
  * per field.
  */
 @ExperimentalHttpApi
@@ -104,8 +82,6 @@ public class Http2ServerOptions private constructor(
      * connection for life; elsewhere `Dispatchers.Default`, one task at a time.
      */
     public val dispatcher: CoroutineDispatcher,
-    /** Where handlers run: suspend code never runs on the connection's thread. `Dispatchers.Default` by default. */
-    public val workers: CoroutineDispatcher,
     /** How long a connection may carry no exchange (no request head arrived, or every stream ended) before the server says goodbye to it. [Deadline.UntilClosed]: never. */
     public val idleWait: Deadline,
 ) {
@@ -123,23 +99,20 @@ public class Http2ServerOptions private constructor(
 
     public fun withIdleWait(wait: Deadline): Http2ServerOptions = copy(idleWait = wait)
 
-    public fun withWorkers(workers: CoroutineDispatcher): Http2ServerOptions = copy(workers = workers)
-
     private fun copy(
         settings: H2ServerSettings = this.settings,
         readPolicy: Deadline = this.readPolicy,
         writePolicy: Deadline = this.writePolicy,
         writeWait: Deadline = this.writeWait,
         dispatcher: CoroutineDispatcher = this.dispatcher,
-        workers: CoroutineDispatcher = this.workers,
         idleWait: Deadline = this.idleWait,
-    ): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, writePolicy, writeWait, dispatcher, workers, idleWait)
+    ): Http2ServerOptions = Http2ServerOptions(settings, readPolicy, writePolicy, writeWait, dispatcher, idleWait)
 
     override fun toString(): String =
         "Http2ServerOptions($settings, readPolicy=$readPolicy, writePolicy=$writePolicy, writeWait=$writeWait)"
 
     public companion object {
-        /** [H2ServerSettings.Default], sixty seconds for a read of a request's content, no bound on a write's wait, sixty seconds for a client that takes nothing, the library's pump, handlers on `Dispatchers.Default`, two minutes of idleness. */
+        /** [H2ServerSettings.Default], sixty seconds for a read of a request's content, no bound on a write's wait, sixty seconds for a client that takes nothing, the library's pump, two minutes of idleness. */
         public val Default: Http2ServerOptions =
             Http2ServerOptions(
                 H2ServerSettings.Default,
@@ -147,25 +120,7 @@ public class Http2ServerOptions private constructor(
                 Deadline.UntilClosed,
                 Deadline.Within(60.seconds),
                 defaultPump(),
-                Dispatchers.Default,
                 Deadline.Within(2.minutes),
             )
     }
-}
-
-/**
- * An HTTP/2 server bound to [port]: a handle that belongs to the owner that bound it, so that owner's shutdown stops it accepting and ends
- * every connection with the two-step GOAWAY. Its connections are one group: [drain] ends them spread over a time, for a rolling deploy.
- */
-@ExperimentalHttpApi
-@SubclassOptInRequired(InternalHttpApi::class)
-public interface Http2Server : HttpServer {
-    /**
-     * Ends every connection this server accepted gracefully, spread evenly over [over] (oldest first), each within [each]'s limit: the
-     * new version takes new connections while the old one finishes its streams. Stops accepting first.
-     */
-    public suspend fun drain(
-        over: Duration,
-        each: Shutdown.Graceful = Shutdown.Graceful(),
-    ): ShutdownReport
 }

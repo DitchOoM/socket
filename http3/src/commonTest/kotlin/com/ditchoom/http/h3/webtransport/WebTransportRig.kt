@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.inCallersSteps
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.varint
@@ -128,7 +129,7 @@ internal fun TestScope.serverRig(
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(limit, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
-    launch { Http3ServerConnection(this, link, config, 0.bytes, onRequest, webTransport = routing).serve() }
+    launch { Http3ServerConnection(this, link, config.inCallersSteps(), 0.bytes, onRequest, webTransport = routing).serve() }
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool)
 }
 

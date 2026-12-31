@@ -45,7 +45,7 @@ WebSocket.connect(TcpConnection.transport(Dial("echo.example.com", Port(443)), T
 ## In a browser
 
 ```kotlin skip="the browser's form: samples are compiled for the JVM"
-WebSocket.connect(WsRequest("echo.example.com", "/chat").withScheme(WsScheme.Secure), BufferFactory.Default) { ws ->
+WebSocket.connect(WsRequest("echo.example.com", "/chat"), WsScheme.Secure, BufferFactory.Default) { ws ->
     ws.send("hello")
     ws.read { it.text() }.fold({ println(it) }, { end -> println("ended: $end") })
 }
@@ -75,14 +75,14 @@ ws.close(SendableCloseCode.Normal, CloseReason.None)   // code 1000; End.WeClose
 ## Stacking a protocol
 
 `WebSocket.over(transport, request)` is a `Transport` with the WebSocket carrier on top of `transport`; a protocol machine
-runs on it as it would on a socket. In a browser `WebSocket.transport(request, memory)` is that transport: the platform does the
+runs on it as it would on a socket. In a browser `WebSocket.transport(request, scheme, memory)` is that transport: the platform does the
 framing, each inbound message arrives whole ending in `Mark.EndOfMessage`, and each `cut` of the machine is one message.
 
 ```kotlin skip="the second line is the browser's, and the session is your protocol's"
 val request = WsRequest("broker.example.com", "/mqtt").withSubprotocol(Subprotocol.Mqtt)
 
 session.runOn(WebSocket.over(TcpConnection.transport(Dial("broker.example.com", Port(443)), config, tls = TlsConfig.Default), request)) // socket
-session.runOn(WebSocket.transport(request.withScheme(WsScheme.Secure)))                           // browser
+session.runOn(WebSocket.transport(request, WsScheme.Secure, memory))                           // browser
 ```
 
 ## Compression

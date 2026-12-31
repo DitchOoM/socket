@@ -28,7 +28,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.http.h3.tunnel.UdpProxyTemplate
 import com.ditchoom.http.h3.tunnel.UdpProxyUse
 import com.ditchoom.http.h3.tunnel.UdpTunnel
@@ -48,6 +48,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -134,27 +135,34 @@ class MasqueGoTests {
             val asker = this
             val use = UdpProxyUse.On { UdpTunnelAdmit.Allow }.withTargets(UdpTunnelTargets.Checked(DialCheck.None))
             val certificate = assertIs<PeerCertificateSupport.Available>(Quiche.peerCertificates).mint()
-            bindHttp3(
-                Quiche,
-                certificate,
-                quicOptions = QuicServerOptions.Default,
-                options = Http3ServerOptions.Default.withUdpProxy(use),
-                config = config,
-                onRequest = { respond(h3Head(Status(404))) },
-            ) {
-                val answer =
-                    asker.request(
-                        Http3Request(Method.Get, Authority("localhost"), RequestTarget("/dial?proxy=${port.number}&target=$echo&count=50")),
-                    )
-                val said =
-                    answer.body
-                        .retainAll(1.MiB)
-                        .orReturn { fail("no answer: $it") }
-                        .use { it.contiguous() }
-                assertEquals("ok", said.readText(said.remaining()))
-                assertEquals(200, answer.status.code)
-                answer.close()
-            }.getOrElse { fail("our proxy does not serve: $it") }
+            certificate
+                .withIdentity { identity ->
+                    servingHttp3(
+                        Quiche,
+                        QuicTlsConfig.of(identity),
+                        quicOptions = QuicServerOptions.Default,
+                        options = Http3ServerOptions.Default.withUdpProxy(use),
+                        config = config,
+                        onRequest = { respond(h3Head(Status(404))) },
+                    ) {
+                        val answer =
+                            asker.request(
+                                Http3Request(
+                                    Method.Get,
+                                    Authority("localhost"),
+                                    RequestTarget("/dial?proxy=${port.number}&target=$echo&count=50"),
+                                ),
+                            )
+                        val said =
+                            answer.body
+                                .retainAll(1.MiB)
+                                .orReturn { fail("no answer: $it") }
+                                .use { it.contiguous() }
+                        assertEquals("ok", said.readText(said.remaining()))
+                        assertEquals(200, answer.status.code)
+                        answer.close()
+                    }
+                }.getOrElse { fail("our proxy does not serve: $it") }
         }
 
     /** Sends [size] octets until they come back: UDP may lose any of them. */

@@ -102,7 +102,7 @@ class Http3FieldSectionSizeTests {
                         ),
                         config,
                     ),
-                    config,
+                    config.inCallersSteps(),
                     0.bytes,
                     onRequest = { respond(h3Head(Status.NotFound)) },
                 ).serve()
@@ -125,7 +125,7 @@ class Http3FieldSectionSizeTests {
                     uniSinks(*serverUniIds),
                     incoming = flow { for (s in listOf(H3Wire.control(2, *clientSettings), peerStream(0, peer))) emit(s) },
                 )
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = onRequest).serve()
+            Http3ServerConnection(this, QuicLink(connection, config), config.inCallersSteps(), 0.bytes, onRequest = onRequest).serve()
         }
         return peer
     }

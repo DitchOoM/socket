@@ -198,7 +198,7 @@ import com.ditchoom.webtransport.connectWebTransport
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { /* this: QuicConnection */ }
 bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.of(identity)) { serve { } }
 connectHttp3(Quiche, Origin.Https("example.com", 443)) { /* this: Http3Connection */ }
-bindHttp3(Quiche, QuicTlsConfig.of(identity), at = BindTo.Ephemeral, onRequest = { respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty)) }) { awaitCancellation() }
+bindHttp3(Quiche, BindTo.Ephemeral, QuicTlsConfig.of(identity)) { serve { respond(ResponseHead(Status.Ok, HttpVersion.Http3, Fields.Empty)) } }
 connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt")) { /* this: WebTransportSession */ }
 ```
 

@@ -48,11 +48,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.AfterTest
 import kotlin.time.Duration
 
-private fun TestScope.h3Config(): TransportConfig = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+private fun TestScope.h3Config(): TransportConfig =
+    TransportConfig.Default
+        .leaked()
+        .withClocks(testScheduler.virtualClocks())
+        .withWorkers(StandardTestDispatcher(testScheduler))
 
 private val h3Get = listOf(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "/")
 private val h3Grease = listOf(0x21, 0)

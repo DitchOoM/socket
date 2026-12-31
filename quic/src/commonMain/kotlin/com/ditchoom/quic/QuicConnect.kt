@@ -348,7 +348,7 @@ private suspend fun <C : QuicConnection> ConnectionScope.bound(
     return heldUntilReturned<QuicListener<C>, Outcome<QuicListener<C>, NotBound>>({ it.closeAll() }) { hold ->
         val bound = withContext(config.serveContext()) { serve().also { if (it is QuicServe.Serving) hold(it.value) } }.answer(at)
         bound.fold({ listener ->
-            listener.observedOrClosed(at) { it.observedBy(config) }.fold({ listenedOn(it, onThrow) }, { Outcome.failed(it) })
+            listener.observedOrClosed(at) { it.observedBy(config) }.fold({ listenedOn(it, onThrow, config.watch) }, { Outcome.failed(it) })
         }, { Outcome.failed(it) })
     }
 }

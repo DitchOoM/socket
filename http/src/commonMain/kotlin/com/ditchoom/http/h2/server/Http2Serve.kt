@@ -23,6 +23,7 @@ import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.server.ContentClip
+import com.ditchoom.http.server.HttpListener
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
@@ -31,7 +32,6 @@ import com.ditchoom.http.server.noContentFor
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.ownWork
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
@@ -44,10 +44,15 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.TcpSeat
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Goodbyes
 import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
@@ -56,10 +61,12 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.servingApart
+import com.ditchoom.transport.stoppingAfter
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 /**
@@ -68,7 +75,7 @@ import kotlin.time.Duration
  * owner began to end first. The connection belongs to this owner: its graceful end says the two-step GOAWAY (RFC 9113 section 6.8)
  * and lets the streams in flight finish; its immediate end cuts them.
  *
- * [onRequest] runs once per well-formed request, on [Http2ServerOptions.workers], and returns what its answer became: the only way to
+ * [onRequest] runs once per well-formed request, on this owner's [TransportConfig.workers], and returns what its answer became: the only way to
  * make a [Responded] is to answer. A throw out of it resets THAT stream with INTERNAL_ERROR, never the connection. Main-thread safe:
  * nothing blocks, and the connection is pumped on [Http2ServerOptions.dispatcher].
  */
@@ -80,40 +87,86 @@ public suspend fun ConnectionScope.serveHttp2(
     onRequest: suspend Http2ServerExchange.() -> Responded,
 ): Outcome<ServedConnection, Failure> {
     refusal()?.let { return Outcome.failed(it) }
-    return ServedCore(transport, options, onRequest, onThrow).serveOn(this)
+    return ServedCore(transport, options, onRequest, onThrow, config.workers).serveOn(this)
 }
 
 /**
- * Binds a TCP server at [at] whose every accepted connection speaks HTTP/2: TLS with ALPN `h2` ([Http2Security.Tls]), or cleartext with
- * prior knowledge ([Http2Security.Cleartext]). Answers the server, or why nothing is bound. The server belongs to this owner: its
- * shutdown stops it accepting and ends every connection with the two-step GOAWAY. As [serveHttp2] for each connection.
+ * Binds an HTTP/2 server at [at] ([BindTo.Ephemeral] takes any free port, read [HttpListener.port]) and answers it, or why nothing is bound:
+ * [com.ditchoom.transport.NotBound], or [com.ditchoom.transport.ScopeEnded] when this owner began to end. It speaks HTTP/2 alone, chosen by
+ * [tls]: a [TlsServerConfig] offers `h2` through ALPN whatever that config lists, and [ServerTls.Plaintext] is for clients that know the server
+ * speaks HTTP/2 (prior knowledge, RFC 9113 section 3.3; there is no `h2c` upgrade). The server and its connections belong to this owner: its
+ * shutdown stops accepting, says the two-step GOAWAY (RFC 9113 section 6.8) and lets the requests in flight finish. [onThrow] is what a throw
+ * out of the owner's own block does to a connection; a throw out of a request's handler resets that request alone.
+ *
+ * ```kotlin given="identity: TlsIdentity"
+ * connectionScope {
+ *     val server = bindHttp2(BindTo.anyAddress(Port(443)), TlsServerConfig.of(identity)).orReturn { return@connectionScope println(it) }
+ *     server.serve { respond(Status.NoContent) }
+ * }
+ * ```
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend fun ConnectionScope.bindHttp2(
-    security: Http2Security,
-    at: BindTo = BindTo.Ephemeral,
+    at: BindTo,
+    tls: ServerTls,
     options: Http2ServerOptions = Http2ServerOptions.Default,
     config: TransportConfig = this.config,
-    onRequest: suspend Http2ServerExchange.() -> Responded,
-): Outcome<Http2Server, Failure> {
-    refusal()?.let { return Outcome.failed(it) }
-    val tls =
-        when (security) {
-            is Http2Security.Tls -> security.config.withApplicationProtocols(Http2Alpn)
-            Http2Security.Cleartext -> ServerTls.Plaintext
+    onThrow: OnThrow = this.onThrow,
+): Outcome<HttpListener<Http2ServerExchange>, NotBound> {
+    val offering =
+        when (tls) {
+            is TlsServerConfig -> tls.withApplicationProtocols(Http2Alpn)
+            ServerTls.Plaintext -> tls
         }
-    val listener = bindTcp(at, config = config, onThrow = onThrow, tls = tls).orReturn { return Outcome.failed(it) }
-    val server = ServedServer(listener, config, options, onRequest, onThrow, this.group(config))
+    val listener = bindTcp(at, offering, config = config, onThrow = onThrow).orReturn { return Outcome.failed(it) }
+    val server = ServedServer(listener, config, options, onThrow, group(config, onThrow))
     val place =
         admit(server) ?: run {
             listener.stopAccepting()
             return Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
         }
     server.placed(this, place)
-    server.start()
     return Outcome.ok(server)
 }
+
+/**
+ * [bindHttp2] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends, and its connections
+ * end with the owner. Answers [block]'s value, or why nothing was bound.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> ConnectionScope.bindHttp2(
+    at: BindTo,
+    tls: ServerTls,
+    options: Http2ServerOptions = Http2ServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend HttpListener<Http2ServerExchange>.() -> R,
+): Outcome<R, NotBound> {
+    val server = bindHttp2(at, tls, options, config, onThrow).orReturn { return Outcome.failed(it) }
+    return Outcome.ok(stoppingAfter({ server.stopAccepting() }) { server.block() })
+}
+
+/**
+ * [bindHttp2] with an owner of its own for [block]: the server and its connections end when [block] does.
+ *
+ * ```kotlin given="identity: TlsIdentity"
+ * bindHttp2(BindTo.anyAddress(Port(443)), TlsServerConfig.of(identity)) {
+ *     serve { respond(Status.NoContent) }
+ * }
+ * ```
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> bindHttp2(
+    at: BindTo,
+    tls: ServerTls,
+    options: Http2ServerOptions = Http2ServerOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend HttpListener<Http2ServerExchange>.() -> R,
+): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindHttp2(at, tls, options, config, onThrow, block) }
 
 /** The exchange a handler is called with: the lane's request and the answer's verbs. */
 @ExperimentalHttpApi
@@ -187,9 +240,10 @@ internal class ServerExchangeHandle(
 }
 
 /**
- * A bound HTTP/2 server. It holds three things: the TCP listener, the group [members] its connections belong to (a child of the binding
- * owner, so that owner's end says GOAWAY to each), and the private owner of the accepted sockets, which nothing ends until every
- * connection has: a socket closed before its connection's goodbye would cut the streams the goodbye lets finish.
+ * A bound HTTP/2 server. It holds the TCP listener, the group [members] its connections belong to unless `group` says otherwise (a child of the
+ * binding owner, so that owner's end says GOAWAY to each), and the private owners of the accepted sockets: a socket closed before its
+ * connection's goodbye would cut the streams the goodbye lets finish, so nothing ends those of [members] until every connection there has, and
+ * nothing here ends the ones of another owner's connections, which end with them.
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
@@ -197,17 +251,20 @@ internal class ServedServer(
     private val listener: TcpListener,
     private val config: TransportConfig,
     private val options: Http2ServerOptions,
-    private val handler: suspend Http2ServerExchange.() -> Responded,
     override val onThrow: OnThrow,
     private val members: ConnectionScope,
-    private val serving: CoroutineScope = CoroutineScope(SupervisorJob() + ownWork),
-) : Http2Server,
+) : HttpListener<Http2ServerExchange>,
     Owned {
     override val at: Where.Link = LinkNames.next("h2-server")
     override val port: Port get() = listener.port
 
-    private val sockets = ConnectionScope(CoroutineScope(SupervisorJob()), config, onThrow)
+    private val sockets = socketOwner()
+    private val socketsElsewhere = socketOwner()
     private val standing = OwnerPlace()
+    private val goodbyes = Goodbyes()
+    private val background = CoroutineScope(SupervisorJob() + config.endWork + CoroutineName("h2-server"))
+
+    private fun socketOwner() = ConnectionScope(CoroutineScope(SupervisorJob()), config, onThrow)
 
     fun placed(
         owner: ConnectionScope,
@@ -216,20 +273,40 @@ internal class ServedServer(
         standing.heldBy(owner, place)
     }
 
-    fun start() {
-        serving.launch {
-            listener.serve(group = { sockets }) {
-                val transport = this.transport(config)
-                ServedCore(transport, options, handler, onThrow).serveOn(members).let { }
+    override suspend fun serve(
+        group: (ConnectionArrival) -> ConnectionScope,
+        handler: suspend Http2ServerExchange.() -> Responded,
+    ) = background.servingApart(stop = { stopAccepting() }) {
+        listener.serveSeated(on = config.endWork, seat = { arrival ->
+            val owner = group(ConnectionArrival(arrival.number, arrival.at, members))
+            TcpSeat(if (owner === members) sockets else socketsElsewhere, owner)
+        }) { owner ->
+            val core = ServedCore(transport(config), options, handler, if (owner === members) onThrow else owner.onThrow, config.workers)
+            val joined =
+                goodbyes.joined { said ->
+                    core.sayGoodbye()
+                    said.complete().let { }
+                }
+            try {
+                core.serveOn(owner).let { }
+            } finally {
+                joined.dispose()
             }
         }
     }
 
     override suspend fun stopAccepting() {
         listener.stopAccepting()
-        // The goodbye of every connection is under way, in the background, for as long as the requests in flight take: only the owner's end
-        // sets a limit, the nearer one. A server that ended meanwhile has said it already.
-        serving.startOwed(begins = Begins.WhileActive, work = { members.shutdown(Shutdown.Graceful(Duration.INFINITE)).let { } }) { }
+        goodbyes.sayToAll()
+        // The requests in flight finish in the background, for as long as they take: only the owner's end sets a limit, the nearer one. Then
+        // this server holds nothing, and leaves its owner.
+        background
+            .startOwed(begins = Begins.WhileActive, work = {
+                members.shutdown(Shutdown.Graceful(Duration.INFINITE)).let { }
+                sockets.shutdown(Shutdown.Graceful(Duration.INFINITE)).let { }
+                finished().let { }
+            }) { }
+            .let { }
     }
 
     override suspend fun drain(
@@ -260,10 +337,7 @@ internal class ServedServer(
         return finished()
     }
 
-    private fun finished(): OwnedEnd {
-        serving.cancel()
-        return standing.over { OwnedEnd.Clean }
-    }
+    private fun finished(): OwnedEnd = standing.over { OwnedEnd.Clean }
 
     override fun toString(): String = "Http2Server($at, port=$port)"
 }

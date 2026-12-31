@@ -122,27 +122,22 @@ bindQuic(
 }
 ```
 
-A server that answers HTTP/3 requests on the same port is `bindHttp3` with an `onWebTransport`, which gets the same offers:
+A server that answers HTTP/3 requests on the same port is `bindHttp3` whose `serve` has an `onWebTransport`, which gets the same offers:
 
 ```kotlin given="identity: TlsIdentity"
-import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.sansio.Fields
 
 bindHttp3(
     Quiche,
-    tls = QuicTlsConfig.of(identity),
-    at = BindTo.Ephemeral,
-    options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
-    onWebTransport = { offer -> offer.accept { awaitEnd() } },
-    onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
+    BindTo.Ephemeral,
+    QuicTlsConfig.of(identity),
+    Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
 ) {
-    awaitCancellation()
+    serve(onWebTransport = { offer -> offer.accept { awaitEnd() } }) { respond(Status.NotFound) }
 }
 ```
 
@@ -155,27 +150,17 @@ A browser can reach a server with no DNS name and no CA-issued certificate throu
 `peerCertificates` mints one; hand its `hash` to the browser over your own signalling channel:
 
 ```kotlin given="signalling: Signalling"
-import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
-import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.quic.trust.PeerCertificateSupport
-import com.ditchoom.sansio.Fields
 
 when (val certificates = Quiche.peerCertificates) {
     is PeerCertificateSupport.Available -> certificates.mint().use { certificate ->
         signalling.publish(certificate.hash) // browser: { algorithm: "sha-256", value: <hash bytes> }
-        bindHttp3(
-            Quiche,
-            certificate = certificate,
-            at = BindTo.Ephemeral,
-            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
-            onWebTransport = { offer -> offer.accept { awaitEnd() } },
-            onRequest = { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) },
-        ) {
-            awaitCancellation()
+        certificate.withIdentity { identity ->
+            bindHttp3(Quiche, BindTo.Ephemeral, QuicTlsConfig.of(identity)) {
+                serve(onWebTransport = { offer -> offer.accept { awaitEnd() } }) { respond(Status.NotFound) }
+            }
         }
     }
     PeerCertificateSupport.Unavailable -> Unit // no QUIC server on this platform

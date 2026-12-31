@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -39,7 +40,7 @@ class ServeClosesWhatItAcceptedTests {
                     serving.cancel()
                     awaitCancellation()
                 }
-            val server = SocketServer(NoListener, accepted)
+            val server = SocketServer(NoListener, accepted, workers = StandardTestDispatcher(testScheduler))
             serving = launch { server.serve { handlerRan.complete(Unit) } }
             advanceUntilIdle()
             assertTrue(serving.isCancelled, "the server was stopped")

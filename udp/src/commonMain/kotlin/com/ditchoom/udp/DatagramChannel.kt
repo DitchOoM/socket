@@ -50,7 +50,6 @@ interface OnePeerDatagramChannel : Datagrams.OnePeer {
  * `resetForRead()` in between.
  */
 @ExperimentalDatagramApi
-@SubclassOptInRequired(InternalSocketApi::class)
 interface AnyPeerDatagramChannel : Datagrams.AnyPeer {
     /** The bound local endpoint (for ICE local-candidate gathering). Non-null by construction. */
     val localAddress: SocketAddress

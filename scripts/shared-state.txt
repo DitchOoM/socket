@@ -67,7 +67,6 @@ http/Sites.kt:ByOrigin modelled ByOriginLincheckTest.kt
 http/Sites.kt:Held modelled ByOriginLincheckTest.kt
 http/UnpackedRoom.kt:UnpackedRoom reason one counter: a take is one compare-and-set of what it read, a give-back one addition, and nothing else hangs on it
 http2/HpackBenchmarks.kt:Churn owed
-http3/BindHttp3.kt:LiveHttp3Connections reason its set and its stopped flag are read and written under one mutex, so a layer joins before the stop, which tells it, or after, and is told as it joins
 http3/CriticalStreamGuard.kt:CriticalStreamGuard modelled PeerRulesLincheckTest.kt
 http3/DatagramRingReader.kt:DatagramRingReader reason one word: a compare-and-set lets one receive in at a time, and it gives the word back as it leaves; what it reads is SessionDatagramRing, modelled
 http3/EndsUnderWay.kt:EndsUnderWay modelled EndsUnderWayLincheckTest.kt
@@ -391,6 +390,8 @@ socket/BufferSeat.kt:BufferSeat modelled BufferSeatLincheckTest.kt
 socket/BufferSeat.kt:SeatedBuffer modelled BufferSeatLincheckTest.kt via BufferSeat.kt
 socket/ConnectionScope.kt:ConnectionScope modelled ScopeOvertakenLincheckTest.kt
 socket/DescriptorLimitRaise.kt:DescriptorBudget owed
+socket/HandlerRunner.kt:HandlerRunner reason one counter of accepted connections, taken by one addition each
+socket/HandlerRunner.kt:ServedOnce reason one flag, exchanged by whoever ends the server: only the first of them finds it unset and tells
 socket/Interception.kt:OpenAttempt owed
 socket/Interception.kt:OpenCall owed
 socket/LastSaid.kt:LastSaid modelled LastSaidLincheckTest.kt
@@ -465,7 +466,7 @@ tcp/SessionLinks.kt:SocketLinkTurn owed
 tcp/SocketClaim.kt:SocketClaim modelled SocketClaimLincheckTest.kt
 tcp/SocketDescriptor.kt:SocketDescriptor reason users and the closed bit are one word moved by compare-and-set, so one party alone finds it closed and empty and releases; a wait that begins publishes its operation before it reads the bit
 tcp/StreamEnds.kt:StreamEnds modelled StreamEndsLincheckTest.kt
-tcp/TcpListener.kt:SocketServer reason one counter, and one place taken by one exchange; until the bind has answered only the owner can end the server, and an owner that ends takes the place back itself
+tcp/TcpListener.kt:SocketServer reason one place, taken by one exchange; until the bind has answered only the owner can end the server, and an owner that ends takes the place back itself
 tcp/TcpOwned.kt:OwnedTcp owed
 tcp/TcpReads.kt:TcpReads owed
 tcp/TcpSeat.kt:TcpSeat owed

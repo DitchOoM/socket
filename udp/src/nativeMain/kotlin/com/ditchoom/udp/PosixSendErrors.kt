@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.datagram.DatagramSendError
+import com.ditchoom.io.datagram.permissionRefusalOf
 import platform.posix.EACCES
 import platform.posix.EAFNOSUPPORT
 import platform.posix.EAGAIN
@@ -16,6 +17,7 @@ import platform.posix.ENETUNREACH
 import platform.posix.ENOBUFS
 import platform.posix.ENOMEM
 import platform.posix.ENOPROTOOPT
+import platform.posix.EPERM
 import platform.posix.EPROTO
 import platform.posix.EWOULDBLOCK
 import platform.posix.errno
@@ -46,7 +48,8 @@ internal fun sendErrnoToError(
         // ICMP port unreachable came back for an earlier datagram (connected sockets only). Its own
         // member: a path exists, so a consumer must not treat it as the path failing.
         ECONNREFUSED -> DatagramSendError.PortUnreachable
-        EACCES -> DatagramSendError.NotPermitted(code)
+        EACCES -> permissionRefusalOf(accessDenied = true, errno = code)
+        EPERM -> permissionRefusalOf(accessDenied = false, errno = code)
         // ENOBUFS is Darwin's "the interface queue is full right now" — transient, same class as
         // EAGAIN, and never a reason to tear a connection down. ENOMEM: the kernel had no memory for this datagram, and may have for the next.
         EAGAIN, EWOULDBLOCK, ENOBUFS, ENOMEM -> DatagramSendError.WouldBlock

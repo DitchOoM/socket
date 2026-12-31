@@ -12,9 +12,9 @@ import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.h2.client.Http2Connection
 import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.Reader
@@ -55,7 +55,7 @@ class EveryRunComesBackTest {
     private fun post() = RequestHead(Method.Post, RequestTarget("/x"), HttpVersion.Http2, FieldList(BufferFactory.managed()))
 
     private suspend fun ConnectionScope.http2(onRequest: suspend Http2ServerExchange.() -> Responded): Http2Connection {
-        val server = bindHttp2(Http2Security.Cleartext, loopback, onRequest = onRequest).value()
+        val server = bindHttp2(loopback, ServerTls.Plaintext).servedBy(onRequest).value()
         val link = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = TransportConfig.Default)
         return connectHttp2(link, Origin.Http("127.0.0.1", server.port)).value()
     }
@@ -159,7 +159,7 @@ class EveryRunComesBackTest {
             val preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
             for (said in listOf("", preface.take(10), preface, preface + "\u0000\u0000", "GET / HTTP/1.1\r\n\r\n")) {
                 everyRunComesBack("h2 server heard '${said.length}' octets") { owner ->
-                    val server = owner.bindHttp2(Http2Security.Cleartext, loopback) { respond(ok) }.value()
+                    val server = owner.bindHttp2(loopback, ServerTls.Plaintext).servedBy { respond(ok) }.value()
                     repeat(CONNECTIONS) {
                         owner
                             .connectTcp(

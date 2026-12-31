@@ -81,7 +81,7 @@ class Http3PriorityOverVirtualPairTest {
             val bodyGate = CompletableDeferred<Unit>()
             val serving =
                 launch {
-                    server.serveHttp3 {
+                    server.serveHttp3(InThePairsSteps) {
                         h3Response.sendHeaders(Status(200))
                         bodyGate.await()
                         val body = BufferFactory.deterministic().allocate(BODY_BYTES.bytes)

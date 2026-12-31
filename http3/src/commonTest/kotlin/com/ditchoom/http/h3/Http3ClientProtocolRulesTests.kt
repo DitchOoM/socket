@@ -43,7 +43,9 @@ class Http3ClientProtocolRulesTests {
                 )
             val connection =
                 FakeQuicConnection(uniSinks(*serverUniIds), incoming = flow { for (s in listOf(control) + streams) emit(s) })
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = { respond(h3Head(Status(200))) }).serve()
+            Http3ServerConnection(this, QuicLink(connection, config), config.inCallersSteps(), 0.bytes, onRequest = {
+                respond(h3Head(Status(200)))
+            }).serve()
             if (connection.closeErrorCode.isCompleted) code = withTimeout(5.seconds) { connection.closeErrorCode.await() }
         }
         return code

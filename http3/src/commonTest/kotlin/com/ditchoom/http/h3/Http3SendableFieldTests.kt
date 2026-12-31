@@ -87,7 +87,7 @@ class Http3SendableFieldTests {
                         uniSinks(*serverUniIds),
                         incoming = flow { for (s in listOf(H3Wire.control(2), peerStream(0, peer))) emit(s) },
                     )
-                Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
+                Http3ServerConnection(this, QuicLink(connection, config), config.inCallersSteps(), 0.bytes, onRequest = {
                     for ((field, _) in bad) {
                         try {
                             h3Response.sendHeaders(Status(200), rawFieldsOf(field.name to field.value))

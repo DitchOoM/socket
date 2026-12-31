@@ -19,6 +19,7 @@ import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertSame
@@ -36,7 +37,11 @@ class BodyClockTests {
     @Test
     fun theBodyOfAMessageIsMeasuredOnTheConnectionsClock() =
         recordedTest {
-            val config = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+            val config =
+                TransportConfig.Default
+                    .leaked()
+                    .withClocks(testScheduler.virtualClocks())
+                    .withWorkers(StandardTestDispatcher(testScheduler))
             val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
             val stream = h3StreamOf(FakeReceive(3, TimedPeer(testScheduler, emptyList()), clock = config.clock), pool, config)
             val message =

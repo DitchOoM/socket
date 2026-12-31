@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3Alpn
+import com.ditchoom.http.h3.InThePairsSteps
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
@@ -108,6 +109,7 @@ class WebTransportBlockEndVirtualTest {
         val serving =
             launch {
                 server.serveHttp3(
+                    InThePairsSteps,
                     options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {

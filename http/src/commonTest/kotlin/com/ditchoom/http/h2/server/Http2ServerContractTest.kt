@@ -28,6 +28,7 @@ import com.ditchoom.http.h2.client.Http2Connection
 import com.ditchoom.http.h2.client.Http2Response
 import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
@@ -44,6 +45,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.transport
@@ -79,11 +81,10 @@ class Http2ServerContractTest {
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
             val server =
                 owner
-                    .bindHttp2(
-                        Http2Security.Cleartext,
-                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                        onRequest = { onRequest() },
-                    ).fold({ it }, { fail("bind failed: $it") })
+                    .bindHttp2(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ServerTls.Plaintext)
+                    .servedBy {
+                        onRequest()
+                    }.fold({ it }, { fail("bind failed: $it") })
             val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = TransportConfig.Default)
             val connection =
                 owner

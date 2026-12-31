@@ -11,6 +11,7 @@ import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
@@ -21,6 +22,7 @@ import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.ServedOnce
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.Tallied
@@ -128,13 +130,14 @@ suspend fun <C : QuicConnection> ConnectionScope.takenOnto(
 private fun ConnectionScope.counting(endpoint: Any): DisposableHandle =
     if (endpoint is Tallied) facts.attach(endpoint) else DisposableHandle { }
 
-/** The listener [inner] as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
+/** The listener [inner], whose observer is [watch], as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
 @InternalQuicApi
 suspend fun <C : QuicConnection> ConnectionScope.listenedOn(
     inner: QuicListener<C>,
     onThrow: OnThrow,
+    watch: Watch = config.watch,
 ): Outcome<QuicListener<C>, ScopeEnded> {
-    val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"), counting(inner))
+    val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"), counting(inner), watch)
     val place = admit(listener) ?: return Outcome.failed(refuse(listener))
     listener.placed(place)
     return Outcome.ok(listener)
@@ -152,12 +155,14 @@ internal class OwnedQuicListener<out C : QuicConnection>(
     override val at: Where.Link,
     /** Ends this listener's part in its owner's tallies once the listener closed. */
     private val counted: DisposableHandle,
+    private val watch: Watch,
 ) : QuicListener<C>,
     Owned {
     private val placed = AtomicReference<Placed?>(null)
     private val live = AtomicInt(0)
     private val closing = AtomicReference(false)
     private val noneLeft = CompletableDeferred<Unit>()
+    private val served = ServedOnce()
 
     fun placed(place: Placed) {
         placed.store(place)
@@ -166,6 +171,7 @@ internal class OwnedQuicListener<out C : QuicConnection>(
     override val port: Port get() = inner.port
 
     override suspend fun accept(wait: Deadline): QuicAccept<C> {
+        served.served()
         // One deadline over every connection an ending owner refused.
         val clock = scope.config.clocks.monotonic
         val until = WaitEnd.of(wait.toDuration(), clock)
@@ -182,6 +188,7 @@ internal class OwnedQuicListener<out C : QuicConnection>(
         onDrain: suspend C.() -> Unit,
         handler: suspend C.() -> Unit,
     ) {
+        served.served()
         val numbers = AtomicLong(0L)
         val own = scope
         val ownThrow = this.onThrow
@@ -236,7 +243,12 @@ internal class OwnedQuicListener<out C : QuicConnection>(
         if (live.addAndFetch(-1) == 0 && closing.load()) noneLeft.complete(Unit)
     }
 
-    override suspend fun stopAccepting() = inner.stopAccepting()
+    override suspend fun stopAccepting() {
+        neverServedIfSo()
+        inner.stopAccepting()
+    }
+
+    private fun neverServedIfSo() = served.ended(watch, at) { port }
 
     override suspend fun closeAll(): ShutdownReport = inner.closeAll()
 
@@ -244,6 +256,7 @@ internal class OwnedQuicListener<out C : QuicConnection>(
         by: ScopeEnd,
         within: Duration,
     ): OwnedEnd {
+        neverServedIfSo()
         inner.stopAccepting()
         closing.store(true)
         if (live.load() == 0) noneLeft.complete(Unit)
@@ -258,6 +271,7 @@ internal class OwnedQuicListener<out C : QuicConnection>(
         by: ScopeEnd,
         why: UnfinishedWhy,
     ): OwnedEnd {
+        neverServedIfSo()
         val left = withContext(NonCancellable) { inner.closeAll() }
         counted.dispose()
         return left.ownedEnd()

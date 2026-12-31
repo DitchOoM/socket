@@ -27,7 +27,6 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.Liveness as TransportLiveness
 
 /**
  * The trace line grammar round trip (RFC_DETERMINISTIC_SIMULATION.md §5): every input and observation event survives
@@ -86,7 +85,6 @@ class TraceRecorderRoundTripTests {
                     15_000L.nanoseconds,
                     MonitorCapability(MonitorMechanism.Polled(5.seconds), ReachResolution.LinkOnly),
                 ),
-                TraceEvent.Liveness(16_000L.nanoseconds, TransportLiveness.Result.Dead),
             )
         val lines = mutableListOf<String>()
         val recorder = QuicTraceRecorder(LateTraceSink.to { e -> lines += e.toString() }, Clocks.System.marks.markNow())

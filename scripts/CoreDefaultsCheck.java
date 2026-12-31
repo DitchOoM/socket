@@ -4755,7 +4755,7 @@ public class CoreDefaultsCheck {
         return findings;
     }
 
-    /** A declaration that has {@code HttpServer} among its supertypes: a class, an interface or an object. */
+    /** A declaration that has {@code HttpListener} among its supertypes: a class, an interface or an object. */
     static final Pattern HTTP_SERVER_IMPL = Pattern.compile(
         "(?m)\\b(?:class|interface|object)\\s+\\w+(?:(?!\\b(?:class|interface|object)\\b)[^{=])*:(?:(?!\\b(?:class|interface|object)\\b)[^{=])*\\bHttpServer\\b");
 
@@ -4770,12 +4770,12 @@ public class CoreDefaultsCheck {
     static final Pattern HTTP_CLIENT_CONTRACT_RUN = Pattern.compile("\\bHttpClientContract\\s*\\(");
 
     /**
-     * http-server-contract: a module whose production sources implement {@code HttpServer} has a test class that runs
+     * http-server-contract: a module whose production sources implement {@code HttpListener} has a test class that runs
      * {@code HttpServerContract} (http-testkit), so a version's server answers the shared rows by default. [main] and [tests] map a module
      * name to the text of its production and test sources.
      */
     static List<Finding> httpServerWithoutContract(Map<String, String> main, Map<String, String> tests) {
-        return withoutContract(main, tests, HTTP_SERVER_IMPL, HTTP_SERVER_CONTRACT_RUN, "http-server-contract", "HttpServer", "HttpServerContract");
+        return withoutContract(main, tests, HTTP_SERVER_IMPL, HTTP_SERVER_CONTRACT_RUN, "http-server-contract", "HttpListener", "HttpServerContract");
     }
 
     /** http-client-contract: as [httpServerWithoutContract], for {@code ClientLane} and {@code HttpClientContract}. */
@@ -5016,14 +5016,14 @@ public class CoreDefaultsCheck {
             failures++;
         }
         Map<String, String> serverMain = Map.of(
-            "http3", "class Http3Server internal constructor(val l: Int) : HttpServer {}\n",
-            "http", "public interface Http2Server : HttpServer {}\n",
-            "http-core", "public interface HttpServer {}\n",
+            "http3", "class BoundHttp3 internal constructor(val l: Int) : HttpListener {}\n",
+            "http", "internal class ServedServer : HttpListener {}\n",
+            "http-core", "public interface HttpListener {}\n",
             "udp", "class Pump : Closeable {}\n");
         if (httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig).block()\n")).size() != 1
             || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "val c = HttpServerContract(rig)\n")).size() != 0
             || httpServerWithoutContract(serverMain, Map.of("http", "HttpServerContract(Rig)\n", "http3", "// HttpServerContract(rig)\n")).size() != 1) {
-            System.err.println("SELFTEST: http-server-contract must flag a module with an HttpServer implementation and no HttpServerContract run, and only that");
+            System.err.println("SELFTEST: http-server-contract must flag a module with an HttpListener implementation and no HttpServerContract run, and only that");
             failures++;
         }
         Map<String, String> clientMain = Map.of(

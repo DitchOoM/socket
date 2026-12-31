@@ -49,6 +49,7 @@ import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.sansio.Transport
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +91,7 @@ class GivenUpWriteTest {
     private val rows =
         listOf(
             Row("an HTTP/2 server's answer") { transport, link, writes ->
-                val options = Http2ServerOptions.Default.withDispatcher(lane()).withWorkers(lane())
+                val options = Http2ServerOptions.Default.withDispatcher(lane())
                 val done = CompletableDeferred<Unit>()
                 link.says(PREFACE.encodeToByteArray() + link.greeting + frame(HEADERS, END_HEADERS or END_STREAM, 1, REQUEST))
                 backgroundScope.launch {
@@ -181,7 +182,7 @@ class GivenUpWriteTest {
             val memory = CountsAllocated()
             val link = HeldLink()
             val transport = HeldTransport(link, testScheduler.virtualClocks().monotonic, memory)
-            val options = Http2ServerOptions.Default.withDispatcher(lane()).withWorkers(lane())
+            val options = Http2ServerOptions.Default.withDispatcher(lane())
             val writing = CompletableDeferred<Unit>()
             val back = CompletableDeferred<Unit>()
             var lent = 0
@@ -247,7 +248,7 @@ class GivenUpWriteTest {
 
     private fun TestScope.lane(): CoroutineDispatcher = StandardTestDispatcher(testScheduler)
 
-    private fun owner() = ConnectionScope(CoroutineScope(SupervisorJob()))
+    private fun TestScope.owner() = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withWorkers(lane()))
 
     private companion object {
         const val PIECE = 16 * 1024

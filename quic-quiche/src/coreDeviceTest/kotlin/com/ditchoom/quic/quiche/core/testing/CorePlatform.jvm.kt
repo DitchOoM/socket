@@ -59,7 +59,10 @@ internal fun scratchDirectory(tag: String): String =
 
 /** Removes what [scratchDirectory] made, with its files. A row of a table that leaves one makes thousands a day on a developer's machine. */
 internal fun removeScratchDirectory(dir: String) {
-    java.io.File(dir).deleteRecursively().let { }
+    java.io
+        .File(dir)
+        .deleteRecursively()
+        .let { }
 }
 
 /** Every regular file directly in [dir], by name, with its text. */

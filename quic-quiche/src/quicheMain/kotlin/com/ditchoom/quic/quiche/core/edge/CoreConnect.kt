@@ -120,7 +120,7 @@ internal suspend fun coreConnect(
         val radioWait = RadioWait()
         val ask = RouteAsk(network(), routeSource)
         val credentials = ClientIdentityLoan.of(options.clientIdentity, factory)
-        val tickets = CacheAsk.of(sized, identity, Port(port), credentials, deadline.clocks.monotonic)
+        val tickets = CacheAsk.of(sized, identity, Port(port), credentials, deadline.clocks.monotonic, CacheTold(observe, linkName))
         val ready =
             try {
                 val answer =

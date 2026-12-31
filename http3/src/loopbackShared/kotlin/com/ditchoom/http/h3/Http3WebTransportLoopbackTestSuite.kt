@@ -285,7 +285,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 viaWebTransport(serverUse = WebTransportUse.Off, onWebTransport = { fail("the server advertises no WebTransport") }) {
                     val lacks = assertIs<SessionNotOpened.CannotWebTransport.PeerDoesNotSupport>(withSession(request) { }.why())
                     assertEquals(
-                        setOf("ExtendedConnect", "HttpDatagrams", "WebTransportSetting", "TransportDatagrams"),
+                        setOf("ExtendedConnect", "HttpDatagrams", "WebTransportSetting"),
                         lacks.missing
                             .textOr("")
                             .split(", ")

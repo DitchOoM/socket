@@ -59,6 +59,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -119,6 +120,7 @@ class UdpTunnelVirtualTest {
             TransportConfig.Default
                 .withBufferFactory(leakedMemory())
                 .withClocks(pair.clocks())
+                .withWorkers(Dispatchers.Unconfined)
                 .withEndWork(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
         val accepted = async { pair.accept() }
         pair.runUntil(within = 60.seconds) { accepted.isCompleted }

@@ -12,7 +12,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
@@ -57,7 +57,7 @@ class WebTransportReadsOverHttp3Test {
     fun theReadsTakeTheServersBytesInOrderOneUnitAtATimeAndWholeChunks() =
         recordedBlocking {
             val sent = Channel<Unit>(Channel.UNLIMITED)
-            bindHttp3(
+            servingHttp3(
                 Quiche,
                 tls = tls,
                 at = BindTo.Ephemeral,

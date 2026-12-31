@@ -60,7 +60,7 @@ internal class HeldDownloads(
 
     init {
         // More streams than the client opens, and patience with a client that does not read: what stops a call is never the server's.
-        val options = Http2ServerOptions.Default.withDispatcher(pump).withWorkers(pump)
+        val options = Http2ServerOptions.Default.withDispatcher(pump)
         val many =
             options.withSettings(
                 options.settings

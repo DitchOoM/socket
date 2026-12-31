@@ -53,7 +53,8 @@ DatagramSend.Dropped(reason=DatagramDrop.Closed)	Stopped	NotAsIs	Never	Never	-	e
 DatagramSend.Dropped(reason=DatagramDrop.Full)	Busy(Unstated)	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 DatagramSend.Dropped(reason=DatagramDrop.TooBig)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 DatagramSend.Dropped(reason=DatagramDrop.Unreachable)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
-DatagramSend.Failed(error=DatagramSendError.NotPermitted)	Declined	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramSend.Failed(error=DatagramSendError.BroadcastRefused)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramSend.Failed(error=DatagramSendError.NotPermitted)	NeedsUser(ChangeSystemPolicy)	AfterUser	Never	Never	-	slow	15	61	AfterUser/Never/slow	same	Warning/Info/Problem
 DatagramSend.Failed(error=DatagramSendError.OsError)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 DatagramSend.Failed(error=DatagramSendError.PlatformError)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 DatagramSend.Failed(error=DatagramSendError.SourceAddressUnavailable(reason=SourceAddressRejection.NotAssigned))	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

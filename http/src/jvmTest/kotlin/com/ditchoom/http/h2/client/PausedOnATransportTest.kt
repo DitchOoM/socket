@@ -87,7 +87,6 @@ class PausedOnATransportTest {
         val served =
             Http2ServerOptions.Default
                 .withDispatcher(pump)
-                .withWorkers(pump)
                 .withSettings(patient)
         net.host("files.test") {
             launch {

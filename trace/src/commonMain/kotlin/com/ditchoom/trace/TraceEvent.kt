@@ -12,7 +12,6 @@ import com.ditchoom.trace.net.TracedNetworkState
 import com.ditchoom.trace.osnet.OsNetworkFacts
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.time.Duration
-import com.ditchoom.transport.Liveness as TransportLiveness
 
 /**
  * A network path's identity as it appears in a trace — the neutral projection of `:io`'s
@@ -111,7 +110,7 @@ enum class TraceSilencePhase { None, Building, Declared }
  * [parse]/[parseAll] decode it back, so `parse(e.toString()) == e` holds for every variant.
  *
  * Two roles, mirroring RFC_DETERMINISTIC_SIMULATION.md §2:
- *  - **Input events** ([DgramIn], [Error], [Net], [NetGap], [NetCapability], [OsNet], [Liveness]) are replayable — the
+ *  - **Input events** ([DgramIn], [Error], [Net], [NetGap], [NetCapability], [OsNet]) are replayable — the
  *    fixture codegen turns them into a `simFixture` timeline injected through the deterministic
  *    seams, and the round-trip bar holds exactly.
  *  - **Observations** ([DgramOut], [State], [PathState], [Stats]) are the golden trajectory —
@@ -392,15 +391,6 @@ sealed interface TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }
 
-    /** A liveness probe outcome (via `QuicTraceRecorder.wrap`). Input event. */
-    @Value
-    class Liveness(
-        override val at: Duration,
-        val result: TransportLiveness.Result,
-    ) : TraceEvent {
-        override fun toString(): String = encodeTraceLine(this)
-    }
-
     /**
      * This connection asked for a qlog at [path] and the QUIC engine in this process has none: the shipped library is built
      * without qlog, and only the diagnostic library writes one. Said as what it is, apart from [QlogRefused] (qlog exists, one
@@ -655,7 +645,7 @@ sealed interface TraceEvent {
     val isInput: Boolean
         get() =
             when (this) {
-                is DgramIn, is Error, is Net, is NetGap, is NetCapability, is OsNet, is Liveness -> true
+                is DgramIn, is Error, is Net, is NetGap, is NetCapability, is OsNet -> true
                 // StreamLoss is an OBSERVATION: it records what this endpoint did with bytes it had
                 // already received. Replay drives the transport from the far side, so feeding one back
                 // in would be replaying our own reaction, not the input that caused it. QlogRefused is

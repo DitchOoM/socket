@@ -20,6 +20,9 @@ import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.http.server.ServerFilter
+import com.ditchoom.http.server.ServerHandler
+import com.ditchoom.http.server.then
 import com.ditchoom.io.retainAll
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -897,7 +900,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
             }
         }
 
-    // --- Composable server middleware (Http3RequestFilter + then) over the existing onRequest handler ---
+    // --- Composable server middleware (ServerFilter + then) over the existing onRequest handler ---
 
     @Test
     fun requestFilters_composeAroundHandlerAndShortCircuit() =
@@ -910,22 +913,22 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 // Observations cross coroutine/thread boundaries, so they go through a Channel (thread-safe),
                 // not a shared var. The wire-observed status/body alone prove the short-circuit.
                 val observed = Channel<String>(Channel.UNLIMITED)
-                val observe: Http3RequestFilter = { next ->
+                val observe: ServerFilter = { next ->
                     {
                         observed.trySend(request.head.target.text)
                         next(this)
                     }
                 }
-                val requireToken: Http3RequestFilter = { next ->
+                val requireToken: ServerFilter = { next ->
                     {
                         if (request.head.fields.text("x-token") != null) {
                             next(this)
                         } else {
-                            respond(h3Head(Status(401))) // short-circuit: inner handler never runs
+                            respond(Status(401)) // short-circuit: inner handler never runs
                         }
                     }
                 }
-                val handler: Http3RequestHandler = {
+                val handler: ServerHandler = {
                     val body = textBuffer("ok:${request.head.target.text}")
                     try {
                         respond(h3Head(Status(200), Fields.Empty), body)

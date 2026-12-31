@@ -623,7 +623,6 @@ public final class com/ditchoom/websocket/WsRequest {
 	public final fun getPath ()Ljava/lang/String;
 	public final fun getPeer ()Lcom/ditchoom/sansio/PeerPolicy;
 	public final fun getProbeWithin-UwyO8pc ()J
-	public final fun getScheme ()Lcom/ditchoom/websocket/WsScheme;
 	public final fun getSubprotocols ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 	public final fun tolerate (Lcom/ditchoom/sansio/Tolerable;)Lcom/ditchoom/websocket/WsRequest;
@@ -635,7 +634,6 @@ public final class com/ditchoom/websocket/WsRequest {
 	public final fun withMessages-Bv-AQY8 (I)Lcom/ditchoom/websocket/WsRequest;
 	public final fun withPeer (Lcom/ditchoom/sansio/PeerPolicy;)Lcom/ditchoom/websocket/WsRequest;
 	public final fun withProbeWithin-LRDsOJo (J)Lcom/ditchoom/websocket/WsRequest;
-	public final fun withScheme (Lcom/ditchoom/websocket/WsScheme;)Lcom/ditchoom/websocket/WsRequest;
 	public final fun withSubprotocol-Hp1IFC4 (Ljava/lang/String;)Lcom/ditchoom/websocket/WsRequest;
 }
 

@@ -35,7 +35,6 @@ import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.client.send
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.quic.withHttp3Only
@@ -174,16 +173,16 @@ internal class HttpWorkload(
     ): Serving =
         when (web) {
             Web.Http11 -> serveHttp11(scope)
-            Web.Http2 -> serveHttp2()
-            Web.Http3 -> serveHttp3()
+            Web.Http2 -> serveHttp2(scope)
+            Web.Http3 -> serveHttp3(scope)
         }
 
-    private suspend fun serveHttp2(): Serving {
+    private suspend fun serveHttp2(scope: CoroutineScope): Serving {
         val server =
             owner
-                .bindHttp2(Http2Security.Tls(TlsServerConfig.of(identity())), BindTo.loopback(LocalPort.Ephemeral)) {
-                    answer(Web.Http2)
-                }.orReturn { error("the HTTP/2 server was not bound: $it") }
+                .bindHttp2(BindTo.loopback(LocalPort.Ephemeral), TlsServerConfig.of(identity()))
+                .orReturn { error("the HTTP/2 server was not bound: $it") }
+        scope.launch { server.serve { answer(Web.Http2) } }
         return object : Serving {
             override val port: Int = server.port.number
 
@@ -191,12 +190,12 @@ internal class HttpWorkload(
         }
     }
 
-    private suspend fun serveHttp3(): Serving {
+    private suspend fun serveHttp3(scope: CoroutineScope): Serving {
         val server =
             owner
-                .bindHttp3(Quiche, quicTls(), BindTo.loopback(LocalPort.Ephemeral), served) {
-                    answer(Web.Http3)
-                }.orReturn { error("the HTTP/3 server was not bound: $it") }
+                .bindHttp3(Quiche, BindTo.loopback(LocalPort.Ephemeral), quicTls(), quicOptions = served)
+                .orReturn { error("the HTTP/3 server was not bound: $it") }
+        scope.launch { server.serve { answer(Web.Http3) } }
         return object : Serving {
             override val port: Int = server.port.number
 

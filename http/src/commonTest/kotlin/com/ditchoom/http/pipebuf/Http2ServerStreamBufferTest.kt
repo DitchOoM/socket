@@ -62,7 +62,7 @@ class Http2ServerStreamBufferTest {
             }
         }
         CoroutineScope(Dispatchers.Unconfined).launch {
-            owner.serveHttp2(net, onePlace.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined), handler)
+            owner.serveHttp2(net, onePlace.withDispatcher(Dispatchers.Unconfined), handler)
         }
         val link = net.open()
         val peer = Http2ClientPeer(link)

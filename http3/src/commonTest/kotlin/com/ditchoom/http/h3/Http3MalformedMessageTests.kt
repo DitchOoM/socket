@@ -777,7 +777,7 @@ class Http3MalformedMessageTests {
                 )
             val config = TransportConfig.Default.leaked()
             link = QuicLink(connection, config)
-            Http3ServerConnection(this, link, config, 0.bytes, onRequest = {
+            Http3ServerConnection(this, link, config.inCallersSteps(), 0.bytes, onRequest = {
                 outcome =
                     try {
                         Outcome.Complete(

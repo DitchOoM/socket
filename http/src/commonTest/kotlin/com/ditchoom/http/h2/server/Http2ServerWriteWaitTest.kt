@@ -126,7 +126,7 @@ class Http2ServerWriteWaitTest {
                             link.complete(fake to counting)
                             val transport = if (counts) counting.transport(config) else transport(config)
                             ConnectionScope(backgroundScope, config)
-                                .serveHttp2(transport, options.withDispatcher(thread).withWorkers(thread)) {
+                                .serveHttp2(transport, options.withDispatcher(thread)) {
                                     respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) {
                                         fake.stallSends()
                                         stopped.complete(currentTime)

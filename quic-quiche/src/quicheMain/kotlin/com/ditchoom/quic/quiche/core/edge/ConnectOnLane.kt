@@ -202,7 +202,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             }
         val quiche = QuicheConnRef(api, handle)
         setup = ClientSetup.Connected(encoded, quiche)
-        val plan = sessionPlan(options, identity, Port(port), tokens, credentials, supplied, tickets.over)
+        val plan = sessionPlan(options, identity, Port(port), tokens, credentials, supplied, tickets.over, tickets.told)
         val planned = offerPlanned(quiche, plan, factory)
         val offer = planned.offer
         val scope = CoroutineScope(SupervisorJob())

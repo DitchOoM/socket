@@ -1,4 +1,9 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+    InternalHttpApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 @file:MustUseReturnValues
 
 package com.ditchoom.http.h3.server
@@ -6,24 +11,25 @@ package com.ditchoom.http.h3.server
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Responded
 import com.ditchoom.http.h3.Http3Alpn
-import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.underHttp3
+import com.ditchoom.http.h3.webtransport.WebTransportTransport
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.routing
-import com.ditchoom.http.server.HttpServer
+import com.ditchoom.http.server.EarlyAnswer
+import com.ditchoom.http.server.EarlyRequests
+import com.ditchoom.http.server.HttpListener
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
-import com.ditchoom.io.ownWork
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.EarlyData
-import com.ditchoom.quic.EarlyDataRule
-import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicEngine
@@ -31,268 +37,256 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bindQuic
-import com.ditchoom.quic.trust.PeerCertificate
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Goodbyes
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.servingApart
+import com.ditchoom.transport.stoppingAfter
 import com.ditchoom.webtransport.WebTransportOffer
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlin.time.Duration
 
 /**
- * A bound HTTP/3 server, from [bindHttp3]. It answers every request on every connection with the `onRequest` it was bound with,
- * and belongs to the owner it was bound on.
+ * A bound HTTP/3 server, from [bindHttp3]: the [HttpListener] every HTTP version has, and the form of `serve` that also takes WebTransport
+ * sessions. It belongs to the owner it was bound on.
+ *
+ * [stopAccepting] tells every connection that this server is going away (RFC 9114 section 5.2): a GOAWAY that names the largest possible id, one
+ * round trip later a GOAWAY that names the first id the server did not see, from which a request is refused with `H3_REQUEST_REJECTED`. The
+ * requests below it run to their end. The connections go on until their owner ends them or the client leaves, and the port stays bound for them.
  */
 @ExperimentalHttpApi
-public class Http3Server internal constructor(
-    private val listener: QuicListener<QuicConnection>,
-    private val live: LiveHttp3Connections,
-) : HttpServer {
-    /** The port the server is bound to (the port drawn when an ephemeral one was requested). */
-    override val port: Port get() = listener.port
-
+@ExperimentalIoApi
+@IoDsl
+@SubclassOptInRequired(InternalHttpApi::class)
+public interface Http3Listener : HttpListener<Http3ServerExchange> {
     /**
-     * Stops taking new connections and tells every connection it has that this server is going away (RFC 9114 §5.2): a GOAWAY
-     * that names the largest possible id, one round trip later a GOAWAY that names the first id the server did not see, from
-     * which a request is refused with `H3_REQUEST_REJECTED`. The requests below it run to their end, and the connections go on until
-     * their owner ends them (its graceful end waits for those requests) or the client leaves. Returns once every connection
-     * has been told. A second call waits for the same.
+     * [serve], also for WebTransport: each session a client asks for comes to [onWebTransport], which accepts or refuses it; one it does neither with is
+     * answered 404. It runs on the config's workers, as [handler] does. How many sessions a connection carries, and what they may hold, is
+     * [Http3ServerOptions.webTransport]'s limits, [com.ditchoom.http.h3.webtransport.WebTransportLimits.Default] when the options name none. The
+     * form without [onWebTransport] offers no WebTransport: a client that asks is answered 501.
      */
-    override suspend fun stopAccepting() {
-        listener.stopAccepting()
-        live.sayGoodbyeToAll()
-    }
+    public suspend fun serve(
+        onWebTransport: suspend (WebTransportOffer) -> Unit,
+        group: (ConnectionArrival) -> ConnectionScope = { it.owner },
+        handler: @IoDsl suspend Http3ServerExchange.() -> Responded,
+    )
 }
 
 /**
- * Binds an HTTP/3 (RFC 9114) server at [at] over QUIC, run by [engine], offering the `h3` ALPN with the certificate of [tls],
- * and answers the server, or why nothing is served, as [bindQuic] does. Every request is handled by [onRequest] as an
- * [Http3ServerExchange]. The server and every connection on it belong to this owner: its graceful shutdown sends each connection
- * its GOAWAYs, lets the requests in flight finish, and closes it, then closes the socket. The default binds both families on a port the system gives.
+ * Binds an HTTP/3 (RFC 9114) server at [at] ([BindTo.Ephemeral] takes any free port on both families, read [HttpListener.port]) over QUIC, run by
+ * [engine], offering the `h3` ALPN with the certificate of [tls], and answers the server, or why nothing is served, as [bindQuic] does. The
+ * server and its connections belong to this owner: its graceful shutdown sends each connection its GOAWAYs, lets the requests in flight finish,
+ * closes it, and then closes the socket. [onThrow] is what a throw out of the owner's own block does to a connection; a throw out of a request's
+ * handler resets that request alone.
  *
- * What the HTTP/3 layer does is [options]: [Http3ServerOptions.qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions
- * (0, the default, is static-only); on a connection that accepts 0-RTT, a request that arrived in it runs at once when
- * [Http3ServerOptions.replaySafety] says replaying it is harmless, and after the handshake is confirmed otherwise. With
- * [WebTransportUse.On] in [Http3ServerOptions.webTransport] the server advertises WebTransport, turns QUIC datagrams on, and hands every
- * WebTransport CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501. With
- * [com.ditchoom.http.h3.tunnel.UdpProxyUse.On] in [Http3ServerOptions.udpProxy] it carries UDP for the clients its admission lets in.
+ * What the HTTP/3 layer does is [options]; what the QUIC connections under it do is [quicOptions], to which the server adds what HTTP/3 needs. The
+ * server takes no 0-RTT: the form that is given [EarlyRequests] does. It does not serve HTTP/1.1 or HTTP/2, which run on TCP.
+ *
+ * ```kotlin given="identity: TlsIdentity"
+ * connectionScope {
+ *     val server = bindHttp3(Quiche, BindTo.anyAddress(Port(443)), QuicTlsConfig.of(identity)).orReturn { return@connectionScope println(it) }
+ *     server.serve { respond(Status.NoContent) }
+ * }
+ * ```
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend fun ConnectionScope.bindHttp3(
-    engine: QuicEngine,
-    tls: QuicTlsConfig,
-    at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicServerOptions = QuicServerOptions.Default,
-    options: Http3ServerOptions = Http3ServerOptions.Default,
-    config: TransportConfig = this.config,
-    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-): Outcome<Http3Server, Failure> =
-    boundForHttp3(engine, at, tls, quicOptions.forHttp3Server(options.transport()), config.underHttp3())
-        .fold({ listener -> Outcome.ok(serving(listener, config, options, onWebTransport, onRequest)) }, { Outcome.failed(it) })
-
-/** The listener under a server: one that accepts 0-RTT when [quic] says so, which HTTP/3 asks per request ([Http3ServerOptions.replaySafety]). */
-@OptIn(InternalQuicApi::class)
-private suspend fun ConnectionScope.boundForHttp3(
     engine: QuicEngine,
     at: BindTo,
     tls: QuicTlsConfig,
-    quic: QuicServerOptions,
-    config: TransportConfig,
-): Outcome<QuicListener<QuicConnection>, NotBound> =
-    when (quic.earlyData) {
-        EarlyDataRule.Refused -> bindQuic(engine, at, H3, tls, quic, config)
-        EarlyDataRule.Accepted -> bindQuic(engine, at, H3, tls, EarlyData.Accepted, quic, config)
-    }
+    options: Http3ServerOptions = Http3ServerOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+): Outcome<Http3Listener, NotBound> =
+    bindQuic(engine, at, H3, tls, quicOptions.underHttp3Server(), config.underHttp3(), onThrow)
+        .fold({ Outcome.ok(BoundHttp3(it, group(config, onThrow), config, options, NoneEarly)) }, { Outcome.failed(it) })
 
-/** [bindHttp3] presenting a generated [certificate], whose private key stays in memory. */
+/**
+ * [bindHttp3] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends, and its connections and
+ * its socket end with the owner. Answers [block]'s value, or why nothing was bound.
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> ConnectionScope.bindHttp3(
+    engine: QuicEngine,
+    at: BindTo,
+    tls: QuicTlsConfig,
+    options: Http3ServerOptions = Http3ServerOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend Http3Listener.() -> R,
+): Outcome<R, NotBound> {
+    val server = bindHttp3(engine, at, tls, options, quicOptions, config, onThrow).orReturn { return Outcome.failed(it) }
+    return Outcome.ok(stoppingAfter({ server.stopAccepting() }) { server.block() })
+}
+
+/**
+ * [bindHttp3] with an owner of its own for [block]: the server, its connections and its socket end when [block] does.
+ *
+ * ```kotlin given="identity: TlsIdentity"
+ * bindHttp3(Quiche, BindTo.anyAddress(Port(443)), QuicTlsConfig.of(identity)) {
+ *     serve(onWebTransport = { offer -> offer.accept { println(awaitEnd()) } }) { respond(Status.NoContent) }
+ * }
+ * ```
+ */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> bindHttp3(
+    engine: QuicEngine,
+    at: BindTo,
+    tls: QuicTlsConfig,
+    options: Http3ServerOptions = Http3ServerOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend Http3Listener.() -> R,
+): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindHttp3(engine, at, tls, options, quicOptions, config, onThrow, block) }
+
+/**
+ * [bindHttp3] that takes requests in 0-RTT (RFC 8470, RFC 9114 section 10.9): a returning client's first request can arrive with its handshake, one round
+ * trip sooner, and [early] says which of them run at once. What arrives early can be a replay: read [EarlyRequests] first. A WebTransport
+ * session always waits for the handshake.
+ *
+ * ```kotlin given="identity: TlsIdentity"
+ * bindHttp3(Quiche, BindTo.anyAddress(Port(443)), QuicTlsConfig.of(identity), EarlyRequests.SafeMethods) {
+ *     serve { respond(Status.NoContent) }
+ * }
+ * ```
+ */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
-    certificate: PeerCertificate,
-    at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicServerOptions = QuicServerOptions.Default,
+    at: BindTo,
+    tls: QuicTlsConfig,
+    early: EarlyRequests,
     options: Http3ServerOptions = Http3ServerOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = this.config,
-    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-): Outcome<Http3Server, Failure> =
-    certificate.withIdentity { identity ->
-        bindHttp3(engine, QuicTlsConfig.of(identity), at, quicOptions, options, config, onWebTransport, onRequest)
-    }
+    onThrow: OnThrow = this.onThrow,
+): Outcome<Http3Listener, NotBound> =
+    bindQuic(engine, at, H3, tls, EarlyData.Accepted, quicOptions.underHttp3Server(), config.underHttp3(), onThrow)
+        .fold({ Outcome.ok(BoundHttp3(it, group(config, onThrow), config, options, early)) }, { Outcome.failed(it) })
 
-/** [bindHttp3] on this owner, then [block] with the server as its receiver; the server stops accepting ([Http3Server.stopAccepting]) when [block] ends. */
+/** [bindHttp3] taking requests in 0-RTT on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
+    at: BindTo,
     tls: QuicTlsConfig,
-    at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicServerOptions = QuicServerOptions.Default,
+    early: EarlyRequests,
     options: Http3ServerOptions = Http3ServerOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
     config: TransportConfig = this.config,
-    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-    block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R, Failure> =
-    bindHttp3(
-        engine,
-        tls,
-        at,
-        quicOptions,
-        options,
-        config,
-        onWebTransport,
-        onRequest,
-    ).running(block)
-
-/** [block] on the server this answers, which stops accepting when it ends; the bind's failure is the answer when there is no server. */
-private suspend fun <R> Outcome<Http3Server, Failure>.running(block: suspend Http3Server.() -> R): Outcome<R, Failure> =
-    fold(
-        { server ->
-            try {
-                Outcome.ok(server.block())
-            } finally {
-                withContext(NonCancellable) { server.stopAccepting() }
-            }
-        },
-        { Outcome.failed(it) },
-    )
-
-/** [bindHttp3]'s block form presenting a generated [certificate]. */
-@ExperimentalHttpApi
-@ExperimentalIoApi
-public suspend fun <R> ConnectionScope.bindHttp3(
-    engine: QuicEngine,
-    certificate: PeerCertificate,
-    at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicServerOptions = QuicServerOptions.Default,
-    options: Http3ServerOptions = Http3ServerOptions.Default,
-    config: TransportConfig = this.config,
-    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-    block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R, Failure> =
-    // The private key goes to the TLS stack in memory: it is never in a file.
-    bindHttp3(engine, certificate, at, quicOptions, options, config, onWebTransport, onRequest)
-        .running(block)
-
-/** [bindHttp3] with an owner of its own for [block]: the server, its connections and its socket end when [block] does. */
-@ExperimentalHttpApi
-@ExperimentalIoApi
-public suspend fun <R> bindHttp3(
-    engine: QuicEngine,
-    tls: QuicTlsConfig,
-    at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicServerOptions = QuicServerOptions.Default,
-    options: Http3ServerOptions = Http3ServerOptions.Default,
-    config: TransportConfig = TransportConfig.Default,
-    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-    block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R, Failure> =
-    connectionScope(config) {
-        bindHttp3(engine, tls, at, quicOptions, options, config, onWebTransport, onRequest, block)
-    }
-
-/** [bindHttp3] with an owner of its own, presenting a generated [certificate]. */
-@ExperimentalHttpApi
-@ExperimentalIoApi
-public suspend fun <R> bindHttp3(
-    engine: QuicEngine,
-    certificate: PeerCertificate,
-    at: BindTo = BindTo.Ephemeral,
-    quicOptions: QuicServerOptions = QuicServerOptions.Default,
-    options: Http3ServerOptions = Http3ServerOptions.Default,
-    config: TransportConfig = TransportConfig.Default,
-    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-    block: @IoDsl suspend Http3Server.() -> R,
-): Outcome<R, Failure> =
-    connectionScope(config) {
-        bindHttp3(
-            engine,
-            certificate,
-            at,
-            quicOptions,
-            options,
-            config,
-            onWebTransport,
-            onRequest,
-            block,
-        )
-    }
-
-/**
- * Serves every connection of [listener], which the owner holds, in a scope of its own that ends with the listener: the serve
- * returns once the listener closed and every handler returned.
- */
-private fun serving(
-    listener: QuicListener<QuicConnection>,
-    config: TransportConfig,
-    options: Http3ServerOptions,
-    onWebTransport: suspend (WebTransportOffer) -> Unit,
-    onRequest: suspend Http3ServerExchange.() -> Responded,
-): Http3Server {
-    val live = LiveHttp3Connections()
-    CoroutineScope(SupervisorJob() + ownWork + CoroutineName("h3-server")).launch {
-        listener.serve {
-            val served = options.served(config)
-            serveHttp3(QuicLink(this, served), served, options, onWebTransport, live, onRequest = onRequest)
-        }
-    }
-    return Http3Server(listener, live)
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend Http3Listener.() -> R,
+): Outcome<R, NotBound> {
+    val server = bindHttp3(engine, at, tls, early, options, quicOptions, config, onThrow).orReturn { return Outcome.failed(it) }
+    return Outcome.ok(stoppingAfter({ server.stopAccepting() }) { server.block() })
 }
 
-/**
- * The HTTP/3 layers of a server's live connections, so its [Http3Server.stopAccepting] can tell each of them it is going away,
- * and one that joins after that is told as it joins.
- */
-internal class LiveHttp3Connections {
-    private val lock = Mutex()
-    private val layers = LinkedHashSet<Http3Layer>()
-    private var stopped = false
+/** [bindHttp3] taking requests in 0-RTT, with an owner of its own for [block]: the server, its connections and its socket end when [block] does. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> bindHttp3(
+    engine: QuicEngine,
+    at: BindTo,
+    tls: QuicTlsConfig,
+    early: EarlyRequests,
+    options: Http3ServerOptions = Http3ServerOptions.Default,
+    quicOptions: QuicServerOptions = QuicServerOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend Http3Listener.() -> R,
+): Outcome<R, NotBound> =
+    connectionScope(config, onThrow) { bindHttp3(engine, at, tls, early, options, quicOptions, config, onThrow, block) }
 
-    /** [layer] is live while [block] runs. Answers whether the server had already stopped accepting: [layer] is to say goodbye at once. */
-    suspend fun <T> joined(
-        layer: Http3Layer,
-        onStopped: suspend CoroutineScope.() -> Unit,
-        block: suspend () -> T,
-    ): T {
-        val late =
-            lock.withLock {
-                layers.add(layer)
-                stopped
+/**
+ * These options with what an HTTP/3 server needs. Whether it serves WebTransport or a UDP proxy is known only when it serves, and QUIC says in its
+ * handshake whether it takes datagrams: so every one does. HTTP/3 itself promises them only when it uses them.
+ */
+private fun QuicServerOptions.underHttp3Server(): QuicServerOptions = forHttp3Server(WebTransportTransport.On)
+
+/** For a server that takes no 0-RTT, or that was not told what to do with it: nothing runs before the handshake is confirmed. */
+internal val NoneEarly: EarlyRequests = EarlyRequests.of { EarlyAnswer.Wait }
+
+/** A bound HTTP/3 server. [members] is its own group: a child of the binding owner, and what [drain] ends. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+internal class BoundHttp3(
+    private val listener: QuicListener<QuicConnection>,
+    private val members: ConnectionScope,
+    private val config: TransportConfig,
+    private val options: Http3ServerOptions,
+    private val early: EarlyRequests,
+) : Http3Listener {
+    private val goodbyes = Goodbyes()
+    private val background = CoroutineScope(SupervisorJob() + config.endWork + CoroutineName("h3-server"))
+
+    override val port: Port get() = listener.port
+
+    override suspend fun serve(
+        group: (ConnectionArrival) -> ConnectionScope,
+        handler: suspend Http3ServerExchange.() -> Responded,
+    ) = serve(options.withWebTransport(WebTransportUse.Off), { }, group, handler)
+
+    override suspend fun serve(
+        onWebTransport: suspend (WebTransportOffer) -> Unit,
+        group: (ConnectionArrival) -> ConnectionScope,
+        handler: suspend Http3ServerExchange.() -> Responded,
+    ) {
+        val offering =
+            when (options.webTransport) {
+                WebTransportUse.Off -> options.withWebTransport(WebTransportUse.On())
+                is WebTransportUse.On -> options
             }
-        return coroutineScope {
-            if (late) launch { onStopped() }
-            try {
-                block()
-            } finally {
-                withContext(NonCancellable) { lock.withLock { layers.remove(layer) } }
+        serve(offering, onWebTransport, group, handler)
+    }
+
+    private suspend fun serve(
+        options: Http3ServerOptions,
+        onWebTransport: suspend (WebTransportOffer) -> Unit,
+        group: (ConnectionArrival) -> ConnectionScope,
+        handler: suspend Http3ServerExchange.() -> Responded,
+    ) {
+        val served = options.served(config)
+        val told = goodbyes
+        val earlyOnes = early
+        background.servingApart(stop = { stopAccepting() }) {
+            listener.serve(group = { group(ConnectionArrival(it.number, it.at, members)) }) {
+                serveHttp3(QuicLink(this, served), served, options, onWebTransport, told, early = earlyOnes, onRequest = handler)
             }
         }
     }
 
-    /** Every live connection says goodbye, at the same time; a connection that joins later does as it joins. */
-    suspend fun sayGoodbyeToAll() {
-        val told =
-            lock.withLock {
-                stopped = true
-                layers.toList()
-            }
-        coroutineScope { for (layer in told) launch { layer.sayGoodbye() } }
+    override suspend fun stopAccepting() {
+        listener.stopAccepting()
+        goodbyes.sayToAll()
     }
+
+    override suspend fun drain(
+        over: Duration,
+        each: Shutdown.Graceful,
+    ): ShutdownReport {
+        listener.stopAccepting()
+        return members.drain(over, each)
+    }
+
+    override fun toString(): String = "Http3Server(port=$port)"
 }
 
 /**
@@ -319,6 +313,8 @@ internal class LiveHttp3Connections {
  * tunnel is refused for want of them.
  * [onWebTransport] answers each WebTransport CONNECT when [Http3ServerOptions.webTransport] is on.
  *
+ * Requests that a client sent in 0-RTT, when the listener takes it, wait for the handshake here; the form that is given [EarlyRequests] says which do not.
+ *
  * @throws com.ditchoom.quic.QuicStreamsAlreadyHandledException when another call handles the
  *   connection's streams.
  */
@@ -335,7 +331,25 @@ public suspend fun QuicConnection.serveHttp3(
         options.served(connectionOptions),
         options,
         onWebTransport,
-        live = null,
+        onRequest = onRequest,
+    )
+
+/** [serveHttp3] on a connection of a listener that takes 0-RTT: [early] says which requests that arrived in it run before the handshake is confirmed. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun EarlyQuicConnection.serveHttp3(
+    early: EarlyRequests,
+    connectionOptions: TransportConfig = TransportConfig.Default,
+    options: Http3ServerOptions = Http3ServerOptions.Default,
+    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
+    onRequest: suspend Http3ServerExchange.() -> Responded,
+): QuicConnectionEnd =
+    serveHttp3(
+        QuicLink(this, options.served(connectionOptions)),
+        options.served(connectionOptions),
+        options,
+        onWebTransport,
+        early = early,
         onRequest = onRequest,
     )
 
@@ -346,9 +360,10 @@ internal suspend fun serveHttp3(
     connectionOptions: TransportConfig,
     options: Http3ServerOptions,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    live: LiveHttp3Connections? = null,
+    goodbyes: Goodbyes = Goodbyes(),
     opener: UdpTargetOpener = UdpTargetOpener.Udp,
     relayOpener: UdpRelayOpener = UdpRelayOpener.Udp,
+    early: EarlyRequests = NoneEarly,
     onRequest: suspend Http3ServerExchange.() -> Responded,
 ): QuicConnectionEnd =
     try {
@@ -360,20 +375,21 @@ internal suspend fun serveHttp3(
                     connectionOptions,
                     options.qpackCapacity,
                     onRequest,
-                    options.replaySafety,
+                    early,
                     options.webTransport.routing(link, connectionOptions),
                     onWebTransport,
                     options,
                     opener,
                     relayOpener,
                 )
-            try {
-                if (live == null) {
-                    connection.serve()
-                } else {
-                    live.joined(connection.layer, onStopped = { connection.stopAccepting() }) { connection.serve() }
+            val joined =
+                goodbyes.joined { said ->
+                    launch { connection.stopAccepting() }.invokeOnCompletion { said.complete().let { } }.let { }
                 }
+            try {
+                connection.serve()
             } finally {
+                joined.dispose()
                 connection.roleEnded()
             }
         }

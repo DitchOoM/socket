@@ -100,6 +100,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -861,3 +862,7 @@ internal fun h3StreamOf(
         is QuicStream -> H3Stream.both(stream, buffers, config, watch)
         is QuicReceiveStream -> H3Stream.arrivedUni(Arrival.Confirmed(stream), buffers, config, watch)
     }
+
+/** For a server on a fake connection: its handlers run on the caller's own dispatcher, so no other thread decides the test. */
+internal suspend fun TransportConfig.inCallersSteps(): TransportConfig =
+    withWorkers(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)

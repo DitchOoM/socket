@@ -120,7 +120,7 @@ class KeptContentTest {
         val net = FakeNetwork(this)
         val served = ConnectionScope(backgroundScope, net.config(config))
         val pump = StandardTestDispatcher(testScheduler)
-        val options = Http2ServerOptions.Default.withDispatcher(pump).withWorkers(pump)
+        val options = Http2ServerOptions.Default.withDispatcher(pump)
         net.host("files.test") {
             launch {
                 net

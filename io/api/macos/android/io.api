@@ -2538,6 +2538,14 @@ public abstract interface class com/ditchoom/io/datagram/DatagramSendError {
 	public fun describe ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/datagram/DatagramSendError$BroadcastRefused : com/ditchoom/io/datagram/DatagramSendError$Fault {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/DatagramSendError$BroadcastRefused;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/datagram/DatagramSendError$DefaultImpls {
 	public static fun describe (Lcom/ditchoom/io/datagram/DatagramSendError;)Ljava/lang/String;
 }
@@ -2633,6 +2641,7 @@ public final class com/ditchoom/io/datagram/DatagramSendError$WouldBlock : com/d
 
 public final class com/ditchoom/io/datagram/DatagramSendErrorKt {
 	public static final field ERRNO_NOT_SURFACED I
+	public static final fun permissionRefusalOf (ZI)Lcom/ditchoom/io/datagram/DatagramSendError$Fault;
 }
 
 public final class com/ditchoom/io/datagram/DatagramSlots {

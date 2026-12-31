@@ -88,7 +88,7 @@ internal sealed interface ScriptNet {
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         override val server: Http2ServerOptions =
             kotlinx.coroutines.test.StandardTestDispatcher(test.testScheduler).let {
-                Http2ServerOptions.Default.withDispatcher(it).withWorkers(it)
+                Http2ServerOptions.Default.withDispatcher(it)
             }
 
         override suspend fun serve(

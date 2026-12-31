@@ -3088,9 +3088,37 @@ public final class com/ditchoom/http/server/ContentClipKt {
 	public static final fun noContentFor (J)Lcom/ditchoom/outcome/LengthMismatch;
 }
 
-public abstract interface class com/ditchoom/http/server/HttpServer {
+public final class com/ditchoom/http/server/EarlyAnswer : java/lang/Enum {
+	public static final field RunNow Lcom/ditchoom/http/server/EarlyAnswer;
+	public static final field Wait Lcom/ditchoom/http/server/EarlyAnswer;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/server/EarlyAnswer;
+	public static fun values ()[Lcom/ditchoom/http/server/EarlyAnswer;
+}
+
+public final class com/ditchoom/http/server/EarlyRequests {
+	public static final field Companion Lcom/ditchoom/http/server/EarlyRequests$Companion;
+	public final fun answer (Lcom/ditchoom/http/RequestHead;)Lcom/ditchoom/http/server/EarlyAnswer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/server/EarlyRequests$Companion {
+	public final fun getSafeMethods ()Lcom/ditchoom/http/server/EarlyRequests;
+	public final fun of (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/http/server/EarlyRequests;
+}
+
+public abstract interface class com/ditchoom/http/server/HttpListener {
+	public abstract fun drain-KLykuaI (JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun drain-KLykuaI$default (Lcom/ditchoom/http/server/HttpListener;JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getPort-w_eRqFc ()I
+	public abstract fun serve (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serve$default (Lcom/ditchoom/http/server/HttpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/HttpListener$DefaultImpls {
+	public static synthetic fun drain-KLykuaI$default (Lcom/ditchoom/http/server/HttpListener;JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun serve$default (Lcom/ditchoom/http/server/HttpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/server/Lengthened {
@@ -3138,6 +3166,11 @@ public final class com/ditchoom/http/server/ServerExchange$DefaultImpls {
 	public static synthetic fun respond-oNiQJk8$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun respond-q1I_U84 (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun respond-q1I_U84$default (Lcom/ditchoom/http/server/ServerExchange;ILcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/server/ServerFilterKt {
+	public static final fun then (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function1;
+	public static final fun then (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function2;
 }
 
 public abstract interface class com/ditchoom/http/server/ServerRequest {

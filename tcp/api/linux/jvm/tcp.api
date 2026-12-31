@@ -840,6 +840,8 @@ public abstract interface class com/ditchoom/tcp/TcpListener {
 	public abstract fun getPort-w_eRqFc ()I
 	public abstract fun serve (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun serveSeated (Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serveSeated$default (Lcom/ditchoom/tcp/TcpListener;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -848,6 +850,7 @@ public final class com/ditchoom/tcp/TcpListener$Companion {
 
 public final class com/ditchoom/tcp/TcpListener$DefaultImpls {
 	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun serveSeated$default (Lcom/ditchoom/tcp/TcpListener;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/TcpOpenKt {
@@ -970,6 +973,12 @@ public abstract interface class com/ditchoom/tcp/TcpReply {
 	public abstract fun trySend-WykR6K0 (JLkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public abstract fun trySend-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public abstract fun trySend-ogkYw7w (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/tcp/TcpSeat {
+	public fun <init> (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/Object;)V
+	public final fun getAbout ()Ljava/lang/Object;
+	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
 }
 
 public abstract interface class com/ditchoom/tcp/TcpStep {

@@ -23,7 +23,6 @@ import kotlin.js.Promise
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -51,7 +50,7 @@ class EchoBrowserTest {
     @Test
     fun textEchoesAsText() =
         page {
-            WebSocket.connect(request("/echo"), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/echo"), WsScheme.Plain, BufferFactory.Default) { ws ->
                 ws.send("héllo ✓ 😀")
                 val (kind, text) = ws.read { it.kind to it.text() }.message()
                 assertEquals(WsKind.Text, kind)
@@ -63,7 +62,7 @@ class EchoBrowserTest {
     fun binaryEchoesAsBinary() =
         page {
             val payload = ByteArray(256) { it.toByte() }
-            WebSocket.connect(request("/echo"), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/echo"), WsScheme.Plain, BufferFactory.Default) { ws ->
                 ws.send(bufferOf(payload), WsKind.Binary)
                 val (kind, bytes) = ws.read { it.kind to bytesOf(it.bytes) }.message()
                 assertEquals(WsKind.Binary, kind)
@@ -75,7 +74,7 @@ class EchoBrowserTest {
     fun aLargeMessageEchoesWhole() =
         page {
             val payload = ByteArray(5 shl 20) { (it * 31).toByte() }
-            WebSocket.connect(request("/echo"), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/echo"), WsScheme.Plain, BufferFactory.Default) { ws ->
                 ws.send(bufferOf(payload), WsKind.Binary)
                 val bytes = ws.read { bytesOf(it.bytes) }.message()
                 assertContentEquals(payload, bytes)
@@ -86,13 +85,13 @@ class EchoBrowserTest {
     fun ourCloseCodeAndReasonReachTheServerAndTheEndIsWeClosed() =
         page {
             val end =
-                WebSocket.connect(request("/echo"), BufferFactory.Default) { ws ->
+                WebSocket.connect(request("/echo"), WsScheme.Plain, BufferFactory.Default) { ws ->
                     ws.closeEnd((SendableCloseCode.of(4000) as SendableCloseCode.Made.Ok).code, "because")
                 }
             val closed = assertIs<End.WeClosed>(end, "$end")
             assertEquals(4000L, (closed.code as WireCode).wire)
             // The server kept what the close frame carried: read it back on the next connection.
-            WebSocket.connect(request("/last-close"), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/last-close"), WsScheme.Plain, BufferFactory.Default) { ws ->
                 assertEquals("4000:because", ws.read { it.text() }.message())
             }
         }
@@ -100,7 +99,7 @@ class EchoBrowserTest {
     @Test
     fun aServerCloseEndsTheStreamWithItsCodeAndReason() =
         page {
-            WebSocket.connect(request("/close"), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/close"), WsScheme.Plain, BufferFactory.Default) { ws ->
                 val end = ws.read { it.text() }.ended()
                 val closed = assertIs<End.PeerClosed>(end, "$end")
                 assertEquals(4001L, (closed.code as WireCode).wire)
@@ -111,7 +110,7 @@ class EchoBrowserTest {
     @Test
     fun theOfferedSubprotocolIsTheOneTheServerAnswers() =
         page {
-            WebSocket.connect(request("/protocol").withSubprotocol(Subprotocol.Mqtt), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/protocol").withSubprotocol(Subprotocol.Mqtt), WsScheme.Plain, BufferFactory.Default) { ws ->
                 assertEquals("mqtt", ws.read { it.text() }.message())
             }
         }
@@ -119,7 +118,7 @@ class EchoBrowserTest {
     @Test
     fun aCodeThePlatformCannotSendIsRefusedAtTheCall() =
         page {
-            WebSocket.connect(request("/echo"), BufferFactory.Default) { ws ->
+            WebSocket.connect(request("/echo"), WsScheme.Plain, BufferFactory.Default) { ws ->
                 assertEquals(1001, assertIs<WsClose.NotSendableHere>(ws.close(SendableCloseCode.GoingAway, CloseReason.None)).code.raw)
             }
         }
@@ -128,7 +127,7 @@ class EchoBrowserTest {
     fun heldBytesPastTheBoundEndTheLinkWithOverrun() =
         page {
             val limits = Limits.Default.withMaxHeldBytes((4L shl 20).bytes)
-            WebSocket.connect(request("/flood"), BufferFactory.Default, WsCloseCode.Decoder, limits) { ws ->
+            WebSocket.connect(request("/flood"), WsScheme.Plain, BufferFactory.Default, WsCloseCode.Decoder, limits) { ws ->
                 ws.send("go")
                 // The server pushes 64 MiB in 1 MiB messages; nothing is received yet, so every one is held.
                 delay(1_500)
@@ -146,7 +145,7 @@ class EchoBrowserTest {
         page {
             // Port 1 on loopback: nothing listens.
             val session = Session(OneMachine(Packets(emptyList())), Limits.Default, Reconnect.Never)
-            val closed = session.runOn(WebSocket.transport(WsRequest("127.0.0.1:1", "/"), BufferFactory.Default))
+            val closed = session.runOn(WebSocket.transport(WsRequest("127.0.0.1:1", "/"), WsScheme.Plain, BufferFactory.Default))
             assertEquals(WsDialFailure.Refused, closed.last)
         }
 
@@ -156,7 +155,7 @@ class EchoBrowserTest {
             val packets = Packets(listOf(byteArrayOf(0x10, 0x01), byteArrayOf(0x20, 0x02, 0x00)))
             val session = Session(OneMachine(packets), Limits.Default, Reconnect.Never)
             val request = request("/echo").withCloseWithin(500.milliseconds)
-            val run = GlobalScope.async { session.runOn(WebSocket.transport(request, BufferFactory.Default)) }
+            val run = GlobalScope.async { session.runOn(WebSocket.transport(request, WsScheme.Plain, BufferFactory.Default)) }
             while (packets.received.size < 2) delay(10)
             assertEquals(listOf(listOf<Byte>(0x10, 0x01), listOf<Byte>(0x20, 0x02, 0x00)), packets.received.map { it.toList() })
             session.close(request.closeWithin, com.ditchoom.outcome.EndCode.None)

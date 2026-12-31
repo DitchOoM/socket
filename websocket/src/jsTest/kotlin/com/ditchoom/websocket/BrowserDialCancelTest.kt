@@ -24,7 +24,7 @@ class BrowserDialCancelTest {
     fun aDialThatTimesOutClosesThePlatformSocket() =
         runTest {
             val fake = install()
-            WebSocket.connect(WsRequest("example.com", "/").withHandshakeWithin(2.seconds), BufferFactory.managed()) { }
+            WebSocket.connect(WsRequest("example.com", "/").withHandshakeWithin(2.seconds), WsScheme.Plain, BufferFactory.managed()) { }
             assertEquals(1, fake.made as Int)
             assertEquals(1, fake.closed as Int, "the platform socket of a dial that timed out was left open")
         }

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.http.h3
 
@@ -106,7 +106,7 @@ class Http3RetainAllFactoryTests {
                 )
             val config = TransportConfig.Default.leaked().withBufferFactory(other)
             withTimeoutOrNull(500.milliseconds) {
-                serveHttp3(QuicLink(quic, config), config, Http3ServerOptions.Default) {
+                serveHttp3(QuicLink(quic, config), config.inCallersSteps(), Http3ServerOptions.Default) {
                     request.body
                         .retainAll(64.MiB)
                         .orReturn { throw AssertionError("body: $it") }

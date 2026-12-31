@@ -19,6 +19,7 @@ import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -34,7 +35,11 @@ class WebTransportSessionsGivenUpTests {
     @Test
     fun aSessionEndedForIgnoredInputCountsForItsConnection() =
         recordedTest {
-            val config = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+            val config =
+                TransportConfig.Default
+                    .leaked()
+                    .withClocks(testScheduler.virtualClocks())
+                    .withWorkers(StandardTestDispatcher(testScheduler))
             val rig = serverRig(config, limit = WebTransportSessionLimit(2u))
             repeat(StreamsGivenUp.AT_ONCE - 1) {
                 rig.sessions.link.givenUp

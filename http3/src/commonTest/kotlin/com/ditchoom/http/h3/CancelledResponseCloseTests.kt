@@ -26,6 +26,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
@@ -41,7 +42,11 @@ class CancelledResponseCloseTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
-    private fun TestScope.config(): TransportConfig = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+    private fun TestScope.config(): TransportConfig =
+        TransportConfig.Default
+            .leaked()
+            .withClocks(testScheduler.virtualClocks())
+            .withWorkers(StandardTestDispatcher(testScheduler))
 
     private val get = listOf(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "/")
 

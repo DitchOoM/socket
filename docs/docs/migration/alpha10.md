@@ -414,14 +414,16 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.sansio.Fields
 
-// alpha10: every path answers
-bindHttp3(Quiche, at = BindTo.Ephemeral, tls = tls, onRequest = {
-    if (request.head.target.text == "/hello") {
-        respond(ResponseHead(Status.Ok, HttpVersion.Http3, contentType), body)
-    } else {
-        respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty))
+// alpha10: every path answers (the bind is written as since alpha21)
+bindHttp3(Quiche, BindTo.Ephemeral, tls) {
+    serve {
+        if (request.head.target.text == "/hello") {
+            respond(ResponseHead(Status.Ok, HttpVersion.Http3, contentType), body)
+        } else {
+            respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty))
+        }
     }
-}) { awaitCancellation() }
+}
 ```
 
 ## Server push removed

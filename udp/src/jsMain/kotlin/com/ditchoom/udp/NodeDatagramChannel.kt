@@ -27,6 +27,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.datagram.ReceiveStep
+import com.ditchoom.io.datagram.permissionRefusalOf
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import org.khronos.webgl.Uint8Array
@@ -310,7 +311,8 @@ private fun nodeSendError(
         "ENOPROTOOPT", "EPROTO", "ENONET",
         -> DatagramSendError.Unreachable(ERRNO_NOT_SURFACED)
         "ECONNREFUSED" -> DatagramSendError.PortUnreachable
-        "EACCES" -> DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED)
+        "EACCES" -> permissionRefusalOf(accessDenied = true, errno = ERRNO_NOT_SURFACED)
+        "EPERM" -> permissionRefusalOf(accessDenied = false, errno = ERRNO_NOT_SURFACED)
         "EAGAIN", "ENOBUFS", "ENOMEM" -> DatagramSendError.WouldBlock
         else -> DatagramSendError.Transport(NodeSendFailure(error.toString()))
     }

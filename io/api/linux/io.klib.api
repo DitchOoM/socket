@@ -1567,6 +1567,12 @@ sealed interface com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.Unreachable.toString|toString(){}[0]
     }
 
+    final object BroadcastRefused : com.ditchoom.io.datagram/DatagramSendError.Fault { // com.ditchoom.io.datagram/DatagramSendError.BroadcastRefused|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.BroadcastRefused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.BroadcastRefused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramSendError.BroadcastRefused.toString|toString(){}[0]
+    }
+
     final object PortUnreachable : com.ditchoom.io.datagram/DatagramSendError { // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramSendError.PortUnreachable.hashCode|hashCode(){}[0]
@@ -4213,6 +4219,7 @@ final fun (kotlinx.coroutines/CoroutineScope).com.ditchoom.io/startOwed(com.ditc
 final fun <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> (com.ditchoom.io.message/MessageChannel<#A, #B>).com.ditchoom.io.message/asStream(#A): com.ditchoom.io.message/ResettableBidiStream<#B> // com.ditchoom.io.message/asStream|asStream@com.ditchoom.io.message.MessageChannel<0:0,0:1>(0:0){0§<kotlin.Any?>;1§<com.ditchoom.io.StreamCode>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.buffer.codec/Decoder<#A>).com.ditchoom.io.decode/decodedAs(kotlin/Any): #A // com.ditchoom.io.decode/decodedAs|decodedAs@com.ditchoom.buffer.codec.Decoder<0:0>(kotlin.Any){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.chunk/outcomeOf(kotlin/Any): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer, com.ditchoom.outcome/TransferFailed> // com.ditchoom.io.chunk/outcomeOf|outcomeOf(kotlin.Any){}[0]
+final fun com.ditchoom.io.datagram/permissionRefusalOf(kotlin/Boolean, kotlin/Int): com.ditchoom.io.datagram/DatagramSendError.Fault // com.ditchoom.io.datagram/permissionRefusalOf|permissionRefusalOf(kotlin.Boolean;kotlin.Int){}[0]
 final fun com.ditchoom.io.datagram/pinRefusalOf(com.ditchoom.io.datagram/DatagramRefusal): com.ditchoom.io.datagram/DatagramRefusal.Pin // com.ditchoom.io.datagram/pinRefusalOf|pinRefusalOf(com.ditchoom.io.datagram.DatagramRefusal){}[0]
 final fun com.ditchoom.io.decode/threadAllocatedBytes(): kotlin/Long // com.ditchoom.io.decode/threadAllocatedBytes|threadAllocatedBytes(){}[0]
 final fun com.ditchoom.io.message/messageTooLarge(kotlin/Long, com.ditchoom.io.message/MessageLimit): com.ditchoom.outcome/TooLarge // com.ditchoom.io.message/messageTooLarge|messageTooLarge(kotlin.Long;com.ditchoom.io.message.MessageLimit){}[0]

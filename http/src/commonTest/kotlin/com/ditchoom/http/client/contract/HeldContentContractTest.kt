@@ -224,4 +224,4 @@ private class UnreadUpload(
 }
 
 private fun onTheTests(test: TestScope): Http2ServerOptions =
-    StandardTestDispatcher(test.testScheduler).let { Http2ServerOptions.Default.withDispatcher(it).withWorkers(it) }
+    StandardTestDispatcher(test.testScheduler).let { Http2ServerOptions.Default.withDispatcher(it) }

@@ -32,6 +32,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -72,6 +73,7 @@ import kotlin.time.Duration.Companion.seconds
  *   own bound. 4 MiB by default. Separate from [heldBytes], which holds a sans-io session back.
  * - [observing]: who is told what its connections do, and what a recorder keeps, by layers and levels ([observe]);
  *   [slowStep]: when a dispatcher step is reported held.
+ * - [workers]: where a server runs the app's handlers ([withWorkers]): `Dispatchers.Default` by default.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `transport`'s
  *   `withNetworkMonitor()` sets it, and with it the monitor a QUIC connection watches. A one-off connect never reads it.
  */
@@ -110,6 +112,8 @@ class TransportConfig private constructor(
      */
     @property:InternalIoApi
     val endWork: CoroutineDispatcher,
+    /** Where a server runs the app's handlers ([withWorkers]); `Dispatchers.Default` by default. */
+    val workers: CoroutineDispatcher,
     /** How much a connection may owe its peer from `write(value, codec)` before a writer waits ([withSendBudget]). */
     @property:InternalIoApi
     val sendBudget: SendBudget,
@@ -166,6 +170,7 @@ class TransportConfig private constructor(
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
         clocks: Clocks = this.clocks,
         endWork: CoroutineDispatcher = this.endWork,
+        workers: CoroutineDispatcher = this.workers,
         sendBudget: SendBudget = this.sendBudget,
         interceptors: List<Interceptor> = this.interceptors,
         dialing: Dialing = this.dialing,
@@ -201,6 +206,7 @@ class TransportConfig private constructor(
             descriptorLimit,
             clocks,
             endWork,
+            workers,
             sendBudget,
             interceptors,
             dialing,
@@ -478,13 +484,26 @@ class TransportConfig private constructor(
         )
 
     /**
-     * This configuration running an owner's ending work on [dispatcher]: a simulation's, which its test steps. Production never sets it.
+     * This configuration running an owner's ending work on [dispatcher], and a server's handlers unless [withWorkers] named their place: a
+     * simulation's, which its test steps. Production never sets it.
      * Its observers are told on [dispatcher] as well, in the test's own steps and on its thread: an observer there must return,
      * never wait for something the test does later (nothing else runs to let it go).
      */
     @InternalIoApi
     fun withEndWork(dispatcher: CoroutineDispatcher): TransportConfig =
-        with(endWork = dispatcher, watch = Watch.of(observing, ObserverDrains.on(dispatcher), clocks.monotonic, disclosure))
+        with(
+            endWork = dispatcher,
+            workers = if (workers === Default.workers) dispatcher else workers,
+            watch = Watch.of(observing, ObserverDrains.on(dispatcher), clocks.monotonic, disclosure),
+        )
+
+    /**
+     * This configuration running the handlers of a server on [workers]: a connection's of a TCP server, a request's and a WebTransport offer's of
+     * an HTTP server. A handler that blocks its thread holds up what else runs on [workers], never the connections: they are read and written
+     * elsewhere. `Dispatchers.Default` by default, so code that blocks (a database driver) belongs in `withContext(Dispatchers.IO)`, or here.
+     * A handler of raw QUIC (`bindQuic`) runs on QUIC's own workers and does not read this.
+     */
+    fun withWorkers(workers: CoroutineDispatcher): TransportConfig = with(workers = workers)
 
     override fun equals(other: Any?): Boolean =
         other is TransportConfig &&
@@ -504,6 +523,7 @@ class TransportConfig private constructor(
             descriptorLimit == other.descriptorLimit &&
             clocks === other.clocks &&
             endWork == other.endWork &&
+            workers == other.workers &&
             sendBudget == other.sendBudget &&
             interceptors == other.interceptors &&
             dialing == other.dialing &&
@@ -543,6 +563,7 @@ class TransportConfig private constructor(
         h = 31 * h + descriptorLimit.hashCode()
         h = 31 * h + clocks.hashCode()
         h = 31 * h + endWork.hashCode()
+        h = 31 * h + workers.hashCode()
         h = 31 * h + sendBudget.hashCode()
         h = 31 * h + interceptors.size
         h = 31 * h + dialing.hashCode()
@@ -581,6 +602,7 @@ class TransportConfig private constructor(
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
                 clocks = Clocks.System,
                 endWork = blockingWork,
+                workers = Dispatchers.Default,
                 sendBudget = SendBudget.Default,
                 interceptors = emptyList(),
                 dialing = Dialing.Unchecked,

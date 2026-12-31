@@ -17,9 +17,9 @@ import com.ditchoom.http.h2.client.Http2Call
 import com.ditchoom.http.h2.client.Http2Exchange
 import com.ditchoom.http.h2.client.Http2RequestBody
 import com.ditchoom.http.h2.client.Http2ResponseBody
-import com.ditchoom.http.h2.server.Http2Server
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.server.HttpServer
+import com.ditchoom.http.h3.server.Http3Listener
+import com.ditchoom.http.server.HttpListener
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
@@ -104,7 +104,7 @@ private fun http(
     h2Request: Http2RequestBody,
     h2Response: Http2ResponseBody,
     h2ServerExchange: Http2ServerExchange,
-    h2Server: Http2Server,
+    h2Server: Http3Listener,
     lane: ClientLane,
     head: ReceivedHead,
     outlet: ContentOutlet,
@@ -112,7 +112,7 @@ private fun http(
     request: ServerRequest,
     responseBody: ServerResponseBody,
     exchange: ServerExchange,
-    server: HttpServer,
+    server: HttpListener<ServerExchange>,
     h1: H1Calls,
     h2: H2Calls,
     received: H2ReceivedRequest,

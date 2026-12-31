@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# :io's and :tcp's model checks run in parts, one CI job each (-PlincheckPart=<part>/<parts>, dealt out by the build). Every part from 1 to
+# :io's, :tcp's and :http3's model checks run in parts, one CI job each (-PlincheckPart=<part>/<parts>, dealt out by the build). Every part from 1 to
 # <parts> has exactly one job, and no job runs a module's checks whole beside them: else checks are left out, or run twice, and every job is green.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -8,7 +8,7 @@ out="$(python3 -I - "$wf" <<'PY'
 import re, sys
 lines = re.findall(r'tasks: "([^"]*)"', open(sys.argv[1]).read())
 told = []
-for module in (":io", ":tcp"):
+for module in (":io", ":tcp", ":http3"):
     runs = [l for l in lines if module + ":lincheckTest" in l.split()]
     parts = [re.search(r"-PlincheckPart=(\d+)/(\d+)", l) for l in runs]
     if not runs or (len(runs) > 1 and None in parts):

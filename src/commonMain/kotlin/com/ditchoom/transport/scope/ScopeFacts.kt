@@ -138,6 +138,24 @@ class ScopeDrainThrew internal constructor(
 }
 
 /**
+ * A server stopped accepting or ended, and nobody had ever called its `serve` (or a QUIC listener's `accept`): the clients that came were left
+ * waiting and none was answered. The usual reason is a bind block without `serve { }`. [at] is the listener under it (`tcp-server#3`,
+ * `quic-server#3`, an HTTP server's too), [port] what it was bound to. Told once.
+ */
+@Value
+class ServerNeverServed internal constructor(
+    override val at: Where,
+    val port: Int,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("port", port)
+    }
+}
+
+/**
  * What an open gave back (a connection no interceptor answered, a stream, a response, a session) threw [cause] while it was released. The
  * caller's answer was given before, and nothing else changes: the throw is this fact and reaches no uncaught handler. Told by the owner of the
  * release, named [at] (`releases#3`).

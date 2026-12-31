@@ -105,7 +105,6 @@ internal abstract class H2ServerContent : WaitSubject {
     open val options: Http2ServerOptions =
         Http2ServerOptions.Default
             .withDispatcher(Dispatchers.Unconfined)
-            .withWorkers(Dispatchers.Unconfined)
             .withIdleWait(Deadline.UntilClosed)
 
     override fun TestScope.open(script: PeerScript): WaitReader {

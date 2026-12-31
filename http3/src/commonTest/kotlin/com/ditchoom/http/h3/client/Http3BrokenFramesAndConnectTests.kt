@@ -19,6 +19,7 @@ import com.ditchoom.http.h3.ScriptedPeer
 import com.ditchoom.http.h3.bootstrapClient
 import com.ditchoom.http.h3.clientUniIds
 import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.inCallersSteps
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.serverUniIds
@@ -141,7 +142,7 @@ class Http3BrokenFramesAndConnectTests {
                             }
                         },
                 )
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
+            Http3ServerConnection(this, QuicLink(connection, config), config.inCallersSteps(), 0.bytes, onRequest = {
                 ran = true
                 respond(h3Head(Status.Ok))
             }).serve()

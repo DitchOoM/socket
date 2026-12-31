@@ -3621,19 +3621,22 @@ jobs:
           # Two jobs: :io's and :sans-io's checks each run about as long as the other's, side by side on one 4-core runner. In run 51843608963
           # both attempts met the step's 45 minutes in the last check (37 minutes on a faster runner for the same commit).
           # :io in two halves: its checks take 26 minutes of one runner and 51 of another that is half as fast (runs 52115501162 and 52134667993:
-          # every check about twice as long, the last ones cut by the step's 45 minutes). The build deals out the classes (lincheckPart).
+          # every check about twice as long, the last ones cut by the step's 45 minutes). The build deals out the classes by the seconds in gradle/lincheck-seconds.txt (lincheckPart).
           - name: "modules-io-1"
             tasks: ":io:lincheckTest -PlincheckPart=1/2"
           - name: "modules-io-2"
-            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest -PlincheckPart=2/2"
+            tasks: ":io:lincheckTest -PlincheckPart=2/2"
           - name: "modules-sans-io"
             tasks: ":outcome:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :network-monitor:lincheckTest :transport-network:lincheckTest :file:lincheckTest"
           - name: "modules-http"
-            tasks: ":http:lincheckTest"
+            tasks: ":http:lincheckTest :testkit:lincheckTest :io-loop:lincheckTest :udp:lincheckTest"
           # On its own: 21 checks, 863 s of them on a Mac beside :http's 14 (660 s), and the longest single check of the two is 297 s. On one 4-core
           # runner, after the compile of :quic-quiche's tests, the two together do not fit the step's 45 minutes with room to spare.
-          - name: "modules-http3"
-            tasks: ":http3:lincheckTest"
+          # In two halves: 33 minutes of one runner, more than the step's 45 of the next (runs 53020703274 and 53033096993).
+          - name: "modules-http3-1"
+            tasks: ":http3:lincheckTest -PlincheckPart=1/2"
+          - name: "modules-http3-2"
+            tasks: ":http3:lincheckTest -PlincheckPart=2/2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

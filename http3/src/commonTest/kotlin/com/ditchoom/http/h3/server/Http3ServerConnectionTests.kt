@@ -67,6 +67,7 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -82,6 +83,7 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -331,7 +333,10 @@ class Http3ServerConnectionTests {
         waits: Http3ServerOptions = Http3ServerOptions.Default,
         onRequest: suspend Http3ServerExchange.() -> Responded,
     ): Http3ServerConnection =
-        Http3ServerConnection(scope, QuicLink(connection, config), config, qpackCapacity.bytes, onRequest, waits = waits)
+        config
+            // The handlers in the test's own steps, as everything else of it.
+            .withWorkers(scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+            .let { Http3ServerConnection(scope, QuicLink(connection, it), it, qpackCapacity.bytes, onRequest, waits = waits) }
 
     private suspend fun FakeQuicConnection.awaitCloseCode(): Long = withTimeout(5.seconds) { closeErrorCode.await() }
 

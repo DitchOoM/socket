@@ -22,6 +22,7 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.server.HttpListener
 import com.ditchoom.io.readEach
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
@@ -33,14 +34,19 @@ import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.transport
+import com.ditchoom.testkit.testConfig
+import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -63,40 +69,51 @@ class Http2ServerStopAcceptingTest {
     /** A server whose one request takes [takes], which has begun, and what its client gets of it. */
     private class Begun(
         val owner: ConnectionScope,
-        val server: Http2Server,
+        val server: HttpListener<Http2ServerExchange>,
         val answer: Deferred<Outcome<String, Failure>>,
+        val serving: Job,
     )
 
     private val ok = ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)
 
-    private suspend fun TestScope.begun(takes: Duration): Begun {
+    private suspend fun TestScope.begun(
+        takes: Duration,
+        group: (ConnectionArrival) -> ConnectionScope = { it.owner },
+    ): Begun {
         val net = FakeNetwork(this)
         val config = net.config(TransportConfig.Default.leaked())
         val thread = StandardTestDispatcher(testScheduler)
         val owner = ConnectionScope(backgroundScope, config)
         val started = CompletableDeferred<Unit>()
-        val bound = CompletableDeferred<Http2Server>()
+        val bound = CompletableDeferred<HttpListener<Http2ServerExchange>>()
+        val serving = CompletableDeferred<Job>()
         net.host("server.test") {
-            launch {
-                val listener = net.bindTcp(owner, BindTo.anyAddress(Port(80)), ServerTls.Plaintext).fold({ it }, { fail("not bound: $it") })
-                val server =
-                    ServedServer(
-                        listener,
-                        config,
-                        Http2ServerOptions.Default.withDispatcher(thread).withWorkers(thread),
-                        {
-                            started.complete(Unit)
-                            delay(takes)
-                            respond(ok, "done".toReadBuffer(factory = BufferFactory.managed()))
-                        },
-                        OnThrow.Cut,
-                        owner.group(config),
-                        serving = backgroundScope,
-                    )
-                server.placed(owner, owner.admit(server) ?: fail("the owner had ended"))
-                server.start()
-                bound.complete(server)
-            }
+            serving.complete(
+                launch {
+                    val listener =
+                        net
+                            .bindTcp(
+                                owner,
+                                BindTo.anyAddress(Port(80)),
+                                ServerTls.Plaintext,
+                            ).fold({ it }, { fail("not bound: $it") })
+                    val server =
+                        ServedServer(
+                            listener,
+                            config,
+                            Http2ServerOptions.Default.withDispatcher(thread),
+                            OnThrow.Cut,
+                            owner.group(config),
+                        )
+                    server.placed(owner, owner.admit(server) ?: fail("the owner had ended"))
+                    bound.complete(server)
+                    server.serve(group) {
+                        started.complete(Unit)
+                        delay(takes)
+                        respond(ok, "done".toReadBuffer(factory = BufferFactory.managed()))
+                    }
+                },
+            )
         }
         val server = bound.await()
         val client =
@@ -127,7 +144,7 @@ class Http2ServerStopAcceptingTest {
                 )
             }
         started.await()
-        return Begun(owner, server, answer)
+        return Begun(owner, server, answer, serving.await())
     }
 
     @Test
@@ -137,6 +154,40 @@ class Http2ServerStopAcceptingTest {
             run.server.stopAccepting()
             assertEquals("done", run.answer.await().fold({ it }, { "cut: $it" }))
             assertEquals(5.minutes.inWholeMilliseconds, currentTime, "answered when it was ready")
+        }
+
+    @Test
+    fun aCancelledServeStopsTheServerAndTheRequestInFlightIsAnswered() =
+        runTest {
+            val run = begun(takes = 5.minutes)
+            run.serving.cancelAndJoin()
+            assertEquals(0L, currentTime, "whoever cancelled it does not wait")
+            assertEquals("done", run.answer.await().fold({ it }, { "cut: $it" }))
+        }
+
+    @Test
+    fun aDrainEndsTheServersOwnConnectionsAndNotAnotherOwners() =
+        runTest {
+            val others = ConnectionScope(backgroundScope, testConfig())
+            val own = begun(takes = 1.minutes)
+            own.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)).let { }
+            assertTrue(own.answer.await().fold({ false }, { true }), "its request was cut at the limit")
+            assertEquals(7_000L, currentTime)
+            val other = begun(takes = 1.minutes, group = { others })
+            assertEquals(ShutdownReport.Clean, other.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
+            assertEquals("done", other.answer.await().fold({ it }, { "cut: $it" }))
+        }
+
+    @Test
+    fun aConnectionOfAnotherOwnerIsToldGoodbyeWhenTheServerStops() =
+        runTest {
+            val others = ConnectionScope(backgroundScope, testConfig())
+            val run = begun(takes = 1.minutes, group = { others })
+            run.server.stopAccepting()
+            assertEquals("done", run.answer.await().fold({ it }, { "cut: $it" }))
+            // The goodbye is what ends it: with its last request answered, nothing is left to wait for.
+            run.serving.join()
+            assertEquals(1.minutes.inWholeMilliseconds, currentTime)
         }
 
     @Test

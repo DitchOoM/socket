@@ -79,7 +79,7 @@ response.close() // the response's reader holds buffers until you close it
 
 ## Server
 
-`bindHttp3` binds a QUIC server and routes each request to your `onRequest` handler, which
+`bindHttp3` binds a QUIC server, and its `serve { }` runs your handler for each request, on the config's workers. The handler
 receives an `Http3ServerExchange` (the shared `ServerExchange` every HTTP version's server hands out, plus this request's `scheme`; the host it is for is `request.authority`) and
 returns the `Responded` its answer gave. Only `respond` and `reset` create one, so a handler that answers nothing does not compile, and there is no implicit `500`:
 
@@ -98,11 +98,8 @@ val contentTypeTextPlain = FieldList(BufferFactory.managed()).apply { add(FieldN
 val ok = ResponseHead(Status.Ok, HttpVersion.Http3, contentTypeTextPlain)
 val notFound = ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)
 
-bindHttp3(
-    Quiche,
-    at = BindTo.Ephemeral, // ephemeral; read it back from `port`
-    tls = QuicTlsConfig.of(identity),
-    onRequest = {
+bindHttp3(Quiche, BindTo.Ephemeral, QuicTlsConfig.of(identity)) { // any free port; read it back from `port`
+    serve { // until this block is cancelled
         when (request.head.target.text) {
             "/hello" -> {
                 // `respond` writes the body but doesn't take ownership: free it in `finally`.
@@ -118,16 +115,30 @@ bindHttp3(
             }
             else -> respond(notFound)
         }
-    },
-) {
-    // `this` is the Http3Server; serve until this block is cancelled.
-    awaitCancellation()
+    }
 }
 ```
 
+### 0-RTT: which requests run early
+
+A server takes no 0-RTT unless its bind says which early requests run at once. They can be a replay of a captured first flight, so
+`EarlyRequests.SafeMethods` lets GET, HEAD and OPTIONS run, and every other request waits for the handshake and then runs as usual:
+
+```kotlin given="identity: TlsIdentity"
+import com.ditchoom.http.Status
+import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.server.EarlyRequests
+
+bindHttp3(Quiche, BindTo.Ephemeral, QuicTlsConfig.of(identity), EarlyRequests.SafeMethods) {
+    serve { respond(Status.NoContent) }
+}
+```
+
+`EarlyRequests.of { head -> … }` answers `EarlyAnswer.RunNow` or `EarlyAnswer.Wait` for each request instead.
+
 ### Going away: GOAWAY twice, requests finish
 
-A server that is ending says so the way RFC 9114 §5.2 asks. `Http3Server.stopAccepting()` (or the end of its owner, graceful) sends
+A server that is ending says so the way RFC 9114 §5.2 asks. `stopAccepting()` of the `Http3Listener` (or the end of its owner, graceful) sends
 each connection a GOAWAY that names the largest possible stream id, which refuses nothing; one round trip later, read on the config's
 clock, a second GOAWAY that names the first request the server did not see. A request at or past that id is refused with
 `H3_REQUEST_REJECTED`, unprocessed, so the client can send it again elsewhere; the requests below it run to

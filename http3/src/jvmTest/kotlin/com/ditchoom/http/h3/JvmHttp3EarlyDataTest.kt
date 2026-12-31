@@ -22,8 +22,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
-import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.http.server.EarlyAnswer
+import com.ditchoom.http.server.EarlyRequests
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.ReceiveStep
@@ -98,7 +99,7 @@ class JvmHttp3EarlyDataTest {
 
     @Test
     fun anEarlyGetIsAnsweredBeforeTheHandshakeCompletes() =
-        earlyDataTest(Http3ReplaySafety.SafeMethods) { port, ticket, channel, handled ->
+        earlyDataTest(EarlyRequests.SafeMethods) { port, ticket, channel, handled ->
             val status =
                 earlyRequests(port, ticket, listOf(Request("GET", "/index"))) { streams ->
                     val status = readStatus(streams.single())
@@ -116,7 +117,7 @@ class JvmHttp3EarlyDataTest {
 
     @Test
     fun anEarlyPostIsHeldUntilTheHandshakeIsConfirmedThenAnswered() =
-        earlyDataTest(Http3ReplaySafety.SafeMethods) { port, ticket, channel, handled ->
+        earlyDataTest(EarlyRequests.SafeMethods) { port, ticket, channel, handled ->
             val statuses =
                 earlyRequests(port, ticket, listOf(Request("POST", "/submit"), Request("GET", "/index"))) { streams ->
                     // The GET, written after the POST, is answered early: the server is serving early requests.
@@ -131,11 +132,14 @@ class JvmHttp3EarlyDataTest {
         }
 
     @Test
-    fun replaySafetyOverridesTheMethodInBothDirections() =
+    fun aRuleOfTheAppsOwnOverridesTheMethodInBothDirections() =
         earlyDataTest(
-            Http3ReplaySafety { request ->
-                request.target.text != "/logout" &&
-                    (Http3ReplaySafety.SafeMethods.isReplaySafe(request) || request.fields.text("idempotency-key") != null)
+            EarlyRequests.of { head ->
+                when {
+                    head.target.text == "/logout" -> EarlyAnswer.Wait
+                    head.fields.text("idempotency-key") != null -> EarlyAnswer.RunNow
+                    else -> EarlyRequests.SafeMethods.answer(head)
+                }
             },
         ) { port, ticket, channel, handled ->
             val logout =
@@ -163,7 +167,7 @@ class JvmHttp3EarlyDataTest {
     )
 
     private fun earlyDataTest(
-        replaySafety: Http3ReplaySafety,
+        early: EarlyRequests,
         body: suspend (Int, QuicSessionTicket, HandshakeDropChannel, Channel<Handled>) -> Unit,
     ) = recordedBlocking {
         withTimeout(60.seconds) {
@@ -196,7 +200,7 @@ class JvmHttp3EarlyDataTest {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.serveHttp3(options = Http3ServerOptions.Default.withReplaySafety(replaySafety)) {
+                                connection.serveHttp3(early) {
                                     handled.send(
                                         Handled(request.head.method.token, request.head.target.text, beforeConfirmation = channel.dropping),
                                     )

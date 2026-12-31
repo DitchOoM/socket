@@ -18,15 +18,15 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.http.h2.server.Http2Security
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -55,10 +55,10 @@ class NothingWaitsForDefaultHttp2Test {
                     connectionScope {
                         val server =
                             bindHttp2(
-                                Http2Security.Cleartext,
                                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                                Http2ServerOptions.Default.withWorkers(Dispatchers.IO),
-                            ) {
+                                ServerTls.Plaintext,
+                                config = TransportConfig.Default.withWorkers(Dispatchers.IO),
+                            ).servedBy {
                                 respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) { write { writeText("here") }.let { } }
                             }.value()
                         val transport =

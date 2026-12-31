@@ -167,7 +167,7 @@ class HeldContentVirtualTest {
         val server = accepted.await().public()
         served = server
         val client = pair.client.connection.public()
-        val serving = launch { server.serveHttp3 { answer() } }
+        val serving = launch { server.serveHttp3(InThePairsSteps) { answer() } }
         val ready = CompletableDeferred<Http3Connection>()
         val using =
             launch {

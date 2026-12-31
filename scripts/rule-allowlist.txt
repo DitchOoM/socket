@@ -63,9 +63,7 @@ http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Interception.kt|Z:n
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/Http3Settings.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|N|1|(b) resetQuietly then notEstablished: a reset and a local state change, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/client/WebTransportClient.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|N|2|(a)/(b) stopAccepting waits for the goodbye, which ControlOut settles when the role ends before the control stream opens (Http3GoodbyeBeforeControlVirtualTest); the second GOAWAY waits one smoothed RTT on the config clock; the lock is held only for short list edits
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:lock|2|burn-down: predates the rule, not a measured performance exception
-http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+src/commonMain/kotlin/com/ditchoom/transport/scope/ServingApart.kt|N|1|(a)/(b) stopAccepting waits for the goodbye, which ControlOut settles when the role ends before the control stream opens (Http3GoodbyeBeforeControlVirtualTest); the second GOAWAY waits one smoothed RTT on the config clock; the lock is held only for short list edits
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|N|1|(b) resetQuietly cuts one request stream: a reset, no peer wait
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:lock|3|burn-down: predates the rule, not a measured performance exception
 http3/src/commonMain/kotlin/com/ditchoom/http/h3/server/Http3ServerConnection.kt|Z:nullable|5|burn-down: predates the rule, not a measured performance exception
@@ -595,7 +593,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameHandler.kt|Z:message-exceptio
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameHandler.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameReceive.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|N|1|(b) closing a refused accepted socket or the listener: local closes, no peer wait
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOpen.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|N|1|(b) a finishing throw closes in the background (nobody awaits it): over completes when the link final close runs (ended), which the connection write policy bounds and the owner immediate end forces with abort()
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception

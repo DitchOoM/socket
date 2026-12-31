@@ -18,6 +18,7 @@ import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.testshared.longestRowOfReads
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -32,7 +33,11 @@ class ContentTurnTests {
     fun aReaderOfContentThatIsHereGivesItsThreadUp() =
         recordedTest {
             val total = 1000
-            val config = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+            val config =
+                TransportConfig.Default
+                    .leaked()
+                    .withClocks(testScheduler.virtualClocks())
+                    .withWorkers(StandardTestDispatcher(testScheduler))
             val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
             val peer = TimedPeer(testScheduler, listOf(Duration.ZERO to H3Wire.data("x".repeat(total))))
             val message =

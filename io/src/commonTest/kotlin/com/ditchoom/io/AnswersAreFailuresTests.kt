@@ -10,6 +10,7 @@ import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.UserAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -47,9 +48,14 @@ class AnswersAreFailuresTests {
                 Triple(DatagramSend.Dropped.Unreachable, FailureKind.noConnection, "Failure/Io/DatagramSend/Dropped(Unreachable)"),
                 Triple(DatagramSend.Dropped.Closed, FailureKind.stopped, "Failure/Io/DatagramSend/Dropped(Closed)"),
                 Triple(
-                    DatagramSend.Failed(DatagramSendError.NotPermitted(13)),
-                    FailureKind.declined,
-                    "Failure/Io/DatagramSend/Failed(send not permitted (errno=13))",
+                    DatagramSend.Failed(DatagramSendError.NotPermitted(1)),
+                    FailureKind.needsUser(UserAction.ChangeSystemPolicy),
+                    "Failure/Io/DatagramSend/Failed(send not permitted (errno=1))",
+                ),
+                Triple(
+                    DatagramSend.Failed(DatagramSendError.BroadcastRefused),
+                    FailureKind.wrongCall,
+                    "Failure/Io/DatagramSend/Failed(broadcast destination, and the socket did not ask for broadcast)",
                 ),
                 Triple(
                     DatagramSend.Failed(DatagramSendError.SourceAddressUnavailable("192.0.2.1", SourceAddressRejection.WrongFamily)),

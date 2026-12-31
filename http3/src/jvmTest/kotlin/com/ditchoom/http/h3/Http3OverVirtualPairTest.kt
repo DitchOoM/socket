@@ -81,7 +81,7 @@ class Http3OverVirtualPairTest {
         val client = pair.client.connection.public()
         val serving =
             launch {
-                server.serveHttp3 {
+                server.serveHttp3(InThePairsSteps) {
                     assertEquals("GET", request.head.method.token)
                     assertEquals("/hello", request.head.target.text)
                     val body = BufferFactory.deterministic().allocate(5.bytes)

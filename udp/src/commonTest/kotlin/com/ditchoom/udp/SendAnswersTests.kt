@@ -22,6 +22,7 @@ class SendAnswersTests {
         val faults =
             listOf(
                 DatagramSendError.NotPermitted(1),
+                DatagramSendError.BroadcastRefused,
                 DatagramSendError.SourceAddressUnavailable("192.0.2.1", SourceAddressRejection.WrongFamily),
                 DatagramSendError.OsError(22),
                 DatagramSendError.PlatformError(2, 7),

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -25,6 +26,10 @@ import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testshared.pathOf
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.tls.CertificateCheck
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.test.Test
 
@@ -49,10 +54,13 @@ class Http3EveryRunComesBackTest {
         client: Reader,
     ) {
         val listening =
-            bindHttp3(Quiche, tls, quicOptions = insecure.forServer()) {
+            bindHttp3(Quiche, BindTo.Ephemeral, tls, quicOptions = insecure.forServer()).fold({ it }, { error("$it") })
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            listening.serve {
                 server.read(request.body)
                 respond(h3Head(Status.Ok), body())
-            }.fold({ it }, { error("$it") })
+            }
+        }
         repeat(CONNECTIONS) {
             val connection = connectHttp3(Quiche, Origin.Https("localhost", listening.port.number), insecure).fold({ it }, { error("$it") })
             repeat(3) {

@@ -2,7 +2,6 @@
 # ClosedInterfacesCheck: every other public non-sealed interface there carries @SubclassOptInRequired or an @Internal marker.
 QuicStreamReceiver an app implements it: the callback it registers with QuicReceiveStream.receive; a member added later has a default body
 QuicSessionCache an app implements it: its own ticket store for QuicSessionStore.Supplied; a member added later has a default body
-SizedEncoder an app implements it: an Encoder that states its encoded length for QUIC sends; a member added later has a default body
 # :sans-io, :io, :http, :http-core, :udp
 Clock an app implements it: the time source it hands a session or client (a held clock in its own tests); a member added later has a default body
 Transport an app implements it: a link a session runs over (its own socket, a fake in its tests); LinkMemory is its parent
@@ -25,6 +24,7 @@ LinkMemory protocol author: a Transport is a LinkMemory, so it stays open as lon
 Described protocol author: a protocol's own exceptions and failures put their typed parts into a fact line
 HoldsBytes protocol author: a layer's fact that holds a copy of received bytes for the recorder's budget
 Unfinished protocol author: each protocol has its own type in its own module (MQTT's owner implements it)
+AnyPeerDatagramChannel protocol author: a datagram transport beside UDP and QUIC may be one; its receive side is still the library's own seam, so it is named, not completed, outside
 DatagramClaim protocol author: every protocol ships its own claim beside its link (STUN, TURN, WebRTC), by design
 StreamCode protocol author: each carrier brings its own code space (QUIC, WebTransport, HTTP/2, SCTP)
 ResponseEvents protocol author: a protocol that takes over the connection after an HTTP response (WebSocket upgrade) implements it

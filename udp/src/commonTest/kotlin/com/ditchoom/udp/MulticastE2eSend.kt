@@ -42,6 +42,7 @@ internal suspend fun MulticastDatagramChannel.sendForMulticastE2e(
         is DatagramSend.Failed ->
             when (val error = answer.error) {
                 is DatagramSendError.NotPermitted,
+                is DatagramSendError.BroadcastRefused,
                 is DatagramSendError.OsError,
                 is DatagramSendError.PlatformError,
                 is DatagramSendError.Transport,

@@ -74,6 +74,7 @@ kotlin {
             kotlin.srcDir("src/commonJvmMain/kotlin")
             dependencies { compileOnly("com.squareup.okhttp3:okhttp:$okhttpVersion") }
         }
+        jvmTest { kotlin.srcDir("../test-shared/http-serving/kotlin") }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation("com.squareup.okhttp3:okhttp:$okhttpVersion")

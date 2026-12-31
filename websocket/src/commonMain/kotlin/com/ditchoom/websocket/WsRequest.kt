@@ -159,8 +159,6 @@ public class WsRequest private constructor(
     public val probeWithin: Duration,
     /** Extra request fields, in order (authorization, origin, cookies). */
     public val fields: List<Pair<FieldName, String>>,
-    /** Whether a browser dials `ws` or `wss`: no transport beneath it says. Ignored where a transport carries the upgrade. */
-    public val scheme: WsScheme,
     /** How this client treats the server: the rules it lets pass (none by default: strict). The slot every protocol's settings hold. */
     public val peer: PeerPolicy<WsViolation>,
 ) {
@@ -176,7 +174,6 @@ public class WsRequest private constructor(
             5.seconds,
             10.seconds,
             emptyList(),
-            WsScheme.Plain,
             PeerPolicy.strict(),
         )
 
@@ -193,7 +190,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields,
-            scheme,
             peer,
         )
 
@@ -209,7 +205,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields,
-            scheme,
             peer,
         )
 
@@ -225,7 +220,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields,
-            scheme,
             peer,
         )
 
@@ -241,7 +235,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields,
-            scheme,
             peer,
         )
 
@@ -258,7 +251,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields,
-            scheme,
             peer,
         )
 
@@ -275,7 +267,6 @@ public class WsRequest private constructor(
             positive(within),
             probeWithin,
             fields,
-            scheme,
             peer,
         )
 
@@ -292,7 +283,6 @@ public class WsRequest private constructor(
             closeWithin,
             positive(within),
             fields,
-            scheme,
             peer,
         )
 
@@ -315,23 +305,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields,
-            scheme,
-            peer,
-        )
-
-    public fun withScheme(scheme: WsScheme): WsRequest =
-        WsRequest(
-            host,
-            path,
-            subprotocols,
-            compression,
-            kind,
-            boundary,
-            handshakeWithin,
-            closeWithin,
-            probeWithin,
-            fields,
-            scheme,
             peer,
         )
 
@@ -351,7 +324,6 @@ public class WsRequest private constructor(
             closeWithin,
             probeWithin,
             fields + (name to value),
-            scheme,
             peer,
         )
 
@@ -365,7 +337,7 @@ public class WsRequest private constructor(
     }
 }
 
-/** The URL scheme a browser dials. A closed set. */
+/** The URL scheme a page's own `WebSocket` dials, which no transport beneath it says: every dial from a page names one. */
 public sealed interface WsScheme {
     /** `ws`: no TLS. */
     public data object Plain : WsScheme {

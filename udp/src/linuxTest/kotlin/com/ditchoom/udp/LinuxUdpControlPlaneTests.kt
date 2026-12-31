@@ -369,7 +369,7 @@ class LinuxUdpControlPlaneTests {
                             ),
                     )
                 }
-            assertIs<DatagramSendError.NotPermitted>(thrown)
+            assertIs<DatagramSendError.BroadcastRefused>(thrown)
         }
 
     /**

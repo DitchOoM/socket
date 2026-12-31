@@ -51,7 +51,7 @@ internal object TraceAddressRedaction {
             is TraceEvent.Unrecognized -> literalsIn(event.fields)
             is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
             is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
-            is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.QlogUnavailable,
+            is TraceEvent.QlogRefused, is TraceEvent.QlogUnavailable,
             is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
             // An operation's stage, a hand-off, the send gate, a wake and the driver's actions name no address; a call names its path by number.
             is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
@@ -130,7 +130,7 @@ internal object TraceAddressRedaction {
                 is TraceEvent.Unrecognized -> TraceEvent.parse("v1 ${event.at.inWholeNanoseconds} ${event.kind} redacted")
                 is TraceEvent.StreamLoss, is TraceEvent.State, is TraceEvent.Migration, is TraceEvent.Silence,
                 is TraceEvent.Stats, is TraceEvent.Net, is TraceEvent.NetGap, is TraceEvent.NetCapability,
-                is TraceEvent.Liveness, is TraceEvent.QlogRefused, is TraceEvent.QlogUnavailable,
+                is TraceEvent.QlogRefused, is TraceEvent.QlogUnavailable,
                 is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
                 is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
                 is TraceEvent.StreamWrite, is TraceEvent.CloseAsked, is TraceEvent.Pass, is TraceEvent.IdIssued,

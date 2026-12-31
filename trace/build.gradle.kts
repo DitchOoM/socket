@@ -11,7 +11,7 @@ plugins {
 }
 
 layer(LayerGroup.Contracts) {
-    // TraceEvent variants carry the root contract connectivity types (NetworkId, NetworkAvailability, Liveness) in their public surface; api
+    // TraceEvent variants carry the root contract connectivity types (NetworkId, NetworkAvailability) in their public surface; api
     mayUse(":")
 }
 
@@ -22,7 +22,7 @@ layer(LayerGroup.Contracts) {
 // this module with `api`.
 //
 // Depends only on root `:socket` for the connectivity vocabulary the trace carries (NetworkState /
-// NetworkId / Liveness). No QUIC dependency.
+// NetworkId). No QUIC dependency.
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
 // `-PlinuxTargets=false` (see the root build.gradle.kts).
@@ -90,7 +90,7 @@ kotlin {
         all { languageSettings.optIn("com.ditchoom.trace.InternalTraceApi") }
         commonMain.dependencies {
             // api: TraceEvent's replayable variants carry root's connectivity types (NetworkId /
-            // NetworkAvailability / Liveness) in their public surface, so consumers need them
+            // NetworkAvailability) in their public surface, so consumers need them
             // transitively. No QUIC dependency — that is the whole point of the split.
             api(project(":"))
         }

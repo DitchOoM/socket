@@ -40,7 +40,8 @@ import com.ditchoom.outcome.Value
  *   five errno *names* on Node; on JVM/Android `NoRouteToHostException` plus those five errnos'
  *   `strerror` text, which is all the JDK leaves of them.
  * - [PortUnreachable] — `ECONNREFUSED` everywhere; `PortUnreachableException` on JVM/Android.
- * - [NotPermitted] — `EACCES`; `"Permission denied"` on JVM/Android.
+ * - [BroadcastRefused] — `EACCES`; `"Permission denied"` on JVM/Android. [NotPermitted] — `EPERM`; `"Operation not permitted"` on JVM/Android.
+ *   Every backend decides between them through [permissionRefusalOf].
  * - [SourceAddressUnavailable] — the backends that read `DatagramSendOptions.source`: **Linux**
  *   and **Apple POSIX**, and in `:quic` the JVM server's one-socket-per-address
  *   composite ([SourceAddressRejection.NotBound]). Some reasons are decided before any syscall (a source
@@ -105,9 +106,14 @@ sealed interface DatagramSendError {
     data object PortUnreachable : DatagramSendError
 
     /**
-     * Refused by policy — a broadcast destination without `SO_BROADCAST` (`EACCES`), or a packet filter
-     * that dropped the datagram on its way out (`EPERM`). [errno] is
-     * 0 on the backends that do not expose one; see [Unreachable].
+     * The destination is a broadcast address and the socket did not ask for `SO_BROADCAST` (`EACCES`). The call is wrong, not the system's
+     * policy: ask the socket for broadcast, or send to a unicast address.
+     */
+    data object BroadcastRefused : Fault
+
+    /**
+     * Refused by policy for any other reason: a packet filter that dropped the datagram on its way out, or the platform's own rule (`EPERM`).
+     * Someone has to change the system's policy. [errno] is 0 on the backends that do not expose one; see [Unreachable].
      */
     @Value
     class NotPermitted(
@@ -176,6 +182,7 @@ sealed interface DatagramSendError {
             is TooLarge -> "payload of ${attempted.inWholeBytes} bytes exceeds the ${limit.inWholeBytes} byte send limit"
             is Unreachable -> "destination unreachable${errnoSuffix(errno)}"
             is PortUnreachable -> "peer answered ICMP port unreachable"
+            is BroadcastRefused -> "broadcast destination, and the socket did not ask for broadcast"
             is NotPermitted -> "send not permitted${errnoSuffix(errno)}"
             is SourceAddressUnavailable -> "cannot send from '$requestedHost': ${reason.describe()}"
             is WouldBlock -> "socket could not accept the datagram before the send deadline"
@@ -298,5 +305,16 @@ sealed interface SourceAddressRejection {
  */
 @InternalIoApi
 const val ERRNO_NOT_SURFACED = 0
+
+/**
+ * The one table by which every backend answers a send the system refused for permission, so that a platform cannot answer another way:
+ * [accessDenied] (`EACCES`, `"Permission denied"`) is a broadcast destination on a socket that did not ask for `SO_BROADCAST`, which is
+ * [DatagramSendError.BroadcastRefused]; the rest (`EPERM`, `"Operation not permitted"`) is [DatagramSendError.NotPermitted] with [errno].
+ */
+@InternalIoApi
+fun permissionRefusalOf(
+    accessDenied: Boolean,
+    errno: Int,
+): DatagramSendError.Fault = if (accessDenied) DatagramSendError.BroadcastRefused else DatagramSendError.NotPermitted(errno)
 
 private fun errnoSuffix(errno: Int): String = if (errno == ERRNO_NOT_SURFACED) "" else " (errno=$errno)"

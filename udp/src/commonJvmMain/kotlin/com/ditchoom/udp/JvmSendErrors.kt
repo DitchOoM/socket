@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
+import com.ditchoom.io.datagram.permissionRefusalOf
 import java.io.IOException
 import java.net.NoRouteToHostException
 import java.net.PortUnreachableException
@@ -143,12 +144,12 @@ private fun byStrerrorPhrase(
         // (Net.c:146-150 files EACCES with the bind errors), a plain SocketException on Android's
         // (libcore Net.c:823-853 has no EACCES case), a bare IOException on write0 — one member for
         // all three.
-        message.contains("Permission denied") -> DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED)
+        message.contains("Permission denied") -> permissionRefusalOf(accessDenied = true, errno = ERRNO_NOT_SURFACED)
         // EPERM: a packet filter dropped the datagram on its way out — an owner-matching firewall rule,
         // or Android's local-network protection for an app without ACCESS_LOCAL_NETWORK.
         // Matched by text because NIO carries no errno: on Android the channel's IOException has no
         // ErrnoException cause (only the java.net.DatagramSocket path does).
-        message.contains("Operation not permitted") -> DatagramSendError.NotPermitted(ERRNO_NOT_SURFACED)
+        message.contains("Operation not permitted") -> permissionRefusalOf(accessDenied = false, errno = ERRNO_NOT_SURFACED)
         else -> DatagramSendError.Transport(e)
     }
 }

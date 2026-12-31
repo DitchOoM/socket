@@ -27,8 +27,8 @@ import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
@@ -36,6 +36,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.TransferTotal
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsServerConfig
@@ -113,12 +114,13 @@ class GivenUpWritesOverSocketsTest {
             val all = CompletableDeferred<Unit>()
             val security =
                 when (wire) {
-                    Wire.Plain -> Http2Security.Cleartext
-                    Wire.Tls -> Http2Security.Tls(TlsServerConfig.of(TunnelOverTlsTests.identity()))
+                    Wire.Plain -> ServerTls.Plaintext
+                    Wire.Tls -> TlsServerConfig.of(TunnelOverTlsTests.identity())
                 }
             val server =
                 owner
-                    .bindHttp2(security, BindTo.at(LOOPBACK, LocalPort.Ephemeral)) {
+                    .bindHttp2(BindTo.at(LOOPBACK, LocalPort.Ephemeral), security)
+                    .servedBy {
                         respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) {
                             writesUntilOneGivesUp(this)
                             if (gaveUp.incrementAndGet() == STREAMS) all.complete(Unit)

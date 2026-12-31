@@ -59,6 +59,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -162,7 +163,11 @@ class WebTransportFinishVirtualTest {
         serverOptions = { it.forHttp3Server(WebTransportTransport.On) },
     ) { pair ->
         val here = currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher
-        val config = TransportConfig.Default.withClocks(pair.clocks()).withEndWork(here)
+        val config =
+            TransportConfig.Default
+                .withClocks(pair.clocks())
+                .withWorkers(Dispatchers.Unconfined)
+                .withEndWork(here)
         val accepted = async { pair.accept() }
         pair.runUntil(within = 60.seconds) { accepted.isCompleted }
         val server = accepted.await().public()

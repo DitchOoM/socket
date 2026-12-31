@@ -17,10 +17,10 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2ServerSettings
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.Reader
@@ -51,11 +51,12 @@ class EveryRunOfATunnelComesBackTest {
 
     private suspend fun ConnectionScope.http2(onRequest: suspend Http2ServerExchange.() -> Responded): Port =
         bindHttp2(
-            Http2Security.Cleartext,
             loopback,
+            ServerTls.Plaintext,
             Http2ServerOptions.Default.withSettings(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On)),
-            onRequest = onRequest,
-        ).fold({ it.port }, { error("$it") })
+        ).servedBy(onRequest).fold({
+            it.port
+        }, { error("$it") })
 
     private fun upgrade(port: Port) =
         TunnelRequest.Upgrade(Authority("127.0.0.1:${port.number}"), RequestTarget("/chat"), ProtocolName.WebSocket, Scheme.Http)

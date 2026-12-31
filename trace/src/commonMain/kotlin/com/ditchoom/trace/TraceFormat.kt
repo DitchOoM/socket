@@ -21,7 +21,6 @@ import com.ditchoom.trace.osnet.decodeOsNetworkFacts
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
-import com.ditchoom.transport.Liveness as TransportLiveness
 
 // The v1 trace line codec — one line per TraceEvent, versioned, single-line, space-delimited.
 // The full grammar is documented on `QuicTraceRecorder`; [TraceEvent.parse] is the public decode
@@ -158,10 +157,6 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(encodeMechanism(event.capability.mechanism))
                 append(' ')
                 append(encodeResolution(event.capability.resolution))
-            }
-            is TraceEvent.Liveness -> {
-                append("LIVENESS ")
-                append(event.result.name)
             }
             is TraceEvent.QlogUnavailable -> {
                 append("QLOG_UNAVAILABLE ")
@@ -407,7 +402,6 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             val (mechanism, resolution) = fields.split(' ', limit = 2)
             TraceEvent.NetCapability(at, TracedCapability(decodeMechanism(mechanism), decodeResolution(resolution)))
         }
-        "LIVENESS" -> TraceEvent.Liveness(at, TransportLiveness.Result.valueOf(fields))
         "QLOG_REFUSED" -> ofFile(at, eventName, fields, TraceEvent::QlogRefused)
         "QLOG_UNAVAILABLE" -> ofFile(at, eventName, fields, TraceEvent::QlogUnavailable)
         "TRAFFIC_SECRETS_REFUSED" -> ofFile(at, eventName, fields, TraceEvent::TrafficSecretsRefused)

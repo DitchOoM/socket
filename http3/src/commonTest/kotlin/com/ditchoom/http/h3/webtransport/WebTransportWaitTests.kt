@@ -44,13 +44,18 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
-private fun TestScope.timedConfig(): TransportConfig = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+private fun TestScope.timedConfig(): TransportConfig =
+    TransportConfig.Default
+        .leaked()
+        .withClocks(testScheduler.virtualClocks())
+        .withWorkers(StandardTestDispatcher(testScheduler))
 
 /** The answer to a session's CONNECT: [WebTransportRequest.answerWait], as [answerWait] sets it. */
 internal class WebTransportConnectWait(

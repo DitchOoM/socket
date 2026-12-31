@@ -14,7 +14,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.http.h3.tracedTo
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicClientOptions
@@ -65,7 +65,7 @@ fun main() {
 
     val traceDir = System.getenv("H3SPEC_TRACE_DIR").orEmpty()
     recordedBlocking {
-        bindHttp3(
+        servingHttp3(
             Quiche,
             at = if (requestedPort == 0) BindTo.Ephemeral else BindTo.anyAddress(Port(requestedPort)),
             tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath), pathOf(keyPath))),

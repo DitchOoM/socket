@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.http.h3
 
@@ -128,7 +128,7 @@ class Http3BufferReturnTests {
             )
         val config = TransportConfig.Default.leaked()
         withTimeoutOrNull(500.milliseconds) {
-            serveHttp3(QuicLink(connection, config), config, Http3ServerOptions.Default) {
+            serveHttp3(QuicLink(connection, config), config.inCallersSteps(), Http3ServerOptions.Default) {
                 try {
                     request.body
                         .retainAll(64.MiB)

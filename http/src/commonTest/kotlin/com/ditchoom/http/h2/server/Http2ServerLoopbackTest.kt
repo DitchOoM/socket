@@ -24,6 +24,8 @@ import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Connection
 import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -33,6 +35,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -74,7 +77,7 @@ class Http2ServerLoopbackTest {
 
     private class Rig(
         val owner: ConnectionScope,
-        val server: Http2Server,
+        val server: HttpListener<Http2ServerExchange>,
         val client: Http2Connection,
     )
 
@@ -82,7 +85,8 @@ class Http2ServerLoopbackTest {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default)
         val server =
             owner
-                .bindHttp2(Http2Security.Cleartext, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), onRequest = onRequest)
+                .bindHttp2(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ServerTls.Plaintext)
+                .servedBy(onRequest)
                 .value()
         val transport = TcpConnection.transport(Dial("127.0.0.1", server.port), ClientTls.Plaintext, config = TransportConfig.Default)
         val client = owner.connectHttp2(transport, Origin.Http("127.0.0.1", server.port)).value()

@@ -53,6 +53,7 @@ import com.ditchoom.webtransport.WebTransportStreamCode
 import com.ditchoom.webtransport.end
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
@@ -81,7 +82,13 @@ class WebTransportSessionStreamsTests {
         (sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
 
     private fun TestScope.onVirtualTime() =
-        testSessions(config = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks()))
+        testSessions(
+            config =
+                TransportConfig.Default
+                    .leaked()
+                    .withClocks(testScheduler.virtualClocks())
+                    .withWorkers(StandardTestDispatcher(testScheduler)),
+        )
 
     /** A session that opened one unidirectional stream over [quic]. */
     private suspend fun TestScope.uniOver(quic: QuicSendStream): Pair<OpenSession, SessionSendStream> {

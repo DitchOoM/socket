@@ -25,6 +25,7 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.h3Head
+import com.ditchoom.http.h3.inCallersSteps
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerOptions
@@ -140,7 +141,7 @@ internal fun TestScope.tunnelServer(
         Http3ServerConnection(
             this,
             QuicLink(quic, config),
-            config,
+            config.inCallersSteps(),
             0.bytes,
             { respond(h3Head(Status(200))) },
             waits = Http3ServerOptions.Default.withUdpProxy(use),

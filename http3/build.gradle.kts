@@ -1,5 +1,6 @@
 import com.ditchoom.conventions.LayerGroup
 import com.ditchoom.conventions.UnpackCommonKlibs
+import com.ditchoom.conventions.lincheckPart
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.security.MessageDigest
@@ -147,6 +148,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
             languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
+            // The frame and capsule encoders state their sizes as a QUIC stream writer reads them.
+            languageSettings.optIn("com.ditchoom.sansio.EngineApi")
         }
         // The virtual pair of :quic-quiche's tests takes a standby source, a type for engines. Production sources opt in where they use one.
         matching { it.name.endsWith("Test") }.configureEach { languageSettings.optIn("com.ditchoom.sansio.EngineApi") }
@@ -664,6 +667,7 @@ val lincheckTest by tasks.registering(org.gradle.api.tasks.testing.Test::class) 
     testClassesDirs = files(Callable { jvmTestTask.get().testClassesDirs })
     classpath = files(Callable { jvmTestTask.get().classpath })
     filter { includeTestsMatching("*Lincheck*") }
+    lincheckPart("http3")
 }
 // The allocation gates run in a JVM of their own: C2 removes an object only where it inlines the call it is passed to, and
 // a call site that earlier tests' fakes reached in the same JVM is no longer inlined (HotSpot inlines the profile's

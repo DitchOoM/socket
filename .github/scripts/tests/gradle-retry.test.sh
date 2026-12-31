@@ -339,6 +339,45 @@ EOF
 run "$fixtures/isolate-other" 1
 check "an isolate-value failure with another cause is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
 
+# Verbatim from job 164220091613 (shortened): the jar denied first, then, dependencies refreshed, a module every build here uses.
+cat >"$fixtures/module-missing" <<'EOF'
+* What went wrong:
+Error resolving plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0', artifact: 'org.gradle.toolchains:foojay-resolver:1.0.0']
+> A problem occurred configuring project ':conventions'.
+   > Could not resolve all artifacts for configuration 'classpath'.
+      > Could not find org.jetbrains.kotlin:kotlin-stdlib:2.4.21.
+        Searched in the following locations:
+          - https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.4.21/kotlin-stdlib-2.4.21.pom
+          - https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.21/kotlin-stdlib-2.4.21.pom
+BUILD FAILED in 1s
+EOF
+run "$fixtures/module-missing" 1
+check "a module that is not there on a first attempt is a real failure" 1 1 "$RC" "$N" "$OUT" "non-transient"
+
+in_turn() { # <failure text of attempt 1> <of attempt 2>, then success -> sets OUT/RC/N
+  local tmp; tmp="$(mktemp -d)"
+  cp "$1" "$tmp/1.txt"; cp "$2" "$tmp/2.txt"
+  cat >"$tmp/gradlew" <<EOF
+#!/usr/bin/env bash
+n=\$(cat "$tmp/n" 2>/dev/null || echo 0); n=\$((n + 1)); echo "\$n" >"$tmp/n"
+if [ -f "$tmp/\$n.txt" ]; then cat "$tmp/\$n.txt"; exit 1; fi
+echo "BUILD SUCCESSFUL"
+EOF
+  chmod +x "$tmp/gradlew"
+  OUT="$(cd "$tmp" && RUNNER_TEMP="$tmp" GRADLE_RETRY_BACKOFF_SECONDS=0 bash "$script" help 2>&1)"
+  RC=$?
+  N="$(cat "$tmp/n")"
+  rm -rf "$tmp"
+}
+in_turn "$fixtures/jar-missing" "$fixtures/module-missing"
+check "a module denied after a jar was denied is asked for again" 0 3 "$RC" "$N" "$OUT" "denies a whole module"
+cat >"$fixtures/compile-error" <<'EOF'
+e: file:///w/A.kt:1:1 Unresolved reference 'x'.
+BUILD FAILED in 9s
+EOF
+in_turn "$fixtures/jar-missing" "$fixtures/compile-error"
+check "a compile error after a denied jar is a real failure" 1 2 "$RC" "$N" "$OUT" "non-transient"
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

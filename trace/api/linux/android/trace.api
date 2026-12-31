@@ -583,16 +583,6 @@ public final class com/ditchoom/trace/TraceEvent$IdIssued : com/ditchoom/trace/T
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/trace/TraceEvent$Liveness : com/ditchoom/trace/TraceEvent {
-	public synthetic fun <init> (JLcom/ditchoom/transport/Liveness$Result;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getAt-UwyO8pc ()J
-	public final fun getResult ()Lcom/ditchoom/transport/Liveness$Result;
-	public fun hashCode ()I
-	public fun isInput ()Z
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/trace/TraceEvent$Migration : com/ditchoom/trace/TraceEvent {
 	public synthetic fun <init> (JLcom/ditchoom/trace/TraceMigrationTrigger;ILcom/ditchoom/trace/TraceMigrationOutcome;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z

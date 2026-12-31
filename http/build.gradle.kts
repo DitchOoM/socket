@@ -125,7 +125,10 @@ kotlin {
         wasmJsMain.get().dependsOn(nonJvmMain)
         if (appleTargets || linuxTargets) nativeMain.get().dependsOn(nonJvmMain)
         // The whole-response contract, one suite for every HTTP version: another module's tests add the same folder.
-        commonTest { kotlin.srcDir("src/wholeResponse/kotlin") }
+        commonTest {
+            kotlin.srcDir("src/wholeResponse/kotlin")
+            kotlin.srcDir("../test-shared/http-serving/kotlin")
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)

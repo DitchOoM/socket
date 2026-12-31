@@ -60,10 +60,13 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -105,7 +108,16 @@ class Http3ServerContractTest {
                 pair.runUntil(within = 60.seconds) { accepted.isCompleted }
                 val server = accepted.await().public()
                 val client = pair.client.connection.public()
-                val serving = launch { server.serveHttp3(TransportConfig.Default.withClocks(pair.clocks()), served) { onRequest() } }
+                val serving =
+                    launch {
+                        server.serveHttp3(
+                            TransportConfig.Default
+                                .withClocks(
+                                    pair.clocks(),
+                                ).withWorkers(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher),
+                            served,
+                        ) { onRequest() }
+                    }
                 val result = CompletableDeferred<T>()
                 val running =
                     launch {

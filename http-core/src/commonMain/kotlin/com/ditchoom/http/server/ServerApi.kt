@@ -23,6 +23,11 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Fields
+import com.ditchoom.transport.ConnectionArrival
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import kotlin.time.Duration
 
 // The server lane every HTTP version shares: the exchange a handler is given, the request it reads, the response it writes, and the server
 // that hands them out. HTTP/2 implements it (`http.h2.server`); HTTP/1.1 and HTTP/3 move onto it as their servers do. What is version
@@ -134,18 +139,54 @@ public interface ServerExchange {
     public suspend fun interim(head: ResponseHead): Outcome<Unit, InterimNotSent>
 }
 
-/** A server that accepts connections, whatever the HTTP version it speaks. */
+/**
+ * A bound HTTP server, whatever the version it speaks: [E] is that version's exchange. It has the shape of a TCP and a QUIC server: `bindX(where,
+ * security, options, config) { serve { … } }`.
+ *
+ * It belongs to the owner that bound it: that owner's shutdown stops it accepting, says goodbye to every connection and lets the requests in
+ * flight finish within its limit. A client that comes after the bind and before [serve] waits. A server that ends without [serve] ever being
+ * called is told to the observer ([com.ditchoom.transport.ServerNeverServed]).
+ */
 @ExperimentalHttpApi
+@ExperimentalIoApi
+@IoDsl
 @SubclassOptInRequired(InternalHttpApi::class)
-public interface HttpServer {
+public interface HttpListener<out E : ServerExchange> {
     /** The port bound: the one asked for, or the one the system picked. */
     public val port: Port
 
     /**
-     * Stops accepting and says goodbye to every connection this server accepted: its streams in flight finish, and a request that
+     * Runs [handler] once per well-formed request on every connection, on the config's workers
+     * ([com.ditchoom.transport.TransportConfig.withWorkers]), with the exchange as its receiver. It returns what its answer became, and only
+     * answering makes a [Responded]. A throw out of it is told to the observer and resets that one request, never the connection and never the server.
+     *
+     * Each connection belongs to the owner [group] picks for it before its first request is read: by default [ConnectionArrival.owner], this server's
+     * own group, which ends with the owner that bound the server and is what [drain] ends. A connection whose owner already ended is closed.
+     * There is no `onDrain`: HTTP says "please move" itself, with a GOAWAY or `Connection: close`.
+     *
+     * Returns once the server stopped accepting and every connection is over. Cancelling it is [stopAccepting], in the background.
+     */
+    public suspend fun serve(
+        group: (ConnectionArrival) -> ConnectionScope = { it.owner },
+        handler: @IoDsl suspend E.() -> Responded,
+    )
+
+    /**
+     * Stops accepting and says goodbye to every connection this server accepted: its requests in flight finish, and one that
      * arrives meanwhile is told not to have been acted on, so its client sends it again elsewhere. Returns once each connection was told.
+     * Safe to call again.
      */
     public suspend fun stopAccepting()
+
+    /**
+     * Stops accepting, then ends every connection of this server's own group (see [serve]) gracefully, spread evenly over [over], oldest first, each
+     * within [each]'s limit: for a rolling deploy, where the new version takes the new connections while the old one finishes its requests. A
+     * connection that `group` gave to another owner is that owner's to `drain`.
+     */
+    public suspend fun drain(
+        over: Duration,
+        each: Shutdown.Graceful = Shutdown.Graceful(),
+    ): ShutdownReport
 }
 
 /** How one served connection ended: [end] is why the link is over, [cut] how many exchanges it left without an answer. */

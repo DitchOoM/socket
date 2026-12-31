@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -53,5 +54,8 @@ internal class ManualClock : Clock {
         }
     }
 
-    fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall))
+    fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall)).withWorkers(Dispatchers.Unconfined)
 }
+
+/** For a server on a `VirtualPair`: its handlers run in the pair's own steps, on the thread that turns it. */
+internal val InThePairsSteps: TransportConfig = TransportConfig.Default.withWorkers(Dispatchers.Unconfined)

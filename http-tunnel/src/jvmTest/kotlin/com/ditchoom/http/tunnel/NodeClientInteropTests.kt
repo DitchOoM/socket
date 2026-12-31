@@ -9,13 +9,14 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Responded
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2ServerSettings
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
@@ -83,11 +84,13 @@ class NodeClientInteropTests {
         val server =
             owner
                 .bindHttp2(
-                    Http2Security.Cleartext,
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ServerTls.Plaintext,
                     Http2ServerOptions.Default.withSettings(settings),
-                    onRequest = handler,
-                ).fold({ it }, { throw AssertionError("bind failed: $it") })
+                ).servedBy(handler)
+                .fold({
+                    it
+                }, { throw AssertionError("bind failed: $it") })
         val process = ProcessBuilder("node", "-e", client, "${server.port}").redirectErrorStream(true).start()
         try {
             return withContext(Dispatchers.IO) {

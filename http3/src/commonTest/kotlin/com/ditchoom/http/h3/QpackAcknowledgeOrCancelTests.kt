@@ -292,7 +292,7 @@ class QpackAcknowledgeOrCancelTests {
                     Http3ServerConnection(
                         server,
                         QuicLink(connection, config),
-                        config,
+                        config.inCallersSteps(),
                         4096.bytes,
                         onRequest = { respond(h3Head(Status.Ok)) },
                     ).serve()
@@ -334,7 +334,7 @@ class QpackAcknowledgeOrCancelTests {
                     Http3ServerConnection(
                         this,
                         QuicLink(connection, config),
-                        config,
+                        config.inCallersSteps(),
                         4096.bytes,
                         onRequest = { respond(h3Head(Status.Ok)) },
                     )

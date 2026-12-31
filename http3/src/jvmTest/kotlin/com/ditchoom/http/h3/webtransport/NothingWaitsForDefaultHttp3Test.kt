@@ -7,7 +7,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
@@ -19,8 +19,10 @@ import com.ditchoom.testkit.fixtures.pemIdentity
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.HeldDefault
 import com.ditchoom.testshared.pathOf
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.connectWebTransport
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,11 +44,12 @@ class NothingWaitsForDefaultHttp3Test {
         HeldDefault.during {
             recordedBlocking {
                 withTimeout(20.seconds) {
-                    bindHttp3(
+                    servingHttp3(
                         Quiche,
                         tls = tls,
                         quicOptions = quic.forServer(),
                         options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                        config = TransportConfig.Default.withWorkers(Dispatchers.IO),
                         onWebTransport = { offer ->
                             offer.accept {
                                 acceptEach { stream ->

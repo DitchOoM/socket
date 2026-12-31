@@ -13,7 +13,7 @@ import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
@@ -61,7 +61,7 @@ class NativeWebTransportEndsTest {
     @Test
     fun aPeersCloseEndsTheSessionAsPeerClosedWithItsCode() =
         recordedBlocking {
-            bindHttp3(
+            servingHttp3(
                 Quiche,
                 tls = tls,
                 at = BindTo.Ephemeral,

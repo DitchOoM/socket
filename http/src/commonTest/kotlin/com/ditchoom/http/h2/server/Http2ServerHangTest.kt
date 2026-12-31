@@ -66,7 +66,7 @@ class Http2ServerHangTest {
         onRequest: suspend Http2ServerExchange.() -> Responded,
     ) {
         CoroutineScope(Dispatchers.Unconfined).launch {
-            serveHttp2(net, options.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined), onRequest)
+            serveHttp2(net, options.withDispatcher(Dispatchers.Unconfined), onRequest)
         }
     }
 
@@ -197,7 +197,7 @@ class Http2ServerHangTest {
         runTest {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
-            val options = onePlace.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+            val options = onePlace.withDispatcher(Dispatchers.Unconfined)
             val answered = CompletableDeferred<Outcome<Unit, Failure>>()
             val returned = CompletableDeferred<Unit>()
             val core =
@@ -212,6 +212,7 @@ class Http2ServerHangTest {
                         }
                     },
                     owner.onThrow,
+                    Dispatchers.Unconfined,
                 )
             CoroutineScope(Dispatchers.Unconfined).launch { core.serveOn(owner).let { } }
             val peer = Http2ClientPeer(net.open())
@@ -242,7 +243,7 @@ class Http2ServerHangTest {
                             return net.replay()
                         }
                     }
-                val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+                val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
                 val served = owner.serveHttp2(asksWhenBegun, options) { respond(ok()) }
                 assertTrue(served.fold({ true }, { false }), "$how: it ran, and its run answered")
                 assertTrue(ending.isCompleted, "$how: the owner's end came back")
@@ -255,9 +256,15 @@ class Http2ServerHangTest {
         runTest {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
-            val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined).withWorkers(Dispatchers.Unconfined)
+            val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
             val core =
-                ServedCore(net, options, { respond(ok()) { write { writeText("held back by the window") } } }, owner.onThrow)
+                ServedCore(
+                    net,
+                    options,
+                    { respond(ok()) { write { writeText("held back by the window") } } },
+                    owner.onThrow,
+                    Dispatchers.Unconfined,
+                )
             CoroutineScope(Dispatchers.Unconfined).launch { core.serveOn(owner).let { } }
             val peer = Http2ClientPeer(net.open())
             peer.hello(Http2Peer.SETTINGS_INITIAL_WINDOW_SIZE to 0L)

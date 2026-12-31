@@ -10,8 +10,8 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
-import com.ditchoom.http.h2.server.Http2Security
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.Reader
 import com.ditchoom.leakkit.everyRunComesBack
@@ -34,9 +34,9 @@ class EveryRunComesBackOverTlsTest {
                     val server =
                         owner
                             .bindHttp2(
-                                Http2Security.Tls(TlsServerConfig.of(ClientOverTlsTest.identity())),
                                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                            ) {
+                                TlsServerConfig.of(ClientOverTlsTest.identity()),
+                            ).servedBy {
                                 r.read(request.body)
                                 respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) { write { writeText(text) }.let { } }
                             }.fold({ it }, { error("$it") })

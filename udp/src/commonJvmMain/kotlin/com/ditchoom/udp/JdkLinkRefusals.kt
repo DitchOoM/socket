@@ -113,7 +113,7 @@ private fun sendRefusalByPhrase(
             } else {
                 DatagramRefusal.NotNow.WouldBlock
             }
-        is DatagramSendError.NotPermitted -> DatagramRefusal.PeerRefusal.NotPermitted
+        is DatagramSendError.BroadcastRefused, is DatagramSendError.NotPermitted -> DatagramRefusal.PeerRefusal.NotPermitted
         is DatagramSendError.SourceAddressUnavailable -> DatagramRefusal.Address.Unavailable
         is DatagramSendError.OsError ->
             DatagramRefusal.LinkRefusal.Broken.Os

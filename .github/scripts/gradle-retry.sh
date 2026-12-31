@@ -71,6 +71,11 @@ transient+="|${plugin_failure}"
 # one retry refreshes dependencies.
 jar_missing="Could not find [^ ]+\.jar \([^ ]+:[^ ]+:[^ ]+\)\."
 transient+="|${jar_missing}"
+# The same denial of a whole module ("Could not find org.jetbrains.kotlin:kotlin-stdlib:2.4.21.") reads like a version that does not
+# exist, and is believed on a first attempt. Not after this job saw a repository deny a jar it had listed itself: that retry
+# refreshes dependencies, so it asks for every module again, and the same faulty edge then denied kotlin-stdlib (job 164220091613).
+module_missing="Could not find [^ :]+:[^ :]+:[^ :]+\.\$"
+seen_denied=no
 # Prints what the plugin portal answers for each plugin marker the failed build could not resolve:
 # status, remote address and timings, or curl's own error (timeout, DNS, TLS). Failure path only.
 # The portal answers 303 and sends Gradle on to Maven Central, which is where a refusal (403, 429) happens, and
@@ -139,7 +144,9 @@ for i in $(seq 1 "$attempts"); do
   # Folded once: piping into `grep -q` under pipefail fails the pipeline when grep exits before awk
   # finishes writing, which would read a transient failure as non-transient.
   folded="$(fold_status_lines "$log")"
-  if ! grep -qE "$transient" <<<"$folded" && ! isolate_race "$log"; then
+  if [ "$seen_denied" = yes ] && grep -qE "$module_missing" <<<"$folded"; then
+    echo "::warning::a repository that denied a jar it lists now denies a whole module: asked again"
+  elif ! grep -qE "$transient" <<<"$folded" && ! isolate_race "$log"; then
     echo "::error::gradle failed for a non-transient reason — not retrying. See the output above."
     exit 1
   fi
@@ -149,7 +156,8 @@ for i in $(seq 1 "$attempts"); do
     extra=(--stacktrace)
   fi
   if grep -qE "$jar_missing" <<<"$folded"; then
-    extra+=(--refresh-dependencies)
+    [ "$seen_denied" = yes ] || extra+=(--refresh-dependencies)
+    seen_denied=yes
   fi
   if [ "$i" -lt "$attempts" ]; then
     backoff=$((i * backoff_unit))

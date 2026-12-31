@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
@@ -66,7 +67,11 @@ class HeldSectionTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
-    private fun TestScope.config(): TransportConfig = TransportConfig.Default.leaked().withClocks(testScheduler.virtualClocks())
+    private fun TestScope.config(): TransportConfig =
+        TransportConfig.Default
+            .leaked()
+            .withClocks(testScheduler.virtualClocks())
+            .withWorkers(StandardTestDispatcher(testScheduler))
 
     private fun TestScope.peer(vararg pieces: Pair<Duration, List<Int>>) = TimedPeer(testScheduler, pieces.toList())
 

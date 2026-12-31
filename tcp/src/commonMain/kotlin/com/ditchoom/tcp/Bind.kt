@@ -112,7 +112,7 @@ internal suspend fun ConnectionScope.bindOn(
                 ),
             )
         }
-    val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep)
+    val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep, config.transport.workers)
     val place = admit(listener)
     if (place == null) {
         // The owner began to end while the socket was being bound: nothing is served on it.

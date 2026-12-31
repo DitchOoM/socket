@@ -16,15 +16,16 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.httpClient
-import com.ditchoom.http.h2.server.Http2Security
-import com.ditchoom.http.h2.server.Http2Server
 import com.ditchoom.http.h2.server.Http2ServerExchange
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.servedBy
 import com.ditchoom.http.valueText
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
@@ -77,10 +78,11 @@ class Rig(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val owner = ConnectionScope(scope, TransportConfig.Default)
     val served = CopyOnWriteArrayList<Served>()
-    private val server: Http2Server =
+    private val server: HttpListener<Http2ServerExchange> =
         runBlocking {
             owner
-                .bindHttp2(Http2Security.Cleartext, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) {
+                .bindHttp2(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), ServerTls.Plaintext)
+                .servedBy {
                     val text = StringBuilder()
                     var count = 0L
                     val type =

@@ -9,7 +9,6 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.http.h3.server.LiveHttp3Connections
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.IdleTimeout
@@ -20,6 +19,7 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.Goodbyes
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.async
@@ -52,18 +52,18 @@ class Http3GoodbyeBeforeControlVirtualTest {
             pair.runUntil(within = 60.seconds) { accepted.isCompleted }
             val server = accepted.await().public()
             val config = ManualClock().config()
-            val live = LiveHttp3Connections()
+            val live = Goodbyes()
             val serving =
                 launch {
                     serveHttp3(
                         QuicLink(server, config),
                         config,
                         Http3ServerOptions.Default,
-                        live = live,
+                        goodbyes = live,
                     ) { respond(h3Head(Status.NotFound)) }
                 }
             yield()
-            val goodbye = async { live.sayGoodbyeToAll() }
+            val goodbye = async { live.sayToAll() }
             yield()
             serving.cancel()
             pair.runUntil(within = 30.seconds) { goodbye.isCompleted }

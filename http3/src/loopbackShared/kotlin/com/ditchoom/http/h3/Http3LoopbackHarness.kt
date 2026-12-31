@@ -14,7 +14,7 @@ import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
-import com.ditchoom.http.h3.server.Http3Server
+import com.ditchoom.http.h3.server.Http3Listener
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.Http3ServerOptions
 import com.ditchoom.http.h3.webtransport.WebTransportUse
@@ -168,20 +168,19 @@ abstract class Http3LoopbackHarness {
         webTransport: WebTransportUse = WebTransportUse.Off,
         onWebTransport: suspend (WebTransportOffer) -> Unit = {},
         onRequest: suspend Http3ServerExchange.() -> Responded,
-        block: suspend Http3Server.() -> R,
+        block: suspend Http3Listener.() -> R,
     ): R =
-        com.ditchoom.http.h3.server
-            .bindHttp3(
-                Quiche,
-                tls = tlsConfig,
-                at = bindToOf(port),
-                quicOptions = quicOptions,
-                config = connectionOptions,
-                options = Http3ServerOptions.Default.withQpackCapacity(qpackCapacity.bytes).withWebTransport(webTransport),
-                onWebTransport = onWebTransport,
-                onRequest = onRequest,
-                block = block,
-            ).getOrElse { fail("HTTP/3 server not serving: $it") }
+        servingHttp3(
+            Quiche,
+            tls = tlsConfig,
+            at = bindToOf(port),
+            quicOptions = quicOptions,
+            config = connectionOptions,
+            options = Http3ServerOptions.Default.withQpackCapacity(qpackCapacity.bytes).withWebTransport(webTransport),
+            onWebTransport = onWebTransport,
+            onRequest = onRequest,
+            block = block,
+        ).getOrElse { fail("HTTP/3 server not serving: $it") }
 
     /**
      * A raw QUIC server on [port] (both families) whose [LoopbackQuicServer.connections] hands every connection to
