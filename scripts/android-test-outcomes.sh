@@ -79,11 +79,11 @@ is_rest_shard() {
   case " $ANDROID_REST_SHARDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac
 }
 
-# The modules the first two thirds of `rest` run, by name: the application layer of HTTP, and the wire formats (HTTP/1.1, 2 and 3). They are
+# The modules the first two thirds of `rest` run, by name: the application layer of HTTP, and the wire formats (HTTP/1.1, 2 and 3, WebSocket). They are
 # the heavy ones: about half of `rest`'s test time on the emulator. rest-other is every module that is neither, so a new module is in some
 # third without anyone adding it to a list.
 ANDROID_REST_HTTP_MODULES="http http-core http-json http-quic http-testkit http-tunnel http-tunnel-testkit"
-ANDROID_REST_WIRE_MODULES="http1 http1-testkit http2 http2-testkit http3"
+ANDROID_REST_WIRE_MODULES="http1 http1-testkit http2 http2-testkit http3 websocket"
 
 # The shard of `rest` that runs module $1 ("." is the root project).
 rest_shard_of_module() {

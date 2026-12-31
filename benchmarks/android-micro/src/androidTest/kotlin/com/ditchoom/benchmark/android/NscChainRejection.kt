@@ -16,6 +16,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.http.Origin
+import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
@@ -113,7 +114,7 @@ class NscChainRejection {
             )
         try {
             val answer = runBlocking { http.call(Route(Method.Get, ReplaySafety.Safe)) { path("/1k") }.readLent { } }
-            assertTrue("$answer", (answer as? HttpResult.NotSent)?.why is Untrusted)
+            assertTrue("$answer", ((answer as? HttpResult.NotSent)?.why as? RequestNotSent.NoConnection)?.why is Untrusted)
         } finally {
             runBlocking { owner.shutdown(Shutdown.Immediate) }
         }

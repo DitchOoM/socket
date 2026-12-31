@@ -154,14 +154,17 @@ public final class InsecureTlsCheck {
 
     private static void selftest() {
         Map<String, String> good = new TreeMap<>();
-        good.put(VALUES.get(0).file, "enum class HostnameCheck {\n    @InsecureTlsApi\n    Skipped,\n}\n    @InsecureTlsApi\n    data object Skipped : C\n");
-        good.put(VALUES.get(2).file, "    @InsecureTlsApi\n    data object Skipped : C\n");
-        good.put(VALUES.get(3).file, "        @InsecureTlsApi\n        val Insecure: TlsConfig = x\n");
+        String checks = "src/commonMain/kotlin/com/ditchoom/transport/tls/CertificateCheck.kt";
+        String config = "tcp/src/commonMain/kotlin/com/ditchoom/tcp/TlsConfig.kt";
+        good.put(checks, "enum class HostnameCheck {\n    @InsecureTlsApi\n    Skipped,\n}\n    @InsecureTlsApi\n    data object Skipped : C\n    @InsecureTlsApi\n    class VerifiersOnly : C\n");
+        good.put("quic/src/commonMain/kotlin/com/ditchoom/quic/trust/QuicCertificateCheck.kt", "    @InsecureTlsApi\n    data object Skipped : C\n");
+        good.put(config, "        @InsecureTlsApi\n        val Insecure: TlsConfig = x\n");
         good.put("a/src/commonMain/kotlin/A.kt", "@OptIn(InsecureTlsApi::class)\ninternal fun reads() = 1\n@OptIn(InsecureTlsApi::class)\n@InsecureTlsApi\nfun hands() = 1\n");
         List<String> list = List.of("# words", "a/src/commonMain/kotlin/A.kt|2|reads the case");
         Map<String, String> builds = Map.of("build.gradle.kts", "optIn(\"com.ditchoom.transport.InsecureTlsApi\")", "a/build.gradle.kts", "");
         expect("a tree that holds the rules", 0, problems(good, builds, list));
-        expect("a value without the marker", 1, problems(with(good, VALUES.get(3).file, "        val Insecure: TlsConfig = x\n"), builds, list).stream().filter(p -> p.contains("TlsConfig.kt:1: without")).toList());
+        expect("a value without the marker", 1, problems(with(good, config, "        val Insecure: TlsConfig = x\n"), builds, list).stream().filter(p -> p.contains("TlsConfig.kt:1: without")).toList());
+        expect("verifiers alone without the marker", 1, problems(with(good, checks, good.get(checks).replace("    @InsecureTlsApi\n    class V", "    class V")), builds, list).stream().filter(p -> p.contains("CertificateCheck.kt:7: without")).toList());
         expect("a new name", 1, problems(with(good, "b/src/commonMain/kotlin/B.kt", "fun trustAllClient() = 1\n"), builds, list));
         expect("a new name, marked", 0, problems(with(good, "b/src/commonMain/kotlin/B.kt", "@InsecureTlsApi\nfun trustAllClient() = 1\n"), builds, list));
         expect("a header's name", 0, problems(with(good, "b/src/commonMain/kotlin/B.kt", "    val UpgradeInsecureRequests: FieldName = n\n"), builds, list));

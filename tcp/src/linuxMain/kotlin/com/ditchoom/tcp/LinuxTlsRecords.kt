@@ -52,6 +52,9 @@ internal interface TlsWire {
     /** What a write that ran out of time says of this process. */
     fun stall(): LocalStall
 
+    /** [wait], which is for somebody other than the peer, ended by a close of the connection as well. */
+    suspend fun <T : Any> unlessClosed(wait: suspend () -> T): T
+
     /** Runs [send] on its own, whoever's turn it is: nobody waits for it. */
     fun apart(send: suspend () -> Unit)
 
@@ -177,7 +180,14 @@ internal class LinuxTlsRecords(
         try {
             writeBegins(Duration.INFINITE)
             while (true) {
-                if (shake() == TlsStep.Done) return
+                when (shake()) {
+                    TlsStep.Done -> return
+                    TlsStep.HoldsForAVerdict -> {
+                        judge()
+                        continue
+                    }
+                    TlsStep.NeedsBytes, TlsStep.PeerFinished, TlsStep.Failed -> Unit
+                }
                 arrival.waits()
                 val bytes = receivedInHandshake()
                 arrival.heard()
@@ -188,13 +198,27 @@ internal class LinuxTlsRecords(
         }
     }
 
+    /** Says what this side makes of the peer that holds the handshake. The library waits for the app's part of it, and no thread does. */
+    private suspend fun judge() {
+        when (val first = step { end.judge() }) {
+            is ServerVerdict.Last -> Unit
+            is ServerVerdict.UpToTheApp -> {
+                val last = wire.unlessClosed { first.ask() }
+                step { end.settle(last) }
+            }
+        }
+    }
+
     private suspend fun shake(): TlsStep {
         val room = memory.takeRaw(SEALED_ROOM)
         try {
             val reached =
                 step {
                     val reached = steps.handshake(held, room)
-                    if (reached != TlsStep.Done && reached != TlsStep.NeedsBytes) inbound.value = Inbound.Refused(end.refusal(steps.why))
+                    when (reached) {
+                        TlsStep.Done, TlsStep.NeedsBytes, TlsStep.HoldsForAVerdict -> Unit
+                        TlsStep.PeerFinished, TlsStep.Failed -> inbound.value = Inbound.Refused(end.refusal(steps.why))
+                    }
                     giveBackHeldIfDone()
                     if (held.hasRemaining()) next = Next.Open
                     reached
@@ -325,7 +349,7 @@ internal class LinuxTlsRecords(
                 TlsStep.Done -> next = Next.Open
                 TlsStep.NeedsBytes -> next = Next.Receive
                 TlsStep.PeerFinished -> inbound.compareAndSet(Inbound.Open, Inbound.Finished).let { }
-                TlsStep.Failed ->
+                TlsStep.Failed, TlsStep.HoldsForAVerdict ->
                     inbound.compareAndSet(Inbound.Open, Inbound.Refused(TransportException(openFault(TlsIoPhase.Read, peer)))).let { }
             }
             if (inbound.value !== Inbound.Open) giveBackHeld() else giveBackHeldIfDone()

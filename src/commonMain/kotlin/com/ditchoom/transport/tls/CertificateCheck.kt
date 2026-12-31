@@ -127,7 +127,7 @@ sealed interface CertificateCheck {
 enum class HostnameCheck {
     /**
      * One of the certificate's subject alternative names must be the host (RFC 9525): an address as an address, a name as itself or one label
-     * under a `*.`. A common name is not looked at, except by native Linux for a certificate without subject alternative names.
+     * under a `*.`. A common name is not looked at.
      */
     Required,
 

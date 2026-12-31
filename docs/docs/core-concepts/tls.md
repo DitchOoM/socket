@@ -36,7 +36,7 @@ BoringSSL check the name.
 | `*.example.com` | one label under it: `a.example.com`, not `example.com` or `a.b.example.com` |
 | `*.local`, `api*.example.com` | nothing: a wildcard is a whole first label, over two labels or more |
 | an IP address in the subject alternative names | that address, dialled as an address |
-| only a common name | nothing (native Linux: that name) |
+| only a common name | nothing |
 
 An internationalized name is compared in its ASCII form (`xn--...`). A certificate for another name ends the connect as `Untrusted`, with
 `ChainFault.NameMismatch`; on Android, the JVM and Node.js its text says the name asked for and the names the certificate has.

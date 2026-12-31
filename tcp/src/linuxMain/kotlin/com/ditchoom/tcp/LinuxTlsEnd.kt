@@ -51,6 +51,15 @@ internal sealed interface LinuxTlsEnd {
     /** Why the call that just failed with [error] (an `SSL_ERROR_` value) ended the handshake: reads this thread's error queue, so once, and at once. */
     fun refusal(error: Int): TransportException
 
+    /**
+     * What this side makes of the peer whose certificate holds the handshake (`SSL_ERROR_WANT_CERTIFICATE_VERIFY`); a [ServerVerdict.Last] is told
+     * to the library, and the next call of the handshake goes on with it.
+     */
+    fun judge(): ServerVerdict
+
+    /** Tells the library what the app's verifiers said, where [judge] left it to them. */
+    fun settle(verdict: ServerVerdict.Last)
+
     /** Once, when no call on [ssl] is under way or will be made. */
     fun free()
 
@@ -61,6 +70,28 @@ internal sealed interface LinuxTlsEnd {
         private val to: Dial,
         private val session: LinuxTlsSession,
     ) : LinuxTlsEnd {
+        /** What was told to the library last. */
+        private var verdict: ServerVerdict.Last = ServerVerdict.Accepted
+
+        override fun judge(): ServerVerdict =
+            session.context.server.judge(ssl, to.identity.certificateHost).also {
+                when (it) {
+                    is ServerVerdict.Last -> settle(it)
+                    is ServerVerdict.UpToTheApp -> Unit
+                }
+            }
+
+        override fun settle(verdict: ServerVerdict.Last) {
+            this.verdict = verdict
+            val told =
+                when (verdict) {
+                    ServerVerdict.Accepted -> ssl_server_accepted(ssl)
+                    is ServerVerdict.Refused -> ssl_server_refused(ssl, verdict.alert)
+                }
+            // Without a verdict the library would hold the handshake for ever.
+            if (told != 1) throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
+        }
+
         override val proof: PeerProof get() = PeerProof.atHandshakeEnd(TlsVersion.ofWire(SSL_version(ssl)), config.certificateCheck)
 
         override fun settled(): Tls.Negotiated {
@@ -82,16 +113,9 @@ internal sealed interface LinuxTlsEnd {
                     Exception(getOpenSSLError()),
                 )
             }
-            // The verdict is this call's own, off its error queue; only then does the verify result say why, and the chain is the one it judged.
-            if (ssl_verify_failed_now() != 0) {
-                val rejection =
-                    PeerCertificateRejection.ChainNotVerified(
-                        serverName = to.identity.certificateHost,
-                        verdict = verdictOf(SSL_get_verify_result(ssl)),
-                        trustStore = session.context.trustStore,
-                        chain = presentedChain(ssl),
-                    )
-                return TransportException(TransportFailure.Tls.ServerCertificateRejected(rejection))
+            when (val told = verdict) {
+                ServerVerdict.Accepted -> Unit
+                is ServerVerdict.Refused -> return TransportException(told.failure)
             }
             // A login page or a proxy that answers in plain HTTP, say. It presented no certificate, so it is not the server.
             if (ssl_peer_speaks_no_tls() != 0) {
@@ -189,6 +213,11 @@ internal sealed interface LinuxTlsEnd {
         private val memory: BufferFactory,
     ) : LinuxTlsEnd {
         override val proof: PeerProof get() = PeerProof.None
+
+        /** The library judges a client's chain by itself and never holds a handshake for it. */
+        override fun judge(): ServerVerdict = throw TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text(standingOf(ssl))))
+
+        override fun settle(verdict: ServerVerdict.Last) = Unit
 
         private var presented = PeerCertificatesHeld.NotReported
 
@@ -323,7 +352,7 @@ private fun resumptionOf(
 internal fun standingOf(ssl: CPointer<SSL>): String = SSL_state_string_long(ssl)?.toKString() ?: "unknown"
 
 /** Why X509 verification refused the chain: [code] is `SSL_get_verify_result`'s `X509_V_ERR_*`. */
-private fun verdictOf(code: Long): ChainVerdict {
+internal fun verdictOf(code: Long): ChainVerdict {
     val text = X509_verify_cert_error_string(code)?.toKString() ?: "X509 verify error $code"
     val fault =
         when (code.toInt()) {
@@ -340,7 +369,7 @@ private fun verdictOf(code: Long): ChainVerdict {
 }
 
 /** The chain the peer presented, leaf first: each certificate's subject and issuer, no key material. */
-private fun presentedChain(ssl: CPointer<SSL>): PresentedChain =
+internal fun presentedChain(ssl: CPointer<SSL>): PresentedChain =
     memScoped {
         val length = ssl_peer_chain_length(ssl)
         if (length < 0) return PresentedChain.NotReported

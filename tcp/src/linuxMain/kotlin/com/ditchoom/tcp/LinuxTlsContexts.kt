@@ -6,10 +6,8 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX
 import com.ditchoom.tcp.linux.SSL_CTX_free
-import com.ditchoom.tcp.linux.SSL_CTX_load_verify_locations
 import com.ditchoom.tcp.linux.SSL_CTX_new
 import com.ditchoom.tcp.linux.SSL_CTX_sess_set_new_cb
-import com.ditchoom.tcp.linux.SSL_CTX_set_default_verify_paths
 import com.ditchoom.tcp.linux.SSL_CTX_set_mode
 import com.ditchoom.tcp.linux.SSL_CTX_set_session_cache_mode
 import com.ditchoom.tcp.linux.SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER
@@ -23,13 +21,15 @@ import com.ditchoom.tcp.linux.SSL_session_reused
 import com.ditchoom.tcp.linux.SSL_set_ex_data
 import com.ditchoom.tcp.linux.SSL_set_session
 import com.ditchoom.tcp.linux.TLS_client_method
-import com.ditchoom.tcp.linux.ssl_ctx_root_count
+import com.ditchoom.tcp.linux.ssl_ctx_judge_server
 import com.ditchoom.tcp.linux.ssl_ctx_set_min_version
 import com.ditchoom.tcp.linux.ssl_ctx_set_verify_peer
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsSetupStep
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef
@@ -44,9 +44,9 @@ import platform.posix.R_OK
 import platform.posix.access
 import platform.posix.getenv
 import platform.posix.stat
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Clock
 
 /** One CA file and the hashed directory beside it, as a distribution lays them out. */
 internal class CaLocation(
@@ -83,40 +83,98 @@ internal fun caLocationsFromEnvironment(): List<CaLocation> {
 }
 
 /**
- * The contexts client connections share, as the JVM's do: one for each set of checks a [TlsConfig] turns off, until the
- * CA files change, which drops them, sessions and all. Lock-free.
+ * The contexts client connections share: one for each check, with the sessions made under it, so a session is only ever offered where the whole
+ * check is equal. Changed CA files drop the contexts that asked them. The [MOST] used last are kept, so that an app with a new check for every
+ * connect fills no memory; a check that asks a verifier has a context for each connection, which resumes nothing. Lock-free.
  */
 internal class LinuxTlsContexts(
     private val locations: List<CaLocation> = caLocationsFromEnvironment(),
+    /** What tells the date a server's certificate is held to, where we do it and not the TLS library. */
+    private val calendar: Clock = TransportConfig.Default.clocks.wall,
 ) {
-    private val shared = AtomicReference<Map<TlsConfig, LinuxTlsContext>>(emptyMap())
+    private class Shared(
+        /** Held by this. */
+        val system: SystemRoots,
+        /** Held by this; the one used last is first. */
+        val contexts: List<LinuxTlsContext>,
+    )
+
+    private val shared = AtomicReference(Shared(SystemRoots.NotAsked, emptyList()))
 
     /** The context for a connection with [config], which releases it when done. */
     fun of(config: TlsConfig): LinuxTlsContext {
         val checks = config.withApplicationProtocols(emptyList())
+        val system = if (LinuxRoots.askTheSystem(checks.certificateCheck)) systemRoots() else SystemRoots.NotAsked
+        try {
+            if (!sharedByConnections(checks.certificateCheck, system)) return made(checks, system)
+            while (true) {
+                val now = shared.load()
+                val current = now.contexts.firstOrNull { it.checks == checks && it.roots.askTheSameSystem(system) }
+                // Not held: it was dropped since, and the list no longer has it.
+                if (current != null && !current.hold()) continue
+                if (current != null && current === now.contexts.first()) return current
+                val used = current ?: made(checks, system).also { it.hold().let { } }
+                val kept = (listOf(used) + now.contexts.filterNot { it.checks == checks }).take(MOST)
+                if (shared.compareAndSet(now, Shared(now.system, kept))) {
+                    now.contexts.forEach { if (it !in kept) it.release() }
+                    return used
+                }
+                used.release()
+                if (current == null) used.release()
+            }
+        } finally {
+            if (system is SystemRoots.Read) system.release()
+        }
+    }
+
+    private fun sharedByConnections(
+        check: CertificateCheck,
+        system: SystemRoots,
+    ): Boolean = check.verifiersToAsk().isEmpty() && (system !is SystemRoots.Read || canBeCompared(system))
+
+    private fun canBeCompared(system: SystemRoots.Read) = system.used is TrustStoreUsed.CaFile
+
+    /** A context over [system], which it holds apart from its caller. */
+    private fun made(
+        checks: TlsConfig,
+        system: SystemRoots,
+    ): LinuxTlsContext {
+        if (system is SystemRoots.Read) system.hold().let { } // never too late: the caller holds it
+        return try {
+            LinuxTlsContext(checks, LinuxRoots.of(checks.certificateCheck, system), calendar)
+        } catch (e: Throwable) {
+            if (system is SystemRoots.Read) system.release()
+            throw e
+        }
+    }
+
+    /** The system's roots as they stand now, which the caller releases when done. */
+    private fun systemRoots(): SystemRoots.Read {
         while (true) {
             val now = shared.load()
             val files = CaFilesAsOf(locations)
-            val current = now[checks]
-            if (current != null && current.files == files) {
-                // Not held: it was dropped since, and the map no longer has it.
+            val current = now.system
+            if (current is SystemRoots.Read && current.files == files) {
                 if (current.hold()) return current else continue
             }
-            val made = LinuxTlsContext(config, locations, files)
-            // The TLS library's own paths are unknown here, so a change to them is too: one connection's.
-            if (made.trustStore !is TrustStoreUsed.CaFile) return made
-            made.hold()
-            val kept = now.filterValues { it.files == files }
-            if (shared.compareAndSet(now, kept + (checks to made))) {
-                now.forEach { (key, context) -> if (key !in kept) context.release() }
-                return made
+            val read = SystemRoots.Read(locations, files)
+            if (!canBeCompared(read)) return read
+            read.hold().let { }
+            val (over, kept) = now.contexts.partition { LinuxRoots.askTheSystem(it.checks.certificateCheck) }
+            if (shared.compareAndSet(now, Shared(read, kept))) {
+                over.forEach { it.release() }
+                if (current is SystemRoots.Read) current.release()
+                return read
             }
-            made.release()
-            made.release()
+            read.release()
+            read.release()
         }
     }
 
     companion object {
+        /** How many checks have a context, and so sessions to resume, at a time: as on the JVM. */
+        const val MOST = 16
+
         /** This process's. */
         val Process = LinuxTlsContexts()
     }
@@ -151,67 +209,54 @@ internal class CaFilesAsOf(
     override fun hashCode(): Int = marks.hashCode()
 }
 
-/** A client `SSL_CTX` trusting the system's CA certificates, with the sessions made under it. Freed by its last holder; the maker is one. */
+/** A client `SSL_CTX` for connections with equal [checks] over [roots], with the sessions made under it. */
 internal class LinuxTlsContext(
-    config: TlsConfig,
-    locations: List<CaLocation>,
-    /** Taken before the files were read, so a change while reading is seen. */
-    val files: CaFilesAsOf,
-) {
-    val pointer: CPointer<SSL_CTX> =
-        SSL_CTX_new(TLS_client_method() ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.ClientMethod)))
-            ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.Context))
-
-    /** Reported when a chain is refused. */
-    val trustStore: TrustStoreUsed =
-        try {
-            loadTrust(locations)
-        } catch (e: Throwable) {
-            SSL_CTX_free(pointer)
-            throw e
-        }
+    val checks: TlsConfig,
+    /** Freed with this. */
+    val roots: LinuxRoots,
+    calendar: Clock,
+) : SharedByHolders() {
+    val server = LinuxServerCheck(checks.certificateCheck, roots, calendar)
 
     val sessions = TlsSessions<CPointer<SSL_SESSION>> { SSL_SESSION_free(it) }
 
-    private val holders = AtomicInt(1)
+    val pointer: CPointer<SSL_CTX> = readied()
 
-    init {
-        // RFC 8996: TLS 1.2 is the lowest version, said here and not left to the library. A library that refuses it is not used.
-        if (ssl_ctx_set_min_version(pointer, clientMinimumTlsVersion.minor) != 1) {
-            SSL_CTX_free(pointer)
-            throw TransportException(TlsFault.SetupFailed(TlsSetupStep.MinimumVersion))
-        }
-        // A write that waits may go on from a copy of its bytes.
-        SSL_CTX_set_mode(pointer, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER.convert()).let { }
-        ssl_ctx_set_verify_peer(pointer, if (checksTheChain(config.certificateCheck)) 1 else 0)
-        SSL_CTX_set_session_cache_mode(pointer, SSL_SESS_CACHE_CLIENT)
-        SSL_CTX_sess_set_new_cb(pointer, staticCFunction(::sessionMade))
-    }
-
-    /** From the first location this distribution has, then the TLS library's default paths. */
-    private fun loadTrust(locations: List<CaLocation>): TrustStoreUsed {
-        for (location in locations) {
-            if (SSL_CTX_load_verify_locations(pointer, location.file, location.directory) == 1) {
-                return location.used(ssl_ctx_root_count(pointer))
+    private fun readied(): CPointer<SSL_CTX> {
+        try {
+            val method = TLS_client_method() ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.ClientMethod))
+            val context = SSL_CTX_new(method) ?: throw TransportException(TlsFault.SetupFailed(TlsSetupStep.Context))
+            try {
+                // RFC 8996: TLS 1.2 is the lowest version, said here and not left to the library. A library that refuses it is not used.
+                if (ssl_ctx_set_min_version(context, clientMinimumTlsVersion.minor) != 1) {
+                    throw TransportException(TlsFault.SetupFailed(TlsSetupStep.MinimumVersion))
+                }
+                // A write that waits may go on from a copy of its bytes.
+                SSL_CTX_set_mode(context, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER.convert()).let { }
+                if (!checksTheChain(checks.certificateCheck)) {
+                    ssl_ctx_set_verify_peer(context, 0)
+                } else if (ssl_ctx_judge_server(context) != 1) {
+                    throw TransportException(TlsFault.SetupFailed(TlsSetupStep.Context))
+                }
+                if (checks.certificateCheck.verifiersToAsk().isEmpty()) {
+                    SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_CLIENT)
+                    SSL_CTX_sess_set_new_cb(context, staticCFunction(::sessionMade))
+                }
+                return context
+            } catch (e: Throwable) {
+                SSL_CTX_free(context)
+                throw e
             }
-        }
-        if (SSL_CTX_set_default_verify_paths(pointer) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(pointer))
-        throw TransportException(TlsFault.TrustStoreNotLoaded(locations.map { it.file }))
-    }
-
-    /** Counts one more holder in; false once the last has left. */
-    fun hold(): Boolean {
-        while (true) {
-            val now = holders.load()
-            if (now == 0) return false
-            if (holders.compareAndSet(now, now + 1)) return true
+        } catch (e: Throwable) {
+            roots.free()
+            throw e
         }
     }
 
-    fun release() {
-        if (holders.addAndFetch(-1) != 0) return
+    override fun free() {
         sessions.clear()
         SSL_CTX_free(pointer)
+        roots.free()
     }
 }
 
@@ -226,7 +271,7 @@ internal class LinuxTlsSession(
     fun resumeOn(ssl: CPointer<SSL>) {
         SSL_set_ex_data(ssl, APP_DATA, self.asCPointer())
         context.sessions.take(peer) {
-            SSL_set_session(ssl, it) // takes a reference of its own
+            if (context.server.stillAccepts(it)) SSL_set_session(ssl, it) // takes a reference of its own
             SSL_SESSION_free(it)
         }
     }

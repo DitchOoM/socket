@@ -14,7 +14,7 @@ package = com.ditchoom.tcp.linux
 # module ever had — lives. Two cinterops on one Kotlin/Native classpath must not declare the same C
 # header: while both defs declared these, the netlink constants in one of them went unresolved. Do not
 # add them back; a Linux netlink need in :socket should go through :network-monitor.
-headers = pthread.h sys/socket.h sys/types.h netinet/in.h netinet/tcp.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h sys/select.h sys/time.h sys/eventfd.h poll.h string.h openssl/ssl.h openssl/err.h openssl/x509.h openssl/x509v3.h openssl/pem.h openssl/pkcs8.h openssl/pkcs12.h stdlib.h ifaddrs.h net/if.h
+headers = pthread.h sys/socket.h sys/types.h netinet/in.h netinet/tcp.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h sys/select.h sys/time.h sys/eventfd.h poll.h string.h openssl/ssl.h openssl/err.h openssl/x509.h openssl/x509v3.h openssl/pem.h openssl/pkcs8.h openssl/pkcs12.h openssl/pool.h openssl/sha.h stdlib.h ifaddrs.h net/if.h
 
 # Compiler flags - include paths are set via build.gradle.kts includeDirs
 # to support both native compilation and cross-compilation
@@ -171,10 +171,9 @@ static inline int ssl_peer_speaks_no_tls(void) {
         (ERR_GET_LIB(first) == ERR_LIB_SSL && ERR_GET_REASON(first) == SSL_R_WRONG_VERSION_NUMBER);
 }
 
-// How many trusted certificates the context's store holds now: a CA file's roots, loaded at once. A CA directory's
+// How many trusted certificates a store holds now: a CA file's roots, loaded at once. A CA directory's
 // hashed files are looked up during a verification, so they are not counted until one is used.
-static inline int ssl_ctx_root_count(SSL_CTX *ctx) {
-    X509_STORE *store = SSL_CTX_get_cert_store(ctx);
+static inline int x509_store_root_count(X509_STORE *store) {
     if (store == NULL) return -1;
     STACK_OF(X509_OBJECT) *objects = X509_STORE_get0_objects(store);
     if (objects == NULL) return 0;
@@ -184,6 +183,8 @@ static inline int ssl_ctx_root_count(SSL_CTX *ctx) {
     }
     return roots;
 }
+
+static inline int ssl_ctx_root_count(SSL_CTX *ctx) { return x509_store_root_count(SSL_CTX_get_cert_store(ctx)); }
 
 // How many certificates the server presented, leaf first; -1 when the handshake kept none.
 static inline int ssl_peer_chain_length(const SSL *ssl) {
@@ -218,6 +219,9 @@ static inline void ssl_ctx_set_verify_peer(SSL_CTX *ctx, int verify) {
 // name). Probing with inet_pton + falling back is the standard pattern (cf.
 // libcurl ssl_set_engine in lib/vtls/openssl.c).
 //
+// Only the subject alternative names count (RFC 9525 section 2): without the flag the library takes the subject's common name for the host
+// where the certificate has no alternative name.
+//
 // BoringSSL gotcha: unlike OpenSSL, BoringSSL's X509_VERIFY_PARAM_set1_host
 // treats `namelen == 0` as an *empty* name and returns 0, rather than the
 // OpenSSL convention of "if zero, use strlen". The comment in
@@ -238,10 +242,133 @@ static inline int ssl_set_verify_host(SSL *ssl, const char *hostname) {
         // IP literal — match against SAN IP entries.
         return X509_VERIFY_PARAM_set1_ip_asc(param, hostname);
     }
-    // DNS name — match against SAN DNS entries (and CN as legacy fallback).
+    // DNS name — match against SAN DNS entries.
+    X509_VERIFY_PARAM_set_hostflags(param, X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
     // Explicit strlen() — see BoringSSL note above.
     return X509_VERIFY_PARAM_set1_host(param, hostname, strlen(hostname));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The client's judgement of its server. The library holds the handshake at the server's certificate, before this side makes its next flight,
+// with SSL_ERROR_WANT_CERTIFICATE_VERIFY until ssl_server_accepted or ssl_server_refused was called; the next call of the handshake goes on.
+// What is judged is read between the two, from the certificates the server sent.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The connection's verdict, in its ex data: 0 there is none yet, 1 accepted, 2 + n refused with the alert n.
+static int ssl_server_verdict_index = -1;
+
+static void ssl_server_verdict_index_init(void) { ssl_server_verdict_index = SSL_get_ex_new_index(0, NULL, NULL, NULL, NULL); }
+
+static enum ssl_verify_result_t ssl_server_verdict_told(SSL *ssl, uint8_t *alert) {
+    intptr_t verdict = (intptr_t) SSL_get_ex_data(ssl, ssl_server_verdict_index);
+    if (verdict == 0) return ssl_verify_retry;
+    if (verdict == 1) return ssl_verify_ok;
+    *alert = (uint8_t) (verdict - 2);
+    return ssl_verify_invalid;
+}
+
+// Has every full handshake of the context's connections wait for the verdict. 1, or 0 on failure.
+static inline int ssl_ctx_judge_server(SSL_CTX *ctx) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, ssl_server_verdict_index_init);
+    if (ssl_server_verdict_index < 0) return 0;
+    SSL_CTX_set_custom_verify(ctx, SSL_VERIFY_PEER, ssl_server_verdict_told);
+    return 1;
+}
+
+// 1, or 0 on failure: there is no verdict then.
+static inline int ssl_server_accepted(SSL *ssl) { return SSL_set_ex_data(ssl, ssl_server_verdict_index, (void *) (intptr_t) 1); }
+
+static inline int ssl_server_refused(SSL *ssl, int alert) {
+    return SSL_set_ex_data(ssl, ssl_server_verdict_index, (void *) (intptr_t) (2 + alert));
+}
+
+// A store with the certificates of a PEM text and no other, of which there must be count; NULL when they are not all read.
+static X509_STORE *x509_store_of(const char *pem, int length, int count) {
+    BIO *bio = BIO_new_mem_buf(pem, length);
+    X509_STORE *store = X509_STORE_new();
+    int added = 0;
+    if (bio != NULL && store != NULL) {
+        X509 *cert;
+        while ((cert = PEM_read_bio_X509(bio, NULL, NULL, NULL)) != NULL) {
+            if (X509_STORE_add_cert(store, cert) == 1) added++;
+            X509_free(cert);
+        }
+    }
+    ERR_clear_error();
+    if (bio != NULL) BIO_free(bio);
+    if (added == count) return store;
+    if (store != NULL) X509_STORE_free(store);
+    return NULL;
+}
+
+#define DITCHOOM_SHA256 32
+
+// The SHA-256 of a certificate's SubjectPublicKeyInfo (not of the key's bits alone, which X509_pubkey_digest hashes). 1, or 0 on failure.
+static int x509_key_hash(X509 *certificate, unsigned char *out) {
+    unsigned char *info = NULL;
+    int length = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(certificate), &info);
+    if (length <= 0) return 0;
+    SHA256(info, (size_t) length, out);
+    OPENSSL_free(info);
+    return 1;
+}
+
+// Checks what the server sent against roots, as the library does by itself: to a root, valid now, for a server, and for the host that
+// ssl_set_verify_host named, if any. each_is_a_root: a certificate of roots is trusted as it is, whoever signed it.
+// X509_V_OK or why not. Then the hashes of the keys on the path that was checked, from the server's own to the root, go into keys as far as
+// room (in hashes) goes, and *found says how many.
+static int ssl_judge_chain(SSL *ssl, X509_STORE *roots, int each_is_a_root, unsigned char *keys, int room, int *found) {
+    *found = 0;
+    STACK_OF(X509) *sent = SSL_get_peer_full_cert_chain(ssl);
+    if (sent == NULL || sk_X509_num(sent) == 0) return X509_V_ERR_UNSPECIFIED;
+    int verdict = X509_V_ERR_UNSPECIFIED;
+    X509_STORE_CTX *judged = X509_STORE_CTX_new();
+    if (judged != NULL && X509_STORE_CTX_init(judged, roots, sk_X509_value(sent, 0), sent) == 1 &&
+        X509_STORE_CTX_set_default(judged, "ssl_server") == 1 &&
+        X509_VERIFY_PARAM_set1(X509_STORE_CTX_get0_param(judged), SSL_get0_param(ssl)) == 1) {
+        if (each_is_a_root) X509_STORE_CTX_set_flags(judged, X509_V_FLAG_PARTIAL_CHAIN);
+        if (X509_verify_cert(judged) == 1) {
+            verdict = X509_V_OK;
+            STACK_OF(X509) *path = X509_STORE_CTX_get0_chain(judged);
+            for (size_t i = 0; i < sk_X509_num(path) && *found < room; i++) {
+                if (x509_key_hash(sk_X509_value(path, i), keys + *found * DITCHOOM_SHA256)) (*found)++;
+            }
+        } else if (X509_STORE_CTX_get_error(judged) != X509_V_OK) {
+            verdict = X509_STORE_CTX_get_error(judged);
+        }
+    }
+    if (judged != NULL) X509_STORE_CTX_free(judged);
+    ERR_clear_error();
+    return verdict;
+}
+
+// The hash of the key of the server's own certificate. 1, or 0 on failure.
+static inline int ssl_server_key_hash(const SSL *ssl, unsigned char *out) {
+    STACK_OF(X509) *sent = SSL_get_peer_full_cert_chain(ssl);
+    return sent != NULL && sk_X509_num(sent) > 0 && x509_key_hash(sk_X509_value(sent, 0), out);
+}
+
+// The certificates as they were sent, the server's own first: those of a handshake, or of a session it made.
+typedef STACK_OF(CRYPTO_BUFFER) ssl_sent_certificates;
+
+static inline const ssl_sent_certificates *ssl_sent_by(const SSL *ssl) { return SSL_get0_peer_certificates(ssl); }
+
+static inline const ssl_sent_certificates *ssl_sent_to_make(const SSL_SESSION *session) {
+    return SSL_SESSION_get0_peer_certificates(session);
+}
+
+static inline int ssl_sent_count(const ssl_sent_certificates *sent) { return sent == NULL ? 0 : (int) sk_CRYPTO_BUFFER_num(sent); }
+
+static inline const unsigned char *ssl_sent_der(const ssl_sent_certificates *sent, int index) {
+    return CRYPTO_BUFFER_data(sk_CRYPTO_BUFFER_value(sent, (size_t) index));
+}
+
+static inline int ssl_sent_length(const ssl_sent_certificates *sent, int index) {
+    return (int) CRYPTO_BUFFER_len(sk_CRYPTO_BUFFER_value(sent, (size_t) index));
+}
+
+static inline void ditchoom_sha256(const unsigned char *bytes, int length, unsigned char *out) { SHA256(bytes, (size_t) length, out); }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Identity, server and client-certificate helpers (server TLS, client mTLS). Input is PEM or PKCS#12 bytes in native

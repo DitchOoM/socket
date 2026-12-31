@@ -564,6 +564,9 @@ internal abstract class EpollTcpConnection(
 
         override fun stall(): LocalStall = seat.loop.stallNow()
 
+        override suspend fun <T : Any> unlessClosed(wait: suspend () -> T): T =
+            raceUnlessClosed(closeRequested, closeWon = { }, race = wait)
+
         override fun apart(send: suspend () -> Unit) {
             CoroutineScope(ioThreads).startOwed(begins = Begins.WhileActive, work = send) { }
         }

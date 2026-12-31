@@ -14,3 +14,4 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeServerCheck.kt|1|reads the app's chec
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/ServerCheckManager.kt|2|reads the app's check: makes every part of it in the handshake
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/TlsClientContexts.kt|1|reads the app's check: one that asks a verifier has a context of its own
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ChecksBuilt.kt|2|reads the app's check: whether it looks at the server at all, and whether this platform's TLS can make it
+tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxServerCheck.kt|2|reads the app's check: makes every part of it in the handshake, and says which verifiers it asks

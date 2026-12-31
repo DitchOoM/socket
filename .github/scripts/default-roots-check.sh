@@ -16,7 +16,7 @@ root="${1:-.}"
 git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "default-roots-check: $root is not a git work tree"; exit 2; }
 
 loaders='set_default_verify_(paths|file|dir|store)|X509_STORE_set_default_paths|X509_STORE_load_system|CertOpen(System)?Store|load_ca_certs'
-allowed='tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxTlsContexts.kt
+allowed='tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxRoots.kt
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/LinuxServerTls.kt'
 
 found="$(git -C "$root" grep --untracked -n -E "$loaders" -- '*.kt' '*.kts' '*.c' '*.h' '*.cpp' '*.m' '*.def' '*.rs' ':!quic-quiche/build.gradle.kts' 2>/dev/null |

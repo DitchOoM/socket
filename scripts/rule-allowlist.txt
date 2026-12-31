@@ -427,7 +427,7 @@ quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.linux.kt|Z:n
 quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFields.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/linuxTest/kotlin/com/ditchoom/quic/quiche/LinuxQuicImpairmentTests.kt|RT|1|real integration or CPU proof: platform lane of a real-socket test (OS API); no JVM time measured
-src/appleNativeImpl/kotlin/com/ditchoom/transport/tls/SecTrustJudge.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+src/appleMain/kotlin/com/ditchoom/transport/tls/SecTrustJudge.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/SecurityFrameworkPeerCertificateBackend.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -1587,3 +1587,5 @@ tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/TlsCertificateTableTests.kt|RT|2|r
 tcp/src/commonJvmTest/kotlin/com/ditchoom/tcp/TlsClientContextsKeptTests.kt|TC|1|burn-down: moved from the QUIC module as it was; predates the rule
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/NotBuiltYetTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ProcessWideNameCheckTests.kt|TC|2|burn-down: moved from the QUIC module as it was; predates the rule
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCertificateTableTests.kt|RT|3|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
+tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxServerCheckTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked

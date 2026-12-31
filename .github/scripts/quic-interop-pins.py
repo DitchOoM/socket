@@ -96,6 +96,19 @@ def with_container_logs(interop):
     return interop.replace("import testcases_quic\n", "import container_log\nimport testcases_quic\n", 1)
 
 
+FIRST_REBIND = "--first-rebind=1s --rebind-freq=5s"
+
+
+def with_later_first_rebind(cases):
+    """The rebinding tests move the client 2 s into the simulation instead of 1 s. A client that starts on a busy machine sends its
+    first Initial 0.9 to 1.0 s in, so the move fell inside the handshake, which RFC 9000 section 9 does not let a client do and which peers
+    answer by closing (mvfst: "Migration not allowed during handshake", run 52990848407, three of three) or by staying at the old
+    address (nginx, run 52964322393). The download is 10 MB at 10 Mbit/s, over 8 s, so the moves at 2 s and 7 s are both inside it."""
+    if cases.count(FIRST_REBIND) != 1:
+        sys.exit("testcases_quic.py no longer names the first rebinding's time once")
+    return cases.replace(FIRST_REBIND, FIRST_REBIND.replace("=1s", "=2s"))
+
+
 def apply(pins_path, runner):
     pins = json.load(open(pins_path))
     tree = tree_id(runner)
@@ -125,6 +138,9 @@ def apply(pins_path, runner):
     interop_path = os.path.join(runner, "interop.py")
     patched = with_container_logs(open(interop_path).read())
     open(interop_path, "w").write(patched)
+    cases_path = os.path.join(runner, "testcases_quic.py")
+    moved = with_later_first_rebind(open(cases_path).read())
+    open(cases_path, "w").write(moved)
     shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(pins_path)), "container_log.py"), os.path.join(runner, "container_log.py"))
     for name in sorted(impl):
         print(f"{name}: {impl[name]['image']}")

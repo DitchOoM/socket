@@ -110,7 +110,7 @@ never did. `QuicCertificateCheck.VerifiersOnly` has no marker: your verifiers de
 
 - **Implementation**: BoringSSL (statically linked)
 - **Trust Store**: System CA certificates (`/etc/ssl/certs/`, `/etc/pki/tls/certs/`)
-- **Certificate Validation**: Configurable via `SSL_CTX_set_verify()`
+- **Certificate Validation**: Every part of `certificateCheck` is made in the handshake, before a client certificate leaves; the handshake waits for the app's verifiers and no thread does (`SSL_CTX_set_custom_verify`)
 - **SNI**: Configured via `SSL_set_tlsext_host_name()`
 
 Supported CA certificate locations:

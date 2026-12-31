@@ -108,6 +108,8 @@ internal class MemoryWire(
 
     override fun stall(): LocalStall = LocalStall.Unsupported
 
+    override suspend fun <T : Any> unlessClosed(wait: suspend () -> T): T = wait()
+
     override fun apart(send: suspend () -> Unit) {
         CoroutineScope(Dispatchers.Unconfined).launch(start = CoroutineStart.UNDISPATCHED) { send() }
     }

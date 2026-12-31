@@ -30,6 +30,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
+import com.ditchoom.io.within
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.CloseWaits
@@ -71,6 +72,7 @@ import platform.posix.errno
 import platform.posix.ioctl
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
+import kotlin.time.TimeMark
 
 /**
  * Client socket implementation using io_uring for async I/O with optional OpenSSL TLS.
@@ -169,10 +171,11 @@ internal class LinuxTcpConnection(
 
         try {
             // One moment for the whole dial (connect, then TLS), fixed before either.
+            val began = config.clocks.marks.markNow()
             val until = expiryAfter(timeout, config.clocks.marks)
             descriptor.adopt(asThisDeviceSays { connectUnlessClosed(to, timeout) })
             if (tlsConfig != null) {
-                descriptor.withOpen { fd -> initTls(fd, to, tlsConfig, timeout, until) }
+                descriptor.withOpen { fd -> initTls(fd, to, tlsConfig, timeout, until, began) }
             }
             // Ended as the handshake was over: nothing is handed over as open that is not. The ring engine, no longer the default, only looks: a
             // TLS close that began still has the descriptor while its close_notify goes, so this look can miss it, and the caller then holds a
@@ -250,6 +253,7 @@ internal class LinuxTcpConnection(
         tlsConfig: TlsConfig,
         timeout: Duration,
         until: Expiry,
+        began: TimeMark,
     ) {
         val end = LinuxTlsEnd.Client.to(to, tlsConfig, tlsContexts)
         tlsEnd = end
@@ -257,7 +261,7 @@ internal class LinuxTcpConnection(
         if (ssl_set_fd_nosignal(end.ssl, fd) != 1) throw TransportException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
 
         // Perform non-blocking handshake using io_uring for polling
-        performTlsHandshake(fd, to, end, timeout, until)
+        performTlsHandshake(fd, to, end, timeout, until, began)
         handshake = end.settled()
         peer = end.proof
     }
@@ -361,6 +365,7 @@ internal class LinuxTcpConnection(
         end: LinuxTlsEnd,
         timeout: Duration,
         until: Expiry,
+        began: TimeMark,
     ) {
         val witness = HandshakeWitness("client", config.clocks.marks.markNow(), timeout)
         var turns = TlsTurns.Start
@@ -384,6 +389,17 @@ internal class LinuxTcpConnection(
                         throw connectTimedOut(timeout, Dialed.Target(to))
                     }
                 }
+                SSL_ERROR_WANT_CERTIFICATE_VERIFY ->
+                    when (val first = end.judge()) {
+                        is ServerVerdict.Last -> Unit
+                        is ServerVerdict.UpToTheApp ->
+                            end.settle(
+                                config.clocks.monotonic.within(
+                                    timeout - began.elapsedNow(),
+                                    { throw connectTimedOut(timeout, Dialed.Target(to)) },
+                                ) { raceUnlessClosed(closeRequested, closeWon = { }) { first.ask() } },
+                            )
+                    }
                 else -> throw end.refusal(error)
             }
         }

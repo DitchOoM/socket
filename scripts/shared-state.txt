@@ -433,8 +433,8 @@ tcp/LinuxAccepting.kt:LinuxAccepting owed
 tcp/LinuxServerTls.kt:LinuxServerTls owed
 tcp/LinuxServerTls.kt:ListenerTls reason one reference: kept by compare-and-set, closed by one exchange, and the one that comes second releases
 tcp/LinuxTcpConnection.kt:LinuxTcpConnection owed
-tcp/LinuxTlsContexts.kt:LinuxTlsContext reason one count of holders: joined only above nought, by compare-and-set, and the one that takes it to nought frees
-tcp/LinuxTlsContexts.kt:LinuxTlsContexts reason one immutable map swapped by compare-and-set; a context made in vain is released
+tcp/LinuxRoots.kt:SharedByHolders reason one count of holders: joined only above nought, by compare-and-set, and the one that takes it to nought frees
+tcp/LinuxTlsContexts.kt:LinuxTlsContexts reason one immutable value (the system's roots and a list) swapped by compare-and-set; what was made in vain is released
 tcp/LinuxTlsRecords.kt:LinuxTlsRecords owed
 tcp/ListenerPhase.kt:ListenerPhase modelled ListenerPhaseLincheckTest.kt
 tcp/ListenerStates.kt:ListenerStart owed

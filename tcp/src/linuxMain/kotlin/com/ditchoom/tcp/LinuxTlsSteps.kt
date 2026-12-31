@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.tcp.linux.SSL_ERROR_NONE
+import com.ditchoom.tcp.linux.SSL_ERROR_WANT_CERTIFICATE_VERIFY
 import com.ditchoom.tcp.linux.SSL_ERROR_WANT_READ
 import com.ditchoom.tcp.linux.SSL_ERROR_ZERO_RETURN
 import com.ditchoom.tcp.linux.ditchoom_tls_attach
@@ -35,6 +36,9 @@ internal enum class TlsStep {
 
     /** It used up what arrived and needs more. */
     NeedsBytes,
+
+    /** A client's handshake is held at the server's certificate, until [LinuxTlsEnd.Client.settle] was told what to make of it. */
+    HoldsForAVerdict,
 
     /** The peer said that it sends nothing more. */
     PeerFinished,
@@ -138,6 +142,7 @@ internal class LinuxTlsSteps(
         when (why) {
             SSL_ERROR_NONE -> TlsStep.Done
             SSL_ERROR_WANT_READ -> TlsStep.NeedsBytes
+            SSL_ERROR_WANT_CERTIFICATE_VERIFY -> TlsStep.HoldsForAVerdict
             SSL_ERROR_ZERO_RETURN -> TlsStep.PeerFinished
             else -> TlsStep.Failed
         }

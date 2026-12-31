@@ -35,6 +35,15 @@ check "only the server and the client run under init" $?
 ! grep -A1 'container_name: sim$' "$compose" | grep -q init
 check "sim is untouched" $?
 
+# The rebinding tests move the client after its handshake, not inside it.
+[ "$(grep -c -- '--first-rebind=2s --rebind-freq=5s' "$tmp/runner/testcases_quic.py")" = 1 ] && ! grep -q -- '--first-rebind=1s' "$tmp/runner/testcases_quic.py"
+check "the first rebinding is 2 s in" $?
+cp -R "$root/test-harness/quic-interop/runner" "$tmp/runner3"
+sed -i.bak 's/--first-rebind=1s/--first-rebind=3s/' "$tmp/runner3/testcases_quic.py" && rm "$tmp/runner3/testcases_quic.py.bak"
+python3 -I "$pins" apply "$root/test-harness/quic-interop/peer-images.json" "$tmp/runner3" >/dev/null 2>&1
+[ $? -ne 0 ]
+check "apply fails when the runner names another time for the first rebinding" $?
+
 # A compose file without a client service: apply refuses.
 cp -R "$root/test-harness/quic-interop/runner" "$tmp/runner2"
 sed -i.bak 's/container_name: client$/container_name: other/' "$tmp/runner2/docker-compose.yml" && rm "$tmp/runner2/docker-compose.yml.bak"
