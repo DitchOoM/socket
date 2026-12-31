@@ -121,7 +121,7 @@ class ClientIdentityJvmTests {
                         config(TlsConfig.Insecure.withClientIdentity(bad)),
                     ) { }
                         .fold({ null }, { it })
-                val reason = assertIs<NotOpened>(failure).why
+                val reason = assertIs<NotOpened.BadSetup.TlsSetup>(failure).fault
                 assertIs<TransportFailure.Tls.IdentityUnusable>(reason)
             }
         }

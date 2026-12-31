@@ -1347,6 +1347,7 @@ public final class com/ditchoom/io/UnnamedFailures {
 	public final fun failTests ()V
 	public final fun getSink ()Lkotlin/jvm/functions/Function1;
 	public final fun setSink (Lkotlin/jvm/functions/Function1;)V
+	public final fun told (Ljava/lang/String;Lcom/ditchoom/outcome/Failure;)V
 }
 
 public final class com/ditchoom/io/UnqueuedSends : com/ditchoom/io/ChunkedSends {

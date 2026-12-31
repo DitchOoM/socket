@@ -66,15 +66,16 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.UdpNotOpened
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.admitWithin
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.mayBind
 import com.ditchoom.transport.networkInTime
 import com.ditchoom.transport.on
+import com.ditchoom.transport.udpDialEnd
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -208,7 +209,7 @@ private suspend fun <C : Datagrams> ConnectionScope.holdingChannel(
     config: TransportConfig,
     on: ChannelOn,
     wrap: (C, OwnedUdp) -> C,
-): Outcome<C, Failure> {
+): Outcome<C, ScopeEnded> {
     val at = LinkNames.next("udp")
     if (channel is DropsWhatIsCut) channel.cut.tellTo(config.watch, at, config.clocks.monotonic)
     val owned = OwnedUdp(ChannelBody(channel, on), at, onThrow, config.clocks.monotonic)
@@ -240,9 +241,9 @@ suspend fun ConnectionScope.bindUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<AnyPeerDatagramChannel, Failure> {
+): Outcome<AnyPeerDatagramChannel, NotBound> {
     refusal()?.let { return Outcome.failed(it) }
-    val open: suspend (NetworkBinding) -> Outcome<AnyPeerDatagramChannel, Failure> = { binding ->
+    val open: suspend (NetworkBinding) -> Outcome<AnyPeerDatagramChannel, NotBound> = { binding ->
         try {
             Outcome.ok(UdpSocket.bind(at, receiveBufferSize, config.bufferFactory, binding))
         } catch (e: UdpBindException) {
@@ -260,7 +261,7 @@ suspend fun ConnectionScope.bindUdp(
                 { Outcome.failed(it) },
             )
         is NetworkTaken.Refused -> Outcome.failed(NotBound(at, TransportFailure.Listen.NoAllowedNetwork(config.networks, taken.why)))
-        is NetworkTaken.On -> onChosen(taken.hold, onThrow, config, open) { c, o, on -> OwnedAnyPeer(c, o, on) }
+        is NetworkTaken.On -> onChosen(taken.hold, onThrow, config, open, { it }) { c, o, on -> OwnedAnyPeer(c, o, on) }
     }
 }
 
@@ -271,7 +272,7 @@ suspend fun <R> ConnectionScope.bindUdp(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend AnyPeerDatagramChannel.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return bindUdp(at, receiveBufferSize, config, onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
@@ -286,7 +287,7 @@ suspend fun <R> bindUdp(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend AnyPeerDatagramChannel.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) { bindUdp(at, receiveBufferSize, config, onThrow, block) }
 }
@@ -323,21 +324,23 @@ internal fun TransportConfig.notBoundOnNetwork(
 }
 
 /** The channel [open] answers on the network of [hold], which is given back when the channel ends, or now when there is none. */
-private suspend fun <C : Datagrams> ConnectionScope.onChosen(
+private suspend fun <C : Datagrams, F : Failure> ConnectionScope.onChosen(
     hold: NetworkHold,
     onThrow: OnThrow,
     config: TransportConfig,
-    open: suspend (NetworkBinding) -> Outcome<C, Failure>,
+    open: suspend (NetworkBinding) -> Outcome<C, F>,
+    ended: (ScopeEnded) -> F,
     wrap: (C, OwnedUdp, ChannelOn) -> C,
-): Outcome<C, Failure> {
+): Outcome<C, F> {
     val on = ChannelOn.Chosen(OnNetwork(hold))
     var held = false
     try {
         return open(hold.route.binding).fold(
             { channel ->
-                holdingChannel(channel, onThrow, config, on) { c, o -> wrap(c, o, on) }.also { out ->
-                    out.fold({ held = true }) { }
-                }
+                holdingChannel(channel, onThrow, config, on) { c, o -> wrap(c, o, on) }
+                    .also { out ->
+                        out.fold({ held = true }) { }
+                    }.fold({ Outcome.ok(it) }, { Outcome.failed(ended(it)) })
             },
             { Outcome.failed(it) },
         )
@@ -370,13 +373,13 @@ suspend fun ConnectionScope.openUdp(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<OnePeerDatagramChannel, Failure> {
+): Outcome<OnePeerDatagramChannel, UdpNotOpened> {
     refusal()?.let { return Outcome.failed(it) }
-    val open: suspend (TransportConfig, NetworkBinding) -> Outcome<OnePeerDatagramChannel, Failure> = { onIt, binding ->
+    val open: suspend (TransportConfig, NetworkBinding) -> Outcome<OnePeerDatagramChannel, UdpNotOpened> = { onIt, binding ->
         try {
             Outcome.ok(connectFirst(to, from, receiveBufferSize, onIt, binding))
         } catch (e: TransportException) {
-            Outcome.failed(dialEnd(e, Dialed.Target(to)))
+            Outcome.failed(udpDialEnd(e, Dialed.Target(to)))
         }
     }
     // Before the name is looked up.
@@ -390,10 +393,10 @@ suspend fun ConnectionScope.openUdp(
             )
         is NetworkTaken.Refused -> {
             val dialed = Dialed.Target(to)
-            Outcome.failed(NotOpened(TransportFailure.Connect.NoAllowedNetwork(dialed, taken.why), dialed))
+            Outcome.failed(UdpNotOpened(TransportFailure.Connect.NoAllowedNetwork(dialed, taken.why), dialed))
         }
         is NetworkTaken.On ->
-            onChosen(taken.hold, onThrow, config, { open(config.on(taken.hold), it) }) { c, o, on -> OwnedOnePeer(c, o, on) }
+            onChosen(taken.hold, onThrow, config, { open(config.on(taken.hold), it) }, { it }) { c, o, on -> OwnedOnePeer(c, o, on) }
     }
 }
 
@@ -419,7 +422,7 @@ private suspend fun connectFirst(
             val refused = e.failure
             if (refused is TransportFailure.Connect.NotAllowed) {
                 config.watch.tell(DatagramLayer, Level.Warning) {
-                    LinkDialRefused(NotOpened(refused, refused.dialed), LinkNames.next("udp"))
+                    LinkDialRefused(NotOpened.NotAllowed.DialRefused(refused.dialed, refused.why), LinkNames.next("udp"))
                 }
             }
             throw e
@@ -439,7 +442,7 @@ suspend fun <R> ConnectionScope.openUdp(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend OnePeerDatagramChannel.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, UdpNotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return openUdp(to, from, receiveBufferSize, config, onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
@@ -455,7 +458,7 @@ suspend fun <R> openUdp(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend OnePeerDatagramChannel.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, UdpNotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) {
         openUdp(to, from, receiveBufferSize, config, onThrow, block)
@@ -472,7 +475,7 @@ suspend fun ConnectionScope.bindUdpMulticast(
     receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<MulticastDatagramChannel, Failure> {
+): Outcome<MulticastDatagramChannel, NotBound> {
     refusal()?.let { return Outcome.failed(it) }
     config.mayBind(BindTo.anyAddress(port)).fold({ }, { return Outcome.failed(it) })
     val channel =
@@ -492,7 +495,7 @@ suspend fun <R> ConnectionScope.bindUdpMulticast(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend MulticastDatagramChannel.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return bindUdpMulticast(port, family, receiveBufferSize, config, onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
@@ -508,7 +511,7 @@ suspend fun <R> bindUdpMulticast(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend MulticastDatagramChannel.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) { bindUdpMulticast(port, family, receiveBufferSize, config, onThrow, block) }
 }

@@ -27,7 +27,6 @@ import com.ditchoom.quic.trust.QuicCertificateCheck
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -94,7 +93,7 @@ class ZonedAddressDialTests {
                 val failed =
                     connectQuic(Quiche, Dial.HostPort(Host.Literal(nowhere), Port(4433)), alpn, options)
                         .fold({ fail("connected to $nowhere") }, { it })
-                assertIs<TransportFailure.Connect.HostUnreachable>(assertIs<NotOpened>(failed).why)
+                assertIs<NotOpened.NoAnswer.HostUnreachable>(failed)
             }
         }
 

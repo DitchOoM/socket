@@ -71,7 +71,7 @@ fun <R> AnyPeerDatagramChannel.share(
     limits: ShareLimits = ShareLimits.Default,
     bufferFactory: BufferFactory = BufferFactory.Default,
     build: ShareBuilder.() -> R,
-): Outcome<SharedPort<R>, Failure> {
+): Outcome<SharedPort<R>, ShareRejected> {
     val builder = ShareBuilder(this, limits, bufferFactory)
     try {
         val handles = builder.build()
@@ -117,7 +117,7 @@ class ShareBuilder internal constructor(
     }
 
     /** Whether the claims made are ones the port can serve: [Outcome.ok] or why not ([ShareRejected]). */
-    internal fun check(): Outcome<Unit, Failure> {
+    internal fun check(): Outcome<Unit, ShareRejected> {
         for (i in claimed.indices) {
             val a = claimed[i]
             if (a.covers.all { it.bytes.isEmpty }) return Outcome.failed(ClaimIsEmpty(a.name))

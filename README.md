@@ -96,7 +96,7 @@ bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig.o
             if (this is QuicStream) readEach { write(this) } // echo
         }
     }
-}.orReturn { return Outcome.failed(it) }      // NotBound(port, why), QuicRejected
+}.orReturn { return Outcome.failed(it) }      // NotBound, QuicRejected
 ```
 
 Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `quic-quiche-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
@@ -201,7 +201,7 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) { read { readString() } }.
     { text -> println(text) },
     { why ->
         when (why) {
-            is NotOpened -> println("retry later: ${why.why}")        // refused, no route, timed out, unknown host
+            is NotOpened -> println("retry later: $why")               // refused, no route, timed out, unknown host (a case of NotOpened)
             is Untrusted -> println("not trusted: ${why.why}")          // the server's certificate was not trusted
             is NoCommonProtocol -> println("no ALPN: ${why.offered}")   // ALPN: the server speaks none of these
             else -> println(why)
@@ -258,7 +258,7 @@ bindTcp(BindTo.anyAddress(Port(7000))) {                       // this: TcpListe
     serve {                                     // this: TcpConnection, one per accepted connection
         readEach { write(this) }                // echo each read back, in place
     }                                           // a handler that throws ends only its own connection
-}.orReturn { return Outcome.failed(it) }        // NotBound(port, why)
+}.orReturn { return Outcome.failed(it) }        // NotBound
 ```
 
 ## Part of the DitchOoM Stack

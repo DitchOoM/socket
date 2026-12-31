@@ -6,7 +6,7 @@ title: TCP Listener
 # TCP Listener
 
 `bindTcp(BindTo.anyAddress(port))` listens for inbound TCP connections and answers an `Outcome`: the `TcpListener`, or
-`NotBound(at, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
+`NotBound`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
 connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
 ```kotlin
@@ -55,7 +55,7 @@ bindTcp(BindTo.anyAddress(Port(7443)), tls = tls) {
 }.orReturn { return Outcome.failed(it) }
 ```
 
-A certificate or a key that cannot be used refuses the bind: `NotBound` with `TransportFailure.Tls.IdentityUnusable`. More in [TLS](./tls).
+A certificate or a key that cannot be used refuses the bind: `NotBound.BadSetup.TlsSetup` with `TransportFailure.Tls.IdentityUnusable`. More in [TLS](./tls).
 
 ## Time limits
 
@@ -76,7 +76,7 @@ they share. A handler that waits holds no thread, and one that blocks a thread t
 
 ## Who hears of a failure
 
-- **The bind** answers it: `NotBound(at, why)`.
+- **The bind** answers it: `NotBound`.
 - **One connection**: its reads and writes answer it, as on a client.
 - **What a handler throws** goes to nobody but the observer: the connection ends, and `ConnectionEnded` carries `End.Threw` with the exception. Without an observer
   nothing is printed, so a server should have one.

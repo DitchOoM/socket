@@ -3,7 +3,6 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.IpFamily
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -65,16 +64,16 @@ internal class MulticastPosixUdpDatagramChannel(
     /** The `ipv6` flag the `socket_mc_*` shims take: 1 selects the `IPPROTO_IPV6` option, 0 the `IPPROTO_IP` one. */
     private val v6: Int = if (ipv6) 1 else 0
 
-    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit, Failure> =
+    override suspend fun joinGroup(membership: MulticastMembership): Outcome<Unit, MulticastRefused> =
         membership(MulticastOperation.JoinGroup, membership)
 
-    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit, Failure> =
+    override suspend fun leaveGroup(membership: MulticastMembership): Outcome<Unit, MulticastRefused> =
         membership(MulticastOperation.LeaveGroup, membership)
 
     private suspend fun membership(
         operation: MulticastOperation,
         membership: MulticastMembership,
-    ): Outcome<Unit, Failure> =
+    ): Outcome<Unit, MulticastRefused> =
         control(operation) { fd ->
             // Asked inside the borrow, not before it: a closed channel is refused ahead of every other answer.
             if (!membership.isGroupOf(if (ipv6) IpFamily.V6 else IpFamily.V4)) {
@@ -95,17 +94,17 @@ internal class MulticastPosixUdpDatagramChannel(
             }
         }
 
-    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit, Failure> =
+    override suspend fun setHopLimit(hops: HopLimitPreference.Hops): Outcome<Unit, MulticastRefused> =
         control(MulticastOperation.SetHopLimit) { fd ->
             optionAnswer(socket_mc_set_ttl(fd, v6, hops.value), MulticastOperation.SetHopLimit)
         }
 
-    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit, Failure> =
+    override suspend fun setLoopback(loopback: MulticastLoopback): Outcome<Unit, MulticastRefused> =
         control(MulticastOperation.SetLoopback) { fd ->
             optionAnswer(socket_mc_set_loop(fd, v6, if (loopback == MulticastLoopback.Delivered) 1 else 0), MulticastOperation.SetLoopback)
         }
 
-    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit, Failure> =
+    override suspend fun setOutboundInterface(networkInterface: MulticastInterface): Outcome<Unit, MulticastRefused> =
         control(MulticastOperation.SetOutboundInterface) { fd ->
             val iface = resolveInterface(networkInterface).orReturn { return@control Outcome.failed(it) }
             optionAnswer(socket_mc_set_if(fd, v6, iface.ipv4Be, iface.ifindex), MulticastOperation.SetOutboundInterface)
@@ -119,8 +118,8 @@ internal class MulticastPosixUdpDatagramChannel(
      */
     private suspend fun control(
         operation: MulticastOperation,
-        call: (fd: Int) -> Outcome<Unit, Failure>,
-    ): Outcome<Unit, Failure> {
+        call: (fd: Int) -> Outcome<Unit, MulticastRefused>,
+    ): Outcome<Unit, MulticastRefused> {
         beforeAdmission()
         val use =
             base.withDescriptor { fd ->
@@ -138,7 +137,7 @@ internal class MulticastPosixUdpDatagramChannel(
         val ifindex: UInt,
     )
 
-    private fun resolveInterface(iface: MulticastInterface): Outcome<ResolvedInterface, Failure> =
+    private fun resolveInterface(iface: MulticastInterface): Outcome<ResolvedInterface, MulticastRefused> =
         when (iface) {
             MulticastInterface.Default -> Outcome.ok(ResolvedInterface(ipv4Be = 0u, ifindex = 0u))
             is MulticastInterface.ByName -> {
@@ -152,7 +151,7 @@ internal class MulticastPosixUdpDatagramChannel(
     private fun named(
         iface: MulticastInterface,
         index: UInt,
-    ): Outcome<ResolvedInterface, Failure> {
+    ): Outcome<ResolvedInterface, MulticastRefused> {
         val ipv4Be = socket_if_ipv4_be(index)
         if (index == 0u || (v6 == 0 && ipv4Be == 0u)) return Outcome.failed(MulticastRefused.Interface.NotFound(iface))
         return Outcome.ok(ResolvedInterface(ipv4Be, index))

@@ -12,7 +12,6 @@ import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import java.net.DatagramSocket
 import kotlin.test.Test
@@ -45,9 +44,9 @@ class ConnectToClosedPortTests {
                 connectionScope(TransportConfig.Default.withConnectTimeout(3.seconds)) {
                     connectQuic(Quiche, Dial("127.0.0.1", port), Alpn("h3"), QuicClientOptions.Default).fold({ null }, { it })
                 }
-            val why = assertIs<NotOpened>(assertNotNull(failure, "the connect must fail: nothing listens on port $port")).why
+            val why = assertIs<NotOpened>(assertNotNull(failure, "the connect must fail: nothing listens on port $port"))
             assertTrue(
-                why is TransportFailure.Connect.Refused || why is TransportFailure.Timeout,
+                why is NotOpened.TurnedAway.PortClosed || why is NotOpened.NoAnswer.Silent,
                 "a closed UDP port answered $why; want Connect.Refused (ICMP port unreachable) or a handshake Timeout",
             )
         }

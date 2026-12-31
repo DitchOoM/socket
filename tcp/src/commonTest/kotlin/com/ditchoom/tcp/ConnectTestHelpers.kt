@@ -9,10 +9,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.Tls
-import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /** What this socket's TLS handshake settled; fails the test on a plaintext socket. */
@@ -39,14 +37,9 @@ internal suspend fun dialFailure(
 internal fun assertTlsRefused(why: Failure) {
     when (why) {
         is Untrusted -> Unit
-        is NotOpened ->
-            assertTrue(
-                why.why is TransportFailure.Tls ||
-                    why.why is TlsFault.HandshakeFailed ||
-                    why.why is TlsFault.RefusedByPeer ||
-                    why.why is TlsFault.Platform,
-                "not a TLS refusal: $why",
-            )
+        is NotOpened.NotSecure.HandshakeFailed, is NotOpened.TurnedAway.RefusedByPeer, is NotOpened.NotSecure.OwnCertificateRefused,
+        is NotOpened.BadSetup.TlsSetup,
+        -> Unit
         else -> fail("not a TLS refusal: $why")
     }
 }
@@ -71,3 +64,13 @@ internal suspend fun openOrThrow(
     }
     return socket
 }
+
+/** The TLS fault an open ended with, whichever case holds it: the handshake, a peer's alert, our own certificate, an identity that cannot be used. */
+internal val NotOpened.tlsFault: TlsFault?
+    get() =
+        when (this) {
+            is NotOpened.NotSecure.HandshakeFailed -> fault
+            is NotOpened.TurnedAway.RefusedByPeer -> fault
+            is NotOpened.NotSecure.OwnCertificateRefused -> fault
+            else -> null
+        }

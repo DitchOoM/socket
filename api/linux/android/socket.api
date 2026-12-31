@@ -799,8 +799,9 @@ public final class com/ditchoom/transport/DialCheckKt {
 public final class com/ditchoom/transport/DialEndsKt {
 	public static final fun acceptEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
 	public static final fun asEnd (Lcom/ditchoom/transport/TransportFailure$Closed$NetworkLost;)Lcom/ditchoom/outcome/End$Lost;
-	public static final fun dialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/outcome/Failure;
+	public static final fun dialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/NotOpened;
 	public static final fun linkEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/End;
+	public static final fun udpDialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/UdpNotOpened;
 }
 
 public abstract class com/ditchoom/transport/DialOpen : com/ditchoom/transport/OpenAttempt {
@@ -1061,6 +1062,15 @@ public final class com/ditchoom/transport/HostResolverKt {
 }
 
 public abstract interface annotation class com/ditchoom/transport/InsecureTlsApi : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/transport/Intercepted : com/ditchoom/transport/NotBound$NotAllowed, com/ditchoom/transport/NotOpened$NotAllowed {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface annotation class com/ditchoom/transport/InternalSocketApi : java/lang/annotation/Annotation {
@@ -1541,7 +1551,7 @@ public final class com/ditchoom/transport/NetworksHere$Told : com/ditchoom/trans
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/NoCommonProtocol : com/ditchoom/outcome/RefusedDial {
+public final class com/ditchoom/transport/NoCommonProtocol : com/ditchoom/outcome/RefusedDial, com/ditchoom/transport/NotOpened$TurnedAway {
 	public fun <init> (Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
@@ -1560,24 +1570,558 @@ public final class com/ditchoom/transport/NotAccepted : com/ditchoom/outcome/Fai
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/NotBound : com/ditchoom/outcome/Failure, com/ditchoom/sansio/Described {
-	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportFailure;)V
+public abstract interface class com/ditchoom/transport/NotBound : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$BadSetup : com/ditchoom/transport/NotBound {
+}
+
+public final class com/ditchoom/transport/NotBound$BadSetup$CallRejected : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/IoFault;)V
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public final fun getFault ()Lcom/ditchoom/transport/IoFault;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/NotOpened : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described {
-	public fun <init> (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)V
+public final class com/ditchoom/transport/NotBound$BadSetup$ChoosesNoNetwork : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/AllowedNetworks;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$BadSetup$TlsSetup : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportFailure$Tls;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public final fun getFault ()Lcom/ditchoom/transport/TransportFailure$Tls;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$NoSuchAddress : com/ditchoom/transport/NotBound {
+}
+
+public final class com/ditchoom/transport/NotBound$NoSuchAddress$AddressNotLocal : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NoSuchAddress {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$NoSuchAddress$NoAddress : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NoSuchAddress {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Host$Name;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Lcom/ditchoom/address/Host$Name;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$NoSuchAddress$NoAllowedNetwork : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NoSuchAddress {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/AllowedNetworks;Lcom/ditchoom/transport/NetworkRefusal;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getNetworks ()Lcom/ditchoom/address/AllowedNetworks;
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$NoSuchAddress$ResolveFailed : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NoSuchAddress {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Host$Name;Lcom/ditchoom/transport/ResolveFailure;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Lcom/ditchoom/address/Host$Name;
+	public final fun getWhy ()Lcom/ditchoom/transport/ResolveFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$NotAllowed : com/ditchoom/transport/NotBound {
+}
+
+public final class com/ditchoom/transport/NotBound$NotAllowed$SystemForbids : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NotAllowed {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getPort ()Lcom/ditchoom/address/LocalPort;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$NotKnown : com/ditchoom/transport/NotBound {
+}
+
+public final class com/ditchoom/transport/NotBound$NotKnown$SystemSaid : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NotKnown {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;Lcom/ditchoom/outcome/FailureKind;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getSaid ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$NothingLeft : com/ditchoom/transport/NotBound {
+}
+
+public final class com/ditchoom/transport/NotBound$NothingLeft$DescriptorsExhausted : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/io/DescriptorExhaustion;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/io/DescriptorExhaustion;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public final fun getExhaustion ()Lcom/ditchoom/io/DescriptorExhaustion;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$NothingLeft$NoLocalPort : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$NothingLeft$NoSocket : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotBound$NothingLeft$OutOfMemory : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$OwnerEnded : com/ditchoom/transport/NotBound {
+}
+
+public abstract interface class com/ditchoom/transport/NotBound$PortTaken : com/ditchoom/transport/NotBound {
+}
+
+public final class com/ditchoom/transport/NotBound$PortTaken$AddressInUse : com/ditchoom/sansio/Described, com/ditchoom/transport/NotBound$PortTaken {
+	public fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/LocalPort;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Lcom/ditchoom/address/BindTo;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getPort ()Lcom/ditchoom/address/LocalPort;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$BadSetup : com/ditchoom/transport/UdpNotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$BadSetup$AddressInUse : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
-	public final fun getWhy ()Lcom/ditchoom/transport/TransportFailure;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$BadSetup$AddressNotLocal : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$BadSetup$CallRejected : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/IoFault;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getFault ()Lcom/ditchoom/transport/IoFault;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$BadSetup$TlsSetup : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$BadSetup {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/TransportFailure$Tls;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getFault ()Lcom/ditchoom/transport/TransportFailure$Tls;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NameNotFound : com/ditchoom/transport/UdpNotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NameNotFound$NoAddress : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NameNotFound {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/Host$Name;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Lcom/ditchoom/address/Host$Name;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NameNotFound$ResolveFailed : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NameNotFound {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/Host$Name;Lcom/ditchoom/transport/ResolveFailure;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getName ()Lcom/ditchoom/address/Host$Name;
+	public final fun getWhy ()Lcom/ditchoom/transport/ResolveFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NoAnswer : com/ditchoom/transport/NotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NoAnswer$HostUnreachable : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NoAnswer {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NoAnswer$Silent : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NoAnswer {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/SilentPhase;Lcom/ditchoom/transport/Waited;Lcom/ditchoom/io/LocalStall;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getLocalStall ()Lcom/ditchoom/io/LocalStall;
+	public final fun getPhase ()Lcom/ditchoom/transport/SilentPhase;
+	public final fun getWaited ()Lcom/ditchoom/transport/Waited;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NoNetwork : com/ditchoom/transport/UdpNotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NoNetwork$LinkLost : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NoNetwork {
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;ILcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;ILcom/ditchoom/transport/PlatformDetail;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getWhy-0OPBoro ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NoNetwork$NetworkLost : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NoNetwork {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/NetworkEnd;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getNetwork ()Lcom/ditchoom/transport/ConnectionNetwork;
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NoNetwork$NetworkUnreachable : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NoNetwork {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NoNetwork$NoAllowedNetwork : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NoNetwork {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/NetworkRefusal;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/transport/NetworkRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NotAllowed : com/ditchoom/transport/UdpNotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NotAllowed$DialRefused : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NotAllowed {
+	public fun <init> (Lcom/ditchoom/address/Dialed$Endpoint;Lcom/ditchoom/transport/DialRefusal;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed$Endpoint;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/transport/DialRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NotAllowed$SystemForbids : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NotAllowed {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/NetworkAccess;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/NetworkAccess;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccess ()Lcom/ditchoom/transport/NetworkAccess;
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NotKnown : com/ditchoom/transport/UdpNotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NotKnown$SystemSaid : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NotKnown {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;Lcom/ditchoom/outcome/FailureKind;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getSaid ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NotSecure : com/ditchoom/transport/NotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NotSecure$HandshakeFailed : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NotSecure {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/TlsFault;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getFault ()Lcom/ditchoom/transport/TlsFault;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NotSecure$NotTls : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NotSecure {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/TlsFault;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getFault ()Lcom/ditchoom/transport/TlsFault;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NotSecure$OwnCertificateRefused : com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NotSecure {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/TlsFault;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getFault ()Lcom/ditchoom/transport/TlsFault;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$NothingLeft : com/ditchoom/transport/UdpNotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$NothingLeft$DescriptorsExhausted : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/io/DescriptorExhaustion;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/io/DescriptorExhaustion;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getExhaustion ()Lcom/ditchoom/io/DescriptorExhaustion;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NothingLeft$NoLocalPort : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NothingLeft$NoSocket : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$NothingLeft$OutOfMemory : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$NothingLeft {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$OwnerEnded : com/ditchoom/transport/UdpNotOpened {
+}
+
+public abstract interface class com/ditchoom/transport/NotOpened$TurnedAway : com/ditchoom/transport/NotOpened {
+}
+
+public final class com/ditchoom/transport/NotOpened$TurnedAway$EarlyDataRefused : com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$TurnedAway {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/outcome/Failure;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$TurnedAway$HandshakeClosedByPeer : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$TurnedAway {
+	public fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$TurnedAway$HandshakeClosedByPeerApplication : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$TurnedAway {
+	public fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;JLjava/lang/String;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$TurnedAway$PortClosed : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$TurnedAway {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$TurnedAway$RefusedByPeer : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$TurnedAway {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/TlsFault;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public final fun getFault ()Lcom/ditchoom/transport/TlsFault;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/NotOpened$TurnedAway$Reset : com/ditchoom/outcome/RefusedDial, com/ditchoom/sansio/Described, com/ditchoom/transport/NotOpened$TurnedAway {
+	public fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/PlatformDetail;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDialed ()Lcom/ditchoom/address/Dialed;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getPlatform ()Lcom/ditchoom/transport/PlatformDetail;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1640,6 +2184,15 @@ public final class com/ditchoom/transport/OpenCall : com/ditchoom/sansio/call/Ca
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/OpenFailureMapKt {
+	public static final fun NotBound (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportFailure;)Lcom/ditchoom/transport/NotBound;
+	public static final fun NotOpened (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/NotOpened;
+	public static final fun UdpNotOpened (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/UdpNotOpened;
+	public static final fun notBoundOf (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/address/BindTo;)Lcom/ditchoom/transport/NotBound;
+	public static final fun notOpenedOf (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/NotOpened;
+	public static final fun udpNotOpenedOf (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/UdpNotOpened;
+}
+
 public final class com/ditchoom/transport/OpenKind : java/lang/Enum {
 	public static final field Dial Lcom/ditchoom/transport/OpenKind;
 	public static final field Request Lcom/ditchoom/transport/OpenKind;
@@ -1673,6 +2226,24 @@ public final class com/ditchoom/transport/OpenTarget$Named : com/ditchoom/transp
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWhat ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/OptionRefused : com/ditchoom/transport/NotBound$BadSetup, com/ditchoom/transport/NotOpened$BadSetup {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/OwnCodeThrew : com/ditchoom/transport/NotBound$NotKnown, com/ditchoom/transport/NotOpened$NotKnown {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2194,10 +2765,12 @@ public final class com/ditchoom/transport/ScopeDrainThrew : com/ditchoom/sansio/
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
-public final class com/ditchoom/transport/ScopeEnded : com/ditchoom/outcome/Failure {
+public final class com/ditchoom/transport/ScopeEnded : com/ditchoom/transport/NotBound$OwnerEnded, com/ditchoom/transport/NotOpened$OwnerEnded {
 	public fun <init> (Lcom/ditchoom/sansio/ScopeEnd;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBy ()Lcom/ditchoom/sansio/ScopeEnd;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -2341,6 +2914,15 @@ public final class com/ditchoom/transport/ShutdownReport$Incomplete : com/ditcho
 	public final fun getUnseen ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/SilentPhase : java/lang/Enum {
+	public static final field CheckingAddress Lcom/ditchoom/transport/SilentPhase;
+	public static final field Connect Lcom/ditchoom/transport/SilentPhase;
+	public static final field Handshake Lcom/ditchoom/transport/SilentPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/SilentPhase;
+	public static fun values ()[Lcom/ditchoom/transport/SilentPhase;
 }
 
 public final class com/ditchoom/transport/SizeClass {
@@ -3604,7 +4186,10 @@ public final class com/ditchoom/transport/TrustStoreUsed$UnreadableKeyStoreFile 
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/Untrusted : com/ditchoom/outcome/Failure {
+public abstract interface class com/ditchoom/transport/UdpNotOpened : com/ditchoom/transport/NotOpened {
+}
+
+public final class com/ditchoom/transport/Untrusted : com/ditchoom/transport/NotOpened$NotSecure {
 	public fun <init> (Lcom/ditchoom/transport/TrustFailure;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
@@ -3639,6 +4224,24 @@ public final class com/ditchoom/transport/WaitKind$Companion {
 	public final fun getClose-MDM-v6k ()I
 	public final fun getLosingAttemptClose-MDM-v6k ()I
 	public final fun getSendRoom-MDM-v6k ()I
+}
+
+public abstract interface class com/ditchoom/transport/Waited {
+}
+
+public final class com/ditchoom/transport/Waited$AsLongAsTheSystemDoes : com/ditchoom/transport/Waited {
+	public static final field INSTANCE Lcom/ditchoom/transport/Waited$AsLongAsTheSystemDoes;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/Waited$Of : com/ditchoom/transport/Waited {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/tls/ApplicationProtocol {

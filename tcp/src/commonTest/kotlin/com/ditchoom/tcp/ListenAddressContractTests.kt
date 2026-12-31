@@ -192,10 +192,10 @@ class ListenAddressContractTests {
 
     /** Windows repeats a refused SYN for about 2 s, and a firewall may drop it: no answer there, a refusal elsewhere. */
     private fun notReached(why: Failure): NotReached =
-        when (val failure = (why as? NotOpened)?.why) {
-            is TransportFailure.Connect.Refused -> NotReached.Refused
-            is TransportFailure.Timeout.Connect, is TransportFailure.Connect.OsTimedOut -> NotReached.NoAnswer
-            else -> fail("neither refused nor unanswered: $failure ($why)")
+        when (why) {
+            is NotOpened.TurnedAway.PortClosed -> NotReached.Refused
+            is NotOpened.NoAnswer.Silent -> NotReached.NoAnswer
+            else -> fail("neither refused nor unanswered: $why")
         }
 
     @Test

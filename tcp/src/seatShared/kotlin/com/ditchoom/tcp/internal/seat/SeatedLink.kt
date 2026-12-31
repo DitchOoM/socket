@@ -19,6 +19,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.SendFailed
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
@@ -144,7 +145,7 @@ internal class SeatFeedPort<L>(
     override suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, SendFailed> {
         if (!link.isOpen) return Outcome.failed(link.failureOf(TransportException(ClosedFault.Closed)))
         if (!link.takesInPlace(bytes) || (queued != null && !link.takesInPlace(queued))) {
             // Memory the channel cannot take as it is: written one after the other, in order.

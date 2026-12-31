@@ -3,13 +3,14 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,10 +55,12 @@ sealed interface OnThrow : StreamOnThrow {
 }
 
 /** An open on an owner that is ending or ended: nothing was dialled, and nothing will be on this owner. */
+@Value
 @OptIn(ProtocolAuthor::class)
 class ScopeEnded(
     val by: ScopeEnd,
-) : Failure {
+) : NotOpened.OwnerEnded,
+    NotBound.OwnerEnded {
     override val kind: FailureKind get() = FailureKind.stopped
 
     override fun toString(): String = "Failure/ScopeEnded($by)"

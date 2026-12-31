@@ -276,7 +276,7 @@ class TcpOwnerTests {
             )
         val server =
             bound.fold({ it }, { why ->
-                val reason = (why as? NotBound)?.why
+                val reason = (why as? NotBound.BadSetup.TlsSetup)?.fault
                 if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
                     recordSkip(
                         TcpOwnerTests::class,

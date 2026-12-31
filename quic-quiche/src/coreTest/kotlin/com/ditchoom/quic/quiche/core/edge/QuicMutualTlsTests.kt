@@ -53,6 +53,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.OptionRefused
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityFault
@@ -263,7 +264,7 @@ class QuicMutualTlsTests {
     }
 
     private fun rejected(result: Outcome<*, *>): QuicRefusal =
-        result.fold({ fail("expected a refusal") }, { assertIs<QuicRejected>(it).refusal })
+        result.fold({ fail("expected a refusal") }, { assertIs<QuicRejected>(assertIs<OptionRefused>(it).why).refusal })
 
     private suspend fun assertRefusal(
         port: Int,
@@ -277,7 +278,7 @@ class QuicMutualTlsTests {
                 is End.Lost -> assertIs<HeardAlert.Told>(TlsLoss.alertOf(failure.why)).alert
                 // A close received before the server is marked as checked carries the same TLS alert on the wire.
                 is End.PeerClosed -> TlsAlert(assertIs<QuicError.CryptoError>(assertIs<QuicErrorCode>(failure.code).error).tlsAlert)
-                is NotOpened -> assertIs<TlsFault.RefusedByPeer>(failure.why).alert
+                is NotOpened.TurnedAway.RefusedByPeer -> assertIs<TlsFault.RefusedByPeer>(failure.fault).alert
                 else -> fail("expected $expected, got $failure")
             }
         assertEquals(expected, alert)

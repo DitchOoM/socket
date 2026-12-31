@@ -68,7 +68,10 @@ class LinuxTlsAlertOutcomeTests {
                     error("connected")
                 }, { it })
             // The dial is of the kind of its fault.
-            return assertIs<NotOpened>(refused, "the dial's answer: $refused").also { assertEquals(it.why.kind, it.kind) }.why
+            val dial = assertIs<NotOpened>(refused, "the dial's answer: $refused")
+            val fault = checkNotNull(dial.tlsFault) { "the dial's answer holds no TLS fault: $dial" }
+            assertEquals(fault.kind, dial.kind)
+            return fault
         } finally {
             answer.await()
             peer.close()

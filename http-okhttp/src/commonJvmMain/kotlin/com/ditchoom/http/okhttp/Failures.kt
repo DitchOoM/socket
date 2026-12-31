@@ -7,6 +7,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LengthMismatch
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
@@ -64,8 +65,8 @@ internal fun ioFailure(
 ): IOException {
     val own = if (sent == Sent.Never) HttpCallFailure.NotSent(why) else HttpCallFailure.NoResponse(why)
     return when (why) {
-        is NotOpened -> transport(why.why, own)
         is Untrusted -> trust(why.why, own)
+        is NotOpened -> notOpened(why, own)
         is Silent -> SocketTimeoutException("timeout").apply { initCause(own) }
         is LengthMismatch -> ProtocolException("expected ${why.declared} bytes but received ${why.sent}").apply { initCause(own) }
         is BadUrl -> IOException("Unexpected URL", own)
@@ -116,28 +117,27 @@ private fun end(
 
 private fun timeout(own: HttpCallFailure): IOException = SocketTimeoutException("timeout").apply { initCause(own) }
 
-private fun transport(
-    why: TransportFailure,
+/** The exception for a connect that made none: the OkHttp class that says it, with [own] as its cause. */
+private fun notOpened(
+    why: NotOpened,
     own: HttpCallFailure,
 ): IOException =
     when (why) {
-        is TransportFailure.UnknownHost -> UnknownHostException(why.name.ascii).apply { initCause(own) }
-        is TransportFailure.Timeout -> timeout(own)
-        is TransportFailure.Connect ->
-            when (why) {
-                is TransportFailure.Connect.OsTimedOut -> timeout(own)
-                is TransportFailure.Connect.HostUnreachable -> NoRouteToHostException(why.description).apply { initCause(own) }
-                is TransportFailure.Connect.HandshakeClosedByPeer, is TransportFailure.Connect.HandshakeClosedByPeerApplication ->
-                    SSLHandshakeException(why.description).apply { initCause(own) }
-                else -> ConnectException(why.description).apply { initCause(own) }
-            }
-        is TransportFailure.Closed ->
-            when (why) {
-                TransportFailure.Closed.EndOfStream -> EOFException(why.description).apply { initCause(own) }
-                else -> SocketException(why.description).apply { initCause(own) }
-            }
-        is TransportFailure.Tls -> tls(why, own)
-        is TransportFailure.Listen, is TransportFailure.Resource, is TransportFailure.Io -> IOException(why.description, own)
+        is NotOpened.NameNotFound.NoAddress -> UnknownHostException(why.name.ascii).apply { initCause(own) }
+        is NotOpened.NameNotFound.ResolveFailed -> UnknownHostException(why.name.ascii).apply { initCause(own) }
+        is NotOpened.NameNotFound -> UnknownHostException(why.toString()).apply { initCause(own) }
+        is NotOpened.NoAnswer.Silent -> timeout(own)
+        is NotOpened.NoAnswer.HostUnreachable -> NoRouteToHostException(why.toString()).apply { initCause(own) }
+        is NotOpened.NoAnswer -> ConnectException(why.toString()).apply { initCause(own) }
+        // What the server's own answer said is not the transport's to say: it stays the typed cause only, as it was.
+        is NoCommonProtocol -> own
+        is NotOpened.TurnedAway.HandshakeClosedByPeer, is NotOpened.TurnedAway.HandshakeClosedByPeerApplication ->
+            SSLHandshakeException(why.toString()).apply { initCause(own) }
+        is NotOpened.TurnedAway -> ConnectException(why.toString()).apply { initCause(own) }
+        is NotOpened.NotSecure -> SSLHandshakeException(why.toString()).apply { initCause(own) }
+        is NotOpened.NoNetwork, is NotOpened.NotAllowed -> ConnectException(why.toString()).apply { initCause(own) }
+        is NotOpened.NothingLeft, is NotOpened.BadSetup, is NotOpened.NotKnown -> IOException(why.toString(), own)
+        is NotOpened.OwnerEnded -> own
     }
 
 /** A certificate that names the wrong host, or a pin that did not match, is a peer that cannot be verified; every other refusal is a handshake that failed. */

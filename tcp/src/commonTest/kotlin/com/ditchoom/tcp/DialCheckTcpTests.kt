@@ -28,7 +28,6 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
@@ -65,8 +64,7 @@ class DialCheckTcpTests {
 
     private fun checking(check: DialCheck) = TransportConfig.Default.leaked().withDialCheck(check)
 
-    private fun notAllowed(failure: Failure): TransportFailure.Connect.NotAllowed =
-        assertIs<TransportFailure.Connect.NotAllowed>(assertIs<NotOpened>(failure).why)
+    private fun notAllowed(failure: Failure): NotOpened.NotAllowed.DialRefused = assertIs<NotOpened.NotAllowed.DialRefused>(failure)
 
     /** Runs [block] with the port of a listener on loopback that answers every line with itself. */
     private fun withEcho(block: suspend (port: Port) -> Unit) =
@@ -158,7 +156,7 @@ class DialCheckTcpTests {
             val config =
                 checking(Only(loopback))
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(loopback, refused)) })
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(dialFailure("refused.example", 1, config)).why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(dialFailure("refused.example", 1, config))
         }
 
     @Test

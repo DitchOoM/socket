@@ -19,9 +19,11 @@ import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.OwnCodeThrew
 import com.ditchoom.transport.Resolution
+import com.ditchoom.transport.SilentPhase
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.Waited
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.ProtocolNegotiation
@@ -169,7 +171,7 @@ class ConnectShapeTests {
             var ran = false
             val why = connectTcp(Dial(LOOPBACK, REFUSED_PORT)) { ran = true }.fold({ fail("connected") }, { it })
             assertFalse(ran, "the block runs only on a connection")
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why).why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why)
         }
 
     @Test
@@ -177,7 +179,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val config = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
-            assertIs<TransportFailure.UnknownHost>(assertIs<NotOpened>(dialFailure("nowhere.example", 9, config)).why)
+            assertIs<NotOpened.NameNotFound>(dialFailure("nowhere.example", 9, config))
         }
 
     /**
@@ -199,9 +201,9 @@ class ConnectShapeTests {
                 TcpConnection
                     .connect(Dial(SILENT_HOST, 9), config, ClientTls.Plaintext, TcpOptions.Default, Reach.Through(net))
                     .fold({ it.close().let { fail("connected") } }, { it })
-            val unreachable = assertIs<NotOpened>(why, "was $why")
-            val timeout = assertIs<TransportFailure.Timeout.Connect>(unreachable.why, "was ${unreachable.why}")
-            assertEquals(1.seconds, timeout.deadline)
+            val timeout = assertIs<NotOpened.NoAnswer.Silent>(why, "was $why")
+            assertEquals(SilentPhase.Connect, timeout.phase)
+            assertEquals(Waited.Of(1.seconds), timeout.waited)
             assertEquals(1000L, testScheduler.currentTime - started, "ended at the limit, in virtual time")
         }
 
@@ -258,10 +260,10 @@ class ConnectShapeTests {
                     },
                 )
             for ((way, dial) in ways) {
-                val why = assertIs<NotOpened>(dial(Reach.Through(net)), way).why
-                assertEquals(1.seconds, assertIs<TransportFailure.Timeout.Connect>(why, way).deadline, way)
+                val why = assertIs<NotOpened.NoAnswer.Silent>(dial(Reach.Through(net)), way)
+                assertEquals(Waited.Of(1.seconds), why.waited, way)
                 val inside = CancellationException("from inside")
-                assertSame(inside, assertIs<End.Threw>(dial(Reach.Through(EndsIn { inside })), way).cause, way)
+                assertSame(inside, assertIs<OwnCodeThrew>(dial(Reach.Through(EndsIn { inside })), way).cause, way)
             }
         }
 
@@ -315,7 +317,7 @@ class ConnectShapeTests {
                     it.close()
                     fail("still bound")
                 }, { it })
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why).why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why)
         }
 
     @Test

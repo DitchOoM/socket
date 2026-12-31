@@ -148,7 +148,7 @@ fun FactWriter.put(
 }
 
 /** What the platform said beyond a leaf, when it said something: its words, and what it threw, are a [Foreign]; a number is shown. */
-private fun FactWriter.put(
+internal fun FactWriter.put(
     name: String,
     platform: PlatformDetail,
 ) {
@@ -225,3 +225,6 @@ internal fun TransportFailure.describeTo(out: FactWriter) {
         else -> Unit
     }
 }
+
+/** What the platform said beyond a case, as a fact: its words are a [Foreign]. */
+internal fun FactWriter.platform(platform: PlatformDetail) = put("platform", platform)

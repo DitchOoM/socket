@@ -17,12 +17,10 @@ import com.ditchoom.testsuite.mainthread.QuicFixtures
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.udp.bindUdp
 import com.ditchoom.udp.openUdp
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.fail
 
 /** A port that somebody holds is one answer of the real system's, whoever asked for it: TCP, QUIC, `bindUdp` or the local end of an `openUdp`. */
@@ -32,17 +30,14 @@ class PortInUseTest {
         recordedTest {
             bindTcp(BindTo.loopback(LocalPort.Ephemeral)) {
                 val held = LocalPort.At(port)
-                inUse(held, assertIs<NotBound>(refusal("bindTcp", bindTcp(BindTo.loopback(held)) { })).why)
+                inUse(held, refusal("bindTcp", bindTcp(BindTo.loopback(held)) { }))
             }.getOrElse { fail("no port to hold: $it") }
             bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {
                 val port = LocalPort.At(localAddress.port)
                 val at = BindTo.loopback(port)
-                inUse(port, assertIs<NotBound>(refusal("bindUdp", bindUdp(at) { })).why)
-                inUse(
-                    port,
-                    assertIs<NotBound>(refusal("bindQuic", bindQuic(Quiche, at, QuicFixtures.alpn, QuicFixtures.tlsConfig()) { })).why,
-                )
-                inUse(port, assertIs<NotOpened>(refusal("openUdp", openUdp(Dial("127.0.0.1", 9), from = at) { })).why)
+                inUse(port, refusal("bindUdp", bindUdp(at) { }))
+                inUse(port, refusal("bindQuic", bindQuic(Quiche, at, QuicFixtures.alpn, QuicFixtures.tlsConfig()) { }))
+                inUse(port, refusal("openUdp", openUdp(Dial("127.0.0.1", 9), from = at) { }))
             }.getOrElse { fail("no port to hold: $it") }
         }
 
@@ -53,9 +48,13 @@ class PortInUseTest {
 
     private fun inUse(
         port: LocalPort,
-        why: TransportFailure,
+        why: Failure,
     ) {
-        assertEquals(port, assertIs<TransportFailure.Listen.AddressInUse>(why).port)
+        when (why) {
+            is NotBound.PortTaken.AddressInUse -> assertEquals(port, why.port)
+            is NotOpened.BadSetup.AddressInUse -> Unit
+            else -> fail("not a port in use: $why")
+        }
         assertEquals<FailureKind>(FailureKind.busy, why.kind)
     }
 }

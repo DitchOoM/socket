@@ -206,7 +206,22 @@ abstract class AppleTestCertificate
                     "keyUsage = critical,digitalSignature",
                 ).joinToString("\n", postfix = "\n"),
             )
-            exec.exec { commandLine("/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key.path) }
+            // One key in 256 begins with a zero byte. LibreSSL leaves it out, and SecPKCS12Import gives no identity for a store with such a key
+            // (AppleServerTlsTests.aPemKeyWithoutItsLeadingZeroIsAnIdentity): another key then.
+            do {
+                exec.exec { commandLine("/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key.path) }
+                val der =
+                    Base64.getDecoder().decode(
+                        key
+                            .readLines()
+                            .dropWhile { "BEGIN EC PRIVATE KEY" !in it }
+                            .drop(1)
+                            .takeWhile { !it.startsWith("-----") }
+                            .joinToString(""),
+                    )
+                // ECPrivateKey (RFC 5915): SEQUENCE header, version (3 bytes), then the key's OCTET STRING and its length.
+                val keyBytes = der[6].toInt()
+            } while (keyBytes != 32)
             exec.exec {
                 commandLine(
                     "/usr/bin/openssl",

@@ -240,7 +240,7 @@ class TransportFailureContractTest : FailureTreeContract() {
         for (why in reasons) {
             val said = NotOpened(why, DIALED).toString()
             assertEquals(2, said.split(DIALED.toString()).size, said)
-            assertTrue(why.toString() in said, said)
+            assertTrue(said.startsWith("Failure/NotOpened/"), said)
         }
     }
 

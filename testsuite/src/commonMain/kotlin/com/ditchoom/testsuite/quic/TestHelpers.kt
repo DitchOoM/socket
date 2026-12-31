@@ -19,7 +19,6 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.NotOpened
-import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -195,10 +194,10 @@ internal suspend fun withLiveAttempts(
             val connected =
                 withTimeout(timeout) { attempt { confirmed[0] = true } }
             val why = connected.fold({ return }, { it })
-            when ((why as? NotOpened)?.why) {
+            when (why) {
                 // The handshake's own bound ran out, or the connect's before it sent anything (a loaded host): the same
                 // wedge, before any byte moved, retried the same.
-                is TransportFailure.Timeout -> lastWedge = why
+                is NotOpened.NoAnswer.Silent -> lastWedge = why
                 else -> throw AssertionError("$reason: $why")
             }
         } catch (e: RetryConnectionException) {

@@ -13,9 +13,9 @@ you `fold` or `when` over.
 ## Client
 
 `connectQuic(host, port, alpn)` opens a connection and answers an `Outcome`: the connection once the
-handshake completed, or why there is none, in the leaves a TCP connect answers: `QuicRejected` (an option this
+handshake completed, or why there is none, in the cases a TCP connect answers, all of them a `NotOpened`: `OptionRefused` (holds a `QuicRejected`: an option this
 platform cannot honour, before anything opened), `Untrusted` (the server's certificate), `NoCommonProtocol` (the
-server took none of the offered protocols), `EarlyDataRefused`, or `NotOpened` (no such name, no route, refused, no
+server took none of the offered protocols), `EarlyDataRefused`, or the other groups of `NotOpened` (no such name, no route, refused, no
 answer in time, a handshake that failed). The application protocol is the required `Alpn` argument.
 The block form runs your block with the connection as its receiver and closes it when the block returns, throws or
 is cancelled:
@@ -37,9 +37,9 @@ connected.fold(
     { opened -> println(opened) },                                // the block's value: StreamOpen<Outcome<String, Failure>>
     { why ->
         when (why) {
-            is QuicRejected -> println("not opened: ${why.refusal}")
+            is OptionRefused -> println("not opened: ${why.why}")   // a QuicRejected: an option this platform cannot honour
             is Untrusted -> println("certificate refused: ${why.why}")
-            is NotOpened -> println("no connection: ${why.why}")
+            is NotOpened -> println("no connection: $why")
             else -> println(why)
         }
     },
@@ -108,7 +108,7 @@ bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) {
             }
         }
     }
-}.orReturn { return Outcome.failed(it) }   // NotBound(at, why) or QuicRejected
+}.orReturn { return Outcome.failed(it) }   // NotBound or QuicRejected
 ```
 
 **The certificate comes from memory.** `QuicTlsConfig.of` takes the `TlsIdentity` a TCP server takes: PEM text

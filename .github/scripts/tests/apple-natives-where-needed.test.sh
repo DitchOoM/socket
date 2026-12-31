@@ -42,14 +42,14 @@ python3 -I "$chk" --workflow "$wf" --graphs "$tmp/g" >"$tmp/o" 2>&1
 check "a shard that starts reading one more library than it declares is refused" "$([ $? -ne 0 ] && grep -q "ios-simulator: libs is" "$tmp/o" && echo 0 || echo 1)"
 
 # The measurement job waited 16 minutes for natives that :tcp's gate and most of its compile do not read, and its limit ended it (run 51959899485).
-mut early 's/^          \.github\/scripts\/gradle-retry\.sh :quic-quiche:macosArm64AllocationGateTest :http3/          .github\/scripts\/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3/'
+mut early 's/^          \.github\/scripts\/gradle-retry\.sh :http3:macosArm64AllocationGateTest --continue/          .github\/scripts\/gradle-retry.sh :http3:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest --continue/'
 python3 -I "$chk" --workflow "$tmp/early.yaml" --graphs "$fx" >"$tmp/o" 2>&1
-check "a job task that reads no natives and runs after the wait is refused" "$([ $? -ne 0 ] && grep -q "measure-macos-arm64: :tcp:macosArm64AllocationGateTest reads no prebuilt library" "$tmp/o" && echo 0 || echo 1)"
+check "a job task that reads no natives and runs after the wait is refused" "$([ $? -ne 0 ] && grep -q "gates-macos-arm64: :tcp:macosArm64AllocationGateTest reads no prebuilt library" "$tmp/o" && echo 0 || echo 1)"
 
 cp "$fx"/*.txt "$tmp/g/"
-echo "needs :tcp:macosArm64AllocationGateTest" >>"$tmp/g/job-measure.txt"
+echo "needs :tcp:macosArm64AllocationGateTest" >>"$tmp/g/job-gates.txt"
 python3 -I "$chk" --workflow "$wf" --graphs "$tmp/g" >"$tmp/o" 2>&1
-check "a job task that starts reading a prebuilt library and runs before the wait is refused" "$([ $? -ne 0 ] && grep -q "measure-macos-arm64: :tcp:macosArm64AllocationGateTest reads a prebuilt library" "$tmp/o" && echo 0 || echo 1)"
+check "a job task that starts reading a prebuilt library and runs before the wait is refused" "$([ $? -ne 0 ] && grep -q "gates-macos-arm64: :tcp:macosArm64AllocationGateTest reads a prebuilt library" "$tmp/o" && echo 0 || echo 1)"
 
 # The workflow's own order: compile first, then the wait, then the capture window's marker, then the link; the simulator boots after the link.
 res="$(python3 -I - "$wf" <<'PY'

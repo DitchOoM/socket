@@ -29,8 +29,9 @@ JOBS = {
     "link": ("job-link", "linkDebugTestMacosArm64 :quic-quiche:verifyGeneratedTestCerts"),
     "measure-macos-arm64": (
         "job-measure",
-        ":quic-quiche:macosArm64MeasureTest :quic-quiche:macosArm64AllocationGateTest :tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest",
+        ":quic-quiche:macosArm64MeasureTest :quic-quiche:macosArm64AllocationGateTest",
     ),
+    "gates-macos-arm64": ("job-gates", ":tcp:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest"),
 }
 
 

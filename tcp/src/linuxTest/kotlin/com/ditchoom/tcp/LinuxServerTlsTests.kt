@@ -218,7 +218,7 @@ class LinuxServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
                 val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = TlsServerConfig.of(identity))
-                val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
+                val why = assertIs<NotBound.BadSetup.TlsSetup>(bound.fold({ error("bound") }, { it })).fault
                 return assertIs<TransportFailure.Tls.IdentityUnusable>(why).fault
             }
             val serverCert = text(AlpnTestCertificate.CERT_PEM)
@@ -240,7 +240,7 @@ class LinuxServerTlsTests {
                 val failure = TcpConnection.connect(Dial("127.0.0.1", port), connecting(junk)).fold({ null }, { it })
                 assertEquals(
                     TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
-                    assertIs<NotOpened>(failure).why,
+                    assertIs<NotOpened.BadSetup.TlsSetup>(failure).fault,
                 )
             }
         }

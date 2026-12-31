@@ -8,7 +8,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.path.InvalidPath
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.outcome.getOrElse
@@ -50,7 +49,16 @@ class QlogDirectory(
     fun segmentPath(
         name: String,
         index: Int,
-    ): Outcome<FilePath, Failure> = path.resolve(if (index == 1) "$name.sqlog" else "${name}_seg${index.toString().padStart(4, '0')}.sqlog")
+    ): Outcome<FilePath, InvalidPath> =
+        path.resolve(
+            if (index ==
+                1
+            ) {
+                "$name.sqlog"
+            } else {
+                "${name}_seg${index.toString().padStart(4, '0')}.sqlog"
+            },
+        )
 
     /**
      * Count [files] — qlog an earlier process left in this directory, oldest first — against the

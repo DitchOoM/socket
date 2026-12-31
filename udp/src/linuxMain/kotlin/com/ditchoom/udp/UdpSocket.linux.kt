@@ -20,7 +20,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.loop.EpollFailure
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -28,6 +27,7 @@ import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PutOn
+import com.ditchoom.transport.UdpNotOpened
 import com.ditchoom.transport.notPut
 import com.ditchoom.udp.linux.ditchoom_udp_put_on_interface
 import com.ditchoom.udp.linux.socket_bind
@@ -268,7 +268,7 @@ actual object UdpSocket {
     actual suspend fun resolve(
         host: Host,
         port: Port,
-    ): Outcome<SocketAddress, Failure> = lookedUp(host, port) { LinuxSocketAddressResolver.resolve(host, port) }
+    ): Outcome<SocketAddress, UdpNotOpened> = lookedUp(host, port) { LinuxSocketAddressResolver.resolve(host, port) }
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno (no descriptor left, no such family here). */
     private fun openDatagramSocket(local: LinuxEndpoint): Int {

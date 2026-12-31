@@ -342,7 +342,7 @@ abstract class NetworkHarnessTestSuite {
                                 )
                             },
                             no = { why ->
-                                assertIs<TransportFailure.Timeout>(assertIs<NotOpened>(why).why, "the blackhole connect failed as $why")
+                                assertIs<NotOpened.NoAnswer.Silent>(why, "the blackhole connect failed as $why")
                             },
                         )
                     }

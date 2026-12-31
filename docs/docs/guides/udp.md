@@ -16,11 +16,11 @@ import com.ditchoom.udp.openUdp
 openUdp(Dial("time.example.com", 9000)) {          // this: OnePeerDatagramChannel
     send("what time is it".toReadBuffer())
     receive { println("${it.peer} says ${it.payload.readString()}") }
-}.orReturn { return Outcome.failed(it) }          // NotOpened(why, dialed)
+}.orReturn { return Outcome.failed(it) }          // UdpNotOpened
 ```
 
-`openUdp` tells the system whom the socket talks to and sends nothing. So an `Ok` does not say that anybody listens there. `NotOpened` holds the same reasons as a TCP connect:
-no such name, no network, not allowed.
+`openUdp` tells the system whom the socket talks to and sends nothing. So an `Ok` does not say that anybody listens there. `UdpNotOpened` holds the reasons of a TCP connect that need no peer to answer:
+no such name, no network, not allowed, nothing left to open a socket with. "Nobody answered" and "the peer turned it away" are not among them.
 
 ## Many peers: `bindUdp`
 
@@ -30,7 +30,7 @@ import com.ditchoom.udp.bindUdp
 
 bindUdp(BindTo.anyAddress(Port(9000))) {           // this: AnyPeerDatagramChannel
     receiveEach { send(it.peer, it.payload.copy()) }          // echo each datagram to whoever sent it
-}.orReturn { return Outcome.failed(it) }          // NotBound(at, why)
+}.orReturn { return Outcome.failed(it) }          // NotBound
 ```
 
 `BindTo.Ephemeral`, the default, takes a free port. Multicast is `bindUdpMulticast`.

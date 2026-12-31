@@ -17,7 +17,6 @@ import com.ditchoom.tcp.harness.HarnessConfig
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.byteStream
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
@@ -74,7 +73,7 @@ class SimpleSocketOnOsTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertIs<TransportFailure.Timeout>(assertIs<NotOpened>(why).why)
+            assertIs<NotOpened.NoAnswer.Silent>(why)
         }
 
     @Test

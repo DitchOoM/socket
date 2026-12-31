@@ -284,7 +284,7 @@ when (val failure = exception.failure) {
 ## Connect failures are values
 
 A connect never throws for a network outcome. It answers an `Outcome`: the socket (or the block's value), or the
-`Failure` why there is no connection. The block form's failure is only the dial's.
+`NotOpened` why there is no connection. The block form's failure is only the dial's, and is never flattened with the block's own.
 
 ```kotlin
 val tlsConfig = TlsConfig.Default
@@ -295,8 +295,10 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
     { response -> println(response) },
     { why ->
         when (why) {
-            is NotOpened -> println("cannot connect: ${why.why}")      // refused, no route, unknown host, timed out
-            is Untrusted -> println("certificate refused: ${why.why}")   // PeerCertificateRejection
+            is NotOpened.TurnedAway -> println("the peer turned the dial away: $why")    // port closed, reset, handshake closed by the peer
+            is NotOpened.NoAnswer -> println("nobody answered: $why")                     // timed out, host unreachable
+            is NotOpened.NameNotFound -> println("no address for the name: $why")
+            is Untrusted -> println("certificate refused: ${why.why}")                     // PeerCertificateRejection
             is NoCommonProtocol -> println("no ALPN in common: ${why.offered}")
             else -> println(why)
         }
@@ -306,31 +308,36 @@ connectTcp(Dial("example.com", 443), tls = tlsConfig) {
 
 | Failure | When |
 |---|---|
-| `NotOpened(TransportFailure.Connect.Refused)` | nothing is listening on the target port |
-| `NotOpened(TransportFailure.UnknownHost)` | the name came to no address; [why](#why-a-name-came-to-no-address) is in the case |
-| `NotOpened(TransportFailure.Timeout.Connect)` | no answer within `TransportConfig.connectTimeout` |
-| `NotOpened(TransportFailure.UnknownHost.ResolveFailed)` with `ResolveFailure.TimedOut` | the resolver gave no address within `TransportConfig.connectTimeout`: TCP, QUIC and `openUdp` |
-| `NotOpened(TransportFailure.Connect.NotAllowed)` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
-| `NotOpened(TransportFailure.Connect.NoAllowedNetwork)` | the config's [choice of networks](../guides/choosing-the-network) left none to dial over; nothing was sent |
+| `NotOpened.TurnedAway.PortClosed` | nothing is listening on the target port |
+| `NotOpened.NameNotFound` (`NoAddress`, `ResolveFailed`) | the name came to no address; [why](#why-a-name-came-to-no-address) is in the case |
+| `NotOpened.NoAnswer.Silent` | no answer within `TransportConfig.connectTimeout`; `phase` says whether the connect, the address check or the handshake was waiting |
+| `NotOpened.NameNotFound.ResolveFailed` with `ResolveFailure.TimedOut` | the resolver gave no address within `TransportConfig.connectTimeout`: TCP, QUIC and `openUdp` |
+| `NotOpened.NotAllowed.DialRefused` | the config's [dial check](../guides/connecting-to-untrusted-addresses) allowed no address of the target |
+| `NotOpened.NoNetwork.NoAllowedNetwork` | the config's [choice of networks](../guides/choosing-the-network) left none to dial over; nothing was sent |
+| `NotOpened.NotAllowed.Intercepted(why)` | an [interceptor](interceptors) of yours stopped the open with `why`; nothing was dialled |
 | `Untrusted(why)` | the server's certificate chain, name or pin was not trusted. It fails the dial; a session with a reconnect plan [dials on](#a-server-that-is-not-trusted) |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered. It fails the dial; a session with a reconnect plan dials on, more and more slowly, up to every 10 minutes |
-| `NotBound(at, why)` | `bindTcp`, `bindQuic`, `bindUdp`: the port could not be had |
+| `NotBound` (`PortTaken`, `NoSuchAddress`, `NotAllowed`, `NothingLeft`, `BadSetup`, `OwnerEnded`, `NotKnown`) | `bindTcp`, `bindQuic`, `bindUdp`: the port could not be had; each case holds where the bind was asked (`at`) |
 
 ### UDP answers the same
 
 UDP has no connection. `openUdp` gives a socket one fixed peer and sends nothing, so a success does not say that anybody listens there.
 What it answers when no socket was opened is what a TCP or QUIC dial answers for the same reason, and a `bindUdp` fails as a `bindTcp`
-does. So a port in use, or a permission that is missing, is handled once:
+does. `openUdp` answers `UdpNotOpened`: the groups of `NotOpened` that a socket with no handshake can have (a peer's answer, `NoAnswer`,
+`TurnedAway` and `NotSecure`, is not one of them). So a port in use, or a permission that is missing, is handled once:
 
 ```kotlin
 fun whyNot(why: Failure): String =
-    when (val cause = (why as? NotOpened)?.why ?: (why as? NotBound)?.why) {
-        is TransportFailure.Listen.AddressInUse -> "Port ${cause.port} is in use"
-        is TransportFailure.Listen.PermissionDenied -> "Not allowed to use port ${cause.port}"
-        is TransportFailure.Connect.AccessDenied -> cause.access.description
+    when (why) {
+        is NotBound.PortTaken.AddressInUse -> "Port ${why.port} is in use"
+        is NotBound.NotAllowed.SystemForbids -> "Not allowed to use port ${why.port}"
+        is NotOpened.NotAllowed.SystemForbids -> why.access.description
         else -> textFor(why.kind)
     }
 ```
+
+A `when` over the cases of one group (`NotOpened.TurnedAway`) must also name the group, or have an `else`: a case may be added to a group in a later
+version. A `when` over the groups of `NotOpened`, `UdpNotOpened` or `NotBound` needs no `else`.
 
 `platform` in such a failure holds what the system said: `PlatformDetail.Code` with the errno, or `PlatformDetail.Thrown` with an exception
 that nobody classified. It is for a log.
@@ -392,7 +399,7 @@ val endsWhenUntrusted: Reconnect =
 
 ### Why a QUIC connect to a closed port ends in a timeout
 
-A TCP connect to a closed port is refused at once: the peer's kernel answers with a reset. UDP has no such answer. A closed UDP port may produce an ICMP "port unreachable" message, and that message is unauthenticated: anyone on the path can forge it, and a port that is closed now may be open a moment later. A network signal is a hint here, never a verdict, so `connectQuic` does not end the connect on it. A QUIC connect to a closed port therefore ends as `NotOpened(TransportFailure.Timeout.Handshake)`, once `TransportConfig.connectTimeout` has passed.
+A TCP connect to a closed port is refused at once: the peer's kernel answers with a reset. UDP has no such answer. A closed UDP port may produce an ICMP "port unreachable" message, and that message is unauthenticated: anyone on the path can forge it, and a port that is closed now may be open a moment later. A network signal is a hint here, never a verdict, so `connectQuic` does not end the connect on it. A QUIC connect to a closed port therefore ends as `NotOpened.NoAnswer.Silent` (`phase` is `Handshake`), once `TransportConfig.connectTimeout` has passed.
 
 The hint still does one useful thing. When a name has several addresses and the attempt on one of them hears port-unreachable, the next address starts at once instead of after the attempt delay (RFC 8305 section 5). The first attempt keeps running. When no address is left to start, the hint changes nothing, and the connect keeps its own time limit.
 
@@ -495,8 +502,8 @@ table's `"Address already in use"`, `"Cannot assign requested address"` and `"Pe
 
 ### Bind failures: `Listen`
 
-A server that cannot bind or listen fails with a `Listen` leaf (inside `NotBound` from `bindTcp` and `bindUdp`), by the platform's errno or code, never by
-its words: `AddressInUse(port)` (`EADDRINUSE`: it may be free later, `Busy`), `AddressNotLocal` (`EADDRNOTAVAIL`: the address is
+A server that cannot bind or listen fails as a `NotBound` (from `bindTcp` and `bindUdp`), by the platform's errno or code, never by
+its words (the `Listen` leaf the platform said is the case): `PortTaken.AddressInUse(at, port)` (`EADDRINUSE`: it may be free later, `Busy`), `AddressNotLocal` (`EADDRNOTAVAIL`: the address is
 not assigned to this host, `WrongCall`) and `PermissionDenied(port)` (`EACCES`: a reserved port without the privilege, or a
 security module; `Declined`). A connect that finds no local port to connect from
 (`EADDRNOTAVAIL` at a connect: the ephemeral range is used up) is `Connect.NoLocalPort`, and one the system's own TCP gave up on

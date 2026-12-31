@@ -32,6 +32,7 @@ import com.ditchoom.sansio.call.RetryBudgetSpent
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
 import com.ditchoom.transport.ConnectFailed
+import com.ditchoom.transport.Intercepted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
@@ -141,8 +142,7 @@ class DialInterceptorTests {
             val probe = Probe()
             val server =
                 TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = testServerTls()).fold({ it }, { why ->
-                    val reason = (why as? NotBound)?.why
-                    if (reason ==
+                    if ((why as? NotBound.BadSetup.TlsSetup)?.fault ==
                         TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
                     ) {
                         return@runTestNoTimeSkipping
@@ -187,7 +187,7 @@ class DialInterceptorTests {
                 TcpConnection
                     .connect(Dial(LOOPBACK_V4, REFUSED_PORT), config)
                     .fold({ fail("connected to the refused port") }, { it })
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why, "was $why").why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why, "was $why")
             assertEquals(3, inner.runs, "retry made three attempts in all")
             repeat(3) { withTimeout(10.seconds) { while (told.facts.receive() !is ConnectFailed) Unit } }
         }
@@ -220,7 +220,7 @@ class DialInterceptorTests {
                     .observe(AllLayers.Info, told.observer)
                     .withInterceptor(Breaker)
             val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
-            assertEquals(BusyKind.Queue, assertIs<Busy>(why).what)
+            assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<Intercepted>(why).why).what)
             assertEquals(null, withTimeoutOrNull(200.milliseconds) { told.facts.receive() }, "nothing was dialled, so nothing is told")
         }
 
@@ -235,7 +235,7 @@ class DialInterceptorTests {
                     .withConnectTimeout(2.seconds)
                     .withInterceptor(retry(noBudget, MonotonicClock))
             val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
-            assertSame(RetryBudgetSpent, why)
+            assertSame(RetryBudgetSpent, assertIs<Intercepted>(why).why)
         }
 
     @Test
@@ -265,7 +265,7 @@ class DialInterceptorTests {
                     .withInterceptor(inner)
                     .withInterceptor(retry(quick.withBudget(quick.budget.withMinimum(10)), MonotonicClock))
             val closed = session.runOn(TcpConnection.transport(Dial(LOOPBACK_V4, REFUSED_PORT), config))
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(closed.last, "was ${closed.last}").why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(closed.last, "was ${closed.last}")
             assertEquals(6, inner.runs, "two session dials, each retried to three attempts")
         }
 }

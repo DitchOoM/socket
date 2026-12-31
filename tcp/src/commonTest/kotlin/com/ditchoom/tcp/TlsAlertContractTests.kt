@@ -57,8 +57,8 @@ class TlsAlertContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             for (row in rows) {
-                val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(row.alert), row.meaning)
-                val fault = assertIs<TlsFault.RefusedByPeer>(refused.why, "${row.meaning}: ${refused.why}")
+                val refused = assertIs<NotOpened.TurnedAway.RefusedByPeer>(dialToAServerAnsweringWith(row.alert), row.meaning)
+                val fault = assertIs<TlsFault.RefusedByPeer>(refused.fault, "${row.meaning}: ${refused.fault}")
                 assertEquals(TlsAlert(row.alert), fault.alert, row.meaning)
                 assertEquals<Retry>(row.retry, fault.kind.retry, row.meaning)
                 // What the dial says of trying again is what the fault says.

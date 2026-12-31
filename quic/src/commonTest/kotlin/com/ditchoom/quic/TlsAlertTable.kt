@@ -8,6 +8,7 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.sentByPeer
@@ -43,9 +44,9 @@ internal class TlsAlertTable : ConformanceTable<AlertOutcome>("tls-alerts") {
 
     // Both sides' answers are the shared ones of the transport module (com.ditchoom.transport.sentHere / sentByPeer): what TCP says of the
     // same alert. QuicTlsAdviceTests holds the independent table of what each promises about trying again.
-    private fun weClosed(alert: Int) = "Failure/Socket/NotOpened(${TlsAlert(alert).sentHere()} at example.test:443)"
+    private fun weClosed(alert: Int) = NotOpened(TlsAlert(alert).sentHere(), dialed).toString()
 
-    private fun peerClosed(alert: Int) = "Failure/Socket/NotOpened(${TlsAlert(alert).sentByPeer(TlsIoPhase.Handshake)} at example.test:443)"
+    private fun peerClosed(alert: Int) = NotOpened(TlsAlert(alert).sentByPeer(TlsIoPhase.Handshake), dialed).toString()
 
     private fun untrusted(alert: Int) = "Failure/Socket/Untrusted(Alerted($alert))"
 

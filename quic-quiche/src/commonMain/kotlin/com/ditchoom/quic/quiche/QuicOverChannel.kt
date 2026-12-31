@@ -16,7 +16,6 @@ import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.ReceiveStep
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
@@ -33,6 +32,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.mayBind
 import com.ditchoom.udp.AnyPeerDatagramChannel
@@ -62,7 +63,7 @@ suspend fun ConnectionScope.connectQuic(
     options: QuicClientOptions = QuicClientOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     onThrow: OnThrow = this.onThrow,
-): Outcome<QuicConnection, Failure> {
+): Outcome<QuicConnection, NotOpened> {
     refusal()?.let { return Outcome.failed(it) }
     return engine
         .connectOver(channel, peer, identity, options.offering(alpn), config, timeout)
@@ -86,7 +87,7 @@ suspend fun ConnectionScope.connectQuic(
     options: QuicClientOptions = QuicClientOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     onThrow: OnThrow = this.onThrow,
-): Outcome<QuicConnection, Failure> = connectQuic(engine, ToOnePeer(channel), channel.peer, identity, alpn, options, timeout, onThrow)
+): Outcome<QuicConnection, NotOpened> = connectQuic(engine, ToOnePeer(channel), channel.peer, identity, alpn, options, timeout, onThrow)
 
 /** [channel] as one to many peers, of which there is the one: every send goes to it, whoever it names. */
 internal class ToOnePeer(
@@ -147,7 +148,7 @@ suspend fun ConnectionScope.bindQuic(
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicServerOptions = QuicServerOptions.Default,
-): Outcome<QuicListener, Failure> {
+): Outcome<QuicListener, NotBound> {
     refusal()?.let { return Outcome.failed(it) }
     val at = BindTo.at(channel.localAddress.ip, channel.localAddress.port)
     config.mayBind(at).fold({ }, { return Outcome.failed(it) })

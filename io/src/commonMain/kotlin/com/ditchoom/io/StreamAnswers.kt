@@ -40,6 +40,14 @@ object UnnamedFailures {
         sink = { throw it }
     }
 
+    /** An engine answered [call] a [failure] that [call] does not name, and the caller names another case for it: the defect is told, nothing more. */
+    fun told(
+        call: String,
+        failure: Failure,
+    ) {
+        sink(UnnamedFailure(call, failure))
+    }
+
     internal fun lost(
         call: String,
         failure: Failure,

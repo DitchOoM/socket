@@ -13,7 +13,7 @@ import com.ditchoom.transport.network.withNetworks
 val config = TransportConfig.Default.withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))
 connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), config = config) { }.fold(
     { println("connected") },
-    { why -> println(why) }, // NotOpened(TransportFailure.Connect.NoAllowedNetwork) when there is no Wi-Fi
+    { why -> println(why) }, // NotOpened.NoNetwork.NoAllowedNetwork when there is no Wi-Fi
 )
 ```
 

@@ -2,54 +2,13 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.ProtocolAuthor
-import com.ditchoom.outcome.RefusedDial
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
-import com.ditchoom.sansio.Shown
-import com.ditchoom.transport.tls.ApplicationProtocol
-
-/**
- * Nothing was opened, for [why]: refused, no route, no such host, no answer in time, a handshake that failed, an address that was not
- * allowed, a local port in use. [dialed] says where it was going when it failed. TCP, QUIC and `openUdp` all answer it. Its [kind] is [why]'s.
- */
-class NotOpened
-    @InternalSocketApi
-    constructor(
-        val why: TransportFailure,
-        val dialed: Dialed,
-    ) : RefusedDial,
-        Described {
-        override val kind: FailureKind get() = why.kind
-
-        override fun describe(out: FactWriter) {
-            out.put("why", why)
-            out.put("dialed", Shown(dialed.toString()))
-        }
-
-        override fun equals(other: Any?): Boolean = other is NotOpened && why == other.why && dialed == other.dialed
-
-        override fun hashCode(): Int = 31 * why.hashCode() + dialed.hashCode()
-
-        /** Where it was going stands once: most of the reasons name it themselves. */
-        override fun toString(): String =
-            if (why.names(dialed)) "Failure/Socket/NotOpened($why)" else "Failure/Socket/NotOpened($why at $dialed)"
-    }
-
-/** Whether this says where the dial was going, and says [dialed]. */
-private fun TransportFailure.names(dialed: Dialed): Boolean =
-    when (this) {
-        is TransportFailure.Connect -> this.dialed == dialed
-        is TransportFailure.Timeout.Connect -> this.dialed == dialed
-        is TransportFailure.Timeout.CheckingAddress -> this.dialed == dialed
-        else -> false
-    }
 
 /** A server took no connection from a peer, for [why]: the connection was prepared and failed, or the peer was already gone. */
 class NotAccepted
@@ -78,7 +37,7 @@ class Untrusted
     @InternalSocketApi
     constructor(
         val why: TrustFailure,
-    ) : Failure {
+    ) : NotOpened.NotSecure {
         override val kind: FailureKind get() = FailureKind.notSecure
 
         override fun equals(other: Any?): Boolean = other is Untrusted && why == other.why
@@ -135,43 +94,3 @@ sealed interface TrustFailure : RefusalEvidence.OurVerdict {
             override fun toString(): String = "Alerted(${alert.number})"
         }
 }
-
-/** Nothing was bound at [at], for [why]: the port is in use, say, or not this process's to take. TCP, QUIC and `bindUdp` all answer it. */
-class NotBound
-    @InternalSocketApi
-    constructor(
-        val at: BindTo,
-        val why: TransportFailure,
-    ) : Failure,
-        Described {
-        override val kind: FailureKind get() = why.kind
-
-        override fun describe(out: FactWriter) {
-            out.put("at", Shown(at.toString()))
-            out.put("why", why)
-        }
-
-        override fun equals(other: Any?): Boolean = other is NotBound && at == other.at && why == other.why
-
-        override fun hashCode(): Int = 31 * at.hashCode() + why.hashCode()
-
-        override fun toString(): String = "Failure/Socket/NotBound(at=$at, $why)"
-    }
-
-/**
- * The server answered that it accepts none of the application protocols [offered] (RFC 7301 §3.2). It fails the dial; a session with a
- * reconnect plan dials on, at a slower and slower pace.
- */
-class NoCommonProtocol
-    @InternalSocketApi
-    constructor(
-        val offered: List<ApplicationProtocol>,
-    ) : RefusedDial {
-        override val kind: FailureKind get() = FailureKind.declined
-
-        override fun equals(other: Any?): Boolean = other is NoCommonProtocol && offered == other.offered
-
-        override fun hashCode(): Int = offered.hashCode()
-
-        override fun toString(): String = "Failure/Socket/NoCommonProtocol(offered=$offered)"
-    }

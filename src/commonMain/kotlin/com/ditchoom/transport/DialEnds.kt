@@ -13,15 +13,15 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 
 /**
  * Why a dial that threw [e] made no link. Only a socket's own failure (a [TransportException]) is the network's; anything else
- * thrown is a bug here: `End.Threw` holding it.
+ * thrown is a bug here: [OwnCodeThrew] holding it.
  */
 @InternalSocketApi
 fun dialEnd(
     e: Throwable,
     dialed: Dialed,
-): Failure =
+): NotOpened =
     if (e !is TransportException) {
-        End.Threw(e)
+        OwnCodeThrew(e)
     } else {
         when (val failure = e.failure) {
             // A certificate that is not trusted is its own leaf: it ends the one dial, and a session looks again, slowly.
@@ -35,6 +35,13 @@ fun dialEnd(
             else -> NotOpened(failure, dialed)
         }
     }
+
+/** [dialEnd] for a datagram socket's open or lookup: what a datagram socket can say ([UdpNotOpened]); anything else is told as an engine's defect. */
+@InternalSocketApi
+fun udpDialEnd(
+    e: Throwable,
+    dialed: Dialed,
+): UdpNotOpened = udpNotOpenedOf(dialEnd(e, dialed), dialed)
 
 /**
  * Why a server took no connection from a peer because [e] was thrown while it was prepared: as [dialEnd] says for a dial, with

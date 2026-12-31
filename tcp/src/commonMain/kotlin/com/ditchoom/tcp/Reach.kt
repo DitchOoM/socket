@@ -6,7 +6,6 @@ import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LinkFailures
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -51,8 +50,8 @@ private val TCP_AROUND_VPN: AroundVpn = AroundVpn.Never
 internal suspend fun TcpConfig.dialed(
     reach: Reach,
     to: Dial,
-    why: (Throwable) -> Failure,
-): Outcome<TcpConnection, Failure> {
+    why: (Throwable) -> NotOpened,
+): Outcome<TcpConnection, NotOpened> {
     val dialed = Dialed.Target(to)
     // The common dial: nobody is asked, and nothing is made for it.
     if (transport.networkChoice === NetworkChoice.Any) return allocated(reach, DialRoute.OfTheSystem).opened(to, why)
@@ -89,8 +88,8 @@ private suspend fun TcpConfig.openedOn(
     reach: Reach,
     hold: NetworkHold,
     to: Dial,
-    why: (Throwable) -> Failure,
-): Outcome<TcpConnection, Failure> {
+    why: (Throwable) -> NotOpened,
+): Outcome<TcpConnection, NotOpened> {
     val on = OnNetwork(hold)
     var opened = false
     try {

@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -19,6 +20,7 @@ import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.UdpNotOpened
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -38,16 +40,17 @@ class UdpNameTests {
     private val config = TransportConfig.Default.leaked()
 
     /** Why the connect ended, and when on the virtual clock. The owner's own end hops to real threads, so only the connect is looked at. */
-    private suspend fun TestScope.ended(resolution: NameResolution.Via): Pair<TransportFailure, Long> =
+    private suspend fun TestScope.ended(resolution: NameResolution.Via): Pair<UdpNotOpened, Long> =
         connectionScope(config.withConnectTimeout(5.seconds).withNameResolution(resolution)) {
             // The hour is virtual and only names the hang.
             val outcome = withTimeoutOrNull(1.hours) { openUdp(Dial("peer.example", 9)) }
             val at = currentTime
             val failure = assertNotNull(outcome, "the connect waited for its name for an hour").fold({ error("connected") }, { it })
-            assertIs<NotOpened>(failure).why to at
+            assertIs<UdpNotOpened>(failure) to at
         }
 
-    private fun unresolved(why: ResolveFailure) = TransportFailure.UnknownHost.ResolveFailed(Host("peer.example") as Host.Name, why)
+    private fun unresolved(why: ResolveFailure) =
+        NotOpened.NameNotFound.ResolveFailed(Dialed.Target(Dial("peer.example", 9)), Host("peer.example") as Host.Name, why)
 
     /** Whatever a socket could not be opened for, on the network an app chose, is answered: a bind raises nothing but a cancellation. */
     @Test
@@ -87,7 +90,12 @@ class UdpNameTests {
     fun aNameThePlatformHasNoAddressForIsTheTypedFailure() =
         runTest {
             // RFC 6761 section 6.4: no resolver has an address for it, with a network or without one.
-            val none = assertIs<NotOpened>(UdpSocket.resolve(Host("nosuch.invalid"), Port(443)).refusal())
-            assertEquals(Host("nosuch.invalid"), assertIs<TransportFailure.UnknownHost>(none.why).name)
+            val name =
+                when (val none = assertIs<NotOpened.NameNotFound>(UdpSocket.resolve(Host("nosuch.invalid"), Port(443)).refusal())) {
+                    is NotOpened.NameNotFound.NoAddress -> none.name
+                    is NotOpened.NameNotFound.ResolveFailed -> none.name
+                    else -> error("not a name that was not found: $none")
+                }
+            assertEquals(Host("nosuch.invalid"), name)
         }
 }

@@ -117,9 +117,7 @@ internal object TwoCards {
 
         datagrams(may(named("card1")).withAroundVpn(AroundVpn.Allowed), echoed = true)
         datagrams(may(named("card0")), echoed = false)
-        assertIs<TransportFailure.Listen.NoAllowedNetwork>(
-            assertIs<NotBound>(bindUdp<Unit>(config = may(named("card7"))) { }.fold({ error("bound") }, { it })).why,
-        )
+        assertIs<NotBound.NoSuchAddress.NoAllowedNetwork>(bindUdp<Unit>(config = may(named("card7"))) { }.fold({ error("bound") }, { it }))
 
         val connection = connected(may(named("card1")).withAroundVpn(AroundVpn.Allowed))
         pull()
@@ -169,11 +167,11 @@ internal object TwoCards {
         because: String,
     ) {
         val failure = dialled.fold({ error("connected, though $because") }, { it })
-        if (failure is NotOpened) assertIsNot<TransportFailure.Connect.NoAllowedNetwork>(failure.why, "$because, not $failure")
+        assertIsNot<NotOpened.NoNetwork.NoAllowedNetwork>(failure, "$because, not $failure")
     }
 
     private fun whyNot(dialled: com.ditchoom.outcome.Outcome<TcpConnection, Failure>): NetworkRefusal {
         val failure: Failure = dialled.fold({ error("connected") }, { it })
-        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
+        return assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(failure).why
     }
 }

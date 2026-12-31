@@ -3,7 +3,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -29,6 +28,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,9 +47,9 @@ class DialledThroughInterceptorsTests {
         releases: Releases = Releases(StandardTestDispatcher(testScheduler), Watch.Off),
         close: suspend (Socket) -> Unit = { it.closes++ },
         connects: suspend (number: Int) -> Unit = { },
-    ): Outcome<Socket, Failure> =
+    ): Outcome<Socket, NotOpened> =
         object : DialOpen<Socket>(releases) {
-            override suspend fun open(): Outcome<Socket, Failure> {
+            override suspend fun open(): Outcome<Socket, NotOpened> {
                 val socket = Socket()
                 opened += socket
                 connects(opened.size)
@@ -114,7 +114,7 @@ class DialledThroughInterceptorsTests {
                     },
                 )
             runCurrent()
-            refused.fold({ throw AssertionError("answered") }, { assertSame<Any>(End.PeerFinished, it) })
+            refused.fold({ throw AssertionError("answered") }, { assertSame<Any>(End.PeerFinished, assertIs<Intercepted>(it).why) })
             assertEquals(1, opened.single().closes)
         }
 

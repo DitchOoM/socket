@@ -12,7 +12,6 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -39,7 +38,7 @@ class FakeNetworkDialCheckTests {
     private suspend fun FakeNetwork.whyNot(
         host: String,
         config: TransportConfig,
-    ): TransportFailure = connectTcp(Dial(host, 80), config) { }.fold({ error("connected") }, { assertIs<NotOpened>(it).why })
+    ): NotOpened = connectTcp(Dial(host, 80), config) { }.fold({ error("connected") }, { it })
 
     @Test
     fun anAllowedAddressAfterARefusedOneIsDialledOnce() =
@@ -53,7 +52,7 @@ class FakeNetworkDialCheckTests {
     fun noAddressAllowedDialsNothing() =
         runTest {
             val net = serving()
-            val failure = assertIs<TransportFailure.Connect.NotAllowed>(net.whyNot("server", resolving(metadata)))
+            val failure = assertIs<NotOpened.NotAllowed.DialRefused>(net.whyNot("server", resolving(metadata)))
             assertEquals(DialRefusal.NotPublic(IpKind.LinkLocal), failure.why)
             assertEquals(0, net.dials("server"))
         }
@@ -70,6 +69,6 @@ class FakeNetworkDialCheckTests {
                 }
             net.connectTcp(Dial("server", 80), config) { }.fold({ }, { error("not connected: $it") })
             assertEquals(listOf(IpAddress(net.addressOf("server"))), asked)
-            assertIs<TransportFailure.UnknownHost>(net.whyNot("nowhere", config))
+            assertIs<NotOpened.NameNotFound>(net.whyNot("nowhere", config))
         }
 }

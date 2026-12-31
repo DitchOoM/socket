@@ -409,7 +409,7 @@ class ServerTlsJvmTests {
                 it.stopAccepting()
                 error("bound")
             }, { it })
-        val reason = assertIs<NotBound>(why).why
+        val reason = assertIs<NotBound.BadSetup.TlsSetup>(why).fault
         return assertIs<TransportFailure.Tls.IdentityUnusable>(reason).fault
     }
 }

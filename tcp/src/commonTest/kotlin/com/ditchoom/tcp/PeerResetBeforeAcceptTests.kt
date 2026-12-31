@@ -87,7 +87,7 @@ abstract class PeerResetBeforeAcceptTests {
             val bound = TcpListener.bindLoopback(0, config, tls = testServerTls())
             val server =
                 bound.fold({ it }, { why ->
-                    if ((why as? com.ditchoom.transport.NotBound)?.why ==
+                    if ((why as? com.ditchoom.transport.NotBound.BadSetup.TlsSetup)?.fault ==
                         TransportFailure.Tls.IdentityUnusable(com.ditchoom.transport.TlsIdentityFault.ServerTlsUnsupported)
                     ) {
                         return@runTestNoTimeSkipping

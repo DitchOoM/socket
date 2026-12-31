@@ -11,6 +11,7 @@ import com.ditchoom.io.ReadsGiven
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.SendFailed
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Runnable
@@ -84,7 +85,7 @@ interface FeedPort : ReplyNow {
     suspend fun write(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit, Failure>
+    ): Outcome<Unit, SendFailed>
 }
 
 /** What came of the replies [ReplyNow.sendNow] took on: exactly one of the two is told, once nothing reads their memory any more. */

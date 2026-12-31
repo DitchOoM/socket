@@ -65,7 +65,7 @@ class SimpleSocketTests {
                     HarnessConfig.netemBlackholePort,
                     TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
-            assertIs<TransportFailure.Timeout>(assertIs<NotOpened>(why).why)
+            assertIs<NotOpened.NoAnswer.Silent>(why)
         }
 
     @Test

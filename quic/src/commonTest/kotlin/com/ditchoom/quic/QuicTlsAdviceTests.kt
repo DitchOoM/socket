@@ -47,8 +47,8 @@ class QuicTlsAdviceTests {
     @Test
     fun anAlertThePeerSentSaysWhatTheTableSays() {
         for (alert in refusedForGood + mayPass) {
-            val dial = assertIs<NotOpened>(peerSent(alert), "alert $alert")
-            val fault = assertIs<TlsFault.RefusedByPeer>(dial.why, "alert $alert")
+            val dial = assertIs<NotOpened.TurnedAway.RefusedByPeer>(peerSent(alert), "alert $alert")
+            val fault = assertIs<TlsFault.RefusedByPeer>(dial.fault, "alert $alert")
             assertEquals(TlsAlert(alert), fault.alert)
             val expected: Retry = if (alert in refusedForGood) Retry.NotAsIs else Retry.Soon
             assertEquals<Retry>(expected, dial.kind.retry, "peer alert $alert")
@@ -73,8 +73,8 @@ class QuicTlsAdviceTests {
     fun everyAlertByteComesOutTheSameAsTcpSaysIt() {
         for (number in 1..255) {
             if (number == 120) continue
-            val dial = assertIs<NotOpened>(peerSent(number), "alert $number")
-            val fault = assertIs<TlsFault.RefusedByPeer>(dial.why, "alert $number")
+            val dial = assertIs<NotOpened.TurnedAway.RefusedByPeer>(peerSent(number), "alert $number")
+            val fault = assertIs<TlsFault.RefusedByPeer>(dial.fault, "alert $number")
             assertEquals(TlsAlert(number), fault.alert)
             assertEquals(TlsAlert(number).kindIn(com.ditchoom.transport.TlsIoPhase.Handshake), dial.kind, "alert $number")
             assertEquals(TlsAlert(number).sentByPeer(com.ditchoom.transport.TlsIoPhase.Handshake), fault, "alert $number")
@@ -99,7 +99,17 @@ class QuicTlsAdviceTests {
             val inTheDial = refused.dialFailure(offered, dialed)
             assertEquals("gives up", decided(refused.asEnd()), "alert $number, open")
             assertEquals("gives up", decided(inTheDial), "alert $number, in the dial")
-            assertEquals(refused.asEnd().toString(), inTheDial.toString())
+            // The dial and the open connection say it in different types, so their text differs. What a session reads of each is its kind (it decides
+            // to dial on or give up by it) and the alert it names: both must agree, and the weaker comparison than of the text loses nothing else.
+            assertEquals(refused.asEnd().kind, inTheDial.kind, "alert $number")
+            val ended = assertIs<HeardAlert.Told>(TlsLoss.alertOf(assertIs<End.Lost>(refused.asEnd()).why), "alert $number").alert
+            val dialled =
+                assertIs<TlsFault.RefusedByPeer>(
+                    assertIs<NotOpened.NotSecure.OwnCertificateRefused>(inTheDial).fault,
+                    "alert $number",
+                ).alert
+            assertEquals(TlsAlert(number), ended, "alert $number, open")
+            assertEquals(ended, dialled, "alert $number, the dial names the alert the open connection does")
         }
     }
 

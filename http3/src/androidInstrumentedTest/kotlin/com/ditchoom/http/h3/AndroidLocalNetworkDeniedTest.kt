@@ -19,7 +19,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -61,7 +60,7 @@ class AndroidLocalNetworkDeniedTest {
                 }
             }
 
-        val denied = assertIs<TransportFailure.Connect.AccessDenied>(assertIs<NotOpened>(answer.fold({ null }, { it })).why)
+        val denied = assertIs<NotOpened.NotAllowed.SystemForbids>(answer.fold({ null }, { it }))
         assertEquals(NetworkAccess.LocalNetwork, denied.access, "the denial names the access the permission grants")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")
     }

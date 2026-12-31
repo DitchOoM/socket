@@ -26,7 +26,6 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +51,7 @@ class DialCheckUdpTests {
 
     private fun failureOf(outcome: Outcome<*, *>): Failure = outcome.fold({ error("connected") }, { it })
 
-    private fun notAllowed(failure: Failure): TransportFailure.Connect.NotAllowed =
-        assertIs<TransportFailure.Connect.NotAllowed>(assertIs<NotOpened>(failure).why)
+    private fun notAllowed(failure: Failure): NotOpened.NotAllowed.DialRefused = assertIs<NotOpened.NotAllowed.DialRefused>(failure)
 
     @Test
     fun aLiteralIsRefusedAndTheObserverIsTold() =
@@ -65,7 +63,7 @@ class DialCheckUdpTests {
                     .observe(DatagramLayer.Info, Observer { if (it is LinkDialRefused) told.complete(it) })
             val failure = notAllowed(failureOf(openUdp(Dial("127.0.0.1", 9), config = checked) { }))
             assertEquals(DialRefusal.NotPublic(IpKind.Loopback), failure.why)
-            assertEquals(failure, assertIs<NotOpened>(told.await().why).why)
+            assertEquals(failure, told.await().why)
         }
 
     @Test
@@ -95,7 +93,6 @@ class DialCheckUdpTests {
             val both = checked.withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(refused, loopback)) })
             assertEquals(loopback, notAllowed(failureOf(openUdp(Dial("peer.example", 9), config = both) { })).dialed.address.ip)
             val none = checked.withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
-            val unknown = assertIs<NotOpened>(failureOf(openUdp(Dial("peer.example", 9), config = none) { })).why
-            assertIs<TransportFailure.UnknownHost.NoAddress>(unknown)
+            assertIs<NotOpened.NameNotFound.NoAddress>(failureOf(openUdp(Dial("peer.example", 9), config = none) { }))
         }
 }

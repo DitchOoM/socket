@@ -1,7 +1,3 @@
-needs :http3:compileTestKotlinMacosArm64
-needs :http3:kspTestKotlinMacosArm64
-needs :http3:linkReleaseTestMacosArm64
-needs :http3:macosArm64AllocationGateTest
 needs :quic-quiche:buildQuicheSharedMacosArm64
 needs :quic-quiche:cinteropQuicheMacosArm64
 needs :quic-quiche:compileKotlinMacosArm64

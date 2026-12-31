@@ -24,7 +24,7 @@ class AppleTlsAlertFoldingTests {
         runTestNoTimeSkipping {
             for (tls in listOf(TlsConfig.Insecure, TlsConfig.Default)) {
                 val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(42, tls), "$tls")
-                assertIs<TlsFault.HandshakeFailed>(refused.why, "$tls: ${refused.why}")
+                assertIs<TlsFault.HandshakeFailed>(refused.tlsFault, "$tls: $refused")
                 assertEquals<Retry>(Retry.Soon, refused.kind.retry, "$tls")
             }
         }
@@ -34,7 +34,7 @@ class AppleTlsAlertFoldingTests {
     fun aPeersCertificateRequiredAlertClaimsNoNumber() =
         runTestNoTimeSkipping {
             val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(116))
-            val fault = assertIs<TlsFault.RefusedByPeerAs>(refused.why, "${refused.why}")
+            val fault = assertIs<TlsFault.RefusedByPeerAs>(refused.tlsFault, "$refused")
             assertEquals(listOf(TlsAlert(46), TlsAlert(116)), fault.oneOf)
         }
 
@@ -46,7 +46,7 @@ class AppleTlsAlertFoldingTests {
             val reserved = setOf(41, 114)
             for (number in 1..255) {
                 val refused = assertIs<NotOpened>(dialToAServerAnsweringWith(number), "alert $number")
-                val why = refused.why
+                val why = refused.tlsFault
                 if (number in reserved) continue
                 if (why is TlsFault.RefusedByPeer) assertEquals(TlsAlert(number), why.alert, "alert $number")
                 if (why is TlsFault.RefusedByPeerAs) assertTrue(TlsAlert(number) in why.oneOf, "alert $number: $why")

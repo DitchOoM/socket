@@ -7,11 +7,12 @@ import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.io.IoDsl
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
@@ -33,7 +34,7 @@ suspend fun ConnectionScope.connectTcp(
     tls: ClientTls,
     options: TcpOptions,
     reach: Reach,
-): Outcome<TcpConnection, Failure> {
+): Outcome<TcpConnection, NotOpened> {
     // Before anything is dialled: no name is resolved, no socket opened, no interceptor asked.
     refusal()?.let { return Outcome.failed(it) }
     return TcpConnection
@@ -51,7 +52,7 @@ suspend fun <R> ConnectionScope.connectTcp(
     options: TcpOptions,
     reach: Reach,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectTcp(to, config, onThrow, tls, options, reach).fold({ connection -> Outcome.ok(connection.ran(block)) }, {
         Outcome.failed(it)
@@ -68,7 +69,7 @@ suspend fun <R> connectTcp(
     options: TcpOptions,
     reach: Reach,
     block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotOpened> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return standalone.connectTcp(to, config, onThrow, tls, options, reach, block)
 }
@@ -83,7 +84,7 @@ suspend fun ConnectionScope.bindTcp(
     tls: ServerTls,
     options: TcpOptions,
     reach: Reach,
-): Outcome<TcpListener, Failure> =
+): Outcome<TcpListener, NotBound> =
     bindOn(
         DescriptorBudget.Process,
         at,
@@ -104,7 +105,7 @@ suspend fun <R> ConnectionScope.bindTcp(
     options: TcpOptions,
     reach: Reach,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return bindTcp(at, config, backlog, onThrow, tls, options, reach).fold(
         { server ->
@@ -129,7 +130,7 @@ suspend fun <R> bindTcp(
     options: TcpOptions,
     reach: Reach,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R, Failure> {
+): Outcome<R, NotBound> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, tls, options, reach, block) }
 }

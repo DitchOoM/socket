@@ -169,6 +169,18 @@ final enum class com.ditchoom.transport/OpenKind : kotlin/Enum<com.ditchoom.tran
     final fun values(): kotlin/Array<com.ditchoom.transport/OpenKind> // com.ditchoom.transport/OpenKind.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.transport/SilentPhase : kotlin/Enum<com.ditchoom.transport/SilentPhase> { // com.ditchoom.transport/SilentPhase|null[0]
+    enum entry CheckingAddress // com.ditchoom.transport/SilentPhase.CheckingAddress|null[0]
+    enum entry Connect // com.ditchoom.transport/SilentPhase.Connect|null[0]
+    enum entry Handshake // com.ditchoom.transport/SilentPhase.Handshake|null[0]
+
+    final val entries // com.ditchoom.transport/SilentPhase.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport/SilentPhase> // com.ditchoom.transport/SilentPhase.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport/SilentPhase // com.ditchoom.transport/SilentPhase.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport/SilentPhase> // com.ditchoom.transport/SilentPhase.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.transport/SocketOperation : kotlin/Enum<com.ditchoom.transport/SocketOperation> { // com.ditchoom.transport/SocketOperation|null[0]
     enum entry Accept // com.ditchoom.transport/SocketOperation.Accept|null[0]
     enum entry Connect // com.ditchoom.transport/SocketOperation.Connect|null[0]
@@ -1698,6 +1710,748 @@ sealed interface com.ditchoom.transport/NetworksHere { // com.ditchoom.transport
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NetworksHere.CannotChoose.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/NetworksHere.CannotChoose.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/NetworksHere.CannotChoose.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport/NotBound : com.ditchoom.outcome/Failure { // com.ditchoom.transport/NotBound|null[0]
+    sealed interface BadSetup : com.ditchoom.transport/NotBound { // com.ditchoom.transport/NotBound.BadSetup|null[0]
+        final class CallRejected : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.BadSetup { // com.ditchoom.transport/NotBound.BadSetup.CallRejected|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/IoFault) // com.ditchoom.transport/NotBound.BadSetup.CallRejected.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.IoFault){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.BadSetup.CallRejected.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.BadSetup.CallRejected.at.<get-at>|<get-at>(){}[0]
+            final val fault // com.ditchoom.transport/NotBound.BadSetup.CallRejected.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/IoFault // com.ditchoom.transport/NotBound.BadSetup.CallRejected.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.BadSetup.CallRejected.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.BadSetup.CallRejected.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.BadSetup.CallRejected.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.BadSetup.CallRejected.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.BadSetup.CallRejected.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.BadSetup.CallRejected.toString|toString(){}[0]
+        }
+
+        final class ChoosesNoNetwork : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.BadSetup { // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.address/AllowedNetworks) // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.address.AllowedNetworks){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.kind.<get-kind>|<get-kind>(){}[0]
+            final val networks // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.networks|{}networks[0]
+                final fun <get-networks>(): com.ditchoom.address/AllowedNetworks // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.networks.<get-networks>|<get-networks>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.BadSetup.ChoosesNoNetwork.toString|toString(){}[0]
+        }
+
+        final class TlsSetup : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.BadSetup { // com.ditchoom.transport/NotBound.BadSetup.TlsSetup|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportFailure.Tls) // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportFailure.Tls){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.at.<get-at>|<get-at>(){}[0]
+            final val fault // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/TransportFailure.Tls // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.BadSetup.TlsSetup.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NoSuchAddress : com.ditchoom.transport/NotBound { // com.ditchoom.transport/NotBound.NoSuchAddress|null[0]
+        final class AddressNotLocal : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NoSuchAddress { // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NoSuchAddress.AddressNotLocal.toString|toString(){}[0]
+        }
+
+        final class NoAddress : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NoSuchAddress { // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.address/Host.Name) // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.address.Host.Name){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.kind.<get-kind>|<get-kind>(){}[0]
+            final val name // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.name|{}name[0]
+                final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.name.<get-name>|<get-name>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NoSuchAddress.NoAddress.toString|toString(){}[0]
+        }
+
+        final class NoAllowedNetwork : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NoSuchAddress { // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.address/AllowedNetworks, com.ditchoom.transport/NetworkRefusal) // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.address.AllowedNetworks;com.ditchoom.transport.NetworkRefusal){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.kind.<get-kind>|<get-kind>(){}[0]
+            final val networks // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.networks|{}networks[0]
+                final fun <get-networks>(): com.ditchoom.address/AllowedNetworks // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.networks.<get-networks>|<get-networks>(){}[0]
+            final val why // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.transport/NetworkRefusal // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NoSuchAddress.NoAllowedNetwork.toString|toString(){}[0]
+        }
+
+        final class ResolveFailed : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NoSuchAddress { // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.address/Host.Name, com.ditchoom.transport/ResolveFailure) // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.address.Host.Name;com.ditchoom.transport.ResolveFailure){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.kind.<get-kind>|<get-kind>(){}[0]
+            final val name // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.name|{}name[0]
+                final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.name.<get-name>|<get-name>(){}[0]
+            final val why // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NoSuchAddress.ResolveFailed.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NotAllowed : com.ditchoom.transport/NotBound { // com.ditchoom.transport/NotBound.NotAllowed|null[0]
+        final class SystemForbids : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NotAllowed { // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.address/LocalPort, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.address.LocalPort;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.platform.<get-platform>|<get-platform>(){}[0]
+            final val port // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.port|{}port[0]
+                final fun <get-port>(): com.ditchoom.address/LocalPort // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.port.<get-port>|<get-port>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NotAllowed.SystemForbids.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NotKnown : com.ditchoom.transport/NotBound { // com.ditchoom.transport/NotBound.NotKnown|null[0]
+        final class SystemSaid : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NotKnown { // com.ditchoom.transport/NotBound.NotKnown.SystemSaid|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/PlatformDetail, com.ditchoom.outcome/FailureKind) // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.PlatformDetail;com.ditchoom.outcome.FailureKind){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.kind.<get-kind>|<get-kind>(){}[0]
+            final val said // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.said|{}said[0]
+                final fun <get-said>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.said.<get-said>|<get-said>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NotKnown.SystemSaid.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NothingLeft : com.ditchoom.transport/NotBound { // com.ditchoom.transport/NotBound.NothingLeft|null[0]
+        final class DescriptorsExhausted : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NothingLeft { // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.io/DescriptorExhaustion, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.io.DescriptorExhaustion;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.at.<get-at>|<get-at>(){}[0]
+            final val exhaustion // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.exhaustion|{}exhaustion[0]
+                final fun <get-exhaustion>(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.exhaustion.<get-exhaustion>|<get-exhaustion>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NothingLeft.DescriptorsExhausted.toString|toString(){}[0]
+        }
+
+        final class NoLocalPort : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NothingLeft { // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NothingLeft.NoLocalPort.toString|toString(){}[0]
+        }
+
+        final class NoSocket : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NothingLeft { // com.ditchoom.transport/NotBound.NothingLeft.NoSocket|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NothingLeft.NoSocket.toString|toString(){}[0]
+        }
+
+        final class OutOfMemory : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.NothingLeft { // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.NothingLeft.OutOfMemory.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface OwnerEnded : com.ditchoom.transport/NotBound // com.ditchoom.transport/NotBound.OwnerEnded|null[0]
+
+    sealed interface PortTaken : com.ditchoom.transport/NotBound { // com.ditchoom.transport/NotBound.PortTaken|null[0]
+        final class AddressInUse : com.ditchoom.sansio/Described, com.ditchoom.transport/NotBound.PortTaken { // com.ditchoom.transport/NotBound.PortTaken.AddressInUse|null[0]
+            constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.address/LocalPort, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.address.LocalPort;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val at // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.at|{}at[0]
+                final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.at.<get-at>|<get-at>(){}[0]
+            final val kind // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.platform.<get-platform>|<get-platform>(){}[0]
+            final val port // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.port|{}port[0]
+                final fun <get-port>(): com.ditchoom.address/LocalPort // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.port.<get-port>|<get-port>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.PortTaken.AddressInUse.toString|toString(){}[0]
+        }
+    }
+}
+
+sealed interface com.ditchoom.transport/NotOpened : com.ditchoom.outcome/Failure { // com.ditchoom.transport/NotOpened|null[0]
+    sealed interface BadSetup : com.ditchoom.transport/UdpNotOpened { // com.ditchoom.transport/NotOpened.BadSetup|null[0]
+        final class AddressInUse : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.BadSetup { // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.BadSetup.AddressInUse.toString|toString(){}[0]
+        }
+
+        final class AddressNotLocal : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.BadSetup { // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.BadSetup.AddressNotLocal.toString|toString(){}[0]
+        }
+
+        final class CallRejected : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.BadSetup { // com.ditchoom.transport/NotOpened.BadSetup.CallRejected|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/IoFault) // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.IoFault){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val fault // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/IoFault // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.BadSetup.CallRejected.toString|toString(){}[0]
+        }
+
+        final class TlsSetup : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.BadSetup { // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/TransportFailure.Tls) // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.TransportFailure.Tls){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val fault // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/TransportFailure.Tls // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.BadSetup.TlsSetup.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NameNotFound : com.ditchoom.transport/UdpNotOpened { // com.ditchoom.transport/NotOpened.NameNotFound|null[0]
+        final class NoAddress : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NameNotFound { // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.address/Host.Name) // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.address.Host.Name){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.kind.<get-kind>|<get-kind>(){}[0]
+            final val name // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.name|{}name[0]
+                final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.name.<get-name>|<get-name>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NameNotFound.NoAddress.toString|toString(){}[0]
+        }
+
+        final class ResolveFailed : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NameNotFound { // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.address/Host.Name, com.ditchoom.transport/ResolveFailure) // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.address.Host.Name;com.ditchoom.transport.ResolveFailure){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.kind.<get-kind>|<get-kind>(){}[0]
+            final val name // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.name|{}name[0]
+                final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.name.<get-name>|<get-name>(){}[0]
+            final val why // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NameNotFound.ResolveFailed.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NoAnswer : com.ditchoom.transport/NotOpened { // com.ditchoom.transport/NotOpened.NoAnswer|null[0]
+        final class HostUnreachable : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NoAnswer { // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NoAnswer.HostUnreachable.toString|toString(){}[0]
+        }
+
+        final class Silent : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NoAnswer { // com.ditchoom.transport/NotOpened.NoAnswer.Silent|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/SilentPhase, com.ditchoom.transport/Waited, com.ditchoom.io/LocalStall) // com.ditchoom.transport/NotOpened.NoAnswer.Silent.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.SilentPhase;com.ditchoom.transport.Waited;com.ditchoom.io.LocalStall){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NoAnswer.Silent.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NoAnswer.Silent.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NoAnswer.Silent.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NoAnswer.Silent.kind.<get-kind>|<get-kind>(){}[0]
+            final val localStall // com.ditchoom.transport/NotOpened.NoAnswer.Silent.localStall|{}localStall[0]
+                final fun <get-localStall>(): com.ditchoom.io/LocalStall // com.ditchoom.transport/NotOpened.NoAnswer.Silent.localStall.<get-localStall>|<get-localStall>(){}[0]
+            final val phase // com.ditchoom.transport/NotOpened.NoAnswer.Silent.phase|{}phase[0]
+                final fun <get-phase>(): com.ditchoom.transport/SilentPhase // com.ditchoom.transport/NotOpened.NoAnswer.Silent.phase.<get-phase>|<get-phase>(){}[0]
+            final val waited // com.ditchoom.transport/NotOpened.NoAnswer.Silent.waited|{}waited[0]
+                final fun <get-waited>(): com.ditchoom.transport/Waited // com.ditchoom.transport/NotOpened.NoAnswer.Silent.waited.<get-waited>|<get-waited>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NoAnswer.Silent.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NoAnswer.Silent.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NoAnswer.Silent.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NoAnswer.Silent.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NoNetwork : com.ditchoom.transport/UdpNotOpened { // com.ditchoom.transport/NotOpened.NoNetwork|null[0]
+        final class LinkLost : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NoNetwork { // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.outcome/LossKind, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.outcome.LossKind;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.platform.<get-platform>|<get-platform>(){}[0]
+            final val why // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.outcome/LossKind // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NoNetwork.LinkLost.toString|toString(){}[0]
+        }
+
+        final class NetworkLost : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NoNetwork { // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/ConnectionNetwork, com.ditchoom.transport/NetworkEnd) // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.ConnectionNetwork;com.ditchoom.transport.NetworkEnd){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.kind.<get-kind>|<get-kind>(){}[0]
+            final val network // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.network|{}network[0]
+                final fun <get-network>(): com.ditchoom.transport/ConnectionNetwork // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.network.<get-network>|<get-network>(){}[0]
+            final val why // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.transport/NetworkEnd // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NoNetwork.NetworkLost.toString|toString(){}[0]
+        }
+
+        final class NetworkUnreachable : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NoNetwork { // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NoNetwork.NetworkUnreachable.toString|toString(){}[0]
+        }
+
+        final class NoAllowedNetwork : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NoNetwork { // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/NetworkRefusal) // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.NetworkRefusal){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.kind.<get-kind>|<get-kind>(){}[0]
+            final val why // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.transport/NetworkRefusal // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NoNetwork.NoAllowedNetwork.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NotAllowed : com.ditchoom.transport/UdpNotOpened { // com.ditchoom.transport/NotOpened.NotAllowed|null[0]
+        final class DialRefused : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NotAllowed { // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused|null[0]
+            constructor <init>(com.ditchoom.address/Dialed.Endpoint, com.ditchoom.transport/DialRefusal) // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.<init>|<init>(com.ditchoom.address.Dialed.Endpoint;com.ditchoom.transport.DialRefusal){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed.Endpoint // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.kind.<get-kind>|<get-kind>(){}[0]
+            final val why // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.transport/DialRefusal // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NotAllowed.DialRefused.toString|toString(){}[0]
+        }
+
+        final class SystemForbids : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NotAllowed { // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/NetworkAccess, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.NetworkAccess;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val access // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.access|{}access[0]
+                final fun <get-access>(): com.ditchoom.transport/NetworkAccess // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.access.<get-access>|<get-access>(){}[0]
+            final val dialed // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NotAllowed.SystemForbids.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NotKnown : com.ditchoom.transport/UdpNotOpened { // com.ditchoom.transport/NotOpened.NotKnown|null[0]
+        final class SystemSaid : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NotKnown { // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail, com.ditchoom.outcome/FailureKind) // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail;com.ditchoom.outcome.FailureKind){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.kind.<get-kind>|<get-kind>(){}[0]
+            final val said // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.said|{}said[0]
+                final fun <get-said>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.said.<get-said>|<get-said>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NotKnown.SystemSaid.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NotSecure : com.ditchoom.transport/NotOpened { // com.ditchoom.transport/NotOpened.NotSecure|null[0]
+        final class HandshakeFailed : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NotSecure { // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/TlsFault) // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.TlsFault){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val fault // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/TlsFault // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NotSecure.HandshakeFailed.toString|toString(){}[0]
+        }
+
+        final class NotTls : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NotSecure { // com.ditchoom.transport/NotOpened.NotSecure.NotTls|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/TlsFault) // com.ditchoom.transport/NotOpened.NotSecure.NotTls.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.TlsFault){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NotSecure.NotTls.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NotSecure.NotTls.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val fault // com.ditchoom.transport/NotOpened.NotSecure.NotTls.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/TlsFault // com.ditchoom.transport/NotOpened.NotSecure.NotTls.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NotSecure.NotTls.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NotSecure.NotTls.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NotSecure.NotTls.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NotSecure.NotTls.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NotSecure.NotTls.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NotSecure.NotTls.toString|toString(){}[0]
+        }
+
+        final class OwnCertificateRefused : com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NotSecure { // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/TlsFault) // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.TlsFault){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val fault // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/TlsFault // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NotSecure.OwnCertificateRefused.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface NothingLeft : com.ditchoom.transport/UdpNotOpened { // com.ditchoom.transport/NotOpened.NothingLeft|null[0]
+        final class DescriptorsExhausted : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NothingLeft { // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.io/DescriptorExhaustion, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.io.DescriptorExhaustion;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val exhaustion // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.exhaustion|{}exhaustion[0]
+                final fun <get-exhaustion>(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.exhaustion.<get-exhaustion>|<get-exhaustion>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NothingLeft.DescriptorsExhausted.toString|toString(){}[0]
+        }
+
+        final class NoLocalPort : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NothingLeft { // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NothingLeft.NoLocalPort.toString|toString(){}[0]
+        }
+
+        final class NoSocket : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NothingLeft { // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NothingLeft.NoSocket.toString|toString(){}[0]
+        }
+
+        final class OutOfMemory : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.NothingLeft { // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.NothingLeft.OutOfMemory.toString|toString(){}[0]
+        }
+    }
+
+    sealed interface OwnerEnded : com.ditchoom.transport/UdpNotOpened // com.ditchoom.transport/NotOpened.OwnerEnded|null[0]
+
+    sealed interface TurnedAway : com.ditchoom.transport/NotOpened { // com.ditchoom.transport/NotOpened.TurnedAway|null[0]
+        final class EarlyDataRefused : com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.outcome/Failure) // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.outcome.Failure){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.kind.<get-kind>|<get-kind>(){}[0]
+            final val why // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.why|{}why[0]
+                final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.why.<get-why>|<get-why>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.EarlyDataRefused.toString|toString(){}[0]
+        }
+
+        final class HandshakeClosedByPeer : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, kotlin/Long, kotlin/String, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.<init>|<init>(com.ditchoom.address.Dialed;kotlin.Long;kotlin.String;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val code // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.code|{}code[0]
+                final fun <get-code>(): kotlin/Long // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.code.<get-code>|<get-code>(){}[0]
+            final val dialed // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.platform.<get-platform>|<get-platform>(){}[0]
+            final val reason // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.reason|{}reason[0]
+                final fun <get-reason>(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.reason.<get-reason>|<get-reason>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeer.toString|toString(){}[0]
+        }
+
+        final class HandshakeClosedByPeerApplication : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, kotlin/Long, kotlin/String, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.<init>|<init>(com.ditchoom.address.Dialed;kotlin.Long;kotlin.String;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val code // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.code|{}code[0]
+                final fun <get-code>(): kotlin/Long // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.code.<get-code>|<get-code>(){}[0]
+            final val dialed // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.platform.<get-platform>|<get-platform>(){}[0]
+            final val reason // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.reason|{}reason[0]
+                final fun <get-reason>(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.reason.<get-reason>|<get-reason>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.HandshakeClosedByPeerApplication.toString|toString(){}[0]
+        }
+
+        final class PortClosed : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.PortClosed.toString|toString(){}[0]
+        }
+
+        final class RefusedByPeer : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/TlsFault) // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.TlsFault){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val fault // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.fault|{}fault[0]
+                final fun <get-fault>(): com.ditchoom.transport/TlsFault // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.fault.<get-fault>|<get-fault>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.RefusedByPeer.toString|toString(){}[0]
+        }
+
+        final class Reset : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NotOpened.TurnedAway.Reset|null[0]
+            constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ...) // com.ditchoom.transport/NotOpened.TurnedAway.Reset.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail){}[0]
+
+            final val dialed // com.ditchoom.transport/NotOpened.TurnedAway.Reset.dialed|{}dialed[0]
+                final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.TurnedAway.Reset.dialed.<get-dialed>|<get-dialed>(){}[0]
+            final val kind // com.ditchoom.transport/NotOpened.TurnedAway.Reset.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.TurnedAway.Reset.kind.<get-kind>|<get-kind>(){}[0]
+            final val platform // com.ditchoom.transport/NotOpened.TurnedAway.Reset.platform|{}platform[0]
+                final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/NotOpened.TurnedAway.Reset.platform.<get-platform>|<get-platform>(){}[0]
+
+            final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.TurnedAway.Reset.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.TurnedAway.Reset.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.TurnedAway.Reset.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.TurnedAway.Reset.toString|toString(){}[0]
+        }
     }
 }
 
@@ -3549,6 +4303,27 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
     }
 }
 
+sealed interface com.ditchoom.transport/UdpNotOpened : com.ditchoom.transport/NotOpened // com.ditchoom.transport/UdpNotOpened|null[0]
+
+sealed interface com.ditchoom.transport/Waited { // com.ditchoom.transport/Waited|null[0]
+    final class Of : com.ditchoom.transport/Waited { // com.ditchoom.transport/Waited.Of|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.transport/Waited.Of.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val duration // com.ditchoom.transport/Waited.Of.duration|{}duration[0]
+            final fun <get-duration>(): kotlin.time/Duration // com.ditchoom.transport/Waited.Of.duration.<get-duration>|<get-duration>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Waited.Of.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Waited.Of.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/Waited.Of.toString|toString(){}[0]
+    }
+
+    final object AsLongAsTheSystemDoes : com.ditchoom.transport/Waited { // com.ditchoom.transport/Waited.AsLongAsTheSystemDoes|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Waited.AsLongAsTheSystemDoes.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Waited.AsLongAsTheSystemDoes.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/Waited.AsLongAsTheSystemDoes.toString|toString(){}[0]
+    }
+}
+
 abstract class <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/OpenAttempt : com.ditchoom.sansio.call/Attempt<#B> { // com.ditchoom.transport/OpenAttempt|null[0]
     constructor <init>(com.ditchoom.transport/Releases) // com.ditchoom.transport/OpenAttempt.<init>|<init>(com.ditchoom.transport.Releases){}[0]
 
@@ -3561,13 +4336,13 @@ abstract class <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/OpenAtt
     final suspend fun through(com.ditchoom.sansio.call/Interceptors, com.ditchoom.sansio.call/CallInfo): #A // com.ditchoom.transport/OpenAttempt.through|through(com.ditchoom.sansio.call.Interceptors;com.ditchoom.sansio.call.CallInfo){}[0]
 }
 
-abstract class <#A: kotlin/Any?> com.ditchoom.transport/DialOpen : com.ditchoom.transport/OpenAttempt<com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure>, #A> { // com.ditchoom.transport/DialOpen|null[0]
+abstract class <#A: kotlin/Any?> com.ditchoom.transport/DialOpen : com.ditchoom.transport/OpenAttempt<com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/NotOpened>, #A> { // com.ditchoom.transport/DialOpen|null[0]
     constructor <init>(com.ditchoom.transport/Releases) // com.ditchoom.transport/DialOpen.<init>|<init>(com.ditchoom.transport.Releases){}[0]
 
-    final fun foreign(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.transport/DialOpen.foreign|foreign(com.ditchoom.outcome.Failure){}[0]
-    final fun join(#A): com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure> // com.ditchoom.transport/DialOpen.join|join(1:0){}[0]
+    final fun foreign(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/NotOpened> // com.ditchoom.transport/DialOpen.foreign|foreign(com.ditchoom.outcome.Failure){}[0]
+    final fun join(#A): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/NotOpened> // com.ditchoom.transport/DialOpen.join|join(1:0){}[0]
     final fun repeat(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/Repeat // com.ditchoom.transport/DialOpen.repeat|repeat(com.ditchoom.outcome.Failure){}[0]
-    final fun split(com.ditchoom.outcome/Outcome<#A, com.ditchoom.outcome/Failure>): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.transport/DialOpen.split|split(com.ditchoom.outcome.Outcome<1:0,com.ditchoom.outcome.Failure>){}[0]
+    final fun split(com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/NotOpened>): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.transport/DialOpen.split|split(com.ditchoom.outcome.Outcome<1:0,com.ditchoom.transport.NotOpened>){}[0]
 }
 
 final class <#A: kotlin/Any> com.ditchoom.transport/LastSaid { // com.ditchoom.transport/LastSaid|null[0]
@@ -3611,7 +4386,7 @@ final class com.ditchoom.transport.tls/CertificateHash { // com.ditchoom.transpo
     final fun toString(): kotlin/String // com.ditchoom.transport.tls/CertificateHash.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.transport.tls/CertificateHash.Companion|null[0]
-        final fun sha256(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/CertificateHash, com.ditchoom.outcome/Failure> // com.ditchoom.transport.tls/CertificateHash.Companion.sha256|sha256(com.ditchoom.buffer.ReadBuffer){}[0]
+        final fun sha256(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/CertificateHash, com.ditchoom.transport.tls/NotACertificateHash> // com.ditchoom.transport.tls/CertificateHash.Companion.sha256|sha256(com.ditchoom.buffer.ReadBuffer){}[0]
     }
 }
 
@@ -4058,6 +4833,19 @@ final class com.ditchoom.transport/HandshakesTurnedAway : com.ditchoom.sansio/Fa
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/HandshakesTurnedAway.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.transport/Intercepted : com.ditchoom.transport/NotBound.NotAllowed, com.ditchoom.transport/NotOpened.NotAllowed { // com.ditchoom.transport/Intercepted|null[0]
+    constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.transport/Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+    final val kind // com.ditchoom.transport/Intercepted.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/Intercepted.kind.<get-kind>|<get-kind>(){}[0]
+    final val why // com.ditchoom.transport/Intercepted.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/Intercepted.why.<get-why>|<get-why>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Intercepted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/Intercepted.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/Intercepted.toString|toString(){}[0]
+}
+
 final class com.ditchoom.transport/IoTuning { // com.ditchoom.transport/IoTuning|null[0]
     final val readBufferSize // com.ditchoom.transport/IoTuning.readBufferSize|{}readBufferSize[0]
         final fun <get-readBufferSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/IoTuning.readBufferSize.<get-readBufferSize>|<get-readBufferSize>(){}[0]
@@ -4135,7 +4923,7 @@ final class com.ditchoom.transport/NetworkHere { // com.ditchoom.transport/Netwo
     final fun toString(): kotlin/String // com.ditchoom.transport/NetworkHere.toString|toString(){}[0]
 }
 
-final class com.ditchoom.transport/NoCommonProtocol : com.ditchoom.outcome/RefusedDial { // com.ditchoom.transport/NoCommonProtocol|null[0]
+final class com.ditchoom.transport/NoCommonProtocol : com.ditchoom.outcome/RefusedDial, com.ditchoom.transport/NotOpened.TurnedAway { // com.ditchoom.transport/NoCommonProtocol|null[0]
     constructor <init>(kotlin.collections/List<com.ditchoom.transport.tls/ApplicationProtocol>) // com.ditchoom.transport/NoCommonProtocol.<init>|<init>(kotlin.collections.List<com.ditchoom.transport.tls.ApplicationProtocol>){}[0]
 
     final val kind // com.ditchoom.transport/NoCommonProtocol.kind|{}kind[0]
@@ -4160,38 +4948,6 @@ final class com.ditchoom.transport/NotAccepted : com.ditchoom.outcome/Failure, c
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotAccepted.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotAccepted.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/NotAccepted.toString|toString(){}[0]
-}
-
-final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Failure, com.ditchoom.sansio/Described { // com.ditchoom.transport/NotBound|null[0]
-    constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportFailure) // com.ditchoom.transport/NotBound.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportFailure){}[0]
-
-    final val at // com.ditchoom.transport/NotBound.at|{}at[0]
-        final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.at.<get-at>|<get-at>(){}[0]
-    final val kind // com.ditchoom.transport/NotBound.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotBound.kind.<get-kind>|<get-kind>(){}[0]
-    final val why // com.ditchoom.transport/NotBound.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/TransportFailure // com.ditchoom.transport/NotBound.why.<get-why>|<get-why>(){}[0]
-
-    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.toString|toString(){}[0]
-}
-
-final class com.ditchoom.transport/NotOpened : com.ditchoom.outcome/RefusedDial, com.ditchoom.sansio/Described { // com.ditchoom.transport/NotOpened|null[0]
-    constructor <init>(com.ditchoom.transport/TransportFailure, com.ditchoom.address/Dialed) // com.ditchoom.transport/NotOpened.<init>|<init>(com.ditchoom.transport.TransportFailure;com.ditchoom.address.Dialed){}[0]
-
-    final val dialed // com.ditchoom.transport/NotOpened.dialed|{}dialed[0]
-        final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/NotOpened.dialed.<get-dialed>|<get-dialed>(){}[0]
-    final val kind // com.ditchoom.transport/NotOpened.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/NotOpened.kind.<get-kind>|<get-kind>(){}[0]
-    final val why // com.ditchoom.transport/NotOpened.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/TransportFailure // com.ditchoom.transport/NotOpened.why.<get-why>|<get-why>(){}[0]
-
-    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotOpened.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotOpened.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotOpened.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport/NotOpened.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport/OnNetwork { // com.ditchoom.transport/OnNetwork|null[0]
@@ -4221,6 +4977,32 @@ final class com.ditchoom.transport/OpenCall : com.ditchoom.sansio.call/CallInfo 
         final fun <get-target>(): com.ditchoom.transport/OpenTarget // com.ditchoom.transport/OpenCall.target.<get-target>|<get-target>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.transport/OpenCall.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport/OptionRefused : com.ditchoom.transport/NotBound.BadSetup, com.ditchoom.transport/NotOpened.BadSetup { // com.ditchoom.transport/OptionRefused|null[0]
+    constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.transport/OptionRefused.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+    final val kind // com.ditchoom.transport/OptionRefused.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/OptionRefused.kind.<get-kind>|<get-kind>(){}[0]
+    final val why // com.ditchoom.transport/OptionRefused.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/OptionRefused.why.<get-why>|<get-why>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/OptionRefused.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/OptionRefused.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/OptionRefused.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport/OwnCodeThrew : com.ditchoom.transport/NotBound.NotKnown, com.ditchoom.transport/NotOpened.NotKnown { // com.ditchoom.transport/OwnCodeThrew|null[0]
+    constructor <init>(kotlin/Throwable) // com.ditchoom.transport/OwnCodeThrew.<init>|<init>(kotlin.Throwable){}[0]
+
+    final val cause // com.ditchoom.transport/OwnCodeThrew.cause|{}cause[0]
+        final fun <get-cause>(): kotlin/Throwable // com.ditchoom.transport/OwnCodeThrew.cause.<get-cause>|<get-cause>(){}[0]
+    final val kind // com.ditchoom.transport/OwnCodeThrew.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/OwnCodeThrew.kind.<get-kind>|<get-kind>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/OwnCodeThrew.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/OwnCodeThrew.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/OwnCodeThrew.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport/OwnedEnd { // com.ditchoom.transport/OwnedEnd|null[0]
@@ -4318,7 +5100,7 @@ final class com.ditchoom.transport/ScopeDrainThrew : com.ditchoom.sansio/Fact, c
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeDrainThrew.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.transport/ScopeEnded : com.ditchoom.outcome/Failure { // com.ditchoom.transport/ScopeEnded|null[0]
+final class com.ditchoom.transport/ScopeEnded : com.ditchoom.transport/NotBound.OwnerEnded, com.ditchoom.transport/NotOpened.OwnerEnded { // com.ditchoom.transport/ScopeEnded|null[0]
     constructor <init>(com.ditchoom.sansio/ScopeEnd) // com.ditchoom.transport/ScopeEnded.<init>|<init>(com.ditchoom.sansio.ScopeEnd){}[0]
 
     final val by // com.ditchoom.transport/ScopeEnded.by|{}by[0]
@@ -4326,6 +5108,8 @@ final class com.ditchoom.transport/ScopeEnded : com.ditchoom.outcome/Failure { /
     final val kind // com.ditchoom.transport/ScopeEnded.kind|{}kind[0]
         final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport/ScopeEnded.kind.<get-kind>|<get-kind>(){}[0]
 
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeEnded.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeEnded.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/ScopeEnded.toString|toString(){}[0]
 }
 
@@ -4601,7 +5385,7 @@ final class com.ditchoom.transport/TransportException : com.ditchoom.outcome/Fai
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/TransportException.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.transport/Untrusted : com.ditchoom.outcome/Failure { // com.ditchoom.transport/Untrusted|null[0]
+final class com.ditchoom.transport/Untrusted : com.ditchoom.transport/NotOpened.NotSecure { // com.ditchoom.transport/Untrusted|null[0]
     constructor <init>(com.ditchoom.transport/TrustFailure) // com.ditchoom.transport/Untrusted.<init>|<init>(com.ditchoom.transport.TrustFailure){}[0]
 
     final val kind // com.ditchoom.transport/Untrusted.kind|{}kind[0]
@@ -4811,23 +5595,30 @@ final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/evidenceFrom(
 final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/sentByPeer(com.ditchoom.transport/TlsIoPhase, com.ditchoom.transport/PeerProof = ...): com.ditchoom.transport/TlsFault // com.ditchoom.transport/sentByPeer|sentByPeer@com.ditchoom.transport.TlsAlert(com.ditchoom.transport.TlsIoPhase;com.ditchoom.transport.PeerProof){}[0]
 final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/sentHere(): com.ditchoom.transport/TlsFault // com.ditchoom.transport/sentHere|sentHere@com.ditchoom.transport.TlsAlert(){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/forAccepted(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/forAccepted|forAccepted@com.ditchoom.transport.TransportConfig(){}[0]
-final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/mayBind(com.ditchoom.address/BindTo): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure> // com.ditchoom.transport/mayBind|mayBind@com.ditchoom.transport.TransportConfig(com.ditchoom.address.BindTo){}[0]
+final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/mayBind(com.ditchoom.address/BindTo): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.transport/NotBound> // com.ditchoom.transport/mayBind|mayBind@com.ditchoom.transport.TransportConfig(com.ditchoom.address.BindTo){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/on(com.ditchoom.transport/NetworkHold): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/on|on@com.ditchoom.transport.TransportConfig(com.ditchoom.transport.NetworkHold){}[0]
 final fun (com.ditchoom.transport/TransportFailure.Closed.NetworkLost).com.ditchoom.transport/asEnd(): com.ditchoom.outcome/End.Lost // com.ditchoom.transport/asEnd|asEnd@com.ditchoom.transport.TransportFailure.Closed.NetworkLost(){}[0]
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
+final fun com.ditchoom.transport/NotBound(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportFailure): com.ditchoom.transport/NotBound // com.ditchoom.transport/NotBound|NotBound(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportFailure){}[0]
+final fun com.ditchoom.transport/NotOpened(com.ditchoom.transport/TransportFailure, com.ditchoom.address/Dialed): com.ditchoom.transport/NotOpened // com.ditchoom.transport/NotOpened|NotOpened(com.ditchoom.transport.TransportFailure;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlinx.coroutines.CoroutineDispatcher;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
+final fun com.ditchoom.transport/UdpNotOpened(com.ditchoom.transport/TransportFailure, com.ditchoom.address/Dialed): com.ditchoom.transport/UdpNotOpened // com.ditchoom.transport/UdpNotOpened|UdpNotOpened(com.ditchoom.transport.TransportFailure;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/acceptEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/acceptEnd|acceptEnd(kotlin.Throwable){}[0]
-final fun com.ditchoom.transport/dialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
+final fun com.ditchoom.transport/dialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.transport/NotOpened // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
 final fun com.ditchoom.transport/levelOf(com.ditchoom.outcome/End): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOf|levelOf(com.ditchoom.outcome.End){}[0]
 final fun com.ditchoom.transport/levelOfNoLink(com.ditchoom.outcome/Failure): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOfNoLink|levelOfNoLink(com.ditchoom.outcome.Failure){}[0]
 final fun com.ditchoom.transport/linkEnd(kotlin/Throwable): com.ditchoom.outcome/End // com.ditchoom.transport/linkEnd|linkEnd(kotlin.Throwable){}[0]
+final fun com.ditchoom.transport/notBoundOf(com.ditchoom.outcome/Failure, com.ditchoom.address/BindTo): com.ditchoom.transport/NotBound // com.ditchoom.transport/notBoundOf|notBoundOf(com.ditchoom.outcome.Failure;com.ditchoom.address.BindTo){}[0]
+final fun com.ditchoom.transport/notOpenedOf(com.ditchoom.outcome/Failure, com.ditchoom.address/Dialed): com.ditchoom.transport/NotOpened // com.ditchoom.transport/notOpenedOf|notOpenedOf(com.ditchoom.outcome.Failure;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/notPut(com.ditchoom.address/Dialed, com.ditchoom.transport/NetworkRefusal): com.ditchoom.transport/TransportException // com.ditchoom.transport/notPut|notPut(com.ditchoom.address.Dialed;com.ditchoom.transport.NetworkRefusal){}[0]
 final fun com.ditchoom.transport/refusalOf(kotlin.collections/List<com.ditchoom.address/NetworkVerdict>): com.ditchoom.transport/NetworkRefusal // com.ditchoom.transport/refusalOf|refusalOf(kotlin.collections.List<com.ditchoom.address.NetworkVerdict>){}[0]
 final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>, com.ditchoom.address/Host.Name): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>;com.ditchoom.address.Host.Name){}[0]
 final fun com.ditchoom.transport/shutdownReportOf(kotlin.collections/List<com.ditchoom.sansio/Unfinished>, kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/shutdownReportOf|shutdownReportOf(kotlin.collections.List<com.ditchoom.sansio.Unfinished>;kotlin.Int){}[0]
+final fun com.ditchoom.transport/udpDialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.transport/UdpNotOpened // com.ditchoom.transport/udpDialEnd|udpDialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
+final fun com.ditchoom.transport/udpNotOpenedOf(com.ditchoom.outcome/Failure, com.ditchoom.address/Dialed): com.ditchoom.transport/UdpNotOpened // com.ditchoom.transport/udpNotOpenedOf|udpNotOpenedOf(com.ditchoom.outcome.Failure;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/wayOver(com.ditchoom.transport/NetworkHere, com.ditchoom.transport/BesideDefault.May): com.ditchoom.transport/DialRoute.Over // com.ditchoom.transport/wayOver|wayOver(com.ditchoom.transport.NetworkHere;com.ditchoom.transport.BesideDefault.May){}[0]
 final inline fun (com.ditchoom.address/AllowedNetworks).com.ditchoom.transport/routeAmong(com.ditchoom.address/Dialed, com.ditchoom.address/AroundVpn, kotlin/Function0<com.ditchoom.transport/NetworksHere>): com.ditchoom.transport/RouteAnswer // com.ditchoom.transport/routeAmong|routeAmong@com.ditchoom.address.AllowedNetworks(com.ditchoom.address.Dialed;com.ditchoom.address.AroundVpn;kotlin.Function0<com.ditchoom.transport.NetworksHere>){}[0]
 final suspend fun (com.ditchoom.io/ScopedSends).com.ditchoom.transport/closeGracefully(com.ditchoom.io/ScopedReads, com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/closeGracefully|closeGracefully@com.ditchoom.io.ScopedSends(com.ditchoom.io.ScopedReads;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]

@@ -7,7 +7,6 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
-import com.ditchoom.transport.TransportFailure
 import kotlin.test.Test
 import kotlin.test.assertIs
 
@@ -35,6 +34,6 @@ class SelfConnectTests {
                 return@runTestNoTimeSkipping
             }
             val why = dialFailure("127.0.0.1", port)
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why, "was $why").why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why, "was $why")
         }
 }

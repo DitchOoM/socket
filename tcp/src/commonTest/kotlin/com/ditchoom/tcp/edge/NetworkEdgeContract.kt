@@ -8,7 +8,6 @@ import com.ditchoom.testkit.net.NetworkEdge
 import com.ditchoom.testkit.net.NetworkEdge.ClientsPastTheAcceptQueue
 import com.ditchoom.testkit.net.NetworkEdge.ClientsPastTheAcceptQueue.Does
 import com.ditchoom.transport.NotOpened
-import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.test.TestResult
 import kotlin.test.Test
 
@@ -23,10 +22,10 @@ internal enum class Dialled {
     companion object {
         fun of(outcome: Outcome<TcpConnection, Failure>): Dialled =
             outcome.fold({ Connected }) { failure ->
-                when (val why = (failure as? NotOpened)?.why) {
-                    is TransportFailure.Closed.ConnectionReset -> Reset
-                    is TransportFailure.Connect.Refused -> Refused
-                    else -> throw AssertionError("a dial came to $failure ($why)")
+                when (failure) {
+                    is NotOpened.TurnedAway.Reset -> Reset
+                    is NotOpened.TurnedAway.PortClosed -> Refused
+                    else -> throw AssertionError("a dial came to $failure")
                 }
             }
     }

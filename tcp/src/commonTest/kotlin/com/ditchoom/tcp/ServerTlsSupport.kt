@@ -71,7 +71,7 @@ internal suspend fun withTlsServer(
     val bound = TcpListener.bind(BindTo.at(at, LocalPort.Ephemeral), config, tls = tls)
     val server =
         bound.fold({ it }, { why ->
-            val reason = (why as? com.ditchoom.transport.NotBound)?.why
+            val reason = (why as? com.ditchoom.transport.NotBound.BadSetup.TlsSetup)?.fault
             if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
                 recordSkip(
                     site,

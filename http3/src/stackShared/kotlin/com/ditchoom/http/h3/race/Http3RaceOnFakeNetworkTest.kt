@@ -288,7 +288,7 @@ class Http3RaceOnFakeNetworkTest {
                 val failed = assertIs<HttpResult.NotSent>(result, "$result")
                 val both = assertIs<NeitherConnected>(failed.why, "${failed.why}")
                 assertTrue("HostUnreachable" in both.http3.toString(), "QUIC's failure: ${both.http3}")
-                assertTrue("efused" in both.tcp.toString(), "TCP's failure: ${both.tcp}")
+                assertTrue("PortClosed" in both.tcp.toString(), "TCP's failure: ${both.tcp}")
             }
         }
 

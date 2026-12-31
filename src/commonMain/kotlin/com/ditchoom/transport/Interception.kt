@@ -205,12 +205,14 @@ abstract class OpenAttempt<A, V>(
 @InternalSocketApi
 abstract class DialOpen<V>(
     closing: Releases,
-) : OpenAttempt<Outcome<V, Failure>, V>(closing) {
-    final override fun split(answer: Outcome<V, Failure>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
+) : OpenAttempt<Outcome<V, NotOpened>, V>(closing) {
+    final override fun split(answer: Outcome<V, NotOpened>): CallResult<V> = answer.fold({ CallResult.ok(it) }, { CallResult.failed(it) })
 
-    final override fun join(value: V): Outcome<V, Failure> = Outcome.ok(value)
+    final override fun join(value: V): Outcome<V, NotOpened> = Outcome.ok(value)
 
-    final override fun foreign(failure: Failure): Outcome<V, Failure> = Outcome.failed(failure)
+    /** An interceptor ended the dial with a failure of its own: the app's code stopped the open, so it is [Intercepted] (a [NotOpened] it passed on is that). */
+    final override fun foreign(failure: Failure): Outcome<V, NotOpened> =
+        Outcome.failed(if (failure is NotOpened) failure else Intercepted(failure))
 
     final override fun repeat(why: Failure): Repeat = dialRepeat(why)
 }
@@ -219,23 +221,34 @@ abstract class DialOpen<V>(
 @OptIn(InternalOutcomeApi::class)
 internal fun dialRepeat(why: Failure): Repeat =
     when (why) {
-        is NotOpened ->
-            when (val failure = why.why) {
-                is TransportFailure.Connect.AccessDenied,
-                is TransportFailure.Tls.NoApplicationProtocol,
-                is TransportFailure.Tls.IdentityUnusable,
-                is TlsFault.Platform,
-                is TlsFault.ServerNameNotTaken,
-                is TransportFailure.Connect.OutOfMemory,
-                is TransportFailure.Connect.DescriptorsExhausted,
-                is TransportFailure.Resource,
-                -> Repeat.Never
-                // What an alert of the peer says fails the same way on every try (the one table, TlsAlert.kindIn) is not tried again.
-                // A setup that failed for good stays failed; one that waits on threads held by checks that end is tried again.
-                is TlsFault.SetupFailed, is TlsFault.RefusedByPeer, is TlsFault.RefusedByPeerAs ->
-                    if (failure.kind.passes) Repeat.Always else Repeat.Never
-                // A certificate that is not trusted fails the same way on every try.
-                else -> if (failure.kind is FailureKind.NotSecure) Repeat.Never else Repeat.Always
+        // What the app's code, the owner or the options decided, or what the system forbids or has none left of, is the same on every try.
+        is Untrusted,
+        is NoCommonProtocol,
+        is ScopeEnded,
+        is OwnCodeThrew,
+        is Intercepted,
+        is OptionRefused,
+        is NotOpened.TurnedAway.EarlyDataRefused,
+        is NotOpened.NotAllowed.SystemForbids,
+        is NotOpened.NothingLeft.OutOfMemory,
+        is NotOpened.NothingLeft.DescriptorsExhausted,
+        is NotOpened.NothingLeft.NoSocket,
+        -> Repeat.Never
+        // A setup that failed for good stays failed; one that waits on threads held by checks that end is tried again. What an alert of the peer
+        // says fails the same way on every try (the one table, TlsAlert.kindIn) is not tried again.
+        is NotOpened.BadSetup.TlsSetup ->
+            when (why.fault) {
+                is TransportFailure.Tls.IdentityUnusable, is TlsFault.ServerNameNotTaken -> Repeat.Never
+                is TlsFault.SetupFailed -> if (why.kind.passes) Repeat.Always else Repeat.Never
+                else -> byKind(why)
             }
+        is NotOpened.NotSecure.HandshakeFailed -> if (why.fault is TlsFault.Platform) Repeat.Never else byKind(why)
+        is NotOpened.TurnedAway.RefusedByPeer, is NotOpened.NotSecure.OwnCertificateRefused ->
+            if (why.kind.passes) Repeat.Always else Repeat.Never
+        is NotOpened -> byKind(why)
         else -> Repeat.Never
     }
+
+// A certificate that is not trusted fails the same way on every try.
+@OptIn(InternalOutcomeApi::class)
+private fun byKind(why: Failure): Repeat = if (why.kind is FailureKind.NotSecure) Repeat.Never else Repeat.Always

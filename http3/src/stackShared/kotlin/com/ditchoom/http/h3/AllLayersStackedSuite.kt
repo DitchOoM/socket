@@ -176,7 +176,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
     ): TcpConnection? {
         val server =
             TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverConfig, tls = serverTls).fold({ it }, { why ->
-                val reason = (why as? NotBound)?.why
+                val reason = (why as? NotBound.BadSetup.TlsSetup)?.fault
                 if (reason == TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return null
                 fail("not bound: $why")
             })

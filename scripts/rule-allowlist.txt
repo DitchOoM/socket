@@ -901,7 +901,7 @@ testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicServerTestSuite.
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/StallDump.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/SuiteEntry.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|S|4|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TestHelpers.kt|Z:throwing-timeout|4|burn-down: predates the rule, not a measured performance exception
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TraceRing.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/TraceRing.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception

@@ -4180,6 +4180,7 @@ final object com.ditchoom.io/UnnamedFailures { // com.ditchoom.io/UnnamedFailure
         final fun <set-sink>(kotlin/Function1<com.ditchoom.io/UnnamedFailure, kotlin/Unit>) // com.ditchoom.io/UnnamedFailures.sink.<set-sink>|<set-sink>(kotlin.Function1<com.ditchoom.io.UnnamedFailure,kotlin.Unit>){}[0]
 
     final fun failTests() // com.ditchoom.io/UnnamedFailures.failTests|failTests(){}[0]
+    final fun told(kotlin/String, com.ditchoom.outcome/Failure) // com.ditchoom.io/UnnamedFailures.told|told(kotlin.String;com.ditchoom.outcome.Failure){}[0]
 }
 
 final const val com.ditchoom.io.datagram/ERRNO_NOT_SURFACED // com.ditchoom.io.datagram/ERRNO_NOT_SURFACED|{}ERRNO_NOT_SURFACED[0]

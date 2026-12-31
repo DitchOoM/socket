@@ -93,8 +93,8 @@ import com.ditchoom.testkit.walk.WalkTargetsParse
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.OptionRefused
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.network.withNetworks
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -1111,12 +1111,8 @@ private fun diskFree(): DiskFree {
 /** Why a connect that never completed its handshake failed; no usable route is named, anything else by its type. */
 private fun connectFailure(why: Failure): ConnectFailure =
     when (why) {
-        is NotOpened ->
-            when (why.why) {
-                is TransportFailure.Connect.NetworkUnreachable, is TransportFailure.UnknownHost -> ConnectFailure.UnresolvedRoute
-                else -> ConnectFailure.Threw(why.why.toString())
-            }
-        is QuicRejected -> ConnectFailure.Threw("Refused(${why.refusal})")
+        is NotOpened.NoNetwork.NetworkUnreachable, is NotOpened.NameNotFound -> ConnectFailure.UnresolvedRoute
+        is OptionRefused -> ConnectFailure.Threw("Refused(${(why.why as? QuicRejected)?.refusal ?: why.why})")
         else -> ConnectFailure.Threw(why.toString())
     }
 

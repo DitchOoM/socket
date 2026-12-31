@@ -87,8 +87,7 @@ class FakeNetworkChoiceTests {
     private suspend fun FakeNetwork.whyNot(allowed: AllowedNetworks): NetworkRefusal =
         whyNot(connect(Dial("server", 80), may(allowed)).fold({ error("connected") }, { it }))
 
-    private fun whyNot(failure: Any): NetworkRefusal =
-        assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
+    private fun whyNot(failure: Any): NetworkRefusal = assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(failure).why
 
     @Test
     fun aDialGoesOutOverTheAllowedNetworkAndNotTheDefaultOne() =

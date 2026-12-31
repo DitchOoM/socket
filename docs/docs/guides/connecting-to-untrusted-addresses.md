@@ -12,7 +12,7 @@ dial check decides about the address that is really dialled, right before the di
 val config = TransportConfig.Default.withDialCheck(DialCheck.PublicAddressesOnly)
 connectTcp(Dial("169.254.169.254", 80), config) { }.fold(
     { println("connected") },
-    { why -> println(why) }, // NotOpened(TransportFailure.Connect.NotAllowed), with DialRefusal.NotPublic(LinkLocal)
+    { why -> println(why) }, // NotOpened.NotAllowed.DialRefused, with DialRefusal.NotPublic(LinkLocal)
 )
 ```
 

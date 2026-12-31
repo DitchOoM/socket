@@ -7,7 +7,6 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.heldUntilReturned
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -51,7 +50,7 @@ suspend fun TcpConnection.Companion.connect(
     config: TransportConfig = TransportConfig.Default,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection, Failure> = connect(to, config, tls, options, Reach.Os)
+): Outcome<TcpConnection, NotOpened> = connect(to, config, tls, options, Reach.Os)
 
 /** [connect] with its socket from [reach]: the operating system's, or a test's network. */
 @InternalSocketApi
@@ -61,7 +60,7 @@ suspend fun TcpConnection.Companion.connect(
     tls: ClientTls,
     options: TcpOptions,
     reach: Reach,
-): Outcome<TcpConnection, Failure> {
+): Outcome<TcpConnection, NotOpened> {
     val chain = config.interceptorChain
     val tcp = TcpConfig.client(disclosedThrough(reach, config), tls, options)
     // No interceptor: the dial itself, with no wrapper and no extra suspension.
@@ -78,7 +77,7 @@ private suspend fun connectOnce(
     to: Dial,
     config: TcpConfig,
     reach: Reach,
-): Outcome<TcpConnection, Failure> =
+): Outcome<TcpConnection, NotOpened> =
     when (val watch = config.watch) {
         Watch.Off -> dial(to, config, reach)
         is Watch.On -> observedDial(to, config, reach, watch)
@@ -90,14 +89,14 @@ private suspend fun observedDial(
     config: TcpConfig,
     reach: Reach,
     watch: Watch.On,
-): Outcome<TcpConnection, Failure> {
+): Outcome<TcpConnection, NotOpened> {
     val recorder = ConnectRecorder(watch, LinkNames.next("tcp"), to.primaryPort.number, config.tls != null, config.clocks)
     // The connection's own place at the config's memory, when somebody observes [Buffers]; else the config's factory, untouched.
     val memory = BufferSeat.of(config.bufferFactory, watch, recorder.at)
     val seated = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
     // A cancel as the dial returns drops its answer: the connected socket is closed then.
     val answer =
-        heldUntilReturned<TcpConnection, Outcome<TcpConnection, Failure>>({ it.close() }) { hold ->
+        heldUntilReturned<TcpConnection, Outcome<TcpConnection, NotOpened>>({ it.close() }) { hold ->
             withContext(recorder) { dial(to, seated, reach).also { dialed -> dialed.fold({ hold(it) }) { } } }
         }
     val socket =
@@ -114,18 +113,7 @@ private suspend fun dial(
     to: Dial,
     config: TcpConfig,
     reach: Reach,
-): Outcome<TcpConnection, Failure> = config.dialed(reach, to) { notConnected(it, Dialed.Target(to)) }
-
-private fun notConnected(
-    e: Throwable,
-    dialed: Dialed,
-): Failure {
-    if (e is TransportException) {
-        val failure = e.failure
-        if (failure is TransportFailure.Tls.NoApplicationProtocol) return NoCommonProtocol(failure.offered)
-    }
-    return dialEnd(e, dialed)
-}
+): Outcome<TcpConnection, NotOpened> = config.dialed(reach, to) { dialEnd(it, Dialed.Target(to)) }
 
 /**
  * This socket opened to [to], or [why] it is not, closed again. The one place where what a connect threw becomes its answer: only the
@@ -134,8 +122,8 @@ private fun notConnected(
  */
 internal suspend inline fun TcpClientConnection.opened(
     to: Dial,
-    why: (Throwable) -> Failure,
-): Outcome<TcpConnection, Failure> {
+    why: (Throwable) -> NotOpened,
+): Outcome<TcpConnection, NotOpened> {
     try {
         open(to)
     } catch (e: Throwable) {

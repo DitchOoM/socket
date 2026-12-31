@@ -11,6 +11,7 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.transport.Intercepted
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 
 /** `connectTcp` through an interceptor that goes on after the dial connected: only the socket it answers stays up. */
@@ -53,7 +55,7 @@ class FakeNetworkInterceptedDialTests {
             val net = serving()
             val refused = net.connectTcp(to, net.through(Refuses)) { }
             runCurrent()
-            refused.fold({ error("connected") }, { assertSame<Any>(End.PeerFinished, it) })
+            refused.fold({ error("connected") }, { assertSame<Any>(End.PeerFinished, assertIs<Intercepted>(it).why) })
             assertEquals(1, net.dials("server"))
             assertEquals(0, net.liveLinks)
         }

@@ -71,7 +71,7 @@ final value class com.ditchoom.file.path/FilePath { // com.ditchoom.file.path/Fi
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file.path/FilePath.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.file.path/FilePath.hashCode|hashCode(){}[0]
-    final fun resolve(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file.path/FilePath, com.ditchoom.outcome/Failure> // com.ditchoom.file.path/FilePath.resolve|resolve(kotlin.String){}[0]
+    final fun resolve(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file.path/FilePath, com.ditchoom.file.path/InvalidPath> // com.ditchoom.file.path/FilePath.resolve|resolve(kotlin.String){}[0]
     final fun toString(): kotlin/String // com.ditchoom.file.path/FilePath.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.file.path/FilePath.Companion|null[0]
@@ -81,6 +81,6 @@ final value class com.ditchoom.file.path/FilePath { // com.ditchoom.file.path/Fi
         final val Root // com.ditchoom.file.path/FilePath.Companion.Root|{}Root[0]
             final fun <get-Root>(): com.ditchoom.file.path/FilePath // com.ditchoom.file.path/FilePath.Companion.Root.<get-Root>|<get-Root>(){}[0]
 
-        final fun of(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file.path/FilePath, com.ditchoom.outcome/Failure> // com.ditchoom.file.path/FilePath.Companion.of|of(kotlin.String){}[0]
+        final fun of(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file.path/FilePath, com.ditchoom.file.path/InvalidPath> // com.ditchoom.file.path/FilePath.Companion.of|of(kotlin.String){}[0]
     }
 }

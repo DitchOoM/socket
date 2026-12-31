@@ -4,7 +4,6 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
@@ -17,8 +16,11 @@ import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.OwnCodeThrew
+import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.SilentPhase
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsAlert
 import com.ditchoom.transport.TlsIoPhase
@@ -26,6 +28,7 @@ import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.Waited
 import com.ditchoom.transport.sentByPeer
 import com.ditchoom.transport.sentHere
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -74,21 +77,21 @@ class EarlyDataRefused internal constructor(
 }
 
 /**
- * Why a connect that offered [offered] has no connection when its last handshake ended as this: [Untrusted] (the
- * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), [EarlyDataRefused], or [NotOpened]
- * with the reason TCP gives for the same thing. A client certificate the server refused after our check passed is the end an open
- * connection has for it, so when the refusal came changes nothing. A loop or a call of ours that threw is a defect, and its
- * answer is `End.Threw`, as on an open connection: a dial never raises.
+ * Why a connect that offered [offered] has no connection when its last handshake ended as this, in the cases of [NotOpened]: [Untrusted] (the
+ * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), the early
+ * data the server refused, a certificate of ours the server refused, and the reasons TCP gives for the same things. A loop or a call of ours
+ * that threw is a defect, and its answer is [OwnCodeThrew]: a dial never raises.
  */
 internal fun QuicConnectionEnd.dialFailure(
     offered: List<ApplicationProtocol>,
     dialed: Dialed,
     network: DeviceNetwork = DeviceNetwork.Unsaid,
-): Failure =
+): NotOpened =
     when (this) {
         is QuicConnectionEnd.Refused.Certificate.Theirs -> Untrusted(refusal)
-        is QuicConnectionEnd.Refused.Certificate.Ours -> clientCertificateRefused()
-        is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
+        is QuicConnectionEnd.Refused.Certificate.Ours ->
+            NotOpened.NotSecure.OwnCertificateRefused(dialed, alert.sentByPeer(TlsIoPhase.Handshake, PeerProof.Made))
+        is QuicConnectionEnd.Refused.EarlyData -> NotOpened.TurnedAway.EarlyDataRefused(dialed, EarlyDataRefused(reason, change))
         is QuicConnectionEnd.Refused.BySystem.NoPermission ->
             NotOpened(
                 TransportFailure.Connect.AccessDenied(dialed, denial.access),
@@ -120,8 +123,10 @@ internal fun QuicConnectionEnd.dialFailure(
                         dialed,
                     )
             }
+        // The idle timeout is the connection's own bound; the handshake's bound is the wait QUIC measured.
         is QuicConnectionEnd.TimedOut.Idle -> NotOpened(TransportFailure.Timeout.Handshake(localStall), dialed)
-        is QuicConnectionEnd.TimedOut.Handshake -> NotOpened(TransportFailure.Timeout.Handshake(LocalStall.Unsupported), dialed)
+        is QuicConnectionEnd.TimedOut.Handshake ->
+            NotOpened.NoAnswer.Silent(dialed, SilentPhase.Handshake, Waited.Of(progress.waited), LocalStall.Unsupported)
         is QuicConnectionEnd.TimedOut.NeverSent ->
             NotOpened(
                 when (held) {
@@ -138,7 +143,7 @@ internal fun QuicConnectionEnd.dialFailure(
         // This way to the server is gone, which is not that this device has no network.
         is QuicConnectionEnd.Network.Gone.AddressGone, QuicConnectionEnd.Network.Gone.NoPathLeft ->
             NotOpened(asSaid(network, dialed, TransportFailure.Connect.HostUnreachable(dialed)), dialed)
-        is QuicConnectionEnd.Crashed -> End.Threw(cause)
+        is QuicConnectionEnd.Crashed -> OwnCodeThrew(cause)
         // Its owner stopped the loop.
         QuicConnectionEnd.Closed.ByUs.LoopStopped -> NotOpened(IoFault.ConnectCancelled, dialed)
         // A server-side lifecycle a client's connect never reaches.

@@ -18,7 +18,7 @@ class ApplePlainHttpInTheServersPlaceTests {
     fun anAnswerInPlainHttpCannotBeToldFromAnAlert() =
         runTestNoTimeSkipping {
             val unreachable = assertIs<NotOpened>(dialToAPlainLoginPage(TlsConfig.Default))
-            assertEquals(TlsAlert(70), assertIs<TlsFault.RefusedByPeer>(unreachable.why).alert)
+            assertEquals(TlsAlert(70), assertIs<TlsFault.RefusedByPeer>(unreachable.tlsFault).alert)
             assertEquals<Retry>(Retry.NotAsIs, unreachable.kind.retry)
         }
 }

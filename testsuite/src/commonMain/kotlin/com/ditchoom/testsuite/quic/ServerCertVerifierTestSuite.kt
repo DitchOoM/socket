@@ -27,7 +27,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
@@ -252,8 +251,10 @@ abstract class ServerCertVerifierTestSuite {
                                 )
                             }
                         assertTrue(outcome != null, "the connect was still waiting on the verifier 10 s after its $budget budget")
-                        val failed = assertIs<NotOpened>(outcome.failure(), "a verifier that never answers does not connect")
-                        assertIs<TransportFailure.Timeout>(failed.why, "the handshake's budget ended the connect")
+                        assertIs<NotOpened.NoAnswer.Silent>(
+                            outcome.failure(),
+                            "a verifier that never answers does not connect: the handshake's budget ended the connect",
+                        )
                     } finally {
                         serving.cancel()
                     }

@@ -25,7 +25,6 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworkMonitor
 import com.ditchoom.transport.network.withNetworks
@@ -54,7 +53,7 @@ class AllowedNetworksHttp3Test {
 
     private fun whyNot(outcome: Outcome<*, *>): NetworkRefusal {
         val failure = outcome.fold({ error("connected") }, { it })
-        return assertIs<TransportFailure.Connect.NoAllowedNetwork>(assertIs<NotOpened>(failure).why).why
+        return assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(failure).why
     }
 
     @Test
@@ -83,7 +82,7 @@ class AllowedNetworksHttp3Test {
                 connectionScope(chosen) {
                     val at = BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral)
                     val whyNot = UdpRelayOpener.Udp.open(this, at, chosen).fold({ error("opened at ${it.localAddress}") }, { it })
-                    assertIs<TransportFailure.Listen.NoAllowedNetwork>(assertIs<NotBound>(whyNot).why)
+                    assertIs<NotBound.NoSuchAddress.NoAllowedNetwork>(whyNot)
                 }
             }
         }

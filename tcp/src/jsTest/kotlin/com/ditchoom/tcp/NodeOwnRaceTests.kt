@@ -19,7 +19,6 @@ import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.isNodeJs
 import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsVersion
@@ -83,7 +82,7 @@ class NodeOwnRaceTests {
                 val tried = attempts(seen.summary())
                 assertEquals(listOf(IpAddress("::1"), IpAddress("127.0.0.1")), tried.map { it.address })
                 val lost = assertIs<AttemptResult.Lost>(tried[0].result)
-                assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(lost.failure).why)
+                assertIs<NotOpened.TurnedAway.PortClosed>(lost.failure)
                 assertEquals(AttemptResult.Won, tried[1].result)
             } finally {
                 server.close { }
@@ -119,7 +118,7 @@ class NodeOwnRaceTests {
             val why =
                 connectTcp(Dial("localhost", port), config.observe(AllLayers.Info, seen.observer)) { }
                     .fold({ fail("connected to a closed port") }, { it })
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why).why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why)
             val summary = assertIs<ConnectFailed>(seen.summary())
             assertTrue(attempts(summary).all { (it.result as? AttemptResult.Lost)?.failure is NotOpened }, "every attempt is typed")
         }
@@ -129,9 +128,9 @@ class NodeOwnRaceTests {
         runTestNoTimeSkipping {
             if (!isNodeJs) return@runTestNoTimeSkipping
             val why = dialFailure("this.host.does.not.exist.invalid", 80, config)
-            val unknown = assertIs<TransportFailure.UnknownHost>(assertIs<NotOpened>(why).why)
+            val unknown = assertIs<NotOpened.NameNotFound>(why)
             // ENOTFOUND is no address, and not why; EAI_AGAIN (the resolver not answering) is the sandbox's, and is typed too.
-            if (unknown is TransportFailure.UnknownHost.ResolveFailed) {
+            if (unknown is NotOpened.NameNotFound.ResolveFailed) {
                 assertTrue(unknown.why == ResolveFailure.Unexplained || unknown.why == ResolveFailure.TimedOut, "${unknown.why}")
             }
         }

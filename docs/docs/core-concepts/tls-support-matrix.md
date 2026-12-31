@@ -212,6 +212,9 @@ check(expired.fold({ false }, { it is Untrusted }))
 
 ### Apple server TLS and mutual TLS: limits
 
+- **A PKCS#12 store with an EC key made by LibreSSL can be unusable on Apple platforms.** macOS's own `/usr/bin/openssl` is LibreSSL. It leaves out the
+  leading zero bytes of an EC private key, which one key in 256 has, and Apple's import then gives no identity and no error: the bind or connect
+  fails with `TlsFault.IdentityNotMade` every time. Make the store with OpenSSL, or give the certificate and key as PEM.
 - **PEM identities take an RSA or EC key.** Another algorithm (Ed25519) fails the bind or the connect with `TlsIdentityFault.UnsupportedKeyAlgorithm`. `TlsFault.IdentityNotMade` says that the certificate and key show no fault and the system made no identity of them: try again.
 - **`ClientAuth.Optional` is unsupported.** Network.framework has no switch that asks for a certificate without requiring one; the bind fails with `TlsIdentityFault.ClientAuthOptionalUnsupported`. Use `None` or `Required`.
 - **Simulator mTLS trust.** The iOS Simulator answers every trust evaluation of a `simctl spawn` process with `errSecInternal` (-26276), so a server there cannot vouch for any client certificate and refuses them all; mutual TLS that must accept a client is verified on macOS and devices.

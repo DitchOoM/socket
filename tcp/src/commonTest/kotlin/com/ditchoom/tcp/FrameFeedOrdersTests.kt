@@ -31,6 +31,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossCause
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.SendFailed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.FakeTcpConnection
@@ -466,7 +467,7 @@ class FrameFeedOrdersTests {
     /** The same for a big reply: the handler that sent it is cancelled, and does not go on as if it was sent. */
     @Test
     fun aBigReplyTheSocketFails() {
-        val port = port().also { it.onWrite = { _, _ -> Outcome.failed(DeadlinePassed(0L)) } }
+        val port = port().also { it.onWrite = { _, _ -> Outcome.failed<SendFailed>(DeadlinePassed(0L)) } }
         val feed =
             feed(port = port, replyCap = 1024) { t, reply ->
                 reply.send(tick(t.id, 8 * 1024), TickCodec())

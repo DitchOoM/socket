@@ -50,7 +50,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.network.withNetworks
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -95,12 +94,10 @@ class CoreLentClaimTests {
             try {
                 connectionScope(TransportConfig.Default.leaked().withNetworks(AllowedNetworks.only(InterfaceKind.Wifi))) {
                     val bound = bindQuic(Quiche, channel, Alpn("relay"), platformTlsConfig(), coreTestOptions.forServer())
-                    val whyNot = assertIs<NotBound>(bound.fold({ error("bound") }, { it }))
-                    assertIs<TransportFailure.Listen.ChoosesNoNetwork>(whyNot.why)
+                    assertIs<NotBound.BadSetup.ChoosesNoNetwork>(bound.fold({ error("bound") }, { it }))
                     val peer = SocketAddress(IpAddress("192.0.2.1"), Port(443))
                     val connected = connectQuic(Quiche, channel, peer, Host("localhost"), Alpn("relay"), coreTestOptions)
-                    val whyNotConnected = assertIs<NotOpened>(connected.fold({ error("connected") }, { it }))
-                    assertIs<TransportFailure.Connect.NoAllowedNetwork>(whyNotConnected.why)
+                    assertIs<NotOpened.NoNetwork.NoAllowedNetwork>(connected.fold({ error("connected") }, { it }))
                 }
                 assertTrue(claimable(channel))
             } finally {

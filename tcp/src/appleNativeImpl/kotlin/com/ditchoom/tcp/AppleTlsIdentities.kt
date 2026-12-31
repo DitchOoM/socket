@@ -77,6 +77,9 @@ internal fun whyNoIdentity(
         IdentityFaultWrongPassword -> TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.WrongPassword)
         else ->
             TlsFault.IdentityNotMade(
-                PlatformDetail.Text("from the PKCS#12 store, whose bytes show no fault: SecPKCS12Import OSStatus $status"),
+                PlatformDetail.Text(
+                    "from the PKCS#12 store, whose bytes show no fault: SecPKCS12Import OSStatus $status. If it is so every time and the " +
+                        "store was made by LibreSSL (macOS's /usr/bin/openssl) with an EC key, make it with OpenSSL or give the key as PEM",
+                ),
             )
     }

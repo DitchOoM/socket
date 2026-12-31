@@ -22,7 +22,6 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -174,13 +173,13 @@ class FakeNetworkTests {
             fun why(outcome: Outcome<Unit, Failure>) = outcome.fold({ error("connected") }, { it })
 
             net.refuse("chat.test", 7000)
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
             net.restore("chat.test")
 
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(why(net.connectTcp(Dial("quiet.test", 1), config) { })).why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(why(net.connectTcp(Dial("quiet.test", 1), config) { }))
 
             net.unknown("typo.test")
-            assertIs<TransportFailure.UnknownHost>(assertIs<NotOpened>(why(net.connectTcp(Dial("typo.test", 7000), config) { })).why)
+            assertIs<NotOpened.NameNotFound>(why(net.connectTcp(Dial("typo.test", 7000), config) { }))
 
             net.untrusted("chat.test")
             assertIs<Untrusted>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
@@ -188,14 +187,12 @@ class FakeNetworkTests {
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
-            assertIs<TransportFailure.Timeout>(assertIs<NotOpened>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why)
+            assertIs<NotOpened.NoAnswer.Silent>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
 
             net.offline()
-            assertIs<TransportFailure.Connect.NetworkUnreachable>(
-                assertIs<NotOpened>(why(net.connectTcp(Dial("chat.test", 7000), config) { })).why,
-            )
+            assertIs<NotOpened.NoNetwork.NetworkUnreachable>(why(net.connectTcp(Dial("chat.test", 7000), config) { }))
         }
 
     @Test

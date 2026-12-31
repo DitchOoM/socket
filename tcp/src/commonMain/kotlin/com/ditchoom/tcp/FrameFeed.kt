@@ -29,6 +29,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.SendFailed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.asEnd
@@ -945,7 +946,7 @@ class FrameFeed<T>(
     private suspend fun writeBoth(
         queued: PlatformBuffer?,
         bytes: ReadBuffer,
-    ): Outcome<Unit, Failure> {
+    ): Outcome<Unit, SendFailed> {
         val to = port
         if (to != null) return to.write(queued, bytes)
         if (queued != null) link.write(queued).orReturn { return Outcome.failed(it) }

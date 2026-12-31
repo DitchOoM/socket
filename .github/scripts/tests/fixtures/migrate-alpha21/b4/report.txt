@@ -1,0 +1,2 @@
+OpenTests.kt:12: by hand: NotOpened and NotBound have no `why` now: the case is the reason (NotOpened.<Group>.<Case>, NotBound.<Group>.<Case>)
+OpenTests.kt:20: by hand: NotOpened and NotBound have no `why` now: the case is the reason (NotOpened.<Group>.<Case>, NotBound.<Group>.<Case>)

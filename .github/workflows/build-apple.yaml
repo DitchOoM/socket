@@ -1670,16 +1670,103 @@ jobs:
           retention-days: 3
           overwrite: true
 
-  # NON-GATING: the two measurement tests (DecodeRateMeasureTests, LoopTurnBudgetMeasureTests) print tables and assert
+  # Two jobs, because one took 35 to 51 minutes (runs 52917429723 warm, 52932133639 and 52910404099 cold) and ended the run. In the cold run
+  # 52932133639 (39.8 minutes) its steps were: set-up 2, the allocation gate of :tcp 9.0 (compile 5, release link 4), the compile that needs no
+  # natives 0.9, the measurement tests 14.2 (the release link of :quic-quiche 9.3, the tests 3.2), the gates of :quic-quiche and :http3 13.3 (the
+  # gate of :quic-quiche 1.5, the release link of :http3 10.3). The gates themselves are seconds to two minutes: the time is three release links
+  # of one Kotlin/Native compiler at a time (--max-workers=1, the heap below). The links of :tcp and :http3 are one job (this one, about 22
+  # minutes), the link of :quic-quiche and everything that measures with it the other (`measure-macos-arm64`, about 21). Each job compiles the
+  # modules below its binaries again (about 4 minutes each, nothing shared between jobs: the build store is not used here), so this costs
+  # runner minutes and a Mac more, and saves the wall clock. The gate of each module is the same task as before, run alone on its runner while it
+  # measures (allocation-gate-isolation.test.sh); the natives were ready 1.2 minutes into the run in all three runs.
+  #
+  # GATING: only allocation gates. The tcp gate and the http3 gate are steps of their own and neither stands behind the other: a red one leaves
+  # the other to run and the job red.
+  gates-macos-arm64:
+    name: "Allocation gates of :tcp and :http3 (macOS ARM64)"
+    if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
+    runs-on: macos-26
+    # About 22 minutes, 29 on a runner as slow as the slowest of the three runs (1.28 times). The limit is not what keeps the job short.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/xcode
+      - uses: ./.github/actions/apple-quiche-env
+        id: env
+        with:
+          natives: later
+          github-token: ${{ github.token }}
+      # The heap and the one worker are those of `measure-macos-arm64` (its comment above the tables says why): one release link at a time, and
+      # the Kotlin/Native compiler in the daemon needs native memory beside its heap.
+      #
+      # :tcp reads no quiche library, so its gate runs while `natives` builds them, and so does the compile of what :http3 needs.
+      - name: Allocation gates of :tcp, which reads no quiche natives, while they build
+        run: |
+          set -o pipefail
+          mkdir -p build/measure
+          .github/scripts/gradle-retry.sh :tcp:macosArm64AllocationGateTest \
+            -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates-tcp.log
+      - name: Compile what needs no quiche natives, while they build
+        if: ${{ !cancelled() && steps.env.outcome == 'success' }}
+        continue-on-error: true
+        run: >-
+          .github/scripts/gradle-retry.sh :http3:linkReleaseTestMacosArm64
+          -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
+          --init-script scripts/ci-before-natives.init.gradle
+          --no-configuration-cache ${{ inputs.gradle-args }}
+      - name: Wait for the quiche natives of this run
+        id: natives
+        if: ${{ !cancelled() && steps.env.outcome == 'success' }}
+        uses: ./.github/actions/apple-quiche-natives
+        with:
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
+          libs: "macos-arm64"
+      - name: Allocation gates on the optimized macosArm64 test binary
+        if: ${{ !cancelled() && steps.natives.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          mkdir -p build/measure
+          .github/scripts/gradle-retry.sh :http3:macosArm64AllocationGateTest --continue \
+            -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
+      - name: Upload the gates' logs
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gates-macos-arm64
+          path: |
+            build/measure/
+            **/build/core-flight/
+          retention-days: 14
+          if-no-files-found: ignore
+      # The run summary takes the gates' results from here (.github/scripts/allocation-gates.py).
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Allocation gates of :tcp and :http3 (macOS ARM64)"
+          artifact: gates-macos-arm64
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
+  # The other half of the split described at `gates-macos-arm64`: the release link of :quic-quiche, the measurement tables and the gate of
+  # :quic-quiche. The links of :tcp and :http3 are the other job's.
+  # NON-GATING (the tables): the two measurement tests (DecodeRateMeasureTests, LoopTurnBudgetMeasureTests) print tables and assert
   # nothing, and every test lane leaves them out (quic-quiche/build.gradle.kts, measureTestClasses). Here they run on
   # the optimized macosArm64 test binary (a debug K/N binary is about 100 times slower, so its numbers are not the
   # policy's source) and what they print is uploaded. The tables never block the run; the allocation gates do.
   measure-macos-arm64:
-    name: "Allocation gates and measurement tables (macOS ARM64)"
+    name: "Measurement tables and allocation gate of :quic-quiche (macOS ARM64)"
     if: ${{ !inputs.natives-only && inputs.mode != 'quick' }}
     runs-on: macos-26
-    # 33 to 45 on most runners, over 50 on a slow one (2026-12-31), the wait for `natives` among them.
-    timeout-minutes: 75
+    # About 21 minutes (the three runs of 2026-12-31 took 35 to 51 for both halves), 27 on the slowest runner of them. 45 is the limit.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1697,24 +1784,16 @@ jobs:
       # every step: one release link at a time is also all this job needs, the binary of the module it measures. With the default three
       # workers the release links of :tcp and :http3 ran side by side and the Kotlin/Native compiler died with 'Java heap space'
       # (reported as an escape-analysis failure, run 51030633430, this runner's 7 GB).
-      # The allocation gates of the optimized macosArm64 binaries (tasks of their own, never a native test lane: their pins are counted on
+      # The allocation gate of the optimized macosArm64 binary of :quic-quiche (a task of their own, never a native test lane: their pins are counted on
       # the release build with the collector's heap account). Same job as the measurements: both want these binaries and a quiet machine.
       #
-      # :tcp reads no quiche library, so its gate runs while `natives` builds them, and so does the compile of what the others need. All of it
-      # used to follow the wait: the job took 44 to 47 of its 50 minutes in alpha14, and a `natives` 3 minutes slower ended it in the middle
-      # of the last link (run 51959899485).
-      - name: Allocation gates of :tcp, which reads no quiche natives, while they build
-        run: |
-          set -o pipefail
-          mkdir -p build/measure
-          .github/scripts/gradle-retry.sh :tcp:macosArm64AllocationGateTest \
-            -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
-            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates-tcp.log
+      # The compile of what :quic-quiche needs and no natives, while they build (the natives were ready 1.2 minutes into the three runs; the
+      # step stays so that the order is the one scripts/apple-natives-check.py holds every job to).
       - name: Compile what needs no quiche natives, while they build
         if: ${{ !cancelled() && steps.env.outcome == 'success' }}
         continue-on-error: true
         run: >-
-          .github/scripts/gradle-retry.sh :quic-quiche:linkReleaseTestMacosArm64 :http3:linkReleaseTestMacosArm64
+          .github/scripts/gradle-retry.sh :quic-quiche:linkReleaseTestMacosArm64
           -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
           --init-script scripts/ci-before-natives.init.gradle
           --no-configuration-cache ${{ inputs.gradle-args }}
@@ -1741,7 +1820,8 @@ jobs:
         if: ${{ !cancelled() && steps.natives.outcome == 'success' }}
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest :http3:macosArm64AllocationGateTest --continue \
+          mkdir -p build/measure
+          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64AllocationGateTest --continue \
             -Psocket.skipNativeMetadata=true --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g" \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64-allocation-gates.log
       - name: Upload the printed tables
@@ -1761,7 +1841,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Allocation gates and measurement tables (macOS ARM64)"
+          title: "Measurement tables and allocation gate of :quic-quiche (macOS ARM64)"
           artifact: measure-tables-macos-arm64
           status: ${{ job.status }}
           skip-inventory: "false"

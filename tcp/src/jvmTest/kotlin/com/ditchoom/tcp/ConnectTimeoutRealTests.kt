@@ -6,7 +6,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.Waited
 import org.junit.Assume
 import java.net.InetSocketAddress
 import kotlin.test.Test
@@ -59,9 +59,8 @@ class ConnectTimeoutRealTests {
             }
             try {
                 val config = TransportConfig.Default.leaked().withConnectTimeout(1.seconds)
-                val why = assertIs<NotOpened>(dialFailure("127.0.0.1", port, config))
-                val timeout = assertIs<TransportFailure.Timeout.Connect>(why.why, "was ${why.why}")
-                assertEquals(1.seconds, timeout.deadline)
+                val timeout = assertIs<NotOpened.NoAnswer.Silent>(dialFailure("127.0.0.1", port, config))
+                assertEquals(Waited.Of(1.seconds), timeout.waited)
             } finally {
                 fillers.forEach { runCatching { it.close() } }
                 silent.close()

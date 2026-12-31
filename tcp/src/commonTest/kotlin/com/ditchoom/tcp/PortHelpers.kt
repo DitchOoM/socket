@@ -27,7 +27,7 @@ internal suspend fun assertSecondBindRefused(
         var ran = false
         val why = bindTcp(bindAt(secondHost, LocalPort.At(first.port))) { ran = true }.fold({ fail("bound twice") }, { it })
         assertFalse(ran)
-        assertEquals(LocalPort.At(first.port), assertIs<NotBound>(why).at.port)
+        assertEquals(LocalPort.At(first.port), assertIs<NotBound.PortTaken.AddressInUse>(why).at.port)
     } finally {
         first.stopAccepting()
     }

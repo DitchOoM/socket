@@ -167,7 +167,7 @@ class CoreConnectShapeTests {
                     ) { ran = true }
                         .fold({ fail("bound twice") }, { it })
                 assertFalse(ran)
-                assertEquals(BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))), assertIs<NotBound>(why).at)
+                assertEquals(BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))), assertIs<NotBound.PortTaken.AddressInUse>(why).at)
             }
         }
 

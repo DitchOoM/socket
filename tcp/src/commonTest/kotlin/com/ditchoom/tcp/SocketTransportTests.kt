@@ -46,6 +46,7 @@ import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NotOpened
+import com.ditchoom.transport.OwnCodeThrew
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
@@ -129,8 +130,10 @@ class SocketTransportTests {
             TransportException(TlsFault.CertificateInvalid(PlatformDetail.Text("bad certificate")))
         assertIs<Untrusted>(dialEnd(pinned))
         val handshake =
-            assertIs<NotOpened>(dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))))
-        assertIs<TlsFault.HandshakeFailed>(handshake.why)
+            assertIs<NotOpened.NotSecure.HandshakeFailed>(
+                dialEnd(TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake_failure")))),
+            )
+        assertIs<TlsFault.HandshakeFailed>(handshake.fault)
         assertEquals<Retry>(Retry.Soon, handshake.kind.retry, "retried as any dial that failed")
         assertIs<NotOpened>(
             dialEnd(
@@ -141,7 +144,7 @@ class SocketTransportTests {
             "a socket's failure is retried",
         )
         val bug = IllegalStateException("not a socket's")
-        assertSame(bug, assertIs<End.Threw>(dialEnd(bug), "our own code throwing is never an unreachable peer").cause)
+        assertSame(bug, assertIs<OwnCodeThrew>(dialEnd(bug), "our own code throwing is never an unreachable peer").cause)
     }
 
     @Test
@@ -198,7 +201,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed = session.runOn(net.transport(Dial(FAKE_SERVER, REFUSED_PORT), TransportConfig.Default.leaked()))
-            assertIs<TransportFailure.Connect.Refused>(assertIs<NotOpened>(closed.last, "was ${closed.last}").why)
+            assertIs<NotOpened.TurnedAway.PortClosed>(closed.last, "was ${closed.last}")
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
 

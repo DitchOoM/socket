@@ -13,13 +13,13 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.UdpNotOpened
+import com.ditchoom.transport.udpDialEnd
 
 /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IPv4). The default per-datagram staging size. */
 val MAX_UDP_DATAGRAM_SIZE: ByteCount = 65507.bytes
@@ -134,7 +134,7 @@ expect object UdpSocket {
     suspend fun resolve(
         host: Host,
         port: Port,
-    ): Outcome<SocketAddress, Failure>
+    ): Outcome<SocketAddress, UdpNotOpened>
 }
 
 /** What [lookup] answers for [host] on [port]: a name that did not resolve is the caller's answer and no exception. */
@@ -143,9 +143,9 @@ internal suspend inline fun lookedUp(
     host: Host,
     port: Port,
     lookup: () -> SocketAddress,
-): Outcome<SocketAddress, Failure> =
+): Outcome<SocketAddress, UdpNotOpened> =
     try {
         Outcome.ok(lookup())
     } catch (e: TransportException) {
-        Outcome.failed(dialEnd(e, Dialed.Target(Dial(host, port))))
+        Outcome.failed(udpDialEnd(e, Dialed.Target(Dial(host, port))))
     }

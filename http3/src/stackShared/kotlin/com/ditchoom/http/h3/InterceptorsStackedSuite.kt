@@ -64,6 +64,7 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Intercepted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.Shutdown
@@ -397,7 +398,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         .map { it.fact }
                         .filterIsInstance<DialAnswered>()
                 assertTrue(answers.isNotEmpty(), "the dial's answer is in the recording")
-                for (dialled in answers) assertEquals(BusyKind.Queue, assertIs<Busy>(dialled.end).what)
+                for (dialled in answers) assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<Intercepted>(dialled.end).why).what)
                 recorder.release()
             }
         }

@@ -146,15 +146,15 @@ class FactPrivacyTests {
                 at,
             )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Connect/Refused, dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=PortClosed(dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(refused),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Connect/Unclassified(raw=<21 B>), dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=SystemSaid(dialed=api.example.com:443, platform=<21 B>), timing=Timing(total=9ms))",
             Disclosure.Default.print(unclassified),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=NotOpened(why=Connect/Unclassified(raw=errno 61 $marker), dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=SystemSaid(dialed=api.example.com:443, platform=errno 61 $marker), timing=Timing(total=9ms))",
             Disclosure.Everything.print(unclassified),
         )
     }

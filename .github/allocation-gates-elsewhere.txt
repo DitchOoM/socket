@@ -6,4 +6,4 @@
 :quic-quiche:jvmAllocationC1Test | job:QUIC quiche JVM | as coreAllocationTest, with C2 off
 # Declared on a Mac only, so not in the Linux job's list; the run summary joins both hosts' lists and expects them.
 #   :tcp:macosArm64AllocationGateTest, :http3:macosArm64AllocationGateTest, :quic-quiche:macosArm64AllocationGateTest
-#   run in build-apple.yaml's measure-macos-arm64
+#   run in build-apple.yaml's measure-macos-arm64 (:quic-quiche) and gates-macos-arm64 (:tcp, :http3)

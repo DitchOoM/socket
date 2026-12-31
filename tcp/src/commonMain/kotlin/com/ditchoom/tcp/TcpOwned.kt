@@ -8,7 +8,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Clock
@@ -275,7 +274,7 @@ internal fun TcpConnection.linkName(): Where.Link = (scopedReads as? TcpReads)?.
 internal suspend fun ConnectionScope.holding(
     connection: TcpConnection,
     onThrow: OnThrow,
-): Outcome<TcpConnection, Failure> {
+): Outcome<TcpConnection, ScopeEnded> {
     val owned = connection.takenOnto(this, connection.linkName(), onThrow)
     return if (owned != null) Outcome.ok(connection) else Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
 }

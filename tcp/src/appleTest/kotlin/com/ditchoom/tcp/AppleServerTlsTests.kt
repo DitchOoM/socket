@@ -37,6 +37,7 @@ import com.ditchoom.transport.tls.Tls
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
@@ -179,7 +180,7 @@ class AppleServerTlsTests {
                     TransportConfig.Default.leaked(),
                     tls = mutual(ClientAuth.Optional(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))),
                 )
-            val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
+            val why = assertIs<NotBound.BadSetup.TlsSetup>(bound.fold({ null }, { it })).fault
             assertEquals(TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported), why)
         }
 
@@ -188,7 +189,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun faultOf(identity: TlsIdentity): TlsIdentityFault {
                 val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = TlsServerConfig.of(identity))
-                val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
+                val why = assertIs<NotBound.BadSetup.TlsSetup>(bound.fold({ null }, { it })).fault
                 return assertIs<TransportFailure.Tls.IdentityUnusable>(why).fault
             }
             assertEquals(TlsIdentityFault.Incomplete, faultOf(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64)))
@@ -244,6 +245,18 @@ class AppleServerTlsTests {
             }
         }
 
+    /**
+     * LibreSSL, which is macOS's own `openssl`, writes an EC private key without its leading zero bytes, against RFC 5915 section 3: one key of
+     * 256. `SecPKCS12Import` answers errSecSuccess with no identity for a store of such a key (3 of 1,200 stores, exactly the 3 with 31 bytes,
+     * 2026-12-31), which no byte of the store shows, as the key in it is encrypted. The same key as PEM is one to us.
+     */
+    @Test
+    fun aPemKeyWithoutItsLeadingZeroIsAnIdentity() =
+        runTest {
+            val made = pem(ShortEcKey.CERT, ShortEcKey.KEY).toNwIdentity()
+            assertTrue(made.toString().isNotEmpty())
+        }
+
     @Test
     fun aPemIdentityThatCannotBeUsedSaysWhy() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
@@ -252,7 +265,7 @@ class AppleServerTlsTests {
                 key: String,
             ): TlsIdentityFault {
                 val failure = TcpConnection.connect(Dial(LOOPBACK, 1), client(pem(cert, key))).fold({ null }, { it })
-                return assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<NotOpened>(failure).why).fault
+                return assertIs<TransportFailure.Tls.IdentityUnusable>(assertIs<NotOpened.BadSetup.TlsSetup>(failure).fault).fault
             }
             val cert = MtlsTestMaterial.CLIENT_CERT
             val rsa = MtlsTestMaterial.RSA_CLIENT_CERT
@@ -293,7 +306,7 @@ class AppleServerTlsTests {
                 TcpConnection.connect(Dial(LOOPBACK, 1), client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
             assertEquals(
                 TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Incomplete),
-                assertIs<NotOpened>(failure).why,
+                assertIs<NotOpened.BadSetup.TlsSetup>(failure).fault,
             )
         }
 
