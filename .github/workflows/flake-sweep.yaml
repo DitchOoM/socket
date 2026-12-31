@@ -1,6 +1,6 @@
 name: Nightly flake sweep
 
-# Runs the suites with a history of flaking, many times each, every night, against `main`.
+# Runs the suites with a history of flaking, many times each, against `main`, on demand.
 #
 # flake-hunt.yaml measures one suite on one ref on demand; this sweep keeps a standing failure rate per
 # suite, so a rising rate names the night it rose and a fix is judged by the nights that follow it.
@@ -13,10 +13,7 @@ name: Nightly flake sweep
 # leg) are not here: they need their own runners and natives.
 
 on:
-  schedule:
-    # 06:41 UTC: off the top of the hour, and clear of native-deps-freshness (09:17), which shares the
-    # runner pool and native caches.
-    - cron: "41 6 * * *"
+  # No schedule: nights test the newest alpha (nightly-alpha.yaml), not this branch.
   workflow_dispatch:
     inputs:
       iterations:

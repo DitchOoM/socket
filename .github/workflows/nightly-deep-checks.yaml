@@ -22,10 +22,7 @@ name: Nightly deep checks
 # native-library caches are restored only, and the corpus caches below carry a key prefix of their own.
 
 on:
-  schedule:
-    # 10:17 UTC: off the top of the hour, when GitHub delays scheduled runs, and after flake-sweep
-    # (06:41) and native-deps-freshness (09:17), which share the runner pool and the Linux native caches.
-    - cron: "17 10 * * *"
+  # No schedule: nights test the newest alpha (nightly-alpha.yaml), not this branch. By hand here, or on an alpha with --ref.
   workflow_dispatch:
     inputs:
       lincheck_scale:
