@@ -540,6 +540,7 @@ public final class com/ditchoom/quic/EarlyQuicConnection$DefaultImpls {
 	public static fun blockEnded (Lcom/ditchoom/quic/EarlyQuicConnection;)V
 	public static fun changeStandbyLink (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static fun closeAs (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun closeAtBlockEnd (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun layerAbove (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public static fun onEnded (Lcom/ditchoom/quic/EarlyQuicConnection;Lkotlin/jvm/functions/Function0;)V
 	public static fun ownedWith (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/transport/OnThrow;)V
@@ -1854,6 +1855,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public abstract fun close-iA5HnXA (JLjava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close-iA5HnXA$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun closeAtBlockEnd (Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAnswering ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/DatagramNegotiation;
@@ -1884,6 +1886,7 @@ public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
 	public static fun changeStandbyLink (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static synthetic fun close-iA5HnXA$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun closeAtBlockEnd (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun layerAbove (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public static fun onEnded (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function0;)V
 	public static fun ownedWith (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/OnThrow;)V

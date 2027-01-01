@@ -12,6 +12,7 @@ import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConfig
+import com.ditchoom.quic.quiche.core.conn.ChainSource
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnAddress
 import com.ditchoom.quic.quiche.core.conn.ConnMemory
@@ -98,6 +99,8 @@ internal class ServerParts(
     val passes: PassCounter = PassCounter(),
     /** The listener's tallies: every connection it accepts is counted in them. */
     val ledgers: Ledgers,
+    /** Whether the handshake copies the client's chain out of quiche, for the check that judges it. */
+    val clientChain: ChainSource = ChainSource.NotAsked,
 )
 
 /**
@@ -137,7 +140,7 @@ internal class ConnBuild(
         return buildConn(
             rules = parts.rules,
             q = q,
-            side = ConnSide.Server,
+            side = ConnSide.Server(parts.clientChain),
             address = address,
             memory = ConnMemory(parts.shared, parts.factory, memory.alpn),
             flight = parts.flight,

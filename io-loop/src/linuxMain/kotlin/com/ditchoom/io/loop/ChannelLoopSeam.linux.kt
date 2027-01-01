@@ -4,6 +4,7 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -73,3 +74,15 @@ internal actual fun hostProcessors(): Int = hostProcessorsAvailable()
  * JVM's look around first: the fewer loops wake them, each with more at once, the fewer sleeps a message costs.
  */
 internal actual fun loopsFor(processors: Int): Int = minOf(processors / 2, maxOf(2, processors / 4)).coerceIn(1, 4)
+
+/**
+ * [monotonicNanos] for a caller that makes nothing on the way: [at] points to [reading], both made once by the caller (a pointer and a
+ * `memScoped` area are objects in Kotlin/Native, and the io_uring loop's recorder reads the clock on every turn).
+ */
+internal fun readMonotonicWithoutAllocating(
+    at: CPointer<timespec>,
+    reading: timespec,
+): Long {
+    clock_gettime(CLOCK_MONOTONIC, at)
+    return reading.tv_sec * 1_000_000_000L + reading.tv_nsec
+}

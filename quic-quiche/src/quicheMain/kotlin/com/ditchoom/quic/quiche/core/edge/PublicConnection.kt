@@ -217,10 +217,9 @@ internal class CoreQuicConnection(
             withContext(NonCancellable) {
                 plain.blockEnded()
                 when (how) {
-                    ConnectionBlockEnd.Returned -> closeAs(Shutdown.Graceful(), CloseAsker.App, UnfinishedWhy.Immediate)
+                    ConnectionBlockEnd.Returned -> closeAtBlockEnd(UnfinishedWhy.Immediate)
                     // The work will never finish: its streams were cut above, the connection ends gracefully with NO_ERROR.
-                    ConnectionBlockEnd.Cancelled ->
-                        ended(CloseAsker.App, Shutdown.Graceful(), UnfinishedWhy.Cut) { core.closeAsConfigured(it) }
+                    ConnectionBlockEnd.Cancelled -> closeAtBlockEnd(UnfinishedWhy.Cut)
                     ConnectionBlockEnd.Threw -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
                 }
             }
@@ -388,6 +387,10 @@ internal class CoreQuicConnection(
         by: CloseAsker,
         why: UnfinishedWhy,
     ): ShutdownReport = ended(by, how, why) { core.close(coreChoiceOf(how, why), it) }
+
+    @InternalQuicApi
+    override suspend fun closeAtBlockEnd(why: UnfinishedWhy): ShutdownReport =
+        ended(CloseAsker.App, Shutdown.Graceful(), why) { core.closeAsConfigured(it) }
 
     /** Closes as [close] says, waits until the connection ended, quiche freed it and what every queue held is in the book, and answers what it left undelivered. */
     private suspend fun ended(

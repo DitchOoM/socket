@@ -504,6 +504,13 @@ internal object ConfigCalls {
         FfmLibrary.optionalDowncall("quiche_config_require_client_cert", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG))
 
     @JvmField
+    val hCollectClientChainUnjudged: Optional<MethodHandle> =
+        FfmLibrary.optionalDowncall(
+            "quiche_config_collect_client_chain_unjudged",
+            FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG, JAVA_BOOLEAN),
+        )
+
+    @JvmField
     val hEnablePacing: MethodHandle = FfmLibrary.downcall("quiche_config_enable_pacing", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_BOOLEAN))
 
     @JvmField

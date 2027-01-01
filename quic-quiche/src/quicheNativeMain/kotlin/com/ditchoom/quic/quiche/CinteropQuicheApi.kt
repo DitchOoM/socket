@@ -10,6 +10,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.cinterop.quiche.QUICHE_PROTOCOL_VERSION
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_accept
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_clear_virtual_time
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_collect_client_chain_unjudged
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_discover_pmtu
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_enable_dgram
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_enable_early_data
@@ -298,6 +299,11 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
     override fun configSkipServerName(config: QuicheConfig) = quiche_config_skip_server_name(config.handle.toCPointer()!!)
 
     override fun configRequireClientCert(config: QuicheConfig): Boolean = quiche_config_require_client_cert(config.handle.toCPointer()!!)
+
+    override fun configCollectClientChainUnjudged(
+        config: QuicheConfig,
+        require: Boolean,
+    ): Boolean = quiche_config_collect_client_chain_unjudged(config.handle.toCPointer()!!, require)
 
     override fun configEnablePacing(
         config: QuicheConfig,

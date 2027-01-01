@@ -1522,4 +1522,13 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun configCollectClientChainUnjudged(config: QuicheConfig, require: Boolean): Boolean {
+        val call = player.next(TapeOp.configCollectClientChainUnjudged)
+        call.arg(config.handle)
+        call.arg(if (require) 1L else 0L)
+        val r = call.answers.bool()
+        call.done()
+        return r
+    }
+
 }

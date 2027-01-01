@@ -361,9 +361,10 @@ sealed interface QuicOptions {
      * everything written), so a reply that is slow or lost on the wire is still delivered instead of
      * dying with the connection.
      *
-     * It applies to every such close, a client's and a server's, the close of each connection at server
-     * shutdown included, and waits at most ten seconds (or the [QuicCloseLinger.UntilPeerDone] bound);
-     * server shutdown waits that long plus one second.
+     * It applies to every such close, a client's and a server's: the end of a connection's block, however the block ended
+     * without an error (it returned, it was cancelled, or it threw with the finishing rule), and the close of each connection at
+     * server shutdown. It waits at most ten seconds (or the [QuicCloseLinger.UntilPeerDone] bound); server shutdown waits that
+     * long plus one second. A close the application asks for with a time of its own (`close(code, reason, within)`) keeps that time.
      */
     val closeLinger: QuicCloseLinger
 

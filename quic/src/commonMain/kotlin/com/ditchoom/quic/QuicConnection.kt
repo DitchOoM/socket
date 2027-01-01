@@ -211,6 +211,14 @@ interface QuicConnection :
         }
 
     /**
+     * The end of a connection's block that reports no error (it returned, it was cancelled, or it threw and the throw rule finishes): the
+     * application chose no time, so the connection closes with NO_ERROR as [QuicOptions.closeLinger] says. [why] is what an
+     * [Unfinished][com.ditchoom.sansio.Unfinished] of a cut end says. The default is for a connection with no engine under it: a graceful [closeAs].
+     */
+    @InternalQuicApi
+    suspend fun closeAtBlockEnd(why: UnfinishedWhy): ShutdownReport = closeAs(Shutdown.Graceful(), CloseAsker.App, why)
+
+    /**
      * Runs [action] once when the connection has ended, on the thread that ended it, or at once when it has. A connection
      * that cannot say it ended never runs it. What an owner uses to free the connection's place.
      */

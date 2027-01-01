@@ -265,6 +265,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConfigRequireClientCert)(
     return (jboolean)quiche_config_require_client_cert((quiche_config *)(uintptr_t)config);
 }
 
+JNIEXPORT jboolean JNICALL JNI_FN(nConfigCollectClientChainUnjudged)(
+    JNIEnv *env, jclass cls, jlong config, jboolean require) {
+    return (jboolean)quiche_config_collect_client_chain_unjudged((quiche_config *)(uintptr_t)config, (bool)require);
+}
+
 JNIEXPORT jint JNICALL JNI_FN(nConfigTrustOwnRoots)(
     JNIEnv *env, jclass cls, jlong config, jlong pem_addr, jint pem_len) {
     return (jint)quiche_config_trust_own_roots(

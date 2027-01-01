@@ -20,6 +20,7 @@ internal class ServerHandshake(
     private val serverName: String,
     private val chain: Array<X509Certificate>,
     private val hostname: HostnameCheck,
+    private val role: ChainRole,
 ) : SSLEngine(serverName, NO_PORT) {
     private val session = PresentedSession(serverName, chain)
 
@@ -41,7 +42,7 @@ internal class ServerHandshake(
 
     override fun getEnabledProtocols(): Array<String> = arrayOf(TLS13)
 
-    override fun getUseClientMode(): Boolean = true
+    override fun getUseClientMode(): Boolean = role == ChainRole.Server
 
     override fun getNeedClientAuth(): Boolean = false
 

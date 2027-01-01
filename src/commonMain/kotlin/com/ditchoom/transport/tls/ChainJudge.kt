@@ -18,6 +18,10 @@ fun interface ChainJudge {
     ): SystemTrustVerdict
 }
 
+/** Whose chain a judge is asked about: a server's, which names itself, or a client's, which is held to being one that may show itself to a server. */
+@InternalSocketApi
+enum class ChainRole { Server, Client }
+
 /** A platform trust store's answer for one chain. */
 @InternalSocketApi
 sealed interface SystemTrustVerdict {

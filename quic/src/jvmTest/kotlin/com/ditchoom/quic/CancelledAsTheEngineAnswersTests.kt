@@ -30,7 +30,7 @@ class CancelledAsTheEngineAnswersTests {
     private inline fun <reified T : Any> countingCloses(): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { self, method, args ->
             when (method.name) {
-                "closeAs", "closeAll" -> ShutdownReport.Clean.also { closes++ }
+                "closeAs", "closeAtBlockEnd", "closeAll" -> ShutdownReport.Clean.also { closes++ }
                 "getPort" -> 4433
                 "toString" -> "a ${T::class.simpleName} that counts its closes"
                 "hashCode" -> System.identityHashCode(self)

@@ -77,8 +77,10 @@ internal sealed interface ConnSide {
         val ticket: TicketSeen = TicketSeen.NotYet,
     ) : ConnSide
 
-    /** A server hands its peer the ids its loop routes to it. */
-    data object Server : ConnSide
+    /** A server hands its peer the ids its loop routes to it; its client's certificates are copied at completion as [chain] says. */
+    class Server(
+        val chain: ChainSource,
+    ) : ConnSide
 }
 
 /**
@@ -315,7 +317,7 @@ private fun ConnSide.refused(): RefusedInHandshake =
 private fun ConnSide.chainSource(): ChainSource =
     when (this) {
         is ConnSide.Client -> chain
-        is ConnSide.Server -> ChainSource.NotAsked
+        is ConnSide.Server -> chain
     }
 
 private fun ConnSide.checkedBy(): ServerCheckedBy =

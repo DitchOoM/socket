@@ -26,6 +26,22 @@ internal sealed interface ChainHome {
     ) : ChainHome
 }
 
+/** What a peer presented as its chain. */
+internal sealed interface Presented {
+    /** No certificate. */
+    data object Nothing : Presented
+
+    /** The certificates, the peer's own first. */
+    class Chain(
+        val certificates: List<PlatformBuffer>,
+    ) : Presented
+
+    /** A chain that is not whole, or was not kept: nothing can be judged, and that is [rejection]. */
+    class Unjudgeable(
+        val rejection: PeerCertificateRejection,
+    ) : Presented
+}
+
 /** Where a client's copy of its server's chain stands: not delivered yet, kept, or let go (freed, or freed on arrival). */
 private sealed interface ChainHold {
     data object Waiting : ChainHold
@@ -94,6 +110,18 @@ internal class KeptChain {
                     is PeerChain.NotCopied -> refused(NO_CHAIN)
                 }
             is ChainHold.Waiting, is ChainHold.LetGo -> refused(NO_CHAIN)
+        }
+
+    /** What the peer presented, for a check that judges it: none of it, a chain, or why there is no chain to judge. */
+    fun presented(): Presented =
+        when (val now = hold.load()) {
+            is ChainHold.Kept ->
+                when (val chain = now.chain) {
+                    is PeerChain.Copied -> if (chain.size() > 0) Presented.Chain(chain.managedCopies()) else Presented.Nothing
+                    is PeerChain.Incomplete -> Presented.Unjudgeable(rejectionOf(chain.gap))
+                    is PeerChain.NotCopied -> Presented.Unjudgeable(NO_CHAIN)
+                }
+            is ChainHold.Waiting, is ChainHold.LetGo -> Presented.Unjudgeable(NO_CHAIN)
         }
 
     /** The connect is done with the chain: it is freed, now or when it arrives. */

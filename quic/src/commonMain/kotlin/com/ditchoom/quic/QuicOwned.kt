@@ -225,7 +225,7 @@ internal class OwnedQuicListener<out C : QuicConnection>(
                     // A throw out of a handler cuts its connection as the owner says: the default, a close with an error, is the library's.
                     if (throws == OnThrow.Finish) {
                         // The throw that follows is the answer.
-                        val _ = connection.closeAs(Shutdown.Graceful(), CloseAsker.App, UnfinishedWhy.Immediate)
+                        val _ = connection.closeAtBlockEnd(UnfinishedWhy.Immediate)
                     }
                     throw t
                 }

@@ -19,6 +19,17 @@ open annotation class com.ditchoom.transport/InternalSocketApi : kotlin/Annotati
     constructor <init>() // com.ditchoom.transport/InternalSocketApi.<init>|<init>(){}[0]
 }
 
+final enum class com.ditchoom.transport.tls/ChainRole : kotlin/Enum<com.ditchoom.transport.tls/ChainRole> { // com.ditchoom.transport.tls/ChainRole|null[0]
+    enum entry Client // com.ditchoom.transport.tls/ChainRole.Client|null[0]
+    enum entry Server // com.ditchoom.transport.tls/ChainRole.Server|null[0]
+
+    final val entries // com.ditchoom.transport.tls/ChainRole.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport.tls/ChainRole> // com.ditchoom.transport.tls/ChainRole.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport.tls/ChainRole // com.ditchoom.transport.tls/ChainRole.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport.tls/ChainRole> // com.ditchoom.transport.tls/ChainRole.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.transport.tls/HostnameCheck : kotlin/Enum<com.ditchoom.transport.tls/HostnameCheck> { // com.ditchoom.transport.tls/HostnameCheck|null[0]
     enum entry Required // com.ditchoom.transport.tls/HostnameCheck.Required|null[0]
     enum entry Skipped // com.ditchoom.transport.tls/HostnameCheck.Skipped|null[0]
@@ -6001,6 +6012,9 @@ final val com.ditchoom.transport.tls/appleSystemJudge // com.ditchoom.transport.
 
 // Targets: [apple]
 final fun com.ditchoom.transport.tls/appleJudge(kotlin.collections/List<kotlin/String>, com.ditchoom.transport.tls/HostnameCheck): com.ditchoom.transport.tls/ChainJudge // com.ditchoom.transport.tls/appleJudge|appleJudge(kotlin.collections.List<kotlin.String>;com.ditchoom.transport.tls.HostnameCheck){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.transport.tls/appleJudgeAs(kotlin.collections/List<kotlin/String>, com.ditchoom.transport.tls/HostnameCheck, com.ditchoom.transport.tls/ChainRole): com.ditchoom.transport.tls/ChainJudge // com.ditchoom.transport.tls/appleJudgeAs|appleJudgeAs(kotlin.collections.List<kotlin.String>;com.ditchoom.transport.tls.HostnameCheck;com.ditchoom.transport.tls.ChainRole){}[0]
 
 // Targets: [apple]
 final suspend fun com.ditchoom.transport.tls/evaluateWithSecTrust(kotlin/String, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer> = ...): com.ditchoom.transport.tls/SystemTrustVerdict // com.ditchoom.transport.tls/evaluateWithSecTrust|evaluateWithSecTrust(kotlin.String;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]

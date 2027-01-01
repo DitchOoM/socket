@@ -1521,4 +1521,14 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun configCollectClientChainUnjudged(config: QuicheConfig, require: Boolean): Boolean {
+        val key = config.handle
+        val owned = guard.enter(key, "configCollectClientChainUnjudged")
+        try {
+            return inner.configCollectClientChainUnjudged(config, require)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
 }

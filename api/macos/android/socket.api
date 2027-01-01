@@ -4463,6 +4463,14 @@ public final class com/ditchoom/transport/tls/ChainJudgeKt {
 	public static final fun eitherTrusts (Lcom/ditchoom/transport/tls/ChainJudge;Lcom/ditchoom/transport/tls/ChainJudge;)Lcom/ditchoom/transport/tls/ChainJudge;
 }
 
+public final class com/ditchoom/transport/tls/ChainRole : java/lang/Enum {
+	public static final field Client Lcom/ditchoom/transport/tls/ChainRole;
+	public static final field Server Lcom/ditchoom/transport/tls/ChainRole;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/tls/ChainRole;
+	public static fun values ()[Lcom/ditchoom/transport/tls/ChainRole;
+}
+
 public final class com/ditchoom/transport/tls/CheckedPathKt {
 	public static final fun keyPin (Ljava/security/cert/X509Certificate;)Lcom/ditchoom/transport/tls/KeyPin;
 }
@@ -4880,8 +4888,8 @@ public final class com/ditchoom/transport/tls/TlsVersion$Companion {
 public final class com/ditchoom/transport/tls/TrustManagerJudgeKt {
 	public static final field CHECK_THREADS I
 	public static final fun defaultTrustManagers ()[Ljavax/net/ssl/TrustManager;
-	public static final fun trustManagerJudge (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/tls/ChainJudge;
-	public static synthetic fun trustManagerJudge$default (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/tls/ChainJudge;
+	public static final fun trustManagerJudge (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lcom/ditchoom/transport/tls/ChainRole;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/tls/ChainJudge;
+	public static synthetic fun trustManagerJudge$default (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lcom/ditchoom/transport/tls/ChainRole;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/tls/ChainJudge;
 	public static final fun trustManagersOver (Ljava/util/List;)[Ljavax/net/ssl/TrustManager;
 }
 

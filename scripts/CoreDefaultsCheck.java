@@ -747,8 +747,8 @@ public class CoreDefaultsCheck {
     // N: an uncancellable block is bounded. A `withContext(NonCancellable ...)` (or `launch`/`async` in it) is a place where a
     //    cancel cannot reach, so a wait in it that nothing completes is a hang no test timeout in the same coroutine can end (the
     //    HTTP/3 server's goodbye awaited a control stream's deferred there for 93 minutes). Every such block in production source
-    //    must sit in a function that carries a bound helper (BOUND_HELPERS: the shutdown limit, a timeout or a sleep on the
-    //    config's clock), or be listed in the allow-list with the reason it completes by construction.
+    //    must sit in a function that carries a bound helper (BOUND_HELPERS: the shutdown limit, a block's end bounded by the
+    //    close linger, a timeout or a sleep on the config's clock), or be listed in the allow-list with the reason it completes by construction.
     //
     //    What it cannot see: it is a text rule. It checks the enclosing function, not that the helper wraps the wait; a wait
     //    inside a callee (the block calls `stopAccepting()`, which awaits) is invisible, so a function whose block calls into
@@ -757,7 +757,7 @@ public class CoreDefaultsCheck {
     //    context value is not matched. Review the callee when you add an allow-list line.
 
     static final Pattern NON_CANCELLABLE_BLOCK = Pattern.compile("\\b(?:withContext|launch|async)\\s*\\([^{}]*\\bNonCancellable\\b[^{}]*\\)\\s*\\{");
-    static final Pattern BOUND_HELPERS = Pattern.compile("\\bwithTimeoutOrNull\\s*\\(|\\bsleepUntil\\s*\\(|\\bShutdown\\.Graceful\\b|\\.within\\b|\\bgracefullyWithin\\s*\\(");
+    static final Pattern BOUND_HELPERS = Pattern.compile("\\bwithTimeoutOrNull\\s*\\(|\\bsleepUntil\\s*\\(|\\bShutdown\\.Graceful\\b|\\.within\\b|\\bgracefullyWithin\\s*\\(|\\bcloseAtBlockEnd\\s*\\(");
     static final Pattern FUN_DECL = Pattern.compile("\\bfun\\b");
 
     // ─── Rule BW: a thread that waits for a coroutine in production ────────────────────────────────────────────────────────────
@@ -2115,6 +2115,10 @@ public class CoreDefaultsCheck {
         }
         if (!ruleNonCancellable(prod, "suspend fun g(how: Shutdown.Graceful) {\n    withContext(NonCancellable) { close(how) }\n}\n").isEmpty()) {
             System.err.println("SELFTEST: N flagged a block in a function that keeps the shutdown limit");
+            failures++;
+        }
+        if (!ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { closeAtBlockEnd(why) }\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: N flagged a block's end, which the close linger bounds");
             failures++;
         }
         if (!ruleNonCancellable(prod, "suspend fun g() {\n    // withContext(NonCancellable) { done.await() }\n}\nsuspend fun h() = withContext(NonCancellable) { 1 }\nfun bounded() = withTimeoutOrNull(1) { 2 }\n").stream().allMatch(x -> x.line() == 4)) {

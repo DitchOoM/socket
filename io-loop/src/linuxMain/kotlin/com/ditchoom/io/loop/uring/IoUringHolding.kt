@@ -23,6 +23,8 @@ internal fun IoUringEngine.describeHolding(
     buildString {
         append("  holds: ${pendingOps.size} operation(s) on the ring")
         if (waitingForAPlace > 0) append(", $waitingForAPlace waiting for a place on it")
+        // The loop's last steps, where the loop answers: a report that reaches it shows what it did just before it answered.
+        append("\n").append(recorder.describe(STEPS_OF_A_HOLDING_REPORT))
         if (pendingOps.isEmpty()) return@buildString
         val slots = HashMap<Long, Int>()
         val sq = ring.pointed.sq
@@ -51,6 +53,8 @@ internal fun IoUringEngine.describeHolding(
             append(" submissionsSince=${issued - op.userData}")
         }
     }
+
+private const val STEPS_OF_A_HOLDING_REPORT = 8
 
 private fun deadlineOf(expiry: Expiry): String =
     when (expiry) {

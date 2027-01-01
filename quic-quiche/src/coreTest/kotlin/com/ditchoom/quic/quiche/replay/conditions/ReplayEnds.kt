@@ -205,7 +205,7 @@ internal suspend fun replayServer(
     /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
     ceiling: PathCeiling = PathCeiling.Unknown,
 ): CoreServer {
-    serverVerdictOn(options, tls).orRefuse()
+    serverVerdictOn(options, tls, config.system).orRefuse()
     // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
     // A server given its interface's ceiling probes, as every served address does.
     val size = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured

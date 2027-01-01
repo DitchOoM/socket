@@ -1401,6 +1401,16 @@ internal interface QuicheApi {
 
     /** Require a verified certificate on every handshake. Older bindings cannot enforce this and must refuse the bind. */
     fun configRequireClientCert(config: QuicheConfig): Boolean = false
+
+    /**
+     * Asks clients for a certificate and only COLLECTS the chain (`quiche_config_collect_client_chain_unjudged`): NO chain is judged, whoever
+     * calls this judges it before anything of the client reaches the application. A client that does not hold its leaf's key is still refused, a
+     * client without a certificate when [require] says so, and session tickets are off. False when an older binding cannot.
+     */
+    fun configCollectClientChainUnjudged(
+        config: QuicheConfig,
+        require: Boolean,
+    ): Boolean = false
 }
 
 /** What [QuicheApi.connActivePathProbes] answers when no path is active. */

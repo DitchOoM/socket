@@ -121,6 +121,7 @@ sim/0089-told-skips.patch  sim
 0137-name-not-looked-at.patch
 0138-key-pins.patch
 0139-peer-refusal-ffi.patch
+0140-client-chain-unjudged.patch
 multipath/0201-multipath-negotiation.patch
 multipath/0202-multipath-next-number.patch  production,diag
 multipath/sim/0202-multipath-next-number.patch  sim

@@ -9,14 +9,14 @@ import com.ditchoom.transport.tls.trustManagersOver
 
 /** Android's own trust manager, asked with the server's name. */
 internal actual val systemTrust: SystemTrust =
-    SystemTrust.Judge { own, hostname ->
+    SystemTrust.Judge { own, hostname, role ->
         if (own.isEmpty()) {
-            trustManagerJudge(KEY_EXCHANGE, AskAsConscrypt, hostname, managers = ::defaultTrustManagers)
+            trustManagerJudge(KEY_EXCHANGE, AskAsConscrypt, hostname, role = role, managers = ::defaultTrustManagers)
         } else {
             val used = TrustStoreUsed.SystemAndSupplied
             eitherTrusts(
-                trustManagerJudge(KEY_EXCHANGE, AskAsConscrypt, hostname, used, ::defaultTrustManagers),
-                trustManagerJudge(KEY_EXCHANGE, AskAsConscrypt, hostname, used) { trustManagersOver(own) },
+                trustManagerJudge(KEY_EXCHANGE, AskAsConscrypt, hostname, used, role, ::defaultTrustManagers),
+                trustManagerJudge(KEY_EXCHANGE, AskAsConscrypt, hostname, used, role) { trustManagersOver(own) },
             )
         }
     }

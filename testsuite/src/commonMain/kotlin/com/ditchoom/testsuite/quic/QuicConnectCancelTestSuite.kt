@@ -91,9 +91,9 @@ abstract class QuicConnectCancelTestSuite {
                         // One whole connect first: the loops and pools it creates are the process's, not the sweep's.
                         assertEquals(Reached.BlockDone, attempt(port, Int.MAX_VALUE).reached)
                         val baseline = if (listsDescriptors()) settledDescriptors() else emptySet()
-                        // The first sweep may start a loop of the process's shared client loop set (a fixed, small pool kept for
-                        // the process): that adds a poller descriptor, never a socket. A leak is a descriptor per cancelled
-                        // connect, which grows with every sweep, so the later sweeps must add none.
+                        // Any sweep may start the last loop of the process's shared client loop set (two, kept for the process), when
+                        // the first is busy at that moment: that adds one poller, never a socket, and only once. A leak is a socket,
+                        // or a descriptor per cancelled connect, which grows with every sweep.
                         val first = sweep(port)
                         println("CONNECT-CANCEL points=${first.points} reached=${first.atPoint}")
                         assertTrue(first.points >= 3, "only ${first.points} resumptions on the way: the sweep did not cover the chain")
@@ -107,11 +107,11 @@ abstract class QuicConnectCancelTestSuite {
                         repeat(2) { sweep(port) }
                         if (listsDescriptors()) {
                             val after = settledDescriptors()
-                            assertEquals(
-                                emptySet(),
-                                after - before,
-                                "descriptors left open by cancelled connects, beyond the first sweep's",
-                            )
+                            val added = after - baseline
+                            val sockets = socketsAmong(added)
+                            val told = "all sweeps added $added, sockets among them: $sockets; the first alone added $grown"
+                            assertEquals(emptySet(), sockets, "sockets left open by cancelled connects: $told")
+                            assertTrue(added.size <= LATE_LOOPS, "more descriptors left open than a late loop's poller: $told")
                         }
                         // The listener and the engine are still sound.
                         assertEquals(Reached.BlockDone, attempt(port, Int.MAX_VALUE).reached)
@@ -164,6 +164,11 @@ abstract class QuicConnectCancelTestSuite {
                 }
             }
         }
+
+    private companion object {
+        /** The loops of the shared client set that the connect before the sweeps had not started yet: each adds one poller, once. */
+        const val LATE_LOOPS = 1
+    }
 
     private class Swept(
         val points: Int,

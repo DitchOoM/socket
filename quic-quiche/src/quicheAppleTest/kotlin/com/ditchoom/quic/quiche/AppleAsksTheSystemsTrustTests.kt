@@ -7,6 +7,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
@@ -25,6 +26,9 @@ import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ChainRole
+import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.SystemTrustVerdict
 import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.transport.tls.appleSystemJudge
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -35,6 +39,7 @@ import kotlinx.coroutines.withContext
 import platform.posix.getenv
 import platform.posix.setenv
 import platform.posix.unsetenv
+import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -101,6 +106,34 @@ class AppleAsksTheSystemsTrustTests {
                 }
             }
         }
+
+    /**
+     * The system's trust, asked as a server asks about a client (`ChainRole.Client`: the SSL policy of client authentication, which names no
+     * host): the server's own authority vouches for its client, a stranger's chain is not trusted.
+     */
+    @Test
+    fun theSystemJudgesAClientsChainBesideTheServersOwnAuthorities() =
+        recordedTest(timeout = 90.seconds) {
+            AppleSecTrustProbe.runningOnlyWhenSecTrustWorks(AppleAsksTheSystemsTrustTests::class) {
+                withContext(Dispatchers.Default) {
+                    val judge =
+                        assertIs<SystemTrust.Judge>(systemTrust)
+                            .over(listOf(TrustTestMaterial.OTHER_CERT), HostnameCheck.Skipped, ChainRole.Client)
+                    assertIs<SystemTrustVerdict.Trusted>(
+                        judge.judge("", chainOf(TrustTestMaterial.OTHER_CERT)),
+                        "a client of the server's own root",
+                    )
+                    assertIs<SystemTrustVerdict.Untrusted>(judge.judge("", chainOf(TrustTestMaterial.NAMED_CERT)), "a stranger")
+                }
+            }
+        }
+
+    private fun chainOf(pem: String) =
+        listOf(
+            BufferFactory.managed().wrap(
+                Base64.Mime.decode(pem.substringAfter("-----BEGIN CERTIFICATE-----").substringBefore("-----END CERTIFICATE-----")),
+            ),
+        )
 
     /** Why a connect to a server with [tls] had no connection; null when it had one. */
     private suspend fun connectTo(tls: QuicTlsConfig): Failure? =

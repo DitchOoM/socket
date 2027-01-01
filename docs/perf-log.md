@@ -4180,3 +4180,26 @@ QUIC/HTTP/3 over a real NIC. The Pi and the container ran old and new only (nois
 The client rows did not move (at most 2 B). The accept loop moved into `HandlerRunner`, which TCP and the HTTP servers share; between the accept and
 the app's handler there are now a seat, what its owner does with a throw, and one lambda more. That these are the bytes is read from the code, not
 from a class histogram. The gates follow the new values. To be looked at with the rest of a connection's memory, in one pass, before the final 5.0.
+
+## 2026-12-31 The native Linux io_uring loop keeps its last 512 steps: +83 ns on a turn that does nothing, nothing measurable on an operation
+
+What it is: `RingRecorder`, a ring of 512 entries of native memory (5 words each: number, kind and turn, result, argument, time), written by the loop's
+thread only and read by a failure report from any thread (a sequence lock per entry). It records submit, wait (before and after, with the time asked
+and the answer), reap, cancelNow, pause, turn begin, queue drained (how many), loop started/stopped/gave up/threw. The clock is read twice a turn.
+
+Rig: alien, `taskset -c 4-11` under `bench.lock`, release test binaries of the tree before (3381098c5f) and after, 12 rounds, each round one
+process of each, base first then new, so a drifting box hits both. `RingLoopCostBench` (RING_BENCH=1).
+
+| What | Before (median [min..max]) | After |
+|---|---|---|
+| turn_ns: a loop whose wait answers at once, so a turn is the loop's own work | 85 [83..107] | 168 [166..170] |
+| nop_seq_ns: one `nop` after another, each awaited (the turn plus a wake-up) | 25,070 [23,752..28,592] | 25,117 [24,349..29,127] |
+| nop_par_ns: 64 callers at once | 2,622 [2,517..2,755] | 2,686 [2,508..2,950] |
+
+- The recorder is not free: an idle turn costs 83 ns more (four steps, two clock reads). It is the worst case, a turn with no work. On a real
+  operation it is inside the noise: the ranges of before and after overlap in both `nop` rows (+0.2 % and +2.4 % of the medians).
+- TCP round trip, `knbench` release, linuxX64, loopback, 10 rounds interleaved (`tcpRoundTrip64`, `tcpRoundTrip64x100`):
+  64 B p50 159.2 us -> 155.5 us [147.0..167.7 / 141.4..163.4]; 100 in a row 73.97k -> 72.32k messages a second [71.0k..77.8k / 70.1k..79.2k]. Within noise, no direction.
+- Allocation: 0 objects a step (`RingRecorderTests.aStepAllocatesNothing`, 4 million steps, a few objects of other threads; a pointer made per step
+  was one object a step and is made once now).
+- Left out: the wake-up another thread writes. Recording it would need a shared write on the submitting path; `wakeupsWritten` still counts them.

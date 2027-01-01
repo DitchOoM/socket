@@ -9,10 +9,13 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.ClientChainTrust
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.ReceiveCeiling
+import com.ditchoom.quic.quiche.clientChainTrust
+import com.ditchoom.quic.quiche.core.conn.ChainSource
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.SlotRules
@@ -138,7 +141,7 @@ internal class ServerSetup(
         moved(SetupOwner.Polled(memory, poller))
         val quicheConfig = api.configNew(QUIC_V1)
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
-        configureServer(api, quicheConfig, tls, options, opening, handshake, ceiling)
+        configureServer(api, quicheConfig, tls, options, opening, handshake, ceiling, config.system)
         val socket = port.open(loopIo, buffers, batching, factory)
         moved(SetupOwner.Bound(memory, poller, quicheConfig, socket))
         val socketIo =
@@ -203,8 +206,24 @@ internal class ServerSetup(
         // [finished] empties it, and an offer that comes later gives its connection back itself.
         val accepted = AcceptLine<CoreConnection>(options.acceptQueue, config.waitingRoom)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
+        val clients = clientChainTrust(tls.clientAuth, config.system)
         val edge =
-            ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, handlers.seats, config.clocks, observe, ledgers, traces)
+            ServerEdge(
+                options,
+                factory,
+                readPolicy,
+                writePolicy,
+                accepted,
+                counts,
+                handlers.seats,
+                config.clocks,
+                observe,
+                ledgers,
+                traces,
+                clients,
+                handshake.bound,
+                config.judges,
+            )
         val parts =
             ServerParts(
                 SlotRules.forWaits(
@@ -233,6 +252,10 @@ internal class ServerSetup(
                 observe,
                 passes,
                 ledgers,
+                when (clients) {
+                    is ClientChainTrust.AfterHandshake -> ChainSource.Copied(factory)
+                    is ClientChainTrust.InHandshake -> ChainSource.NotAsked
+                },
             )
         val admission =
             Admission(

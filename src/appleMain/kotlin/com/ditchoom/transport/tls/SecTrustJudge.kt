@@ -85,7 +85,21 @@ fun appleJudge(
 ): ChainJudge {
     if (pems.isEmpty() && hostname == HostnameCheck.Required) return appleSystemJudge
     val beside = AnchorsAsked.BesideTheSystems(pems.map(::certificateIn))
-    return ChainJudge { serverName, chain -> evaluate(serverName, chain, beside, hostname) }
+    return ChainJudge { serverName, chain -> evaluate(serverName, chain, beside, hostname, ChainRole.Server) }
+}
+
+/**
+ * [appleJudge] for the chain of a [role]: a client's is judged under the SSL policy of client authentication, which names no host.
+ */
+@InternalSocketApi
+fun appleJudgeAs(
+    pems: List<String>,
+    hostname: HostnameCheck,
+    role: ChainRole,
+): ChainJudge {
+    if (pems.isEmpty() && hostname == HostnameCheck.Required && role == ChainRole.Server) return appleSystemJudge
+    val beside = AnchorsAsked.BesideTheSystems(pems.map(::certificateIn))
+    return ChainJudge { serverName, chain -> evaluate(serverName, chain, beside, hostname, role) }
 }
 
 /** The roots a chain may lead to. */
@@ -164,6 +178,7 @@ suspend fun evaluateWithSecTrust(
         chain,
         if (anchors.isEmpty()) AnchorsAsked.BesideTheSystems(anchors) else AnchorsAsked.Alone(anchors),
         HostnameCheck.Required,
+        ChainRole.Server,
     )
 
 private suspend fun evaluate(
@@ -171,8 +186,9 @@ private suspend fun evaluate(
     chain: List<ReadBuffer>,
     anchors: AnchorsAsked,
     hostname: HostnameCheck,
+    role: ChainRole,
 ): SystemTrustVerdict =
-    when (val prepared = prepare(serverName, chain, anchors, hostname)) {
+    when (val prepared = prepare(serverName, chain, anchors, hostname, role)) {
         is Prepared.Refused -> prepared.verdict
         is Prepared.Ready ->
             suspendCancellableCoroutine { continuation ->
@@ -221,6 +237,7 @@ private fun prepare(
     chain: List<ReadBuffer>,
     anchors: AnchorsAsked,
     hostname: HostnameCheck,
+    role: ChainRole,
 ): Prepared {
     val owned = OwnedCf()
     return memScoped {
@@ -246,7 +263,8 @@ private fun prepare(
                 HostnameCheck.Required -> owned.keep(CFStringCreateWithCString(null, serverName, kCFStringEncodingUTF8))
                 HostnameCheck.Skipped -> null
             }
-        val policy = owned.keep(SecPolicyCreateSSL(true, host))
+        // The SSL policy holds a certificate to the use it is for: a server's to serving, a client's to the client authentication it shows.
+        val policy = owned.keep(SecPolicyCreateSSL(role == ChainRole.Server, host))
         val trust = alloc<SecTrustRefVar>()
         val created = SecTrustCreateWithCertificates(certificates, policy, trust.ptr)
         val made = trust.value
@@ -255,6 +273,8 @@ private fun prepare(
             return@memScoped Prepared.Refused(untrusted(SystemTrustFailure.TrustCreationFailed(created)))
         }
         owned.keep(made)
+        // A client's chain names addresses of its own (an issuer's, a responder's): the server fetches from none of them.
+        if (role == ChainRole.Client) SecTrustSetNetworkFetchAllowed(made, false)
         if (anchors.certificates.isNotEmpty()) {
             val roots = owned.keep(CFArrayCreateMutable(null, anchors.certificates.size.convert(), kCFTypeArrayCallBacks.ptr))
             for ((index, der) in anchors.certificates.withIndex()) {

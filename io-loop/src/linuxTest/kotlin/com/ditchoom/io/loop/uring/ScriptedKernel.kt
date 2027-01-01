@@ -291,6 +291,7 @@ internal suspend fun withKernel(
     } finally {
         kernel.lift()
         engine.cleanup()
+        engine.recorder.close()
     }
 }
 

@@ -126,6 +126,9 @@ internal class Inside(
     fun serverRefused(refusal: TrustFailure) =
         c.close(CloseChoice.Immediate(QuicError.CryptoError(refusal.tlsAlert)), ConnEnd.ServerCertificateRefused(refusal), clock.now())
 
+    /** A server's check of its client refused it with [alert]: the connection closes with it, as a client refused in the handshake is, the client told the alert. */
+    fun clientRefused(alert: QuicError.CryptoError) = c.close(CloseChoice.Immediate(alert), ConnEnd.ByLocal(alert), clock.now())
+
     /** A client's check of its server outlasted the handshake's deadline: the connection ends as a handshake past it. */
     fun serverCheckOverdue() {
         val now = clock.now()

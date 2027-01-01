@@ -128,6 +128,7 @@ io-loop/DeadlineQueue.kt:DeadlineQueue modelled DeadlineQueueLincheckTest.kt
 io-loop/EpollSeatPoller.kt:SeatPoller owed
 io-loop/FixedPool.kt:FixedPool modelled FixedPoolLincheckTest.kt
 io-loop/IoUringEngine.kt:IoUringEngine owed
+io-loop/RingRecorder.kt:RingRecorder reason one writer (the loop's thread) and readers on any thread: a sequence lock per entry, proved by forced-interleaving tests in RingRecorderTests (a lap during a copy, an entry mid-write, a close during a read), not by a Lincheck model, which runs on the JVM only
 io-loop/IoUringManager.kt:IoUringManager owed
 io-loop/IoUringTypes.kt:Running owed
 io-loop/LoopLateness.kt:LatenessCell modelled LatenessLincheckTest.kt

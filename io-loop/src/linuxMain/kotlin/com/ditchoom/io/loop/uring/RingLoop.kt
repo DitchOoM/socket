@@ -30,8 +30,12 @@ internal class RingLoop(
     private val manager: IoUringEngine,
     private val life: PollerState.Running,
     private val ring: CPointer<io_uring>,
-    private val kernel: RingKernel = RealRingKernel,
+    kernel: RingKernel = RealRingKernel,
 ) {
+    /** What the loop asks of the kernel is written down on the way ([RingRecorder]); the other steps are written by the loop itself. */
+    private val recorder = manager.recorder
+    private val kernel: RingKernel = RecordingRingKernel(kernel, recorder)
+
     private val entries = RingEntries(ring)
     private val operations = RingOperations()
     private val waiting = WaitingOperations()
@@ -70,6 +74,7 @@ internal class RingLoop(
     /** Runs the life to its end; throws nothing. */
     fun run() {
         manager.loopRunning = true
+        recorder.loopStarted()
         val exit =
             try {
                 turns()
@@ -77,6 +82,11 @@ internal class RingLoop(
                 LoopExit.Threw(thrown)
             }
         manager.loopRunning = false
+        when (exit) {
+            is LoopExit.Refused -> recorder.loopGaveUp(exit.failure.errno)
+            is LoopExit.Threw -> recorder.loopThrew()
+            is LoopExit.Idle, LoopExit.Stopped -> recorder.loopStopped()
+        }
         end(exit)
         nativeHeap.free(waitTime)
         nativeHeap.free(wakeCount)
@@ -88,6 +98,7 @@ internal class RingLoop(
     private fun turns(): LoopExit {
         while (manager.state.value === life) {
             manager.loopTurns++
+            recorder.turnBegan(manager.loopTurns)
             pausedThisTurn = false
             // 0. A last-socket close may have asked for the ring.
             if (mayRelease()) return manager.handOnIdle(life, wish)
@@ -99,7 +110,9 @@ internal class RingLoop(
             // 2. The wake-up poll, when the kernel ended it, and the queue → SQEs.
             cancels.turnBegins(quiet = lastWait == -ETIME)
             if (wakePoll == WakePoll.Ended && hasRoom()) wakePoll = manager.armWakePoll(ring)
+            val preparedBefore = manager.submissionsPrepared
             val drained = takeQueued()
+            recorder.drained((manager.submissionsPrepared - preparedBefore).toInt())
 
             // 3. One submit for the batch.
             val submitted = handOver()
@@ -152,7 +165,9 @@ internal class RingLoop(
     private fun waitInKernel(wait: KernelWait): Int {
         waitTime.tv_sec = wait.seconds
         waitTime.tv_nsec = wait.nanosOfSecond
-        return kernel.wait(ring, cqePtr.ptr, waitTime.ptr)
+        val asked = wait.nanos
+        recorder.waitBegan(asked)
+        return kernel.wait(ring, cqePtr.ptr, waitTime.ptr).also { recorder.waitEnded(asked, it) }
     }
 
     /**
@@ -489,6 +504,7 @@ internal class RingLoop(
         }
         while (!operations.isEmpty()) {
             pausedThisTurn = false
+            recorder.turnBegan(manager.loopTurns)
             cancels.turnBegins(quiet = lastWait == -ETIME)
             placeCancels()
             val submitted = handOver()

@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.RttSample
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
+import com.ditchoom.quic.quiche.managedCopy
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlin.time.Duration
 
@@ -108,6 +109,9 @@ internal sealed interface PeerChain {
 
         /** The certificates' count: none means the peer presented no chain. */
         fun size(): Int = certificates.size
+
+        /** The certificates, each in memory the garbage collector frees, so that a judge is lent nothing of this chain's. */
+        fun managedCopies(): List<PlatformBuffer> = certificates.map { it.managedCopy() }
 
         fun release() {
             for (certificate in certificates) certificate.freeNativeMemory()

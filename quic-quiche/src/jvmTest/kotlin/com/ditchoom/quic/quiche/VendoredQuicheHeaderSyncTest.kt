@@ -200,6 +200,7 @@ private val OURS =
         "quiche_config_use_pem_identity",
         "quiche_config_use_pkcs12_identity",
         "quiche_config_require_client_cert",
+        "quiche_config_collect_client_chain_unjudged",
         "quiche_config_trust_own_roots",
         "quiche_config_pin_peer_keys",
         "quiche_config_skip_server_name",

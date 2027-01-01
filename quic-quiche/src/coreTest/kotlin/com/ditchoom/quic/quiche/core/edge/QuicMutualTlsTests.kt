@@ -42,9 +42,7 @@ import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.SystemTrust
 import com.ditchoom.quic.quiche.core.testing.testCertBytes
-import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
 import com.ditchoom.quic.session.QuicSessionKey
@@ -205,7 +203,6 @@ class QuicMutualTlsTests {
     @Test
     fun aServersOwnAuthoritiesStandBesideTheSystems() =
         recordedBlocking {
-            if (systemTrust is SystemTrust.Judge) return@recordedBlocking
             val beside = TrustedRoots.systemAnd(first.pem.toReadBuffer()).getOrElse { fail("$it") }
             val calls =
                 serving(ClientAuth.Required(beside)) { port ->

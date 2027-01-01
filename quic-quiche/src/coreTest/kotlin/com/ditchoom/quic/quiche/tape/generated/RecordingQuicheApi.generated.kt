@@ -2528,4 +2528,19 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun configCollectClientChainUnjudged(config: QuicheConfig, require: Boolean): Boolean {
+        tape.open(TapeOp.configCollectClientChainUnjudged)
+        tape.arg(config.handle)
+        tape.arg(if (require) 1L else 0L)
+        var threw = true
+        try {
+            val r = inner.configCollectClientChainUnjudged(config, require)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
 }

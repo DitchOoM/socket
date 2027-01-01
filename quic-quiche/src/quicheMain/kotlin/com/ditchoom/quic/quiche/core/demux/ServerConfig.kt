@@ -3,12 +3,16 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.Clocks
+import com.ditchoom.quic.quiche.SystemTrust
+import com.ditchoom.quic.quiche.clientJudgeThreads
 import com.ditchoom.quic.quiche.core.conn.AckRule
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
+import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.sansio.Watch
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -101,4 +105,8 @@ internal class ServerConfig(
      * (measured, JVM), so 1,024 of them take as much for themselves as they may hold.
      */
     val waitingRoom: ByteCount = 16.MiB,
+    /** The platform's trust, which judges a client's chain after the handshake where it hands out no roots: the process's unless a test brings its own. */
+    val system: SystemTrust = systemTrust,
+    /** Where a judge of a client's chain runs: off the server's loop, since a judge may block. A test brings a dispatcher it drives. */
+    val judges: CoroutineDispatcher = clientJudgeThreads,
 )

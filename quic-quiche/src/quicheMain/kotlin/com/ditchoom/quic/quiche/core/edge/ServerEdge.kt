@@ -14,8 +14,11 @@ import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.ownMigration
+import com.ditchoom.quic.quiche.ClientChainTrust
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.HandlerStart
+import com.ditchoom.quic.quiche.OfferHold
+import com.ditchoom.quic.quiche.core.conn.HandshakeBound
 import com.ditchoom.quic.quiche.core.conn.Ledgers
 import com.ditchoom.quic.quiche.core.demux.AcceptedPeer
 import com.ditchoom.quic.quiche.core.demux.ConnBuild
@@ -34,6 +37,7 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ExperimentalDatagramApi
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +46,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TimeSource
 
 /**
@@ -67,6 +72,12 @@ internal class ServerEdge(
     private val ledgers: Ledgers,
     /** The server's part in its capture's memory, of which each connection gets one. */
     private val traces: TraceMemory,
+    /** Who judges its clients' chains: a judge that answers after the handshake holds each connection back until it has. */
+    private val clients: ClientChainTrust,
+    /** How long a handshake may take: the judge's answer is part of it. */
+    private val bound: HandshakeBound,
+    /** Where a judge of a client's chain runs. */
+    private val judges: CoroutineDispatcher,
 ) {
     private val marks: TimeSource get() = clocks.marks
 
@@ -96,8 +107,30 @@ internal class ServerEdge(
     ): Opened {
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
+        val until = untilOf(bound)
+        val kept = KeptChain()
         val edge =
-            EdgeState(build.alpn, capture, TicketHome.NoneCome, ChainHome.NotKept, watch = EdgeWatch(marks), own = options.ownMigration())
+            when (clients) {
+                is ClientChainTrust.InHandshake ->
+                    EdgeState(
+                        build.alpn,
+                        capture,
+                        TicketHome.NoneCome,
+                        ChainHome.NotKept,
+                        watch = EdgeWatch(marks),
+                        own = options.ownMigration(),
+                    )
+                is ClientChainTrust.AfterHandshake ->
+                    EdgeState(
+                        build.alpn,
+                        capture,
+                        TicketHome.NoneCome,
+                        ChainHome.Kept(kept),
+                        watch = EdgeWatch(marks),
+                        own = options.ownMigration(),
+                        hold = OfferHold.UntilJudged,
+                    )
+            }
         val conn = build.build(edge, capture, QuicSessionId(id))
         val scope = CoroutineScope(SupervisorJob())
         val seat = seats.seat(QuicSessionId(id))
@@ -119,6 +152,14 @@ internal class ServerEdge(
                 ledgers = ledgers,
             )
         val offer = ServerOffer(accepted, connection, counts)
+        // The check only waits; the judge itself runs apart, off the loop, on `judges`: it may block, or wait on the platform.
+        when (clients) {
+            is ClientChainTrust.InHandshake -> Unit
+            is ClientChainTrust.AfterHandshake ->
+                scope.launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+                    ClientCheck(edge, conn, kept, clients, until, judges).run()
+                }
+        }
         // Offered once established, or once its 0-RTT is accepted; a connection that ends first, or in the serve that
         // completed its handshake, is never offered. The decision is seen on the loop, with no hop; only then does the
         // connection get its lane.
@@ -138,6 +179,13 @@ internal class ServerEdge(
             },
         )
     }
+
+    /** The moment the handshake of a connection accepted now is bound by, or none. */
+    private fun untilOf(bound: HandshakeBound): Until =
+        when (bound) {
+            is HandshakeBound.UntilClosed -> Until.Never(clocks)
+            is HandshakeBound.Bounded -> Until.after(bound.nanos.nanoseconds, clocks)
+        }
 
     private fun hex(word: Long): String {
         val out = StringBuilder(HEX_PER_WORD)

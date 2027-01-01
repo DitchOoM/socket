@@ -68,6 +68,7 @@ tcp/WhoReads.kt:NobodysReadGivenBack defect the reads given back by one that did
 tcp/ReadState.kt:UnreadOutOfTurn defect the loop gives back what no reader left
 tcp/LoopBuffers.kt:LoopBufferMisuse defect a loop's buffer given back twice or on another thread
 io-loop/ReadinessSeat.kt:ConcurrentWait defect a second waiter on one side of a socket
+io-loop/RingRecorder.kt:NoStepKind defect an entry of the recorder's memory holds a code no step kind has, so something else wrote it
 
 # UDP
 udp/PosixUdpDatagramChannel.kt:NoWakePipe caught UdpSocket.apple.kt the open answers the refusal

@@ -57,6 +57,16 @@ internal sealed interface HandshakeSettled {
     ) : HandshakeSettled
 }
 
+/**
+ * Whether a server connection's handler starts as soon as the handshake completes or its 0-RTT is accepted, or only once the client's
+ * chain was judged (by `ClientCheck`): its connection is offered to nobody, and nothing of the client is read, before then.
+ */
+internal sealed interface OfferHold {
+    data object Open : OfferHold
+
+    data object UntilJudged : OfferHold
+}
+
 /** When a server connection's handler starts. */
 internal sealed interface HandlerStart {
     /** Neither 0-RTT accepted nor the handshake settled yet. */

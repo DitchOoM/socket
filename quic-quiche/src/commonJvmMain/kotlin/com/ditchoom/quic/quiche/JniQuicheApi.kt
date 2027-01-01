@@ -122,6 +122,17 @@ internal object JniQuicheApi : QuicheApi {
             false
         }
 
+    override fun configCollectClientChainUnjudged(
+        config: QuicheConfig,
+        require: Boolean,
+    ): Boolean =
+        try {
+            nConfigCollectClientChainUnjudged(config.handle, require)
+        } catch (_: UnsatisfiedLinkError) {
+            // A separately packaged older JNI shim lacks this entry point.
+            false
+        }
+
     override fun configEnablePacing(
         config: QuicheConfig,
         v: Boolean,
@@ -1202,6 +1213,11 @@ internal object JniQuicheApi : QuicheApi {
     ): Int
 
     @JvmStatic private external fun nConfigRequireClientCert(config: Long): Boolean
+
+    @JvmStatic private external fun nConfigCollectClientChainUnjudged(
+        config: Long,
+        require: Boolean,
+    ): Boolean
 
     @JvmStatic private external fun nConfigVerifyPeer(
         config: Long,

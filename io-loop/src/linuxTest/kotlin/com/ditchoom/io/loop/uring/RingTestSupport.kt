@@ -84,12 +84,14 @@ private fun tellWhatIsStuck(): Job {
             "STUCK: a ring test runs for $stuckAfter. The process's engine: ${standing(process)} " +
                 "turned ${process.loopTurns - turnsThen} times in the last second",
         )
+        told(process.recorder.describe(STEPS_TOLD))
         val (engine, kernel) = scriptedThen ?: return@launch
         told(
             "STUCK: the scripted engine: ${standing(engine)} turned ${engine.loopTurns - scriptedTurnsThen} times in the last second, " +
                 "waits=${kernel.waitCalls.value} pauses=${kernel.pauses.size}\n  " +
                 kernel.events.takeLast(EVENTS_TOLD).joinToString("\n  "),
         )
+        told(engine.recorder.describe(STEPS_TOLD))
     }
 }
 
@@ -123,6 +125,7 @@ private fun allowStacksByAnyone() {
 /** After how long a ring test tells what is stuck: a minute, or what `RING_STUCK_AFTER_SECONDS` says (the self-test of the evidence). */
 private val stuckAfter: Duration = getenv("RING_STUCK_AFTER_SECONDS")?.toKString()?.toLongOrNull()?.seconds ?: 60.seconds
 private const val EVENTS_TOLD = 100
+private const val STEPS_TOLD = 40
 private const val EVIDENCE_FOLDER_MODE = 493 // 0755
 
 /** Two descriptors made by [open], closed at the end. */

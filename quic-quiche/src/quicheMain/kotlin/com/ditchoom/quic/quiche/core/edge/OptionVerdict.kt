@@ -21,7 +21,9 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.quiche.ClientChainTrust
 import com.ditchoom.quic.quiche.SystemTrust
+import com.ditchoom.quic.quiche.clientChainTrust
 import com.ditchoom.quic.quiche.core.conn.MIN_SEND_DEPTH
 import com.ditchoom.quic.quiche.resolveVerifyPeer
 import com.ditchoom.quic.quiche.systemTrust
@@ -76,34 +78,31 @@ internal fun verdictOn(
 internal fun serverVerdictOn(
     options: QuicServerOptions,
     tls: QuicTlsConfig,
-): OptionVerdict = firstRefused(clientAuthVerdict(tls, options), transportVerdict(options))
+    system: SystemTrust = systemTrust,
+): OptionVerdict = firstRefused(clientAuthVerdict(tls, options, system), transportVerdict(options))
 
-/** Required authentication always checks a new certificate against this listener's own anchors. */
+/**
+ * A client's certificate is checked against this listener's own authorities, never against [TrustedRoots.System] alone. Where the system's trust
+ * judges the chain after the handshake, a listener that asks for it hands out no ticket and takes no early data, as one that requires a
+ * certificate does: a session that resumed would carry an identity that nothing judged.
+ */
 internal fun clientAuthVerdict(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
+    system: SystemTrust = systemTrust,
 ): OptionVerdict {
     val trust =
         when (val auth = tls.clientAuth) {
             ClientAuth.None -> return OptionVerdict.Honoured
             is ClientAuth.Optional -> auth.trust
-            is ClientAuth.Required -> {
-                if (options.earlyData == EarlyDataRule.Accepted || tls.sessionTicketKeys is QuicSessionTicketKeys.Shared) {
-                    return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
-                }
-                auth.trust
-            }
+            is ClientAuth.Required -> auth.trust
         }
-    return when (trust) {
-        is TrustedRoots.System -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
-        is TrustedRoots.SystemAnd ->
-            when (systemTrust) {
-                is SystemTrust.Roots -> OptionVerdict.Honoured
-                // It answers after the handshake, and a server hands a connection over with it.
-                is SystemTrust.Judge -> refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
-            }
-        is TrustedRoots.Only -> OptionVerdict.Honoured
+    if (trust is TrustedRoots.System) return refused(QuicRefusal.Option.ClientAuth.SystemTrustNotUsed)
+    val fresh = tls.clientAuth is ClientAuth.Required || clientChainTrust(tls.clientAuth, system) is ClientChainTrust.AfterHandshake
+    if (fresh && (options.earlyData == EarlyDataRule.Accepted || tls.sessionTicketKeys is QuicSessionTicketKeys.Shared)) {
+        return refused(QuicRefusal.Option.ClientAuth.FreshHandshakeRequired)
     }
+    return OptionVerdict.Honoured
 }
 
 /** A check after the handshake would disclose the client's certificate before it could reject the server. */

@@ -242,3 +242,7 @@ socket_multipath::move_tests::s3_1_2_without_path_ids_the_path_that_carries_move
 socket_multipath::move_tests::s3_1_2_an_address_only_asked_is_let_go	multipath/0215-multipath-room-again.patch
 socket_multipath::close_tests::s3_4_2_the_token_of_a_first_path_that_is_gone_resets_nothing	multipath/0215-multipath-room-again.patch
 socket_multipath::carry_tests::s4_1_a_path_that_is_not_proven_acknowledges_for_itself_when_none_answers	multipath/0216-multipath-own-acknowledgement.patch
+tls::peer_check::tests::an_unjudged_client_chain_is_collected_whoever_signed_it	0140-client-chain-unjudged.patch
+tls::peer_check::tests::a_chain_whose_leaf_key_did_not_sign_is_refused_though_nothing_is_judged	0140-client-chain-unjudged.patch
+tls::peer_check::tests::a_client_without_a_certificate_is_refused_only_when_one_is_required	0140-client-chain-unjudged.patch
+tls::peer_check::tests::a_server_that_collects_unjudged_chains_issues_no_session_ticket	0140-client-chain-unjudged.patch

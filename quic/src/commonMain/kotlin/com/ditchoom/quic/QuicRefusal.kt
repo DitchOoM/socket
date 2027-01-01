@@ -62,14 +62,19 @@ sealed interface QuicRefusal {
 
             /**
              * A client's certificate is checked against authorities that the server named, never against [com.ditchoom.transport.tls.TrustedRoots.System]
-             * alone; and [com.ditchoom.transport.tls.TrustedRoots.SystemAnd] needs a system that hands out its roots, which Apple's and Android's do not.
+             * alone. [com.ditchoom.transport.tls.TrustedRoots.SystemAnd] is honoured on every platform: where the system hands out its roots,
+             * the handshake checks the chain against them; where it only judges a chain (Apple, Android), it is judged after the handshake and
+             * the application has the connection once it was.
              */
             data object SystemTrustNotUsed : ClientAuth
 
             /** A client shows its certificate only where every part of its check of the server is made before: here a verifier, a hash or the system decides later. */
             data object ServerVerificationRequired : ClientAuth
 
-            /** A client presenting an identity or a server requiring one needs a fresh handshake without early data. */
+            /**
+             * A client presenting an identity, or a server requiring one or judging its clients' chains after the handshake, needs a fresh handshake
+             * without early data and without ticket keys shared between servers.
+             */
             data object FreshHandshakeRequired : ClientAuth
         }
 

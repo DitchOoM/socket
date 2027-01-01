@@ -52,6 +52,12 @@ internal class IoUringEngine(
 ) {
     internal val ringRef = AtomicReference<RingHandle>(RingHandle.None)
 
+    /**
+     * The last steps of this engine's loops, for a failure report ([RingRecorder]): written by the loop's thread, read by any. It is turned
+     * into text only in a report. An engine that is dropped (a test's) frees it with [RingRecorder.close]; the process's engine never does.
+     */
+    internal val recorder = RingRecorder()
+
     /** Process-wide ring depth. */
     internal val queueDepth: Int = QUEUE_DEPTH
 
@@ -255,6 +261,7 @@ internal class IoUringEngine(
             )
             appendLine("  ${loopLineOrWhyNot()}")
             appendLine(holdingReport())
+            appendLine(recorder.describe())
             when (val told = lastLongCancelWait.value) {
                 is LongCancelWait.Told -> appendLine("  last long cancel wait: ${told.line}")
                 LongCancelWait.None -> Unit
@@ -448,7 +455,8 @@ internal class IoUringEngine(
                     // would hand the caller a descriptor an operation may yet be submitted against.
                     val line =
                         "io_uring: a cancelled operation (user_data=$userData) has not ended " +
-                            "$CANCELLED_WAIT_REPORT_AFTER after its cancel; its caller waits on. state=${state.value}"
+                            "$CANCELLED_WAIT_REPORT_AFTER after its cancel; its caller waits on. state=${state.value}\n" +
+                            recorder.describe(LAST_STEPS_OF_A_LONG_WAIT)
                     lastLongCancelWait.value = LongCancelWait.Told(line)
                     reportToStderr(line)
                     deferred.join()
@@ -545,6 +553,9 @@ internal class IoUringEngine(
         runBlocking { observed.ended.await() }
     }
 }
+
+/** The steps of the loop a long cancel wait tells with its line. */
+private const val LAST_STEPS_OF_A_LONG_WAIT = 12
 
 /** Process-wide ring depth. */
 internal const val QUEUE_DEPTH = 1024

@@ -148,11 +148,11 @@ private suspend fun <R> QuicConnection.ran(
         withContext(NonCancellable) {
             blockEnded()
             when (ending) {
-                BlockEnding.Returned, BlockEnding.Cancelled -> closeForBlock(Shutdown.Graceful())
+                BlockEnding.Returned, BlockEnding.Cancelled -> closeAtBlockEnd(UnfinishedWhy.Immediate)
                 BlockEnding.Threw ->
                     when (onThrow) {
                         OnThrow.Cut -> closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
-                        OnThrow.Finish -> closeForBlock(Shutdown.Graceful())
+                        OnThrow.Finish -> closeAtBlockEnd(UnfinishedWhy.Immediate)
                     }
             }
         }
@@ -160,8 +160,7 @@ private suspend fun <R> QuicConnection.ran(
 }
 
 /** The graceful end of a connection whose block is over, or that nobody was given: the application chose no code, so the peer is told NO_ERROR. */
-private suspend fun QuicConnection.closeForBlock(how: Shutdown.Graceful = Shutdown.Graceful()): ShutdownReport =
-    closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
+private suspend fun QuicConnection.closeForBlock(): ShutdownReport = closeAtBlockEnd(UnfinishedWhy.Immediate)
 
 /** One dial of [to], through [config]'s interceptors: the connection with their view of its streams, or why none. */
 private suspend fun dial(

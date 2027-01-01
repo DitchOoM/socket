@@ -1,0 +1,209 @@
+Patch:  client-chain-unjudged
+For:    A server asks a client for a certificate and only collects its chain. The chain is NOT judged: whoever sets this judges it before anything of the client reaches the application.
+Proof:  cargo test -p quiche --lib: tls::peer_check::tests; ClientChainJudgedTests, QuicMutualTlsTests, VendoredQuicheHeaderSyncTest
+Kind:   our need: the system's trust on Apple and Android is a judge of a chain, not a list of roots BoringSSL could hold
+Order:  after 0139-peer-refusal-ffi
+
+Details:
+
+  The check of the config accepts every chain it is given; BoringSSL still proves that the client holds the key of the leaf it sent
+  (CertificateVerify), and still refuses a client without a certificate when `require` is set. Tickets are off, as for 0132: a resumed
+  session would carry an identity that nobody judged.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -289,6 +289,15 @@ pub extern "C" fn quiche_config_skip_server_name(config: &mut Config) {
+     config.skip_server_name();
+ }
+ 
++// socket-client-chain-unjudged: ask clients for a certificate and only COLLECT the chain; NO chain is judged, the caller judges it before anything of the
++// client reaches the application. `require`: a client without a certificate is refused. False when it could not be set.
++#[no_mangle]
++pub extern "C" fn quiche_config_collect_client_chain_unjudged(
++    config: &mut Config, require: bool,
++) -> bool {
++    config.collect_client_chain_unjudged(require)
++}
++
+ // socket-own-roots: the certificates of a PEM text in memory, as authorities: 0, or the number of an IdentityFault.
+ #[no_mangle]
+ pub extern "C" fn quiche_config_trust_own_roots(
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -846,6 +846,15 @@ impl Config {
+         self.tls_ctx.skip_name();
+     }
+ 
++    /// socket-client-chain-unjudged: asks clients for a certificate and only
++    /// collects the chain. NO chain is judged: the caller has to judge it
++    /// before anything of the client reaches the application. A client that
++    /// does not hold the key of its leaf is still refused. False when the
++    /// context could not be set.
++    pub fn collect_client_chain_unjudged(&mut self, require: bool) -> bool {
++        self.tls_ctx.collect_client_chain_unjudged(require)
++    }
++
+     /// socket-own-roots: the certificates of the PEM text `pem` are trusted as
+     /// authorities, beside what was loaded and in place of those of an earlier
+     /// call. Each ends a path, whoever signed it.
+diff --git a/quiche/src/tls/mod.rs b/quiche/src/tls/mod.rs
+--- a/quiche/src/tls/mod.rs
++++ b/quiche/src/tls/mod.rs
+@@ -520,6 +520,30 @@ impl Context {
+         }
+     }
+ 
++    // socket-client-chain-unjudged: ask the client for a certificate and only COLLECT its chain. NO chain is judged: whoever sets this has to
++    // judge the chain before anything of the client reaches the application. BoringSSL still checks that the client holds the key of the leaf
++    // (CertificateVerify). Tickets are off, as for `require_client_cert`: a resumed session would carry an identity that was not judged.
++    pub fn collect_client_chain_unjudged(&mut self, require: bool) -> bool {
++        const SSL_VERIFY_PEER: c_int = 0x01;
++        const SSL_VERIFY_FAIL_IF_NO_PEER_CERT: c_int = 0x02;
++        const SSL_OP_NO_TICKET: u32 = 0x0000_4000;
++
++        let mode = if require {
++            SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT
++        } else {
++            SSL_VERIFY_PEER
++        };
++        self.1.leave_unjudged();
++        self.ask_peer_check(true);
++        let ctx = self.as_mut_ptr();
++        unsafe {
++            SSL_CTX_set_verify(ctx, mode, None);
++            let options = SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
++            SSL_CTX_get_verify_mode(ctx) == mode &&
++                options & SSL_OP_NO_TICKET != 0
++        }
++    }
++
+     pub fn enable_keylog(&mut self) {
+         unsafe {
+             SSL_CTX_set_keylog_callback(self.as_mut_ptr(), Some(keylog));
+diff --git a/quiche/src/tls/peer_check.rs b/quiche/src/tls/peer_check.rs
+--- a/quiche/src/tls/peer_check.rs
++++ b/quiche/src/tls/peer_check.rs
+@@ -57,6 +57,15 @@ pub(super) struct PeerCheck {
+     pins: Option<Arc<Pins>>,
+     /// Why this connection's peer was refused, once it was.
+     refused: Option<PeerRefusal>,
++    /// The chain is collected and NOT judged: every chain is accepted here, and the caller judges it.
++    unjudged: bool,
++}
++
++impl PeerCheck {
++    /// socket-client-chain-unjudged: no chain is judged by this check any more.
++    pub(super) fn leave_unjudged(&mut self) {
++        self.unjudged = true;
++    }
+ }
+ 
+ /// A peer that was refused: why, and what it sent.
+@@ -376,6 +385,7 @@ pub(super) unsafe extern "C" fn verify_peer(
+     let check =
+         get_ex_data_from_ptr::<PeerCheck>(ssl as *const SSL, *PEER_CHECK_INDEX);
+     let code = match check {
++        Some(check) if check.unjudged => X509_V_OK,
+         Some(check) => match check.judge(ctx) {
+             Ok(()) => X509_V_OK,
+             Err(why) => {
+@@ -802,4 +812,96 @@ mod tests {
+         let damaged = [&ours[..], &ours[..60], b"\n-----END CERTIFICATE-----\n"];
+         assert!(client.trust_own_roots(&damaged.concat()).is_err());
+     }
++    /// socket-client-chain-unjudged: signs with `key` whatever the certificate the client sent is.
++    struct SignsWith(PKey<Private>);
++
++    impl boring::ssl::PrivateKeyMethod for SignsWith {
++        fn sign(
++            &self, _ssl: &mut boring::ssl::SslRef, input: &[u8],
++            _algorithm: boring::ssl::SslSignatureAlgorithm, output: &mut [u8],
++        ) -> Result<usize, boring::ssl::PrivateKeyMethodError> {
++            let mut signer =
++                boring::sign::Signer::new(MessageDigest::sha256(), &self.0)
++                    .map_err(|_| boring::ssl::PrivateKeyMethodError::FAILURE)?;
++            let signature = signer
++                .sign_oneshot_to_vec(input)
++                .map_err(|_| boring::ssl::PrivateKeyMethodError::FAILURE)?;
++            output[..signature.len()].copy_from_slice(&signature);
++            Ok(signature.len())
++        }
++
++        fn decrypt(
++            &self, _ssl: &mut boring::ssl::SslRef, _input: &[u8],
++            _output: &mut [u8],
++        ) -> Result<usize, boring::ssl::PrivateKeyMethodError> {
++            Err(boring::ssl::PrivateKeyMethodError::FAILURE)
++        }
++
++        fn complete(
++            &self, _ssl: &mut boring::ssl::SslRef, _output: &mut [u8],
++        ) -> Result<usize, boring::ssl::PrivateKeyMethodError> {
++            Err(boring::ssl::PrivateKeyMethodError::FAILURE)
++        }
++    }
++
++    /// A server that collects the client chain unjudged, and a client that sends `sent` (nothing for None) and signs with `signer`. The
++    /// pipe, and whether the handshake went through.
++    fn collecting(
++        require: bool, sent: Option<(&Party, &PKey<Private>)>,
++    ) -> (Pipe, crate::Result<()>) {
++        let ca = party("ca", None, None);
++        let host = party("server", Some(DIALED), Some(&ca));
++        let mut server = SslContextBuilder::new(SslMethod::tls()).unwrap();
++        server.set_certificate(&host.cert).unwrap();
++        server.set_private_key(&host.key).unwrap();
++        let mut server = config(server);
++        assert!(server.collect_client_chain_unjudged(require));
++        let mut client = SslContextBuilder::new(SslMethod::tls()).unwrap();
++        if let Some((cert, signer)) = sent {
++            client.set_certificate(&cert.cert).unwrap();
++            client.set_private_key_method(SignsWith(signer.clone()));
++        }
++        let mut client = config(client);
++        client.verify_peer(false);
++        let mut pipe =
++            Pipe::with_client_and_server_config(&mut client, &mut server)
++                .unwrap();
++        let done = pipe.handshake();
++        (pipe, done)
++    }
++
++    #[test]
++    fn an_unjudged_client_chain_is_collected_whoever_signed_it() {
++        let stranger = party("stranger", Some("client.test"), None);
++        let (pipe, done) = collecting(true, Some((&stranger, &stranger.key)));
++        assert!(done.is_ok());
++        let chain = pipe.server.peer_cert_chain().unwrap();
++        assert_eq!(chain[0], &stranger.cert.to_der().unwrap()[..]);
++    }
++
++    #[test]
++    fn a_chain_whose_leaf_key_did_not_sign_is_refused_though_nothing_is_judged() {
++        let (client, other) = (
++            party("client", Some("client.test"), None),
++            party("other", Some("client.test"), None),
++        );
++        assert!(collecting(true, Some((&client, &client.key))).1.is_ok());
++        assert!(collecting(true, Some((&client, &other.key))).1.is_err());
++        assert!(collecting(false, Some((&client, &other.key))).1.is_err());
++    }
++
++    #[test]
++    fn a_client_without_a_certificate_is_refused_only_when_one_is_required() {
++        assert!(collecting(true, None).1.is_err());
++        assert!(collecting(false, None).1.is_ok());
++    }
++
++    #[test]
++    fn a_server_that_collects_unjudged_chains_issues_no_session_ticket() {
++        let client = party("client", Some("client.test"), None);
++        let (mut pipe, done) = collecting(true, Some((&client, &client.key)));
++        assert!(done.is_ok());
++        pipe.advance().ok();
++        assert!(pipe.client.session().is_none());
++    }
+ }

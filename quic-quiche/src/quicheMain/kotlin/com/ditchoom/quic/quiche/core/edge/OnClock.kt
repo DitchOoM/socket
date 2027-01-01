@@ -1,14 +1,21 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.WorkEnd
+import com.ditchoom.io.startOwed
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.after
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -98,4 +105,48 @@ internal suspend fun <T> boundedOn(
             work.cancel()
         }
     }
+}
+
+/**
+ * [boundedOn] for a [block] that may block its thread and never return: it runs on [on], apart from the caller, which is not a parent that
+ * waits for it. [OnClock.Passed] comes at [until] whatever the thread of [block] does; the block is then cancelled, which a blocked thread
+ * ignores until the call returns, and nothing waits for it. Its throw is the caller's. The block starts even if it was cancelled before
+ * it got a thread, so what it frees it always frees (`Begins.Always`).
+ */
+internal suspend fun <T> boundedApart(
+    until: Until,
+    on: CoroutineDispatcher,
+    block: suspend () -> T,
+): OnClock<T> {
+    val answer = CompletableDeferred<T>()
+    val work =
+        CoroutineScope(SupervisorJob() + on).startOwed(
+            begins = Begins.Always,
+            // Whatever the block throws is the waiter's, not the scope's: nothing of it reaches an uncaught handler.
+            work = { answer.settledBy(block) },
+            onEnd = { how -> if (how is WorkEnd.NeverRan) answer.cancel() },
+        )
+    return try {
+        when (until) {
+            is Until.Never -> OnClock.Done(answer.await())
+            is Until.At ->
+                coroutineScope {
+                    val timer = launch(start = CoroutineStart.UNDISPATCHED) { until.comes() }
+                    select<OnClock<T>> {
+                        answer.onAwait { OnClock.Done(it) }
+                        timer.onJoin { OnClock.Passed }
+                    }.also { timer.cancel() }
+                }
+        }
+    } finally {
+        work.cancel()
+    }
+}
+
+/** [this] holds what [block] returned or threw, whichever it was; a throw is held, never raised, so nothing of it is left to an uncaught handler. */
+private suspend fun <T> CompletableDeferred<T>.settledBy(block: suspend () -> T) {
+    // cancellation-ok: a cancelled block is the held answer too, and the waiter raises it as its own
+    val outcome = runCatching { block() }
+    val failure = outcome.exceptionOrNull()
+    val _ = if (failure == null) complete(outcome.getOrThrow()) else completeExceptionally(failure)
 }

@@ -27,9 +27,12 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.SystemTrust
+import com.ditchoom.quic.quiche.clientJudgeThreads
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
+import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.UnfinishedWhy
@@ -48,6 +51,7 @@ import com.ditchoom.transport.network.networkMonitor
 import com.ditchoom.transport.routeAmong
 import com.ditchoom.transport.toward
 import com.ditchoom.udp.AnyPeerDatagramChannel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -308,9 +312,12 @@ internal suspend fun <C : QuicConnection> serveOnTheCore(
     options: QuicServerOptions,
     factory: BufferFactory,
     transport: TransportConfig = TransportConfig.Default,
+    /** The platform's trust, which a test replaces to judge a client's chain as it says. */
+    system: SystemTrust = systemTrust,
+    judges: CoroutineDispatcher = clientJudgeThreads,
 ): QuicServe<CoreListener<C>> {
     // A server's socket is pinned to no radio.
-    when (val verdict = serverVerdictOn(serves.of(options), tls)) {
+    when (val verdict = serverVerdictOn(serves.of(options), tls, system)) {
         is OptionVerdict.Refused -> return QuicServe.Refused(verdict.refusal)
         is OptionVerdict.Honoured -> Unit
     }
@@ -326,7 +333,7 @@ internal suspend fun <C : QuicConnection> serveOnTheCore(
             api = api,
             readPolicy = transport.readPolicy,
             writePolicy = transport.writePolicy,
-            config = ServerConfig(clocks = Clocks.System),
+            config = ServerConfig(clocks = Clocks.System, system = system, judges = judges),
             clock = MonotonicClock,
             stack = stack,
         )

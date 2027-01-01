@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServerOptions
@@ -14,11 +15,12 @@ import com.ditchoom.quic.quiche.TrustTestMaterial
 import com.ditchoom.quic.quiche.certificatesNamed
 import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.resolveVerifyPeer
-import com.ditchoom.quic.quiche.systemTrust
 import com.ditchoom.quic.quiche.verifiersOf
+import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.testkit.fixtures.emptyIdentity
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.ChainJudge
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.KeyPins
@@ -64,20 +66,65 @@ class TrustVerdictTests {
         }
     }
 
-    /** A server takes its own authorities beside the system's where the system's trust is a list of roots. */
+    private val rootsOfTheSystem = SystemTrust.Roots { _, _, _ -> }
+    private val judgeOfTheSystem =
+        SystemTrust.Judge {
+            _,
+            _,
+            _,
+            ->
+            ChainJudge { _, _ -> fail("no chain is judged by a verdict on options") }
+        }
+
+    private fun serving(
+        auth: ClientAuth,
+        system: SystemTrust,
+        options: QuicServerOptions = QuicServerOptions.Default.forServer(),
+        config: QuicTlsConfig = tls,
+    ): OptionVerdict = serverVerdictOn(options, config.withClientAuth(auth), system)
+
+    /** A server takes its own authorities beside the system's, where its trust is a list of roots and where it judges a chain after the handshake. */
     @Test
-    fun aServersRootsBesideTheSystemsNeedAListOfThem() {
+    fun aServersRootsBesideTheSystemsAreHonouredWhateverTheSystemsTrustIs() {
         val beside = TrustedRoots.systemAnd(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") }
-        for (auth in listOf(ClientAuth.Required(beside), ClientAuth.Optional(beside))) {
-            when (systemTrust) {
-                is SystemTrust.Roots -> assertIs<OptionVerdict.Honoured>(serving(auth))
-                is SystemTrust.Judge ->
-                    assertEquals<QuicRefusal>(
-                        QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
-                        refusalOf(serving(auth)),
-                    )
+        for (system in listOf(rootsOfTheSystem, judgeOfTheSystem)) {
+            for (auth in listOf(ClientAuth.Required(beside), ClientAuth.Optional(beside))) {
+                assertIs<OptionVerdict.Honoured>(serving(auth, system), "$auth on $system")
             }
         }
+        // This platform's own, whichever it is.
+        assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Required(beside)))
+        assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Optional(beside)))
+    }
+
+    /** What a judge answers only after the handshake carries no ticket and no early data, whether a certificate is required or only asked for. */
+    @Test
+    fun aServerWhoseClientsAreJudgedAfterTheHandshakeAcceptsNoEarlyDataAndSharesNoTicketKeys() {
+        val beside = TrustedRoots.systemAnd(TrustTestMaterial.NAMED_CERT.toReadBuffer()).getOrElse { fail("$it") }
+        val early = QuicServerOptions.Default.forServer().withEarlyDataRule(EarlyDataRule.Accepted)
+        val shared =
+            tls.withSessionTicketKeys(
+                QuicSessionTicketKeys.Shared("k".repeat(QuicSessionTicketKeys.Shared.KEY_BYTES).toReadBuffer()),
+            )
+        for (auth in listOf(ClientAuth.Required(beside), ClientAuth.Optional(beside))) {
+            assertEquals<QuicRefusal>(
+                QuicRefusal.Option.ClientAuth.FreshHandshakeRequired,
+                refusalOf(serving(auth, judgeOfTheSystem, early)),
+                "$auth: early data",
+            )
+            assertEquals<QuicRefusal>(
+                QuicRefusal.Option.ClientAuth.FreshHandshakeRequired,
+                refusalOf(serving(auth, judgeOfTheSystem, config = shared)),
+                "$auth: shared ticket keys",
+            )
+        }
+        // Where BoringSSL judges, a certificate that is only asked for may resume, as before.
+        assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Optional(beside), rootsOfTheSystem, early))
+        assertEquals<QuicRefusal>(
+            QuicRefusal.Option.ClientAuth.FreshHandshakeRequired,
+            refusalOf(serving(ClientAuth.Required(beside), rootsOfTheSystem, early)),
+        )
+        assertIs<OptionVerdict.Honoured>(serving(ClientAuth.Optional(anchors), judgeOfTheSystem))
     }
 
     /** Which checks let the client show a certificate: those that are made whole before it leaves. */
@@ -103,15 +150,16 @@ class TrustVerdictTests {
     }
 
     @Test
-    fun neitherClientCertificateModeUsesTheSystemStore() {
-        assertEquals<QuicRefusal>(
-            QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
-            refusalOf(serving(ClientAuth.Required(TrustedRoots.System))),
-        )
-        assertEquals<QuicRefusal>(
-            QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
-            refusalOf(serving(ClientAuth.Optional(TrustedRoots.System))),
-        )
+    fun neitherClientCertificateModeUsesTheSystemStoreAlone() {
+        for (system in listOf(rootsOfTheSystem, judgeOfTheSystem)) {
+            for (auth in listOf(ClientAuth.Required(TrustedRoots.System), ClientAuth.Optional(TrustedRoots.System))) {
+                assertEquals<QuicRefusal>(
+                    QuicRefusal.Option.ClientAuth.SystemTrustNotUsed,
+                    refusalOf(serving(auth, system)),
+                    "$auth on $system",
+                )
+            }
+        }
     }
 
     /** Every case and what it has quiche check: a chain exactly where one was asked for, and nothing only for [CertificateCheck.Skipped]. */

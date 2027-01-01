@@ -22,6 +22,7 @@ import com.ditchoom.quic.quicMigrationOf
 import com.ditchoom.quic.quiche.EarlyDataAcceptance
 import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.HandshakeRecord
+import com.ditchoom.quic.quiche.OfferHold
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.ConnSink
@@ -106,6 +107,8 @@ internal class EdgeState(
     private val own: OwnMigration = OwnMigration.Willing,
     /** What the engine declares it can do about moving. */
     private val engine: MigrationSupport = Quiche.migration,
+    /** A server's: whether its handler waits for the verdict on its client's chain. */
+    private val hold: OfferHold = OfferHold.Open,
 ) : ConnSink {
     /** Where the connection stands: open, open with its caller gone ([giveUp]), or over. One cell, so the end and the give-up meet in it. */
     private val standing = AtomicReference<Standing>(Standing.Open)
@@ -207,7 +210,10 @@ internal class EdgeState(
         }
         settled(facts)
         publish(ConnectionPhase.Established(facts.alpn, facts.resumption), CrashSite.None)
-        start.value = HandlerStart.Now
+        when (hold) {
+            is OfferHold.Open -> start.value = HandlerStart.Now
+            is OfferHold.UntilJudged -> Unit
+        }
     }
 
     override fun earlyData(report: EarlyReport) {
@@ -215,7 +221,16 @@ internal class EdgeState(
         earlyData.value = EarlyDataAcceptance.Accepted(alpn, report.resumption)
         handshake.value =
             HandshakeRecord.Settled(alpn, report.resumption, report.leaf, report.datagrams, quicMigrationOf(own, engine, report.moves))
-        start.value = HandlerStart.Now
+        // A judged server takes no early data (it has no ticket to resume with); were it ever told of some, it would wait for its verdict as well.
+        when (hold) {
+            is OfferHold.Open -> start.value = HandlerStart.Now
+            is OfferHold.UntilJudged -> Unit
+        }
+    }
+
+    /** A server's: its client's chain was judged and passed, so its handler may start, unless the connection ended first. */
+    fun clientPassed() {
+        start.compareAndSet(HandlerStart.NotYet, HandlerStart.Now)
     }
 
     override fun incoming(
@@ -405,7 +420,12 @@ internal class EdgeState(
     /** A handler starts for a connection whose handshake completed, whatever ended it after. */
     private fun startAtEnd(handshake: HandshakeFate): HandlerStart =
         when (handshake) {
-            is HandshakeFate.Completed -> HandlerStart.Now
+            // A client whose chain was not judged by the time its connection ended is not served: its connection is not handed to anybody.
+            is HandshakeFate.Completed ->
+                when (hold) {
+                    is OfferHold.Open -> HandlerStart.Now
+                    is OfferHold.UntilJudged -> HandlerStart.Never
+                }
             is HandshakeFate.NotCompleted -> HandlerStart.Never
         }
 

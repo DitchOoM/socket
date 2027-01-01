@@ -140,6 +140,7 @@ sim/0089-told-skips.patch	quiche/src/lib.rs	PRESENT	        if pkt_num_manager.s
 0137-name-not-looked-at.patch	-	KEEP		cargo test -p quiche --lib: tls::peer_check::tests (a_name_that_is_not_looked_at_is_still_said, an_address_is_not_looked_at_either)
 0138-key-pins.patch	-	KEEP		cargo test -p quiche --lib: tls::peer_check::tests; QuicCertificateTableTests
 0139-peer-refusal-ffi.patch	-	KEEP		cargo test -p quiche --lib: tls::peer_check::tests; QuicCertificateTableTests; VendoredQuicheHeaderSyncTest
+0140-client-chain-unjudged.patch	quiche/src/ffi.rs	ABSENT	fn quiche_config_collect_client_chain_unjudged	QuicMutualTlsTests and VendoredQuicheHeaderSyncTest
 multipath/0201-multipath-negotiation.patch	quiche/src/transport_params.rs	ABSENT	initial_max_path_id	the tests in the Proof: line of the patch header; quiche has the extension by itself then
 multipath/0201-multipath-negotiation.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::tests; multipath/same-packets.sh; multipath/interop/run.sh
 multipath/0202-multipath-next-number.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::tests; multipath/same-packets.sh; multipath/interop/run.sh

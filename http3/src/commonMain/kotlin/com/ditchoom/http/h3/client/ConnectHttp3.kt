@@ -202,11 +202,11 @@ private suspend fun <R> Http3Connection.ran(
         withContext(NonCancellable) {
             cutRequestsInFlight()
             when (ending) {
-                BlockEnding.Returned, BlockEnding.Cancelled -> close(Shutdown.Graceful())
+                BlockEnding.Returned, BlockEnding.Cancelled -> closeAtBlockEnd()
                 BlockEnding.Threw ->
                     when (onThrow) {
                         OnThrow.Cut -> link.connection.closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
-                        OnThrow.Finish -> close(Shutdown.Graceful())
+                        OnThrow.Finish -> closeAtBlockEnd()
                     }
             }
         }

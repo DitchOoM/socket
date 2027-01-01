@@ -148,7 +148,9 @@ private suspend fun judge(
             is PlatformChainTrust.AfterHandshake ->
                 when (
                     val verdict =
-                        reportingStall(WaitKind.CertificateCheck) { platformTrust.judge.judge(serverName, chain.map { it.managedCopy() }) }
+                        reportingStall(
+                            WaitKind.CertificateCheck,
+                        ) { platformTrust.judge.judgedOrRefused(serverName, chain.map { it.managedCopy() }) }
                 ) {
                     is SystemTrustVerdict.Trusted ->
                         when (val pins = platformTrust.pins) {

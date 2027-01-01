@@ -1013,6 +1013,9 @@ public class Http3Connection private constructor(
     public suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport =
         link.connection.closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
 
+    /** The end of this connection's block that reports no error: the QUIC connection closes as its close linger says, whatever a plain close would wait. */
+    internal suspend fun closeAtBlockEnd(): ShutdownReport = link.connection.closeAtBlockEnd(UnfinishedWhy.Immediate)
+
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
     internal suspend fun readResponse(
         stream: H3Stream,

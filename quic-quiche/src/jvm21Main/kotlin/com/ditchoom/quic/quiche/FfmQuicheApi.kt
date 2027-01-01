@@ -190,6 +190,15 @@ internal class FfmQuicheApi private constructor(
         return requireCert.get().invokeExact(config.handle) as Boolean
     }
 
+    override fun configCollectClientChainUnjudged(
+        config: QuicheConfig,
+        require: Boolean,
+    ): Boolean {
+        val collect = ConfigCalls.hCollectClientChainUnjudged
+        if (collect.isEmpty) return false
+        return collect.get().invokeExact(config.handle, require) as Boolean
+    }
+
     override fun configEnablePacing(
         config: QuicheConfig,
         v: Boolean,

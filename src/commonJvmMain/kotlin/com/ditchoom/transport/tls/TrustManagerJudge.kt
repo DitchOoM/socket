@@ -77,11 +77,13 @@ fun trustManagerJudge(
     hostname: HostnameCheck = HostnameCheck.Required,
     /** The roots that the managers have, for a refusal to name. */
     used: TrustStoreUsed = TrustStoreUsed.SystemAnchors,
+    /** Whose chain it is asked about; a client's is put to the manager's client check, which holds it to the use a client's certificate is for. */
+    role: ChainRole = ChainRole.Server,
     managers: () -> Array<TrustManager>,
 ): ChainJudge {
     val threads = Dispatchers.IO.limitedParallelism(CHECK_THREADS)
     return ChainJudge { serverName, chain ->
-        val running = CoroutineScope(threads).async { verdictOf(managers, keyExchange, askPlain, hostname, used, serverName, chain) }
+        val running = CoroutineScope(threads).async { verdictOf(managers, keyExchange, askPlain, hostname, used, role, serverName, chain) }
         try {
             running.await()
         } catch (e: CancellationException) {
@@ -97,6 +99,7 @@ private fun verdictOf(
     askPlain: AskPlainManager,
     hostname: HostnameCheck,
     used: TrustStoreUsed,
+    role: ChainRole,
     serverName: String,
     chain: List<ReadBuffer>,
 ): SystemTrustVerdict {
@@ -107,9 +110,14 @@ private fun verdictOf(
             PresentedChain.Certificates(
                 certificates.map { PresentedCertificate(it.subjectX500Principal.text(), it.issuerX500Principal.text()) },
             )
-        val asked = checkChain(managers(), certificates, keyExchange, askPlain, hostname, serverName)
+        val asked = checkChain(managers(), certificates, keyExchange, askPlain, hostname, role, serverName)
         if (hostname == HostnameCheck.Required) requireCertificateNames(certificates.first(), serverName)
-        SystemTrustVerdict.Trusted { checkedPath(asked, certificates, keyExchange, serverName).map { it.der() } }
+        SystemTrustVerdict.Trusted {
+            when (role) {
+                ChainRole.Server -> checkedPath(asked, certificates, keyExchange, serverName)
+                ChainRole.Client -> builtPath(asked, certificates)
+            }.map { it.der() }
+        }
     } catch (e: Throwable) {
         // An Error too (a provider that does not link, say): the connect owes its caller a typed failure, and the check gave no answer.
         SystemTrustVerdict.Refused(
@@ -124,16 +132,26 @@ private fun checkChain(
     keyExchange: String,
     askPlain: AskPlainManager,
     hostname: HostnameCheck,
+    role: ChainRole,
     serverName: String,
 ): X509TrustManager {
     val asked = managers.filterIsInstance<X509TrustManager>()
     val manager =
         asked.firstOrNull { it is X509ExtendedTrustManager } ?: asked.firstOrNull()
             ?: throw CertificateException("the default trust has no manager for X.509 certificates")
-    when (manager) {
-        is X509ExtendedTrustManager ->
-            manager.checkServerTrusted(certificates, keyExchange, ServerHandshake(serverName, certificates, hostname))
-        else -> askPlain.ask(manager, certificates, keyExchange, serverName)
+    when (role) {
+        ChainRole.Server ->
+            when (manager) {
+                is X509ExtendedTrustManager ->
+                    manager.checkServerTrusted(certificates, keyExchange, ServerHandshake(serverName, certificates, hostname, role))
+                else -> askPlain.ask(manager, certificates, keyExchange, serverName)
+            }
+        ChainRole.Client ->
+            when (manager) {
+                is X509ExtendedTrustManager ->
+                    manager.checkClientTrusted(certificates, keyExchange, ServerHandshake(serverName, certificates, hostname, role))
+                else -> manager.checkClientTrusted(certificates, keyExchange)
+            }
     }
     return manager
 }

@@ -188,6 +188,10 @@ void quiche_config_verify_peer(quiche_config *config, bool v);
 // Require a verified client certificate on a fresh handshake. Returns false if the policy could not be applied.
 bool quiche_config_require_client_cert(quiche_config *config);
 
+// socket-client-chain-unjudged: ask clients for a certificate and only COLLECT the chain. NO chain is judged: the caller judges it before anything of the
+// client reaches the application. `require`: a client without a certificate is refused. Returns false if the policy could not be applied.
+bool quiche_config_collect_client_chain_unjudged(quiche_config *config, bool require);
+
 // socket-own-roots: the certificates of a PEM text in memory are trusted as authorities, beside those that were loaded from files and
 // in place of those of an earlier call. Each ends a path, whoever signed it. 0, or 1 unreadable, 2 no certificate.
 int quiche_config_trust_own_roots(quiche_config *config, const uint8_t *pem, size_t pem_len);

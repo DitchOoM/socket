@@ -16,3 +16,45 @@ compilerOpts.linux = -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L
 
 # Rewritten by generateUringRingDef<Arch> into libraryPaths + staticLibraries + -lpthread.
 linkerOpts.linux = -luring -lpthread
+
+---
+
+/*
+ * The loop's recorder of its last steps (RingRecorder, in linuxMain): one entry is a sequence word and four data words, and the memory
+ * orders are the ones of a sequence lock with ONE writer, the loop's thread. Each is one call, so a step costs one call and no fence more
+ * than the ordering needs: on x86 the fences are no instruction at all.
+ *
+ * A writer marks the entry as being written (-1), makes the mark visible before the data (release fence), stores the data, and stores the
+ * entry's number last with release. A reader loads the number first with acquire (ring_rec_copy), copies the data, and loads the number again after an
+ * acquire fence (ring_rec_number_after): the copy is the entry's only when both numbers are equal and not -1. The data words are relaxed atomic accesses, so a
+ * copy that races a writer is no data race, and it is told by the numbers.
+ */
+static inline void ring_rec_begin(long long *entry) {
+    __atomic_store_n(entry, -1LL, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+}
+
+static inline void ring_rec_write(long long *entry, long long number, long long a, long long b, long long c, long long d) {
+    ring_rec_begin(entry);
+    __atomic_store_n(entry + 1, a, __ATOMIC_RELAXED);
+    __atomic_store_n(entry + 2, b, __ATOMIC_RELAXED);
+    __atomic_store_n(entry + 3, c, __ATOMIC_RELAXED);
+    __atomic_store_n(entry + 4, d, __ATOMIC_RELAXED);
+    __atomic_store_n(entry, number, __ATOMIC_RELEASE);
+}
+
+/* Copies the four data words to out; returns the number the entry had when the copy began. */
+static inline long long ring_rec_copy(long long *entry, long long *out) {
+    long long first = __atomic_load_n(entry, __ATOMIC_ACQUIRE);
+    out[0] = __atomic_load_n(entry + 1, __ATOMIC_RELAXED);
+    out[1] = __atomic_load_n(entry + 2, __ATOMIC_RELAXED);
+    out[2] = __atomic_load_n(entry + 3, __ATOMIC_RELAXED);
+    out[3] = __atomic_load_n(entry + 4, __ATOMIC_RELAXED);
+    return first;
+}
+
+/* The number the entry has now, after the copy: the fence keeps the data loads of the copy before this load. */
+static inline long long ring_rec_number_after(long long *entry) {
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    return __atomic_load_n(entry, __ATOMIC_RELAXED);
+}

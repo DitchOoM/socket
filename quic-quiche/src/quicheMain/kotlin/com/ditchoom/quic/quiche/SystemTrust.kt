@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.transport.tls.ChainJudge
+import com.ditchoom.transport.tls.ChainRole
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.TrustedRoots
 
@@ -13,9 +14,12 @@ internal sealed interface SystemTrust {
         val load: (QuicheApi, QuicheConfig, BufferFactory) -> Unit,
     ) : SystemTrust
 
-    /** It is asked itself, with the server's name, and hands out no roots: [over] these PEM authorities beside its own, with the name as the check says. */
+    /**
+     * It is asked itself, with the server's name, and hands out no roots: [over] these PEM authorities beside its own, with the name as the check
+     * says, for the chain of a server or of a client as [ChainRole] says.
+     */
     class Judge(
-        val over: (own: List<String>, hostname: HostnameCheck) -> ChainJudge,
+        val over: (own: List<String>, hostname: HostnameCheck, role: ChainRole) -> ChainJudge,
     ) : SystemTrust
 }
 
@@ -37,7 +41,7 @@ internal fun platformChainTrust(options: QuicClientOptions): PlatformChainTrust 
                         is SystemTrust.Roots -> PlatformChainTrust.InHandshake
                         is SystemTrust.Judge ->
                             PlatformChainTrust.AfterHandshake(
-                                trust.over(namedAnchors(asked.check.roots), asked.check.hostname),
+                                trust.over(namedAnchors(asked.check.roots), asked.check.hostname, ChainRole.Server),
                                 asked.check.pins,
                             )
                     }
