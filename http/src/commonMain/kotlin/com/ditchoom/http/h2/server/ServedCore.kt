@@ -17,6 +17,7 @@ import com.ditchoom.http.h2.H2ReceivedRequest
 import com.ditchoom.http.h2.H2Requests
 import com.ditchoom.http.h2.H2Server
 import com.ditchoom.http.h2.H2Stream
+import com.ditchoom.http.serving.Http2ServerOptions
 import com.ditchoom.http.serving.SendStall
 import com.ditchoom.http.serving.ServingCore
 import com.ditchoom.http.serving.ServingLane
@@ -57,12 +58,13 @@ private const val IDLE_LOOKS = 4
 internal class ServedCore(
     transport: Transport,
     val options: Http2ServerOptions,
+    writePolicy: Deadline,
     private val handler: suspend Http2ServerExchange.() -> Responded,
     onThrow: OnThrow,
     runner: HandlerRunner,
 ) : ServingCore<H2Server>(
         transport,
-        ServingOptions(options.readPolicy, options.writePolicy, options.writeWait, options.dispatcher),
+        ServingOptions(options.shared.waits, writePolicy, options.dispatcher),
         onThrow,
         runner,
         LinkNames.next("h2s"),
@@ -98,11 +100,11 @@ internal class ServedCore(
         active.fetchAndAdd(-1).let { }
     }
 
-    // A connection that carries no exchange for a whole idleWait says goodbye (a client that opened a connection and sent no request head). One whose
-    // client has not taken the end of its last answer yet still carries it: then it is looked at four times in idleWait, and is quiet from the last
+    // A connection that carries no exchange for the whole idle wait says goodbye (a client that opened a connection and sent no request head). One whose
+    // client has not taken the end of its last answer yet still carries it: then it is looked at four times in one wait, and is quiet from the last
     // look that saw bytes wait.
     private fun watchIdle() {
-        val wait = options.idleWait
+        val wait = options.shared.waits.idle
         if (wait !is Deadline.Within) return
         work.launch {
             var seenWaiting = quietSince.load()
@@ -140,9 +142,9 @@ internal class ServedMachines(
     override fun machine(
         session: Session,
         link: LinkAttempt,
-    ): Machine = ServedMachine(H2Server(core.options.settings, core.memory, core.watch, core), core)
+    ): Machine = ServedMachine(H2Server(core.options.http2, core.options.shared, core.memory, core.watch, core), core)
 
-    override val unread: Unread get() = core.options.settings.unread
+    override val unread: Unread get() = core.options.http2.unread(core.options.shared.limits)
 
     override fun verdict(end: Failure): Failure = end
 }

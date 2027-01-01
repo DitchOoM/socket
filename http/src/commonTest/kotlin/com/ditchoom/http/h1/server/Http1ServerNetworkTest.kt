@@ -16,8 +16,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h1.H1Refused
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.Http1
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerExchange
-import com.ditchoom.http.serving.ServingOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -63,6 +64,7 @@ class Http1ServerNetworkTest {
     private inner class Rig(
         private val test: TestScope,
         settings: H1ServerSettings = H1ServerSettings.Default,
+        waits: ServerWaits = ServerWaits.Default,
         private val onRequest: suspend ServerExchange.(FakeTcpConnection) -> Responded,
     ) {
         private val net = FakeNetwork(test)
@@ -70,10 +72,7 @@ class Http1ServerNetworkTest {
         private val config = net.config(TransportConfig.Default.leaked().observe(AllLayers.Warning, recorder))
         private val thread = StandardTestDispatcher(test.testScheduler)
         private val options =
-            Http1ServedOptions(
-                settings,
-                ServingOptions(Deadline.Within(60.seconds), Deadline.UntilClosed, Deadline.Within(60.seconds), thread),
-            )
+            Http1ServedOptions(settings, HttpServerOptions.Default.withWaits(waits), thread)
 
         init {
             net.host("server.test") {
@@ -186,7 +185,7 @@ class Http1ServerNetworkTest {
             val links = CompletableDeferred<FakeTcpConnection>()
             val ended = CompletableDeferred<Pair<List<Failure>, Long>>()
             val rig =
-                Rig(this, H1ServerSettings.Default.withIdleWait(Deadline.Within(5.seconds))) { link ->
+                Rig(this, waits = ServerWaits.Default.withIdle(5.seconds)) { link ->
                     links.complete(link)
                     large(link, ended)()
                 }

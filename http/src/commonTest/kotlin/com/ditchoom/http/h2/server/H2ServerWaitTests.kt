@@ -21,7 +21,11 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerRequest
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.Http2ServerOptions
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LinkFailures
@@ -32,6 +36,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.wait.Documented
 import com.ditchoom.io.testkit.wait.PeerScript
 import com.ditchoom.io.testkit.wait.PieceKind
+import com.ditchoom.io.testkit.wait.Progress
 import com.ditchoom.io.testkit.wait.Reads
 import com.ditchoom.io.testkit.wait.ReadsStop
 import com.ditchoom.io.testkit.wait.Tie
@@ -76,7 +81,7 @@ private fun bufferOf(bytes: List<Int>): ReadBuffer {
 
 /** The content of a request on an HTTP/2 server, read by its handler: DATA frames of stream 1. */
 internal abstract class H2ServerContent : WaitSubject {
-    override val rule = WaitRule.OneEndInAll
+    override val rule: WaitRule = WaitRule.OneEndInAll
     override val tie = Tie.DeadlineFirst
     override val readsStop =
         ReadsStop.Cannot(
@@ -102,10 +107,10 @@ internal abstract class H2ServerContent : WaitSubject {
     ): Outcome<List<Int>, Failure>
 
     // No idle watch: it sleeps on the workers, whose time is the machine's, and its timer would keep Node from ending.
-    open val options: Http2ServerOptions =
-        Http2ServerOptions.Default
-            .withDispatcher(Dispatchers.Unconfined)
-            .withIdleWait(Deadline.UntilClosed)
+    open val waits: ServerWaits = ServerWaits.Default.withIdle(Deadline.UntilClosed)
+
+    private val options: Http2ServerOptions
+        get() = HttpServerOptions.Default.withWaits(waits).withDispatcher(Dispatchers.Unconfined)
 
     override fun TestScope.open(script: PeerScript): WaitReader {
         val scope = this
@@ -163,11 +168,12 @@ class H2ServerContentWaitTests : WaitSuite(H2ServerContentWait)
 internal abstract class H2ServerUnsetContent(
     way: String,
 ) : H2ServerContent() {
+    override val rule: WaitRule = WaitRule.SinceProgress(setOf(Progress.Content))
     override val name = "HTTP/2 server, request content, the default, $way"
     override val documented =
         Documented.Stated(
-            "Http2ServerOptions.readPolicy",
-            "How long a handler's read of the request's content waits at most, in all for that read",
+            "ServerWaits.content",
+            "How long a request's content may go without a byte arriving while it is owed",
         )
     override val deadline = 60.seconds
     override val reads = Reads.OnePerConnection
@@ -241,14 +247,14 @@ class H2ServerUnsetCodecWaitTests :
 /** Reading everything waits for each piece as a read does, and for the end after the last one. */
 class H2ServerWholeContentWaitTests {
     private suspend fun TestScope.whole(
-        readPolicy: Deadline,
+        content: Deadline,
         vararg script: TimedPiece,
     ): Pair<Outcome<Long, Failure>, Duration> {
         val rig =
             object : H2ServerContent() {
                 override val name = "HTTP/2 server, all of the content"
-                override val documented = Documented.Stated("Http2ServerOptions.readPolicy", "in all for that read")
-                override val options = super.options.withReadPolicy(readPolicy)
+                override val documented = Documented.Stated("ServerWaits.content", "without a byte arriving")
+                override val waits = super.waits.withContent(content)
                 var answer: Outcome<Long, Failure> = Outcome.failed(LinkFailures.lost)
 
                 override suspend fun content(
@@ -275,7 +281,7 @@ class H2ServerWholeContentWaitTests {
         runTest {
             val (got, at) =
                 whole(
-                    Http2ServerOptions.Default.readPolicy,
+                    ServerWaits.Default.content,
                     piece(50.seconds),
                     piece(100.seconds),
                     piece(150.seconds, last = true),
@@ -287,7 +293,7 @@ class H2ServerWholeContentWaitTests {
     @Test
     fun contentThatStopsEndsTheReadOfAllOfItAfterTheServersWait() =
         runTest {
-            val (got, at) = whole(Http2ServerOptions.Default.readPolicy, piece(10.seconds))
+            val (got, at) = whole(ServerWaits.Default.content, piece(10.seconds))
             assertSame(LinkFailures.idle, got.fold({ error("a part told as all") }, { it }))
             assertEquals(70.seconds, at)
         }

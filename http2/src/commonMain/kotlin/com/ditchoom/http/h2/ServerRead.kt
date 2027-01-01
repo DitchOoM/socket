@@ -150,9 +150,9 @@ internal fun H2Server.admit(
     slot.sendWindow = link.peerInitialWindow
     slot.receiveWindow =
         if (link.ourAcked == Owed.Yes) {
-            settings.protocol.streamWindow.inWholeBytes
+            protocol.streamWindow.inWholeBytes
         } else {
-            maxOf(settings.protocol.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
+            maxOf(protocol.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
         }
     slot.consumed = 0
     slot.flow.connection = ConnCredit.OnRelease

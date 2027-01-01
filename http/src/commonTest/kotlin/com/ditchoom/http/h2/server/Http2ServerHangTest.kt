@@ -13,6 +13,12 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.Http2ServerOptions
+import com.ditchoom.http.serving.asClocks
+import com.ditchoom.http.serving.withDispatcher
+import com.ditchoom.http.serving.withHttp2
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -50,7 +56,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Http2ServerHangTest {
-    private val onePlace = Http2ServerOptions.Default.withSettings(H2ServerSettings.Default.withMaxConcurrentStreams(1))
+    private val onePlace = HttpServerOptions.Default.withHttp2(H2ServerSettings.Default.withMaxConcurrentStreams(1))
 
     private fun ok(
         status: Status = Status.Ok,
@@ -205,6 +211,7 @@ class Http2ServerHangTest {
                 ServedCore(
                     net,
                     options,
+                    Deadline.UntilClosed,
                     {
                         try {
                             respond(ok()) { answered.complete(write { writeText("held back by the window") }) }
@@ -233,9 +240,11 @@ class Http2ServerHangTest {
     fun anEndAskedBeforeTheSessionLooksIsToldByTheRunThatFollows() =
         runTest {
             for (how in listOf(Shutdown.Immediate, Shutdown.Graceful(30.seconds))) {
-                val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
+                val clock = VirtualClock()
+                val config = TransportConfig.Default.withEndWork(Dispatchers.Unconfined).withClocks(clock.asClocks())
+                val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
                 val ending = CompletableDeferred<ShutdownReport>()
-                val net = VirtualTransport(VirtualClock())
+                val net = VirtualTransport(clock)
                 val asksWhenBegun =
                     object : Transport by net {
                         override fun replay(): Replaying {
@@ -244,7 +253,7 @@ class Http2ServerHangTest {
                             return net.replay()
                         }
                     }
-                val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
+                val options = HttpServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
                 val served = owner.serveHttp2(asksWhenBegun, options) { respond(ok()) }
                 assertTrue(served.fold({ true }, { false }), "$how: it ran, and its run answered")
                 assertTrue(ending.isCompleted, "$how: the owner's end came back")
@@ -257,11 +266,12 @@ class Http2ServerHangTest {
         runTest {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
-            val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
+            val options = HttpServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
             val core =
                 ServedCore(
                     net,
                     options,
+                    Deadline.UntilClosed,
                     { respond(ok()) { write { writeText("held back by the window") } } },
                     owner.onThrow,
                     HandlerRunner(Dispatchers.Unconfined),

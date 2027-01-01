@@ -4172,9 +4172,8 @@ public final class com/ditchoom/io/pipe/LookWait$Companion {
 }
 
 public final class com/ditchoom/io/pipe/PieceInbox {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/io/pipe/LookWait;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/pipe/LookWait;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/io/pipe/LookWait;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/io/pipe/LookWait;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun awaitOver-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun deliver-XKxGLLw (J)V
 	public final fun ended (Lcom/ditchoom/outcome/End;)V
@@ -4219,6 +4218,7 @@ public final class com/ditchoom/io/pipe/PieceQueue$Companion {
 public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/ChunkReads {
 	public fun <init> (Lcom/ditchoom/io/pipe/PieceInbox;)V
 	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
+	public final fun getGap-UwyO8pc ()J
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun giveTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -4231,6 +4231,7 @@ public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/Chun
 	public fun owesTurn ()Z
 	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 	public final fun renew (Lcom/ditchoom/io/AtRest;)V
+	public final fun setGap-LRDsOJo (J)V
 }
 
 public abstract interface class com/ditchoom/io/pipe/ReadTurns {
@@ -4276,6 +4277,7 @@ public final class com/ditchoom/io/pipe/TunnelPipe {
 	public final fun endRead ()Lcom/ditchoom/io/pipe/PieceInbox$Peer;
 	public final fun endWith (Lcom/ditchoom/io/pipe/StreamEnder;)V
 	public final fun endWrites (Lcom/ditchoom/outcome/End;)V
+	public final fun getReadGap-UwyO8pc ()J
 	public final fun getReads ()Lcom/ditchoom/io/ScopedReads;
 	public final fun getSends ()Lcom/ditchoom/io/ScopedSends;
 	public final fun isLentOut ()Z
@@ -4284,6 +4286,7 @@ public final class com/ditchoom/io/pipe/TunnelPipe {
 	public final fun noRoom (J)V
 	public final fun readsEnded (Lcom/ditchoom/outcome/End;)V
 	public final fun release ()V
+	public final fun setReadGap-LRDsOJo (J)V
 	public final fun takeOutbound ()J
 	public final fun wake ()V
 	public final fun wakeWith (Lcom/ditchoom/sansio/LaneWake;)V

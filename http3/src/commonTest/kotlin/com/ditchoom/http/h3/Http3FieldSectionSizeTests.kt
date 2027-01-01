@@ -5,6 +5,7 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.http.Authority
+import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Responded
@@ -13,6 +14,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.io.read
 import com.ditchoom.io.retainAll
 import com.ditchoom.leakkit.leaked
@@ -29,6 +31,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -116,6 +119,7 @@ class Http3FieldSectionSizeTests {
         pieces: List<List<Int>>,
         onRequest: suspend Http3ServerExchange.() -> Responded,
         vararg clientSettings: Http3Setting,
+        head: HeadLimits = HeadLimits.Default,
     ): ScriptedPeer {
         val peer = ScriptedPeer(pieces)
         coroutineScope {
@@ -125,7 +129,14 @@ class Http3FieldSectionSizeTests {
                     uniSinks(*serverUniIds),
                     incoming = flow { for (s in listOf(H3Wire.control(2, *clientSettings), peerStream(0, peer))) emit(s) },
                 )
-            Http3ServerConnection(this, QuicLink(connection, config), config.inCallersSteps(), 0.bytes, onRequest = onRequest).serve()
+            Http3ServerConnection(
+                this,
+                QuicLink(connection, config),
+                config.inCallersSteps(),
+                0.bytes,
+                onRequest = onRequest,
+                options = Http3Told(head = head),
+            ).serve()
         }
         return peer
     }
@@ -152,6 +163,53 @@ class Http3FieldSectionSizeTests {
                 reached += ran
             }
             assertEquals(listOf(true, false), reached)
+        }
+
+    /** Whether a request whose head is [fields] is served by a server whose heads are bounded by [head], and what its stream ended with. */
+    private suspend fun served(
+        fields: List<QpackHeaderField>,
+        head: HeadLimits,
+        frame: (List<QpackHeaderField>) -> List<Int> = { H3Wire.headers(it) },
+    ): Pair<Boolean, ScriptedPeer> {
+        var ran = false
+        val peer =
+            serveRequest(listOf(frame(fields)), {
+                ran = true
+                respond(h3Head(Status(200)))
+            }, head = head)
+        return ran to peer
+    }
+
+    @Test
+    fun aHeadIsHeldToTheServersOwnSize() =
+        recordedTest {
+            val own = HeadLimits.Default.withMaxHeadBytes(1000.bytes)
+            assertTrue(served(sizedTo(1000, requestHead), own).first, "a head of the size the server takes")
+            val (ran, peer) = served(sizedTo(1001, requestHead), own)
+            assertFalse(ran, "a head of one byte more")
+            assertEquals(Http3ErrorCode.MESSAGE_ERROR, peer.endedWith)
+        }
+
+    @Test
+    fun aHeadIsHeldToTheServersNumberOfFields() =
+        recordedTest {
+            val own = HeadLimits.Default.withMaxFields(3)
+            val fields = { count: Int -> requestHead + List(count) { QpackHeaderField("x-$it", "1") } }
+            assertTrue(served(fields(3), own).first, "as many fields as the server takes, pseudo-header fields not counted")
+            val (ran, peer) = served(fields(4), own)
+            assertFalse(ran, "one field more")
+            assertEquals(Http3ErrorCode.MESSAGE_ERROR, peer.endedWith)
+        }
+
+    /** The frame's head alone came: what it says is enough. */
+    @Test
+    fun aHeadIsRefusedForTheLengthItsFrameSays() =
+        recordedTest {
+            val own = HeadLimits.Default.withMaxHeadBytes(1000.bytes)
+            // HEADERS, and a length of 1001 as a varint of two bytes (RFC 9000 section 16).
+            val (ran, peer) = served(requestHead, own) { listOf(0x01, 0x43, 0xE9) }
+            assertFalse(ran)
+            assertEquals(Http3ErrorCode.MESSAGE_ERROR, peer.endedWith)
         }
 
     // --- received: the client's response head and trailers ---------------------------------------------------------

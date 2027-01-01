@@ -27,8 +27,9 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.inCallersSteps
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.Http3ServerConnection
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.UdpRelayOpener
 import com.ditchoom.http.h3.server.UdpTargetOpener
 import com.ditchoom.http.h3.varint
@@ -144,7 +145,7 @@ internal fun TestScope.tunnelServer(
             config.inCallersSteps(),
             0.bytes,
             { respond(h3Head(Status(200))) },
-            waits = Http3ServerOptions.Default.withUdpProxy(use),
+            options = Http3Told(http3 = H3ServerSettings.Default.withUdpProxy(use)),
             opener = opener,
             relayOpener = relayOpener,
         ).serve()

@@ -9,7 +9,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.http.h3.tracedTo
 import com.ditchoom.http.h3.webtransport.WebTransportUse
@@ -68,7 +68,7 @@ fun main(args: Array<String>) {
                         tls = QuicTlsConfig.of(identity),
                         at = BindTo.loopback(LocalPort.Ephemeral),
                         quicOptions = tracedTo(directory),
-                        options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                        http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
                         onWebTransport = { pages.answer(it) },
                         onRequest = { respond(h3Head(Status.NotFound)) },
                     ) {

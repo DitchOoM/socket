@@ -25,8 +25,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
@@ -91,7 +92,7 @@ class GivenUpWriteTest {
     private val rows =
         listOf(
             Row("an HTTP/2 server's answer") { transport, link, writes ->
-                val options = Http2ServerOptions.Default.withDispatcher(lane())
+                val options = HttpServerOptions.Default.withDispatcher(lane())
                 val done = CompletableDeferred<Unit>()
                 link.says(PREFACE.encodeToByteArray() + link.greeting + frame(HEADERS, END_HEADERS or END_STREAM, 1, REQUEST))
                 backgroundScope.launch {
@@ -182,7 +183,7 @@ class GivenUpWriteTest {
             val memory = CountsAllocated()
             val link = HeldLink()
             val transport = HeldTransport(link, testScheduler.virtualClocks().monotonic, memory)
-            val options = Http2ServerOptions.Default.withDispatcher(lane())
+            val options = HttpServerOptions.Default.withDispatcher(lane())
             val writing = CompletableDeferred<Unit>()
             val back = CompletableDeferred<Unit>()
             var lent = 0

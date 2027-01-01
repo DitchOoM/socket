@@ -16,11 +16,11 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.client.count
-import com.ditchoom.http.h2.H2AbuseLimits
-import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2Settings
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -83,11 +83,8 @@ class PausedOnATransportTest {
         val size = blocks.toLong() * block
         val net = FakeNetwork(this)
         val pump = StandardTestDispatcher(testScheduler)
-        val patient = H2ServerSettings.Default.withAbuse(H2AbuseLimits.Default.withWindowStallWait(1.hours))
         val served =
-            Http2ServerOptions.Default
-                .withDispatcher(pump)
-                .withSettings(patient)
+            HttpServerOptions.Default.withWaits(ServerWaits.Default.withWrite(1.hours)).withDispatcher(pump)
         net.host("files.test") {
             launch {
                 net

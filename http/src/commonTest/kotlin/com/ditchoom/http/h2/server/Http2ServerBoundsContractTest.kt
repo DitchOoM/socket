@@ -8,13 +8,14 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.KiB
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Responded
-import com.ditchoom.http.h2.H2AbuseLimits
-import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.serving.VersionRig
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
 import com.ditchoom.http.testkit.server.ServerRig
@@ -54,9 +55,7 @@ class Http2ServerBoundsContractTest {
         ): T {
             val pump = StandardTestDispatcher(test.testScheduler)
             val served =
-                Http2ServerOptions.Default
-                    .withDispatcher(pump)
-                    .withSettings(H2ServerSettings.Default.withAbuse(H2AbuseLimits.Default.withWindowStallWait(1.hours)))
+                HttpServerOptions.Default.withWaits(ServerWaits.Default.withWrite(1.hours)).withDispatcher(pump)
             net.host("server.test") {
                 launch {
                     net

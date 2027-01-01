@@ -12,6 +12,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallParts
@@ -80,7 +81,7 @@ internal class H2TestServer(
         ): Machine {
             lateinit var server: H2Server
             server =
-                H2Server(settings, BufferFactory.managed()) { request, stream ->
+                H2Server(settings, HttpServerOptions.Default, BufferFactory.managed()) { request, stream ->
                     val line = request.method.toString() + " " + latin1(request.pathBytes())
                     val body = StringBuilder()
                     object : RequestEvents {

@@ -13,8 +13,9 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.server.ContentClip
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.serving.ResponseBodyHandle
-import com.ditchoom.http.serving.ServingOptions
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -56,12 +57,14 @@ class Http1ServerAllocationTest {
         val options =
             Http1ServedOptions(
                 H1ServerSettings.Default,
-                ServingOptions(
-                    Deadline.UntilClosed,
-                    Deadline.UntilClosed,
-                    Deadline.UntilClosed,
-                    Dispatchers.Unconfined,
+                HttpServerOptions.Default.withWaits(
+                    ServerWaits.Default
+                        .withHead(Deadline.UntilClosed)
+                        .withContent(Deadline.UntilClosed)
+                        .withWrite(Deadline.UntilClosed)
+                        .withIdle(Deadline.UntilClosed),
                 ),
+                Dispatchers.Unconfined,
             )
         CoroutineScope(Dispatchers.Unconfined).launch {
             owner.serveHttp1(net, options) {

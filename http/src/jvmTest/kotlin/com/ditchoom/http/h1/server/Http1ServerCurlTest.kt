@@ -8,6 +8,8 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
+import com.ditchoom.http.h1.H1ServerSettings
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -26,7 +28,6 @@ import org.junit.Assume.assumeTrue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /** The HTTP/1.1 server with a client that is not this library's: curl, where the machine has one. */
@@ -67,13 +68,26 @@ class Http1ServerCurlTest {
                     .fold({ it }, { fail("bind failed: $it") })
             val members = owner.group(TransportConfig.Default)
             CoroutineScope(Dispatchers.Default).launch {
-                listener.serve { members.serveHttp1(transport(TransportConfig.Default)) { answer() }.let { } }
+                listener.serve {
+                    members
+                        .serveHttp1(
+                            transport(TransportConfig.Default),
+                            Http1ServedOptions(H1ServerSettings.Default, HttpServerOptions.Default, Dispatchers.Default),
+                        ) {
+                            answer()
+                        }.let { }
+                }
             }
             val at = "http://127.0.0.1:${listener.port.number}"
             try {
                 val chunked = "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n"
                 assertEquals(chunked + "GET 0", curl("$at/"))
-                assertTrue("Re-using existing" in curl("-v", "$at/a", "$at/b"), "the second request goes on the first one's connection")
+                // How many connections curl made for each request: its words for a kept one differ from version to version.
+                assertEquals(
+                    "${chunked}GET 0<1>${chunked}GET 0<0>",
+                    curl("-w", "<%{num_connects}>", "$at/a", "$at/b"),
+                    "the second request goes on the first one's connection",
+                )
                 assertEquals("HTTP/1.1 200 OK\r\n\r\n", curl("-I", "$at/"))
                 // Over a megabyte curl asks first, and says that it waits for the 100.
                 val file =

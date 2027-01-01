@@ -684,6 +684,7 @@ public final class com/ditchoom/http/HttpLimit {
 	public final fun getInFlightRequests-455H-uU ()I
 	public final fun getRequestLineBytes-455H-uU ()I
 	public final fun getSentHeadBytes-455H-uU ()I
+	public final fun getUnreadBodyBytes-455H-uU ()I
 }
 
 public final class com/ditchoom/http/HttpReasonMapsKt {
@@ -3121,6 +3122,19 @@ public final class com/ditchoom/http/server/HttpListener$DefaultImpls {
 	public static synthetic fun serve$default (Lcom/ditchoom/http/server/HttpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/http/server/HttpServerOptions {
+	public static final field Companion Lcom/ditchoom/http/server/HttpServerOptions$Companion;
+	public final fun getLimits ()Lcom/ditchoom/http/server/ServerLimits;
+	public final fun getWaits ()Lcom/ditchoom/http/server/ServerWaits;
+	public fun toString ()Ljava/lang/String;
+	public final fun withLimits (Lcom/ditchoom/http/server/ServerLimits;)Lcom/ditchoom/http/server/HttpServerOptions;
+	public final fun withWaits (Lcom/ditchoom/http/server/ServerWaits;)Lcom/ditchoom/http/server/HttpServerOptions;
+}
+
+public final class com/ditchoom/http/server/HttpServerOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/server/HttpServerOptions;
+}
+
 public abstract interface class com/ditchoom/http/server/Lengthened {
 	public abstract fun getHead ()Lcom/ditchoom/http/ResponseHead;
 	public abstract fun release ()V
@@ -3173,6 +3187,19 @@ public final class com/ditchoom/http/server/ServerFilterKt {
 	public static final fun then (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function2;
 }
 
+public final class com/ditchoom/http/server/ServerLimits {
+	public static final field Companion Lcom/ditchoom/http/server/ServerLimits$Companion;
+	public final fun getHead ()Lcom/ditchoom/http/HeadLimits;
+	public final fun getUnreadBody-6dmygjs ()J
+	public fun toString ()Ljava/lang/String;
+	public final fun withHead (Lcom/ditchoom/http/HeadLimits;)Lcom/ditchoom/http/server/ServerLimits;
+	public final fun withUnreadBody-LRkh7Os (J)Lcom/ditchoom/http/server/ServerLimits;
+}
+
+public final class com/ditchoom/http/server/ServerLimits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/server/ServerLimits;
+}
+
 public abstract interface class com/ditchoom/http/server/ServerRequest {
 	public abstract fun getAuthority ()Lcom/ditchoom/http/RequestAuthority;
 	public abstract fun getBody ()Lcom/ditchoom/io/ReceiveStream;
@@ -3187,5 +3214,26 @@ public abstract interface class com/ditchoom/http/server/ServerResponseBody : co
 
 public final class com/ditchoom/http/server/ServerResponseBody$DefaultImpls {
 	public static fun getMemory (Lcom/ditchoom/http/server/ServerResponseBody;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public final class com/ditchoom/http/server/ServerWaits {
+	public static final field Companion Lcom/ditchoom/http/server/ServerWaits$Companion;
+	public final fun getContent ()Lcom/ditchoom/io/Deadline;
+	public final fun getHead ()Lcom/ditchoom/io/Deadline;
+	public final fun getIdle ()Lcom/ditchoom/io/Deadline;
+	public final fun getWrite ()Lcom/ditchoom/io/Deadline;
+	public fun toString ()Ljava/lang/String;
+	public final fun withContent (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withContent-LRDsOJo (J)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withHead (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withHead-LRDsOJo (J)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withIdle (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withIdle-LRDsOJo (J)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withWrite (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/server/ServerWaits;
+	public final fun withWrite-LRDsOJo (J)Lcom/ditchoom/http/server/ServerWaits;
+}
+
+public final class com/ditchoom/http/server/ServerWaits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/server/ServerWaits;
 }
 

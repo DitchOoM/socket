@@ -23,6 +23,7 @@ import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.ReceivedRequest
 import com.ditchoom.http.h1.Requests
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -149,7 +150,7 @@ internal class HttpServing(
             link: LinkAttempt,
         ): Machine {
             lateinit var server: H1Server
-            server = H1Server(H1ServerSettings.Default, memory, Asked(session) { server })
+            server = H1Server(H1ServerSettings.Default, HttpServerOptions.Default, memory, Asked(session) { server })
             return server
         }
 

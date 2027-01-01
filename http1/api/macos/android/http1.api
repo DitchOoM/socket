@@ -341,7 +341,7 @@ public final class com/ditchoom/http/h1/H1Reuse$Reused : com/ditchoom/http/h1/H1
 }
 
 public final class com/ditchoom/http/h1/H1Server : com/ditchoom/sansio/Machine {
-	public fun <init> (Lcom/ditchoom/http/h1/H1ServerSettings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/Requests;)V
+	public fun <init> (Lcom/ditchoom/http/h1/H1ServerSettings;Lcom/ditchoom/http/server/HttpServerOptions;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/Requests;)V
 	public final fun close ()V
 	public final fun contentWanted-RgUYBXg (J)V
 	public final fun getStanding ()Lcom/ditchoom/http/h1/H1Standing;
@@ -362,16 +362,8 @@ public final class com/ditchoom/http/h1/H1Server : com/ditchoom/sansio/Machine {
 
 public final class com/ditchoom/http/h1/H1ServerSettings {
 	public static final field Companion Lcom/ditchoom/http/h1/H1ServerSettings$Companion;
-	public final fun getContentWait ()Lcom/ditchoom/io/Deadline;
-	public final fun getHeadLimits ()Lcom/ditchoom/http/HeadLimits;
-	public final fun getHeadWait ()Lcom/ditchoom/io/Deadline;
-	public final fun getIdleWait ()Lcom/ditchoom/io/Deadline;
 	public final fun getMaxInFlight ()I
 	public fun toString ()Ljava/lang/String;
-	public final fun withContentWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h1/H1ServerSettings;
-	public final fun withHeadLimits (Lcom/ditchoom/http/HeadLimits;)Lcom/ditchoom/http/h1/H1ServerSettings;
-	public final fun withHeadWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h1/H1ServerSettings;
-	public final fun withIdleWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/http/h1/H1ServerSettings;
 	public final fun withMaxInFlight (I)Lcom/ditchoom/http/h1/H1ServerSettings;
 }
 

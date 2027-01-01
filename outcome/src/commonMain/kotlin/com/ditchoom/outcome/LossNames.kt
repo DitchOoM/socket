@@ -41,6 +41,7 @@ internal fun protocolLimitName(id: Int): String =
         0x4854_0003 -> "HttpLimit.ChunkLineBytes"
         0x4854_0004 -> "HttpLimit.InFlightRequests"
         0x4854_0005 -> "HttpLimit.RequestLineBytes"
+        0x4854_0006 -> "HttpLimit.UnreadBodyBytes"
         0x4854_8006 -> "HttpLimit.SentHeadBytes"
         0x4832_0001 -> "H2Limit.ConcurrentStreams"
         0x4832_0002 -> "H2Limit.StreamWindow"

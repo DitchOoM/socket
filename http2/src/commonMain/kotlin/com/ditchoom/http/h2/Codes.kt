@@ -2,6 +2,7 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.http.BadMessage
 import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.outcome.CodeDecoder
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
@@ -317,7 +318,7 @@ public sealed class H2Violation(
         /** A header block spread over HEADERS and CONTINUATION grew past the bytes this side keeps for one. */
         public object ContinuationBytes : Abuse("Http2/Abuse/ContinuationBytes")
 
-        /** A header block was not ended, or a frame that had begun was not whole, within [H2AbuseLimits.headWait]. */
+        /** A header block was not ended, or a frame that had begun was not whole, within [ServerWaits.head]. */
         public object HeadTimeout : Abuse("Http2/Abuse/HeadTimeout")
 
         /** More empty frames than [H2AbuseLimits.emptyFrames] allows (CVE-2019-9518). */
@@ -326,7 +327,7 @@ public sealed class H2Violation(
         /** More PRIORITY frames than [H2AbuseLimits.priorityFrames] allows (CVE-2019-9513). */
         public object PriorityFlood : Abuse("Http2/Abuse/PriorityFlood")
 
-        /** A response with content to send waited [H2AbuseLimits.windowStallWait] for a window of at least [H2AbuseLimits.minDataFrame] (CVE-2019-9511). */
+        /** A response with content to send waited [ServerWaits.write] for a window of at least [H2AbuseLimits.minDataFrame] (CVE-2019-9511). */
         public object WindowStall : Abuse("Http2/Abuse/WindowStall")
 
         /** The peer took no byte of what was written to it for as long as the server's `writeWait` lets it. */

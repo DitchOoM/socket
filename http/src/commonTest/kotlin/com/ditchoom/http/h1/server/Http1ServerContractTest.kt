@@ -24,6 +24,8 @@ import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.httpClientOn
+import com.ditchoom.http.h1.H1ServerSettings
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.serving.ServerContractRows
 import com.ditchoom.http.serving.VersionClient
 import com.ditchoom.http.serving.VersionRig
@@ -41,6 +43,7 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlin.test.fail
@@ -54,7 +57,15 @@ class Http1ServerContractTest :
                     .fold({ it }, { fail("bind failed: $it") })
             val members = group(config)
             CoroutineScope(SupervisorJob()).launch {
-                listener.serve { members.serveHttp1(transport(config)) { handler() }.let { } }
+                listener.serve {
+                    members
+                        .serveHttp1(
+                            transport(config),
+                            Http1ServedOptions(H1ServerSettings.Default, HttpServerOptions.Default, Dispatchers.Default),
+                        ) {
+                            handler()
+                        }.let { }
+                }
             }
             listener.port
         },

@@ -12,8 +12,10 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.client.Http1Alpn
 import com.ditchoom.http.client.Http2Alpn
 import com.ditchoom.http.h1.server.Http1ServedCore
+import com.ditchoom.http.h1.server.Http1ServedOptions
 import com.ditchoom.http.h2.server.ServedCore
 import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
@@ -65,6 +67,17 @@ public suspend fun ConnectionScope.bindHttp(
     options: HttpServerOptions = HttpServerOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
+): Outcome<HttpListener<ServerExchange>, NotBound> = bindServer(httpKind(config, options.onTcp()), at, tls, config, onThrow)
+
+/** [bindHttp] with what HTTP/1.1 or HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun ConnectionScope.bindHttp(
+    at: BindTo,
+    tls: ServerTls,
+    options: HttpTcpServerOptions,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
 ): Outcome<HttpListener<ServerExchange>, NotBound> = bindServer(httpKind(config, options), at, tls, config, onThrow)
 
 /**
@@ -77,6 +90,21 @@ public suspend fun <R> ConnectionScope.bindHttp(
     at: BindTo,
     tls: ServerTls,
     options: HttpServerOptions = HttpServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend HttpListener<ServerExchange>.() -> R,
+): Outcome<R, NotBound> {
+    val server = bindHttp(at, tls, options.onTcp(), config, onThrow).orReturn { return Outcome.failed(it) }
+    return Outcome.ok(stoppingAfter({ server.stopAccepting() }) { server.block() })
+}
+
+/** [bindHttp] with what HTTP/1.1 or HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> ConnectionScope.bindHttp(
+    at: BindTo,
+    tls: ServerTls,
+    options: HttpTcpServerOptions,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend HttpListener<ServerExchange>.() -> R,
@@ -103,6 +131,18 @@ public suspend fun <R> bindHttp(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend HttpListener<ServerExchange>.() -> R,
+): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindHttp(at, tls, options.onTcp(), config, onThrow, block) }
+
+/** [bindHttp] with what HTTP/1.1 or HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> bindHttp(
+    at: BindTo,
+    tls: ServerTls,
+    options: HttpTcpServerOptions,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend HttpListener<ServerExchange>.() -> R,
 ): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindHttp(at, tls, options, config, onThrow, block) }
 
 /** A server that speaks HTTP/1.1 and HTTP/2, on connections of [config]. */
@@ -110,20 +150,20 @@ public suspend fun <R> bindHttp(
 @ExperimentalIoApi
 internal fun httpKind(
     config: TransportConfig,
-    options: HttpServerOptions,
+    options: HttpTcpServerOptions,
 ): ServerKind<ServerExchange> {
-    val http1 = options.forHttp1()
-    val http2 = options.forHttp2()
+    val http1 = Http1ServedOptions(options.http1, options.shared, options.dispatcher)
+    val http2 = Http2ServerOptions(options.shared, options.http2, options.dispatcher)
     return ServerKind("http-server", listOf(Http2Alpn, Http1Alpn)) { connection, handler, onThrow, runner ->
-        val asHttp1 = { Http1ServedCore(connection.transport(config), http1, handler, onThrow, runner) }
-        val asHttp2 = { ServedCore(connection.transport(config), http2, handler, onThrow, runner) }
+        val asHttp1 = { Http1ServedCore(connection.transport(config), http1, config.writePolicy, handler, onThrow, runner) }
+        val asHttp2 = { ServedCore(connection.transport(config), http2, config.writePolicy, handler, onThrow, runner) }
         when (val tls = connection.tls) {
             Tls.None ->
                 CleartextLink(
                     connection,
                     config.clocks.monotonic,
-                    silence = options.http1.idleWait,
-                    slowness = options.http1.headWait,
+                    silence = options.shared.waits.idle,
+                    slowness = options.shared.waits.head,
                     CleartextVersions(asHttp1, asHttp2),
                     onThrow,
                 )

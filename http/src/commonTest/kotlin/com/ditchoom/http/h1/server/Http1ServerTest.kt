@@ -23,6 +23,7 @@ import com.ditchoom.http.h1.server.Http1ServedRig.Companion.FIN
 import com.ditchoom.http.h1.server.Http1ServedRig.Companion.get
 import com.ditchoom.http.h1.server.Http1ServedRig.Companion.post
 import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -334,12 +335,12 @@ class Http1ServerTest {
         assertEquals("", rig.heard(), "a request that is still answered keeps the connection")
         answers.complete(Unit)
         assertEquals(empty, rig.heard())
-        rig.pass(59.seconds)
+        rig.pass(119.seconds)
         assertEquals("", rig.heard())
         rig.pass(2.seconds)
         assertEquals(FIN, rig.heard())
         assertFalse(rig.served.isCompleted, "the client's own end is waited for")
-        rig.pass(61.seconds)
+        rig.pass(121.seconds)
         assertTrue(rig.served.isCompleted, "but not for ever")
     }
 
@@ -347,7 +348,7 @@ class Http1ServerTest {
     fun contentThatStopsIsAnswered408AndItsHandlerHearsIt() {
         val ends = CompletableDeferred<End>()
         val rig =
-            Http1ServedRig(readPolicy = Deadline.UntilClosed) {
+            Http1ServedRig(waits = ServerWaits.Default.withIdle(Deadline.UntilClosed)) {
                 ends.complete(request.body.readEach { skip() })
                 respond(Status.Ok)
             }
@@ -359,7 +360,7 @@ class Http1ServerTest {
         assertIs<End.Lost>(ends.now())
     }
 
-    /** The wait of a handler's read is the server's, whatever the client dribbles: 60 s in all for one read. */
+    /** A byte that arrives begins the wait for content anew; one that does not come ends it. */
     @Test
     fun aReadOfTheContentHasItsBound() {
         val rig =

@@ -71,7 +71,7 @@ class KeptPastItsReadTests {
             ) = BufferFactory.Default.allocate(size, byteOrder).also { copies++ }
         }
     private val pool = ReceiveChunkPool(CHUNK, CAPACITY, memory) { woken++ }
-    private val inbox = PieceInbox()
+    private val inbox = PieceInbox(VirtualClock())
     private val link =
         object : ByteIn {
             override val readPolicy: Deadline = Deadline.UntilClosed

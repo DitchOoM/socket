@@ -38,6 +38,18 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-31 What waits of an unread HTTP/1.1 body is bounded at 1 MiB, and a large body is as fast as with 64 MiB
+
+Perf (64 MiB bodies, one HTTP/1.1 connection, medians in MiB/s at a bound of 64 KiB / 256 KiB / 1 MiB / 64 MiB, two runs of 40 rounds): upload in pieces 798 / 781 / 801 / 780 and
+495 / 495 / 488 / 489; upload in one `readAll` 792 / 799 / 761 / 774 and 479 / 470 / 463 / 490; download in pieces 1,382 / 1,413 / 1,505 / 1,493 and 1,020 / 1,026 / 954 / 1,036;
+download in one `readAll` 1,380 / 1,420 / 1,268 / 1,393 and 935 / 986 / 939 / 958; within noise, the ranges overlap everywhere and the order of the bounds changes from run to run.
+
+- With 10 ms each way (10 rounds): uploads 403 / 397 / 389 / 392 and 373 / 349 / 364 / 379, downloads 548 / 620 / 610 / 667 and 578 / 619 / 606 / 625; within noise. The delay was made by a relay on the host
+  that itself takes up to 32 MiB, so this shows that a delay adds no pause of ours, and not how a small bound does on a long path of a real network.
+- **What a server holds of a body nobody reads**, of 8 MiB sent: 320 KiB at a bound of 1 KiB, 384 KiB at 64 KiB, 640 KiB at 256 KiB, 1.4 MiB at 1 MiB. Reads are paused in whole read buffers, hence the floor.
+- The bound was the server's `ServerLimits.unreadBody` and the client's `heldBytes` together. HTTP/2's and HTTP/3's windows are as before.
+
+Rig: an arm64 Mac beside other builds (hence the spread and the slower second run), JDK 21, loopback, client and server in one process, the four bounds interleaved each round.
 
 ## 2026-12-29 A QUIC connection's counts are one array, and multipath costs nothing while it is off: 1.1 KB less for each idle connection (dba5a5db69 -> 50aab0cc70)
 

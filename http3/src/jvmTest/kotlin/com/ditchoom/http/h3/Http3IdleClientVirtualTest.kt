@@ -54,7 +54,7 @@ class Http3IdleClientVirtualTest {
             val core = pair.client.connection
             val client = core.public()
             // swallowed-cause-ok: the server's block ends with the connection, whose end the test reads.
-            val serving = launch { runCatching { server.serveHttp3(InThePairsSteps) { respond(h3Head(Status(200), Fields.Empty)) } } }
+            val serving = launch { runCatching { server.serveHttp3(pair.serving()) { respond(h3Head(Status(200), Fields.Empty)) } } }
             var status = -1
             val asking =
                 launch {

@@ -22,14 +22,15 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.KeptSlice
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.within
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Handle
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.CreditedRun
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
@@ -43,6 +44,8 @@ import kotlin.time.Duration
  */
 @InternalIoApi
 class PieceInbox(
+    /** The clock every wait here is bounded on: the link's own, so that a link in virtual time leaves no timer of real time behind. */
+    internal val clock: Clock,
     /** Where a reader waits whose waits allocate nothing: [LookWait.None] for one that waits on [arrived]. Such a reader always [leave]s. */
     internal val looks: LookWait = LookWait.None,
 ) {
@@ -143,7 +146,8 @@ class PieceInbox(
         val said = if (over.compareAndSet(Told.Nobody, asked)) asked else over.load() as Told.Waiting
         // It may have ended before it could be told that somebody waits.
         if (peer.load() is Peer.Over) return true
-        return withTimeoutOrNull(bound) { said.said.await() } != null || peer.load() is Peer.Over
+        clock.within(bound, elapsed = { }) { said.said.await() }
+        return peer.load() is Peer.Over
     }
 
     /** Whether the reader left ([leave]). */
@@ -197,6 +201,13 @@ class PieceInbox(
 class PieceSource(
     private val inbox: PieceInbox,
 ) : ChunkReads {
+    /**
+     * How long a read waits at most for the next piece, whatever its own policy says; every piece begins it anew. Set by whoever gives the reads to
+     * their reader, before or between reads.
+     */
+    @kotlin.concurrent.Volatile
+    var gap: Duration = Duration.INFINITE
+
     // What a read has seen of the peer's end: the end itself once a read returned it, every piece before it having been taken.
     private val endRead = AtomicReference<PieceInbox.Peer>(PieceInbox.Peer.Open)
 
@@ -218,7 +229,8 @@ class PieceSource(
     override fun now(): Any = take()
 
     override suspend fun next(deadline: Duration): Any {
-        if (inbox.looks === LookWait.None || !deadline.isInfinite()) return nextWaited(deadline)
+        val within = if (gap < deadline) gap else deadline
+        if (inbox.looks === LookWait.None || !within.isInfinite()) return nextWaited(within)
         val peer = inbox.peer()
         val got = take()
         if (got !== NotNow) return got
@@ -246,7 +258,7 @@ class PieceSource(
             try {
                 if (deadline.isInfinite()) {
                     inbox.arrived.await()
-                } else if (withTimeoutOrNull(deadline) { inbox.arrived.await() } == null) {
+                } else if (!inbox.clock.within(deadline, { false }) { inbox.arrived.await().let { true } }) {
                     inbox.turns.gaveUp()
                     return DeadlinePassed(0)
                 }

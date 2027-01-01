@@ -4,6 +4,7 @@ import com.ditchoom.http.BadMessage
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.Status
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
@@ -246,13 +247,13 @@ public sealed class H1Violation(
 /** HTTP/1.1's own [LossKind] ids, in the protocol half (`0x4831_xxxx`, "H1"): what a server waited for too long. */
 @ExperimentalHttpApi
 public object H1Loss {
-    /** A whole request head ([H1ServerSettings.headWait]). */
+    /** A whole request head ([ServerWaits.head]). */
     public val Head: LossKind = LossKind(0x4831_0001)
 
-    /** The next bytes of a request's content ([H1ServerSettings.contentWait]). */
+    /** The next bytes of a request's content ([ServerWaits.content]). */
     public val Content: LossKind = LossKind(0x4831_0002)
 
-    /** The next bytes of a request's chunked content ([H1ServerSettings.contentWait]). */
+    /** The next bytes of a request's chunked content ([ServerWaits.content]). */
     public val Chunked: LossKind = LossKind(0x4831_0003)
 }
 

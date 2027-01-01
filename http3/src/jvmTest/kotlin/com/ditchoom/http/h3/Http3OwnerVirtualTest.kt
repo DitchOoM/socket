@@ -351,7 +351,7 @@ class Http3OwnerVirtualTest {
             val handlerStarted = CompletableDeferred<Unit>()
             val serving =
                 launch {
-                    server.serveHttp3(InThePairsSteps) {
+                    server.serveHttp3(pair.serving()) {
                         handlerStarted.complete(Unit)
                         serverSaw.complete(
                             runCatching {

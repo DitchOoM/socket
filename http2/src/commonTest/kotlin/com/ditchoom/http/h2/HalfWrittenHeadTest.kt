@@ -58,7 +58,7 @@ class HalfWrittenHeadTest {
     fun aFailingConnectionWhoseHeadCannotBeFinishedIsCutWithoutAGoAwayAfterTheStallWait() {
         val rig = halfWritten()
         rig.feed(frame(DATA, 0, 0, ByteArray(1)))
-        val wait = H2AbuseLimits.Default.windowStallWait
+        val wait = rig.client.link.takeWait
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
         assertTrue(!rig.h.isEnded, "still within the wait (its input is refused, the link is not cut)")
         rig.h.advance(2.seconds.inWholeNanoseconds)
@@ -67,11 +67,11 @@ class HalfWrittenHeadTest {
     }
 
     // A peer that stops reading in the middle of a head: no control frame can go out meanwhile, so the wait for it is bounded by the same
-    // rule as a hold (H2AbuseLimits.windowStallWait), not by keep-alive.
+    // rule as a hold ([H2Link.takeWait]), not by keep-alive.
     @Test
     fun aPeerThatStopsReadingInTheMiddleOfAHeadEndsTheConnectionAtTheStallWait() {
         val rig = halfWritten()
-        val wait = H2AbuseLimits.Default.windowStallWait
+        val wait = rig.client.link.takeWait
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
         assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
         rig.h.advance(2.seconds.inWholeNanoseconds)
@@ -82,7 +82,7 @@ class HalfWrittenHeadTest {
     @Test
     fun aPeerThatReadsAgainResetsTheHeadsWait() {
         val rig = halfWritten()
-        val wait = H2AbuseLimits.Default.windowStallWait
+        val wait = rig.client.link.takeWait
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
         rig.h.room(2 * 1024) // some of the block goes out: the peer reads
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)

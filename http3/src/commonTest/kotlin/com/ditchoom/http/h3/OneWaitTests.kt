@@ -20,11 +20,13 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.serverRig
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.read
@@ -144,8 +146,7 @@ class OneWaitTests {
     fun aReadsConfiguredWaitIsOneToo() =
         recordedTest {
             val message = messageOver(peer(*dripped(4.seconds, longHeaded)), readTimeout = 5.seconds)
-            val passed = assertFailsWith<Http3TransportException> { message.byteWithin(Deadline.UntilClosed) }
-            assertEquals(5.seconds, assertIs<Http3TransportFailure.NotNow.ReadDeadlinePassed>(passed.failure).deadline)
+            assertPassed(message.byteWithin(Deadline.UntilClosed))
             assertEquals(5_000, testScheduler.currentTime)
         }
 
@@ -182,7 +183,7 @@ class OneWaitTests {
 
     private suspend fun TestScope.serve(
         peer: TimedPeer,
-        options: Http3ServerOptions,
+        options: Http3Told,
         encoder: TimedPeer = peer(),
         toldEncoder: ScriptedPeer = ScriptedPeer(emptyList()),
         onRequest: suspend Http3ServerExchange.() -> Responded,
@@ -195,7 +196,7 @@ class OneWaitTests {
         coroutineScope {
             val serving =
                 launch {
-                    Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest, waits = options).serve()
+                    Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest, options = options).serve()
                 }
             // The encoder's stream stays open: the connection is over for the test once the request's handler is.
             while (serving.children.count() > 0 && peer.endedAt == null && testScheduler.currentTime < 600_000) delay(1.seconds)
@@ -207,10 +208,10 @@ class OneWaitTests {
     }
 
     private val fiveSeconds =
-        Http3ServerOptions.Default
-            .withHeadWait(Deadline.Within(5.seconds))
-            .withContentWait(Deadline.Within(5.seconds))
-            .withQpackCapacity(4096.bytes)
+        Http3Told(
+            waits = ServerWaits.Default.withHead(5.seconds).withContent(5.seconds),
+            http3 = H3ServerSettings.Default.withQpackCapacity(4096.bytes),
+        )
 
     private fun TestScope.assertCancelledAtFiveSeconds(peer: TimedPeer) {
         assertEquals(Http3ErrorCode.REQUEST_CANCELLED, peer.endedWith)

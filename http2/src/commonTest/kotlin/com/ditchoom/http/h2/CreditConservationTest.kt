@@ -10,6 +10,8 @@ import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Machine
@@ -240,7 +242,11 @@ class CreditConservationTest {
     ) : Receiving(seed) {
         private val server: H2Server =
             H2Server(
-                H2ServerSettings.Default.withProtocol(settings).withAbuse(H2AbuseLimits.Default.withResets(H2Rate.Unlimited)),
+                H2ServerSettings.Default
+                    .withConnectionWindow(
+                        settings.connectionWindow,
+                    ).withAbuse(H2AbuseLimits.Default.withResets(H2Rate.Unlimited)),
+                HttpServerOptions.Default.withLimits(ServerLimits.Default.withUnreadBody(settings.streamWindow)),
                 BufferFactory.managed(),
             ) { _, stream -> Content(stream) }
         override val machine: Machine get() = server

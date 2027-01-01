@@ -43,6 +43,7 @@ Scale it with concurrency, not with buffering: the most calls in flight is the m
 - `PoolLimits.maxConnections` (HTTP/1.1 client): connections per origin, one exchange each.
 - `H2Settings.maxConcurrentStreams` (HTTP/2): streams per connection.
 - `H1ServerSettings.maxInFlight` (HTTP/1.1 server): requests read ahead of their handlers.
+- `ServerLimits.unreadBody` (every server): what waits of one body that its handler does not read, [1 MiB by default](server.md#options).
 
 ## Stream and hold: a block that reads in place
 

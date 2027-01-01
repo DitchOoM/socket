@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.NoDatagrams
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.dataFrame
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.UdpTargetOpener
 import com.ditchoom.http.h3.toQpack
 import com.ditchoom.http.h3.webtransport.getRequest
@@ -241,7 +242,7 @@ class UdpProxyServerTests {
 
     @Test
     fun theDefaultServerIsNoProxy() {
-        assertEquals(UdpProxyUse.Off, com.ditchoom.http.h3.server.Http3ServerOptions.Default.udpProxy)
+        assertEquals(UdpProxyUse.Off, Http3Told().http3.udpProxy)
         refused(connectUdp(), ":status" to "501", use = UdpProxyUse.Off)
     }
 

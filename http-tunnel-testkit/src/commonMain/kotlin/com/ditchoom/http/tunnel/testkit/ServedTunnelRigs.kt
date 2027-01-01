@@ -21,8 +21,9 @@ import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.http.tunnel.H2ServedTunnelStream
 import com.ditchoom.http.tunnel.Http2Tunnels
 import com.ditchoom.http.tunnel.TunnelOpen
@@ -54,7 +55,7 @@ import kotlinx.coroutines.launch
 /**
  * Rigs of [Http2Tunnels] against OUR HTTP/2 server (`:http`'s `bindHttp2`, extended CONNECT on) over a loopback TCP listener, one fresh
  * server and connection each: the same [TunnelContract] the scripted [Http2Peer] runs, now with a real server on the other end. The
- * server is [Http2ServerOptions.Default] with [settings] and [policy].
+ * server is [HttpServerOptions.Default] with [settings] and [policy].
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
@@ -79,10 +80,8 @@ public class ServedTunnelRigs(
                 .bindHttp2(
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                     ServerTls.Plaintext,
-                    Http2ServerOptions.Default
-                        .withSettings(settings)
-                        .withReadPolicy(policy)
-                        .withWritePolicy(policy),
+                    HttpServerOptions.Default.withHttp2(settings),
+                    made.withWritePolicy(policy),
                 ).fold({ it }, { throw AssertionError("the server did not bind: $it") })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scopes += scope.coroutineContext[Job]!!

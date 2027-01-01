@@ -3434,7 +3434,7 @@ final class com.ditchoom.io.pipe/LookWait { // com.ditchoom.io.pipe/LookWait|nul
 }
 
 final class com.ditchoom.io.pipe/PieceInbox { // com.ditchoom.io.pipe/PieceInbox|null[0]
-    constructor <init>(com.ditchoom.io.pipe/LookWait = ...) // com.ditchoom.io.pipe/PieceInbox.<init>|<init>(com.ditchoom.io.pipe.LookWait){}[0]
+    constructor <init>(com.ditchoom.sansio/Clock, com.ditchoom.io.pipe/LookWait = ...) // com.ditchoom.io.pipe/PieceInbox.<init>|<init>(com.ditchoom.sansio.Clock;com.ditchoom.io.pipe.LookWait){}[0]
 
     final val arrived // com.ditchoom.io.pipe/PieceInbox.arrived|{}arrived[0]
         final fun <get-arrived>(): com.ditchoom.io.pipe/Signal // com.ditchoom.io.pipe/PieceInbox.arrived.<get-arrived>|<get-arrived>(){}[0]
@@ -3485,6 +3485,10 @@ final class com.ditchoom.io.pipe/PieceQueue { // com.ditchoom.io.pipe/PieceQueue
 final class com.ditchoom.io.pipe/PieceSource : com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.pipe/PieceSource|null[0]
     constructor <init>(com.ditchoom.io.pipe/PieceInbox) // com.ditchoom.io.pipe/PieceSource.<init>|<init>(com.ditchoom.io.pipe.PieceInbox){}[0]
 
+    final var gap // com.ditchoom.io.pipe/PieceSource.gap|{}gap[0]
+        final fun <get-gap>(): kotlin.time/Duration // com.ditchoom.io.pipe/PieceSource.gap.<get-gap>|<get-gap>(){}[0]
+        final fun <set-gap>(kotlin.time/Duration) // com.ditchoom.io.pipe/PieceSource.gap.<set-gap>|<set-gap>(kotlin.time.Duration){}[0]
+
     final fun endRead(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/PieceSource.endRead|endRead(){}[0]
     final fun giveBack(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.pipe/PieceSource.giveBack|giveBack(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun handOver(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments? // com.ditchoom.io.pipe/PieceSource.handOver|handOver(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -3510,6 +3514,10 @@ final class com.ditchoom.io.pipe/TunnelPipe { // com.ditchoom.io.pipe/TunnelPipe
         final fun <get-reads>(): com.ditchoom.io/ScopedReads // com.ditchoom.io.pipe/TunnelPipe.reads.<get-reads>|<get-reads>(){}[0]
     final val sends // com.ditchoom.io.pipe/TunnelPipe.sends|{}sends[0]
         final fun <get-sends>(): com.ditchoom.io/ScopedSends // com.ditchoom.io.pipe/TunnelPipe.sends.<get-sends>|<get-sends>(){}[0]
+
+    final var readGap // com.ditchoom.io.pipe/TunnelPipe.readGap|{}readGap[0]
+        final fun <get-readGap>(): kotlin.time/Duration // com.ditchoom.io.pipe/TunnelPipe.readGap.<get-readGap>|<get-readGap>(){}[0]
+        final fun <set-readGap>(kotlin.time/Duration) // com.ditchoom.io.pipe/TunnelPipe.readGap.<set-readGap>|<set-readGap>(kotlin.time.Duration){}[0]
 
     final fun deliver(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.io.pipe/TunnelPipe.deliver|deliver(com.ditchoom.buffer.pool.ByteSegments){}[0]
     final fun endRead(): com.ditchoom.io.pipe/PieceInbox.Peer // com.ditchoom.io.pipe/TunnelPipe.endRead|endRead(){}[0]

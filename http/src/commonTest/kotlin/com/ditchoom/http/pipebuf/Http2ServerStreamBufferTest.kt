@@ -11,8 +11,10 @@ import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.http.h2.server.Http2ClientPeer
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withDispatcher
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.LinkInfo
@@ -37,7 +39,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class Http2ServerStreamBufferTest {
     private val ok = ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)
-    private val onePlace = Http2ServerOptions.Default.withSettings(H2ServerSettings.Default.withMaxConcurrentStreams(1))
+    private val onePlace = HttpServerOptions.Default.withHttp2(H2ServerSettings.Default.withMaxConcurrentStreams(1))
 
     private enum class How { Return, Throw, Cancel, Hold }
 

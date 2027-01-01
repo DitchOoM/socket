@@ -240,6 +240,14 @@ public sealed class Http3Violation(
             override fun describe(): String = "field section larger than $limitBytes bytes"
         }
 
+        /** A field section held more than [limit] field lines, its pseudo-header fields not counted. */
+        @Value
+        public class TooManyFields(
+            public val limit: Int,
+        ) : Fields(H3Code.MessageError, "RFC 9114 section 4.2.2", "Http3/Fields/TooManyFields") {
+            override fun describe(): String = "field section of more than $limit field lines"
+        }
+
         /** A field section of [sizeBytes] we would send, more than the [limitBytes] the peer advertised in SETTINGS_MAX_FIELD_SECTION_SIZE (§4.2.2). Nothing was sent: the caller that tried gets this, and no code goes on the wire. */
         @Value
         public class FieldSectionExceedsPeerLimit(

@@ -3,6 +3,7 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InternalHttpApi
@@ -15,6 +16,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.WaitOutOfRange
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Unread
 import kotlin.time.Duration
@@ -172,13 +174,29 @@ public sealed interface GoodbyeGap {
 }
 
 /**
- * The settings of one HTTP/2 server connection: [protocol] is what it advertises (RFC 9113 §6.5.2) and the bounds it keeps, as
- * the client's; the rest is the server's own. Built from [Default] with one `with…` per field, each returning a new value.
+ * What a server has for HTTP/2 alone: what it advertises (RFC 9113 §6.5.2) and the bounds it keeps. What every version has is
+ * [com.ditchoom.http.server.HttpServerOptions]: the size of a stream's window is its [ServerLimits.unreadBody], and the size of a head its
+ * [ServerLimits.head]. Built from [Default] with one `with…` per field, each returning a new value.
  */
 @ExperimentalHttpApi
 public class H2ServerSettings private constructor(
-    /** SETTINGS_MAX_CONCURRENT_STREAMS and the rest of the advertised settings; its `maxConcurrentStreams` is the size of the stream table. */
-    public val protocol: H2Settings,
+    /** SETTINGS_MAX_CONCURRENT_STREAMS, which is also the size of the stream table: the requests of one connection at once. */
+    public val maxConcurrentStreams: Int,
+    /**
+     * The bytes of the bodies of one connection that its handlers have not read, all streams together: past it the client waits. Never less than one stream
+     * may have: a [ServerLimits.unreadBody] above it is the connection's window too.
+     */
+    public val connectionWindow: ByteCount,
+    /** SETTINGS_MAX_FRAME_SIZE: the largest frame payload this side reads. */
+    public val maxFrameSize: ByteCount,
+    /** SETTINGS_HEADER_TABLE_SIZE: the HPACK dynamic table this side keeps for the client's field sections. */
+    public val headerTableSize: ByteCount,
+    /** How long the client's SETTINGS, and its ACK of ours, may take before the connection fails (§6.5.3). */
+    public val settingsWait: Duration,
+    /** How long a probe's PING may wait for its ACK. */
+    public val pingWait: Duration,
+    /** How long after this side's GOAWAY with an error the link may stay before it is aborted. */
+    public val closeWait: Duration,
     public val extendedConnect: ExtendedConnectUse,
     public val goodbyeGap: GoodbyeGap,
     /** What the connection bounds against peers that cost it more than they pay: floods, resets, CONTINUATION, dribbled windows. */
@@ -189,24 +207,106 @@ public class H2ServerSettings private constructor(
      * returned, are outside the window: they take what is left of the transport's room, and then the connection reads on once one returns.
      */
     @InternalHttpApi
-    public val unread: Unread get() = Unread.AtMost(protocol.connectionWindow, protocol.maxConcurrentStreams)
+    public fun unread(limits: ServerLimits): Unread = Unread.AtMost(windowFor(limits), maxConcurrentStreams)
 
-    public fun withProtocol(protocol: H2Settings): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, goodbyeGap, abuse)
+    private fun windowFor(limits: ServerLimits): ByteCount = maxOf(connectionWindow, limits.unreadBody)
 
-    public fun withExtendedConnect(use: ExtendedConnectUse): H2ServerSettings = H2ServerSettings(protocol, use, goodbyeGap, abuse)
+    /** These settings and [limits] as a link takes them. */
+    internal fun protocol(limits: ServerLimits): H2Settings =
+        H2Settings.Default
+            .withMaxConcurrentStreams(maxConcurrentStreams)
+            .withStreamWindow(limits.unreadBody)
+            .withConnectionWindow(windowFor(limits))
+            .withMaxFrameSize(maxFrameSize)
+            .withHeaderTableSize(headerTableSize)
+            .withHeadLimits(limits.head)
+            .withSettingsWait(settingsWait)
+            .withPingWait(pingWait)
+            .withCloseWait(closeWait)
 
-    public fun withGoodbyeGap(gap: GoodbyeGap): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, gap, abuse)
-
-    public fun withAbuse(limits: H2AbuseLimits): H2ServerSettings = H2ServerSettings(protocol, extendedConnect, goodbyeGap, limits)
+    // A value is refused here as [H2Settings] refuses it: one place knows what the protocol allows.
 
     /** @throws LimitOutOfRange when [streams] is less than one. */
-    public fun withMaxConcurrentStreams(streams: Int): H2ServerSettings = withProtocol(protocol.withMaxConcurrentStreams(streams))
+    public fun withMaxConcurrentStreams(streams: Int): H2ServerSettings =
+        copy(maxConcurrentStreams = H2Settings.Default.withMaxConcurrentStreams(streams).maxConcurrentStreams)
 
-    override fun toString(): String = "H2ServerSettings($protocol, extendedConnect=$extendedConnect, goodbyeGap=$goodbyeGap, $abuse)"
+    /** @throws LimitOutOfRange when [bytes] is less than 65535, the window every connection starts with. */
+    public fun withConnectionWindow(bytes: ByteCount): H2ServerSettings =
+        copy(connectionWindow = H2Settings.Default.withConnectionWindow(bytes).connectionWindow)
+
+    /** @throws LimitOutOfRange when [bytes] is outside 2^14..2^24−1 (§6.5.2). */
+    public fun withMaxFrameSize(bytes: ByteCount): H2ServerSettings =
+        copy(maxFrameSize = H2Settings.Default.withMaxFrameSize(bytes).maxFrameSize)
+
+    /** @throws LimitOutOfRange when [bytes] is negative. */
+    public fun withHeaderTableSize(bytes: ByteCount): H2ServerSettings =
+        copy(headerTableSize = H2Settings.Default.withHeaderTableSize(bytes).headerTableSize)
+
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
+    public fun withSettingsWait(wait: Duration): H2ServerSettings =
+        copy(settingsWait = H2Settings.Default.withSettingsWait(wait).settingsWait)
+
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
+    public fun withPingWait(wait: Duration): H2ServerSettings = copy(pingWait = H2Settings.Default.withPingWait(wait).pingWait)
+
+    /** @throws WaitOutOfRange when [wait] is not above zero. */
+    public fun withCloseWait(wait: Duration): H2ServerSettings = copy(closeWait = H2Settings.Default.withCloseWait(wait).closeWait)
+
+    public fun withExtendedConnect(use: ExtendedConnectUse): H2ServerSettings = copy(extendedConnect = use)
+
+    public fun withGoodbyeGap(gap: GoodbyeGap): H2ServerSettings = copy(goodbyeGap = gap)
+
+    public fun withAbuse(limits: H2AbuseLimits): H2ServerSettings = copy(abuse = limits)
+
+    private fun copy(
+        maxConcurrentStreams: Int = this.maxConcurrentStreams,
+        connectionWindow: ByteCount = this.connectionWindow,
+        maxFrameSize: ByteCount = this.maxFrameSize,
+        headerTableSize: ByteCount = this.headerTableSize,
+        settingsWait: Duration = this.settingsWait,
+        pingWait: Duration = this.pingWait,
+        closeWait: Duration = this.closeWait,
+        extendedConnect: ExtendedConnectUse = this.extendedConnect,
+        goodbyeGap: GoodbyeGap = this.goodbyeGap,
+        abuse: H2AbuseLimits = this.abuse,
+    ): H2ServerSettings =
+        H2ServerSettings(
+            maxConcurrentStreams,
+            connectionWindow,
+            maxFrameSize,
+            headerTableSize,
+            settingsWait,
+            pingWait,
+            closeWait,
+            extendedConnect,
+            goodbyeGap,
+            abuse,
+        )
+
+    override fun toString(): String =
+        "H2ServerSettings(streams=$maxConcurrentStreams, connectionWindow=$connectionWindow, maxFrameSize=$maxFrameSize, " +
+            "headerTableSize=$headerTableSize, settingsWait=$settingsWait, pingWait=$pingWait, closeWait=$closeWait, " +
+            "extendedConnect=$extendedConnect, goodbyeGap=$goodbyeGap, $abuse)"
 
     public companion object {
-        /** [H2Settings.Default]; no extended CONNECT; the second GOAWAY one round trip after the first; [H2AbuseLimits.Default]. */
+        /**
+         * 100 streams, 16 MiB per connection, and the rest as [H2Settings.Default] has it; no extended CONNECT; the second GOAWAY one round trip after the
+         * first; [H2AbuseLimits.Default].
+         */
         public val Default: H2ServerSettings =
-            H2ServerSettings(H2Settings.Default, ExtendedConnectUse.Off, GoodbyeGap.OneRoundTrip, H2AbuseLimits.Default)
+            with(H2Settings.Default) {
+                H2ServerSettings(
+                    maxConcurrentStreams,
+                    connectionWindow,
+                    maxFrameSize,
+                    headerTableSize,
+                    settingsWait,
+                    pingWait,
+                    closeWait,
+                    ExtendedConnectUse.Off,
+                    GoodbyeGap.OneRoundTrip,
+                    H2AbuseLimits.Default,
+                )
+            }
     }
 }

@@ -72,7 +72,7 @@ class TunnelPipe(
         ) : WriteEnd
     }
 
-    private val inbox = PieceInbox()
+    private val inbox = PieceInbox(clock)
 
     /** The one write in flight: the handle of the lent segments, or 0. */
     private val slot = AtomicLong(0L)
@@ -193,6 +193,9 @@ class TunnelPipe(
     private val source = PieceSource(inbox)
     private val chunked = ChunkedReads(source, memory = memory, clock = clock)
     val reads: ScopedReads get() = chunked
+
+    /** [PieceSource.gap] of [reads]: none unless it is set. */
+    var readGap: Duration by source::gap
 
     /** [PieceInbox.Peer.Over] once a read of [reads] returned the peer's end, which only happens after every piece before it was taken. */
     fun endRead(): PieceInbox.Peer = source.endRead()

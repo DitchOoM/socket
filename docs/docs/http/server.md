@@ -11,15 +11,17 @@ title: Server
 ```kotlin given="identity: TlsIdentity"
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Status
-import com.ditchoom.http.h1.H1ServerSettings
-import com.ditchoom.http.serving.HttpServerOptions
+import com.ditchoom.buffer.KiB
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.serving.bindHttp
 import com.ditchoom.sansio.Fields
 
 val options =
     HttpServerOptions.Default
-        .withIdleWait(Deadline.Within(60.seconds)) // both versions
-        .withHttp1(H1ServerSettings.Default.withHeadWait(Deadline.Within(5.seconds)))
+        .withWaits(ServerWaits.Default.withHead(5.seconds).withIdle(60.seconds))
+        .withLimits(ServerLimits.Default.withUnreadBody(256.KiB))
 
 bindHttp(BindTo.Ephemeral, TlsServerConfig.of(identity), options) {
     println("listening on $port")
@@ -48,9 +50,64 @@ bindHttp(BindTo.Ephemeral, TlsServerConfig.of(identity), options) {
 | begins with anything else | | HTTP/1.1 |
 
 In clear text the first byte that is not the preface's decides, so a client of HTTP/1.1 never waits. A client that says nothing is closed after
-HTTP/1.1's `idleWait`, and one that stops inside the preface after its `headWait`. There is no upgrade from HTTP/1.1 (`h2c`): RFC 9113 dropped it.
+`ServerWaits.idle`, and one that stops inside the preface after `ServerWaits.head`. There is no upgrade from HTTP/1.1 (`h2c`): RFC 9113 dropped it.
 
 A handler that needs what only a stream of HTTP/2 has asks for it: `this is Http2ServerExchange`.
+
+## Options
+
+`HttpServerOptions` is one type for every version, and `bindHttp`, `bindHttp2` and `bindHttp3` take it. It has the waits and the limits.
+
+| `ServerWaits` | The server waits for | Default |
+|---|---|---|
+| `head` | the whole head of a request, from its first byte | 30 s |
+| `content` | the next byte of a request's content | 60 s |
+| `write` | the client to take anything of what is sent | 60 s |
+| `idle` | the next request on a connection that carries none | 2 min |
+
+`Deadline.UntilClosed` is no limit. A WebTransport session, a tunnel and any request that is not answered keep their connection from being idle, however quiet they are. The wait for content stands
+still while the server itself reads nothing, so a slow handler is never charged to its client.
+
+| `ServerLimits` | Bounds | Default |
+|---|---|---|
+| `head` | the bytes and the fields of a head, and of trailers | 64 KiB, 256 fields |
+| `unreadBody` | what a client may have sent of a body that the handler has not read | 1 MiB |
+
+Past `unreadBody` the client waits, and goes on as the handler reads: a body of any size is served. Each version slows its client in its way.
+
+- **HTTP/1.1** stops reading the connection. It holds whole read buffers, so a connection keeps a little more: about 1.5 MiB for 1 MiB, and about 320 KiB for the smallest bound.
+  While it does not read it cannot see that the client left either: a handler that waits hears of it when it reads on or writes.
+- **HTTP/2** gives every stream a window of this size. All streams together have `H2ServerSettings.connectionWindow`, 16 MiB, or `unreadBody` when that is larger.
+- **HTTP/3** begins every stream with a window of this size, and QUIC widens it while the handler keeps up. Flow control of your own in the `QuicServerOptions` comes first.
+
+What one version has alone is put on top, and only a bind that has a use for it takes the result:
+
+```kotlin given="identity: TlsIdentity"
+import com.ditchoom.buffer.KiB
+import com.ditchoom.http.Status
+import com.ditchoom.http.h1.H1ServerSettings
+import com.ditchoom.http.h2.H2ServerSettings
+import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.h3.server.H3ServerSettings
+import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.server.withHttp3
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.bindHttp
+import com.ditchoom.http.serving.withHttp1
+import com.ditchoom.http.serving.withHttp2
+
+val shared = HttpServerOptions.Default.withWaits(ServerWaits.Default.withIdle(30.seconds))
+val both = shared.withHttp2(H2ServerSettings.Default.withMaxConcurrentStreams(250))
+
+bindHttp(BindTo.Ephemeral, TlsServerConfig.of(identity), both.withHttp1(H1ServerSettings.Default.withMaxInFlight(4))) { serve { respond(Status.NoContent) } }
+bindHttp2(BindTo.Ephemeral, TlsServerConfig.of(identity), both) { serve { respond(Status.NoContent) } }
+bindHttp3(Quiche, BindTo.Ephemeral, QuicTlsConfig.of(identity), shared.withHttp3(H3ServerSettings.Default.withQpackCapacity(4.KiB))) {
+    serve { respond(Status.NoContent) }
+}
+```
+
+How long one write of a handler may take is `TransportConfig.withWritePolicy`, as on every connection.
 
 ## Ending
 

@@ -23,6 +23,9 @@ import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.nameIs
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.tell
 import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.End
@@ -70,16 +73,23 @@ import com.ditchoom.sansio.asEnd
 @ExperimentalHttpApi
 public class H1Server(
     settings: H1ServerSettings,
+    /**
+     * How long it waits for the client, and how large a head may be. A machine sees no byte leave and holds no body, so [ServerWaits.write] and
+     * [ServerLimits.unreadBody] are for whoever runs it: the servers of `:http` keep them. A
+     * wait that passes is an `End.Lost` whose [H1Loss] names what was late; [ServerWaits.idle] ends the connection in order, and is also how long
+     * the client's end is awaited after ours.
+     */
+    options: HttpServerOptions,
     /** Where a response head or trailer section larger than the room a link's output lends is built, and linked whole. */
     private val memory: BufferFactory,
     private val requests: Requests,
 ) : Machine {
     private val ring = settings.maxInFlight
-    private val headNanos = nanosOf(settings.headWait.toDuration())
-    private val idleNanos = nanosOf(settings.idleWait.toDuration())
-    private val contentNanos = nanosOf(settings.contentWait.toDuration())
-    private val parser = RequestParser(settings.headLimits)
-    private val chunks = ChunkedDecoder(settings.headLimits)
+    private val headNanos = nanosOf(options.waits.head.toDuration())
+    private val idleNanos = nanosOf(options.waits.idle.toDuration())
+    private val contentNanos = nanosOf(options.waits.content.toDuration())
+    private val parser = RequestParser(options.limits.head)
+    private val chunks = ChunkedDecoder(options.limits.head)
 
     // A call layer that runs an app's handlers tells more, and is told more ([H1Handlers]).
     private val watch: HttpWatch = if (requests is H1Handlers) requests.watch else HttpWatch.Off
@@ -552,7 +562,7 @@ public class H1Server(
         return wake()
     }
 
-    /** After our end the client's is awaited [H1ServerSettings.idleWait] at most; past it the link is reset. */
+    /** After our end the client's is awaited [ServerWaits.idle] at most; past it the link is reset. */
     private fun lingering(now: Nanos): Next =
         when {
             pausedAt != NEVER -> Next.Idle

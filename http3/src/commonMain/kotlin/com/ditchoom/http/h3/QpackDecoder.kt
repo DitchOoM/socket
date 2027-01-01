@@ -29,6 +29,8 @@ internal class QpackDecoder(
     private val maxFieldSectionSize: Long = DEFAULT_MAX_FIELD_SECTION_SIZE,
     // The SETTINGS_QPACK_BLOCKED_STREAMS we advertised: the most streams that may wait on the encoder stream at once.
     private val maxBlockedStreams: Long = DEFAULT_MAX_BLOCKED_STREAMS,
+    // The most field lines a section may hold, its pseudo-header fields not counted.
+    private val maxFields: Int = Int.MAX_VALUE,
 ) {
     private val table = QpackDynamicTable(maxCapacity)
     private val blocked = QpackBlockedStreams()
@@ -113,6 +115,14 @@ internal class QpackDecoder(
         blocked.leave()
     }
 
+    private fun tooManyFields(
+        into: SectionBuilder,
+        requiredInsertCount: InsertCount,
+    ): QpackSectionRead.Read {
+        into.abandon()
+        return QpackSectionRead.TooLarge(Http3Violation.Fields.TooManyFields(maxFields), requiredInsertCount)
+    }
+
     private fun readLines(
         section: ReadBuffer,
         requiredInsertCount: InsertCount,
@@ -122,7 +132,10 @@ internal class QpackDecoder(
     ): QpackSectionRead.Read {
         val into = SectionBuilder(memory, section.remaining(), maxFieldSectionSize)
         return try {
-            while (section.hasRemaining()) readLine(section, base, requiredInsertCount.value, scratchPool, into)
+            while (section.hasRemaining()) {
+                readLine(section, base, requiredInsertCount.value, scratchPool, into)
+                if (into.count > maxFields) return tooManyFields(into, requiredInsertCount)
+            }
             QpackSectionRead.Fields(into.finish(), requiredInsertCount)
         } catch (e: FieldSectionOverrun) {
             into.abandon()

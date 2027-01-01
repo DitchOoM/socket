@@ -15,6 +15,11 @@ import com.ditchoom.http.client.CountedMemory
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.client.END_STREAM
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.withDispatcher
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -43,6 +48,7 @@ import kotlin.test.assertEquals
 internal class UnreadUploads(
     private val test: TestScope,
     private val settings: H2ServerSettings,
+    private val limits: ServerLimits,
     private val readBuffer: Long,
     config: TransportConfig = TransportConfig.Default,
     /** Octets a handler of an upload that is not read answers with, before it reads any of it. */
@@ -106,10 +112,11 @@ internal class UnreadUploads(
 
     suspend fun connected(use: suspend UnreadUploads.(TcpConnection) -> Unit) {
         val options =
-            Http2ServerOptions.Default
-                .withSettings(settings)
+            HttpServerOptions.Default
+                .withWaits(ServerWaits.Default.withIdle(Deadline.UntilClosed))
+                .withLimits(limits)
+                .withHttp2(settings)
                 .withDispatcher(pump)
-                .withIdleWait(Deadline.UntilClosed)
         net.host("server.test") {
             launch {
                 net

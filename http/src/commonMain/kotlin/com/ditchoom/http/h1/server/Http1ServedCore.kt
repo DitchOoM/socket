@@ -18,6 +18,8 @@ import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.http.serving.SendStall
 import com.ditchoom.http.serving.ServingCore
 import com.ditchoom.http.serving.ServingLane
+import com.ditchoom.http.serving.ServingOptions
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
@@ -31,6 +33,7 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Unread
 import com.ditchoom.sansio.Want
 import com.ditchoom.transport.HandlerRunner
 import com.ditchoom.transport.LinkNames
@@ -45,15 +48,26 @@ import com.ditchoom.transport.OnThrow
 internal class Http1ServedCore(
     transport: Transport,
     options: Http1ServedOptions,
+    writePolicy: Deadline,
     private val handler: suspend ServerExchange.() -> Responded,
     onThrow: OnThrow,
     runner: HandlerRunner,
-) : ServingCore<H1Server>(transport, options.serving, onThrow, runner, LinkNames.next("h1s")),
+) : ServingCore<H1Server>(
+        transport,
+        ServingOptions(options.shared.waits, writePolicy, options.dispatcher),
+        onThrow,
+        runner,
+        LinkNames.next("h1s"),
+    ),
     H1Handlers,
     MachineFactory {
-    private val server = H1Server(options.settings, memory, this)
+    private val server = H1Server(options.settings, options.shared, memory, this)
 
     override val session: Session = sessionOf(this, Limits.Default)
+
+    /** Of one flow: bodies come one after the other, and none of them stops for another. */
+    @com.ditchoom.sansio.InternalSansIoApi
+    override val unread: Unread = Unread.AtMost(options.shared.limits.unreadBody, 1)
 
     override fun outputWaits(): Boolean = sends.isWaiting()
 

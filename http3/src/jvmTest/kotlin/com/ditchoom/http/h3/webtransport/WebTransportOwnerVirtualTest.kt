@@ -19,7 +19,7 @@ import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.goAwayOf
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
@@ -117,7 +117,7 @@ class WebTransportOwnerVirtualTest {
             launch {
                 server.serveHttp3(
                     config,
-                    options = Http3ServerOptions.Default.withWebTransport(twoSessions),
+                    http3 = H3ServerSettings.Default.withWebTransport(twoSessions),
                     onWebTransport = { offer ->
                         offer.accept {
                             s.serverSession.complete(this)

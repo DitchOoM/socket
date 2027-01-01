@@ -12,6 +12,7 @@ import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -121,7 +122,7 @@ class ServerAllocationTest {
     private val h: MachineHarness
 
     init {
-        server = H1Server(H1ServerSettings.Default, testMemory, requests)
+        server = H1Server(H1ServerSettings.Default, HttpServerOptions.Default, testMemory, requests)
         h = MachineHarness(server)
     }
 

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.pipe
 
@@ -9,6 +9,8 @@ import com.ditchoom.buffer.pool.RunRelease
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.testkit.VirtualClock
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
@@ -21,7 +23,7 @@ import kotlin.test.Test
  * the order, each piece is closed once, by the one who finds it.
  */
 internal class LeaveDuringDeliveryModel {
-    private val inbox = PieceInbox()
+    private val inbox = PieceInbox(VirtualClock())
     private val closed = AtomicInteger(0)
     private val delivered = AtomicInteger(0)
     private val left = AtomicInteger(0)
@@ -50,7 +52,7 @@ internal class LeaveDuringDeliveryModel {
 
 /** All that happens to an inbox at once: a piece is closed by its reader or by the one who finds it, once, and none is left in the queue. */
 internal class InboxAtItsEndModel {
-    private val inbox = PieceInbox()
+    private val inbox = PieceInbox(VirtualClock())
     private val closed = AtomicInteger(0)
     private val delivered = AtomicInteger(0)
     private val left = AtomicInteger(0)

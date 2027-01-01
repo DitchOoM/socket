@@ -41,8 +41,7 @@ public sealed interface StreamedAnswer {
 public class ServedStream internal constructor(
     private val lane: ServerLane,
 ) {
-    public val readPolicy: Deadline get() = lane.core.waits.readPolicy
-    public val writePolicy: Deadline get() = lane.core.waits.writePolicy
+    public val writePolicy: Deadline get() = lane.core.told.writePolicy
     public val scopedReads: ScopedReads get() = lane.reads
     public val scopedSends: ScopedSends get() = lane.sends
 

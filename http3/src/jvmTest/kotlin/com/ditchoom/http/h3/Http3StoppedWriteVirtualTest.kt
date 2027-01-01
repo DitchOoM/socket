@@ -59,7 +59,7 @@ class Http3StoppedWriteVirtualTest {
             val stopped = CompletableDeferred<Pair<Int, Int>>()
             val serving =
                 launch {
-                    server.serveHttp3(InThePairsSteps) {
+                    server.serveHttp3(pair.serving()) {
                         respond(h3Head(Status(200), Fields.Empty)) {
                             BufferFactory.deterministic().allocate(LONG).use { bytes ->
                                 bytes.fill('a'.code.toByte())

@@ -124,7 +124,7 @@ type whose successor really exists; a leaf named by a `report` row; or a name in
 files of DIR, and the fenced `kotlin` blocks of its Markdown and KDoc (a fence with `skip=` is not touched), one named rewrite at a
 time. Only A1 (`Outcome<X>` becomes `Outcome<X, Failure>`, with the import) is on by itself; it changes no meaning. The others
 (A2 to A5 TLS second and said, A6 and A7 trust names, A8 `Http2Security`, A10 `accept(Deadline.UntilClosed)`, A11
-`close(within = x)`, A12 `withReplay`, A13 `QuicListener<QuicConnection>`, B5 the stream in place of its `Arrival`, B6 and B7
+`close(within = x)`, A12 `withReplay`, A13 `QuicListener<QuicConnection>`, A14 one `HttpServerOptions` for every HTTP version, B5 the stream in place of its `Arrival`, B6 and B7
 `Outcome<S, StreamNotOpened>` in place of `StreamOpen<S>`, B12 a suspending `QuicSessionCache`) belong to later steps of the alpha21 plan and are switched on by name. Each reads a masked view of the
 text, so a string, the prose of a comment and a foreign type are left alone, and a second run changes nothing. The reports (`S1`, `S2`,
 `A9`, `C1` to `C9`) print `file:line: by hand: why` and edit nothing; the exit status is 1 when there are any. A step's change is a commit

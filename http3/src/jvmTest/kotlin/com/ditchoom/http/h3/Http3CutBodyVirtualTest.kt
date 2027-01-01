@@ -92,7 +92,7 @@ class Http3CutBodyVirtualTest {
             var okServed = false
             val serving =
                 launch {
-                    server.serveHttp3(InThePairsSteps) {
+                    server.serveHttp3(pair.serving()) {
                         if (request.head.target.text == "/ok") {
                             val answered = respond(h3Head(Status(200), Fields.Empty), chunk("fine"))
                             okServed = true
@@ -190,7 +190,7 @@ class Http3CutBodyVirtualTest {
             val cutNow = CompletableDeferred<Unit>()
             val serving =
                 launch {
-                    server.serveHttp3(InThePairsSteps) {
+                    server.serveHttp3(pair.serving()) {
                         if (request.head.target.text == "/ok") {
                             return@serveHttp3 respond(h3Head(Status(200), Fields.Empty), chunk("fine"))
                         }

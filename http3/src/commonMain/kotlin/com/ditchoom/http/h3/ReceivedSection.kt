@@ -114,7 +114,10 @@ internal class SectionBuilder(
     private val pseudo = ArrayList<QpackHeaderField>(PSEUDO_FIELDS)
     private var names: Array<String> = NO_NAMES
     private var spans = IntArray(0)
-    private var count = 0
+
+    /** The regular fields so far. */
+    var count = 0
+        private set
 
     // For each pseudo-header field, the regular fields before it: kept only once one follows a regular field (the rare, malformed case).
     private var regularBefore = NO_INTS

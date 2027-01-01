@@ -9,6 +9,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
+import com.ditchoom.http.server.HttpServerOptions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -184,7 +185,11 @@ internal class ServerTest {
         var head: RequestHead? = null
         var kind: RequestKind = RequestKind.Plain
         val server =
-            H2Server(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On), BufferFactory.managed()) { request, _ ->
+            H2Server(
+                H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On),
+                HttpServerOptions.Default,
+                BufferFactory.managed(),
+            ) { request, _ ->
                 head = request.toHead(BufferFactory.managed())
                 kind = request.kind
                 NoRequestEvents
@@ -226,7 +231,7 @@ internal class ServerTest {
         val seen = ArrayList<String>()
         var value = ""
         val server =
-            H2Server(H2ServerSettings.Default, BufferFactory.managed()) { request, _ ->
+            H2Server(H2ServerSettings.Default, HttpServerOptions.Default, BufferFactory.managed()) { request, _ ->
                 val head = request.toHead(BufferFactory.managed())
                 for (i in 0 until head.fields.size) if (head.fields.name(i).text == "cookie") seen.add(latin1(head.fields.value(i)))
                 value = seen.joinToString("|")

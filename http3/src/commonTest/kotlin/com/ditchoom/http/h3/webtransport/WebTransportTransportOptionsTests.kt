@@ -1,8 +1,11 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.server.withUnreadBody
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramQueueLength
 import com.ditchoom.quic.DatagramSupport
@@ -40,6 +43,23 @@ class WebTransportTransportOptionsTests {
         assertEquals(32.MiB, base.withFlowControl(FlowControl.Default.withMaxConnectionWindow(lower)).forHttp3Client().window())
         val own = FlowControl.Default.withInitialMaxData(3.MiB)
         assertEquals(own, base.withFlowControl(own).forHttp3Client().flowControl)
+    }
+
+    /** What a server lets wait of a body is the window its request's stream begins with; what the app chose of QUIC's is kept, and bounds it. */
+    @Test
+    fun aServersUnreadBodyIsTheWindowOfAStreamUnlessTheAppChoseOne() {
+        fun window(size: ByteCount) = (FlowWindow.of(size) as FlowWindow.Made.Ok).window
+        assertEquals(FlowControl.Default, FlowControl.Default.withUnreadBody(1.MiB), "the defaults are one and the same")
+        assertEquals(FlowControl.Default.withInitialMaxStreamDataBidiRemote(64.KiB), FlowControl.Default.withUnreadBody(64.KiB))
+        val large = FlowControl.Default.withUnreadBody(200.MiB)
+        assertEquals(200.MiB, large.initialMaxStreamDataBidiRemote)
+        assertEquals(200.MiB, large.initialMaxData, "and the connection has room for it")
+        assertEquals(window(200.MiB), large.maxStreamWindow)
+        assertEquals(window(200.MiB), large.maxConnectionWindow)
+        val own = FlowControl.Default.withInitialMaxStreamDataBidiRemote(3.MiB)
+        assertEquals(own, own.withUnreadBody(64.KiB))
+        val capped = FlowControl.Default.withMaxStreamWindow(window(512.KiB))
+        assertEquals(capped.withInitialMaxStreamDataBidiRemote(512.KiB), capped.withUnreadBody(1.MiB))
     }
 
     @Test

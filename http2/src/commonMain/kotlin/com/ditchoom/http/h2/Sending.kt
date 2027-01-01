@@ -56,7 +56,7 @@ internal open class SendSide {
     var stalledAt = NOT_STALLED
     var stalledOn = H2Window.Stream
 
-    // Content is waiting for a window of a useful size (the offer was turned away): what the server resets after [H2AbuseLimits.windowStallWait].
+    // Content is waiting for a window of a useful size (the offer was turned away): what the server resets after [ServerWaits.write].
     var starved = Owed.No
 
     // Where the bytes that go into DATA frames are counted for the app (a call that asked for progress); [TransferMeter.Off] otherwise.

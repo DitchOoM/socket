@@ -20,10 +20,11 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.webtransport.ConnectRead
 import com.ditchoom.http.h3.webtransport.ConnectStreamReader
 import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
@@ -178,8 +179,8 @@ class InputWithoutContentTests {
         recordedTest {
             for (again in listOf(GREASE, EMPTY_DATA)) {
                 val peer = Repeating(emptyList(), again, each = 1.seconds)
-                val passed = assertFailsWith<Http3TransportException> { messageOver(peer, readTimeout = 10.seconds).body.read { } }
-                assertIs<Http3TransportFailure.NotNow.ReadDeadlinePassed>(passed.failure)
+                val got = messageOver(peer, readTimeout = 10.seconds).body.read { }
+                assertIs<DeadlinePassed>(got.fold({ error("content") }, { it }) as Failure)
                 assertEquals(10 * again.size, peer.given)
             }
         }
@@ -383,11 +384,11 @@ class InputWithoutContentTests {
 
     private suspend fun CoroutineScope.serve(
         streams: List<QuicIncomingStream>,
-        options: Http3ServerOptions = Http3ServerOptions.Default,
+        options: Http3Told = Http3Told(),
         onRequest: suspend Http3ServerExchange.() -> Responded = { respond(h3Head(Status(200))) },
     ): FakeQuicConnection {
         val connection = FakeQuicConnection(uniSinks(*serverUniIds), streams)
-        Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest, waits = options).serve()
+        Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest, options = options).serve()
         return connection
     }
 
@@ -473,7 +474,7 @@ class InputWithoutContentTests {
     private suspend fun CoroutineScope.endOf(
         id: Long,
         peer: Repeating,
-        options: Http3ServerOptions = Http3ServerOptions.Default,
+        options: Http3Told = Http3Told(),
     ): Long? {
         val connection = FakeQuicConnection(uniSinks(*serverUniIds), listOf(peerStream(id, peer, clock)))
         val serving =
@@ -484,7 +485,7 @@ class InputWithoutContentTests {
                     config,
                     0.bytes,
                     { respond(h3Head(Status(200))) },
-                    waits = options,
+                    options = options,
                 ).serve()
             }
         while (serving.isActive && peer.endedWith == null && !connection.closeErrorCode.isCompleted) kotlinx.coroutines.yield()
@@ -505,7 +506,7 @@ class InputWithoutContentTests {
     fun aRequestsHeadIsWaitedForNoLongerThanTheHeadWait(): TestResult =
         recordedTest {
             val peer = Repeating(emptyList(), GREASE, each = 1.seconds)
-            val impatient = Http3ServerOptions.Default.withHeadWait(Deadline.Within(5.seconds))
+            val impatient = Http3Told(waits = ServerWaits.Default.withHead(5.seconds))
             assertEquals(Http3ErrorCode.REQUEST_CANCELLED, endOf(0, peer, impatient))
             assertEquals(5 * GREASE.size, peer.given)
         }
@@ -515,7 +516,7 @@ class InputWithoutContentTests {
         recordedTest {
             val content = H3Wire.data("x")
             val peer = Repeating(request, content, each = 1.seconds)
-            serve(listOf(peerStream(0, peer, clock)), Http3ServerOptions.Default.withContentWait(Deadline.Within(5.seconds)))
+            serve(listOf(peerStream(0, peer, clock)), Http3Told(waits = ServerWaits.Default.withContent(5.seconds)))
             assertEquals(request.size + 5 * content.size, peer.given)
         }
 

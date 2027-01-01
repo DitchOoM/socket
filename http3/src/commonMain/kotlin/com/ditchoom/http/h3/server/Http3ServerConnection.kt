@@ -23,10 +23,10 @@ import com.ditchoom.http.h3.AfterGivingUp
 import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
-import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
 import com.ditchoom.http.h3.Discarded
 import com.ditchoom.http.h3.FieldSectionsUnanswered
+import com.ditchoom.http.h3.FrameHeads
 import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
 import com.ditchoom.http.h3.H3Origin
@@ -62,6 +62,7 @@ import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ReceiveAbandoned
 import com.ditchoom.http.h3.ReceivedSection
+import com.ditchoom.http.h3.RequestStreamReader
 import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SectionToSend
@@ -101,6 +102,8 @@ import com.ditchoom.http.h3.wireType
 import com.ditchoom.http.server.EarlyAnswer
 import com.ditchoom.http.server.EarlyRequests
 import com.ditchoom.http.tell
+import com.ditchoom.io.Deadline
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicPathUse
 import com.ditchoom.quic.QuicStatsRead
@@ -110,6 +113,7 @@ import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 import com.ditchoom.transport.HandlerRunner
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.handled
@@ -124,6 +128,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 
 /**
  * The **server** side of an HTTP/3 connection (RFC 9114 §3.2) — the production counterpart to the
@@ -156,8 +161,8 @@ public class Http3ServerConnection internal constructor(
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
     // Answers each WebTransport CONNECT when [webTransport] is on.
     private val onWebTransport: suspend (WebTransportOffer) -> Unit = {},
-    // How long a client may keep a request stream silent before its head, and a body silent between blocks: the options' waits.
-    private val waits: Http3ServerOptions = Http3ServerOptions.Default,
+    // How long the server waits for its client, how large a head may be, and what it has for HTTP/3 alone.
+    private val options: Http3Told = Http3Told(),
     // Makes the sockets of UDP tunnels when the options make this server a proxy.
     opener: UdpTargetOpener = UdpTargetOpener.Udp,
     relayOpener: UdpRelayOpener = UdpRelayOpener.Udp,
@@ -180,7 +185,7 @@ public class Http3ServerConnection internal constructor(
     private val serverDecoder: QpackDecoderDriver? =
         if (qpackCapacity > ByteCount.ZERO) {
             QpackDecoderDriver(
-                QpackDecoder(qpackCapacity.inWholeBytes, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS),
+                QpackDecoder(qpackCapacity.inWholeBytes, options.head.maxHeadBytes.inWholeBytes, BLOCKED_STREAMS, options.head.maxFields),
                 decoderAcks,
                 link.watch,
             ) {
@@ -190,6 +195,9 @@ public class Http3ServerConnection internal constructor(
             null
         }
 
+    // A field section past the head's limit is refused for what its frame says, before any of it is taken.
+    private val headStarts = FrameHeads(options.head.maxHeadBytes)
+
     // The client's SETTINGS, once they arrived: a WebTransport CONNECT is judged against them.
     private val clientSettings = CompletableDeferred<Http3Settings>()
 
@@ -197,7 +205,7 @@ public class Http3ServerConnection internal constructor(
 
     // The UDP proxying of this connection, when the options turn it on.
     private val udpProxying: UdpProxying =
-        when (val use = waits.udpProxy) {
+        when (val use = options.http3.udpProxy) {
             UdpProxyUse.Off -> UdpProxying.Off
             is UdpProxyUse.On ->
                 UdpProxying.On(
@@ -248,6 +256,10 @@ public class Http3ServerConnection internal constructor(
 
     private val requests = RequestIds()
     private val goodbyeStarted = AtomicInt(0)
+
+    /** The client's bidirectional streams being served, requests, sessions and tunnels alike, and since when there was none. */
+    private val served = AtomicInt(0)
+    private val quietSince = AtomicLong(config.clock.now().raw)
     private val goodbyeSettled = CompletableDeferred<Unit>()
 
     /** The server's control stream: open, or never opened because the role ended first. */
@@ -343,6 +355,23 @@ public class Http3ServerConnection internal constructor(
         controlOut.complete(ControlOut.NeverOpened)
     }
 
+    /**
+     * Ends the connection in order once it carried no request for [com.ditchoom.http.server.ServerWaits.idle]: the goodbye, then what the client sent
+     * before it heard that, then the close. QUIC's own idle timeout is no such wait: a client that only sends PINGs keeps a connection for good.
+     */
+    internal suspend fun endWhenIdle() {
+        val wait = options.waits.idle
+        if (wait !is Deadline.Within) return
+        val clock = config.clock
+        var due = Nanos(quietSince.load()).after(wait.duration)
+        while (true) {
+            clock.sleepUntil(due)
+            val now = clock.now()
+            due = if (served.load() != 0) now.after(wait.duration) else Nanos(quietSince.load()).after(wait.duration)
+            if (now.raw >= due.raw) return link.connection.close(QuicAppErrorCode(Http3ErrorCode.NO_ERROR), "idle").let { }
+        }
+    }
+
     /** Says the goodbye alone, as a server's `stopAccepting` does: the requests in flight go on. */
     internal suspend fun stopAccepting() = layer.sayGoodbye()
 
@@ -364,9 +393,16 @@ public class Http3ServerConnection internal constructor(
                     // Past the last GOAWAY: refused before any processing, so the client may send it again elsewhere (RFC 9114 §5.2).
                     return stream.resetQuietly(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.RejectedAfterGoAway)
                 }
-                when (val wt = webTransport) {
-                    WebTransportRouting.Off -> handleRequest(stream, stream.begins(waits.headDuration))
-                    is WebTransportRouting.On -> handleBidiStream(stream, wt.router)
+                served.addAndFetch(1).let { }
+                try {
+                    when (val wt = webTransport) {
+                        WebTransportRouting.Off -> handleRequest(stream, stream.begins(options.headDuration))
+                        is WebTransportRouting.On -> handleBidiStream(stream, wt.router)
+                    }
+                } finally {
+                    // Before the count: whoever reads 0 there reads this time, or a later one.
+                    quietSince.store(config.clock.now().raw)
+                    served.addAndFetch(-1).let { }
                 }
             }
         } catch (_: Http3StreamException) {
@@ -385,7 +421,7 @@ public class Http3ServerConnection internal constructor(
         // stream for the QPACK readers.
         val frames = Http3StreamReader(stream)
         try {
-            val until = stream.begins(waits.headDuration)
+            val until = stream.begins(options.headDuration)
             val type = readStreamType(stream, frames, until)
             if (type != WebTransportWire.WT_UNI_STREAM_TYPE) webTransport.placed(stream)
             when (type) {
@@ -410,7 +446,7 @@ public class Http3ServerConnection internal constructor(
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
-                        is WebTransportRouting.On -> routed(wt.router.route(stream, frames, waits.headDuration, until))
+                        is WebTransportRouting.On -> routed(wt.router.route(stream, frames, options.headDuration, until))
                     }
                 // Reserved/GREASE streams.
                 else -> drain(stream)
@@ -430,18 +466,18 @@ public class Http3ServerConnection internal constructor(
         router: WebTransportStreamRouter,
     ) {
         val frames = Http3StreamReader(stream)
-        val until = stream.begins(waits.headDuration)
+        val until = stream.begins(options.headDuration)
         try {
             val first =
                 try {
-                    stream.naming({ waits.headDuration }) { frames.peekVarInt(until) }
+                    stream.naming({ options.headDuration }) { frames.peekVarInt(until) }
                 } catch (e: Http3TransportException) {
-                    abandonIfStalled(stream, waits.headDuration, e)
+                    abandonIfStalled(stream, options.headDuration, e)
                     return
                 }
             if (first == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
                 frames.nextVarInt()
-                return routed(router.route(stream, frames, waits.headDuration, until))
+                return routed(router.route(stream, frames, options.headDuration, until))
             }
         } finally {
             frames.release()
@@ -475,9 +511,9 @@ public class Http3ServerConnection internal constructor(
         until: WaitEnd,
     ): Long =
         try {
-            stream.naming({ waits.headDuration }) { frames.nextVarInt(until) }
+            stream.naming({ options.headDuration }) { frames.nextVarInt(until) }
         } catch (e: Http3TransportException) {
-            abandonIfStalled(stream, waits.headDuration, e)
+            abandonIfStalled(stream, options.headDuration, e)
             throw e
         }
 
@@ -783,11 +819,11 @@ public class Http3ServerConnection internal constructor(
         // The request is in flight from its stream's arrival: a graceful end waits for its handler. A CONNECT leaves flight below:
         // a WebTransport session lives as long as its connection, and has its own drain.
         stream.joinFlight(flights)
-        val reader = Http3StreamReader(stream, StreamFrames.Message)
+        val reader = RequestStreamReader(stream, headStarts)
         try {
             val streamId = stream.streamId.toHttp3StreamId()
             val section =
-                stream.naming({ waits.headDuration }) {
+                stream.naming({ options.headDuration }) {
                     decodeSection(readRequestHeaders(reader, until).encodedFieldSection, streamId, reader)
                 }
             val asked = Http3MessageRules.request(section)
@@ -822,7 +858,7 @@ public class Http3ServerConnection internal constructor(
                         authority = plain.authority,
                         headerFields = section.fields,
                         reader = reader,
-                        readTimeout = waits.contentDuration,
+                        readTimeout = options.contentDuration,
                         decodeFields = { decodeSection(it, streamId, reader) },
                         bound = plain.bound,
                         memory = link.bufferFactory,
@@ -880,7 +916,7 @@ public class Http3ServerConnection internal constructor(
             // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +
             // STOP_SENDING carrying H3_REQUEST_CANCELLED, RFC 9114 §4.1.1); one stream's stall is not the
             // connection's. Any other transport failure is the stream's or the connection's own end.
-            abandonIfStalled(stream, waits.headDuration, e)
+            abandonIfStalled(stream, options.headDuration, e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Http3StreamException) {
@@ -919,7 +955,7 @@ public class Http3ServerConnection internal constructor(
                     Waiting(
                         Where.Stream(it, stream.streamId.id),
                         WaitingFor.HandshakeConfirmation,
-                        waits.headDuration,
+                        options.headDuration,
                     )
                 }
                 origin.handle.confirmed().fold(
@@ -1085,7 +1121,7 @@ public class Http3ServerConnection internal constructor(
             mutableListOf(
                 Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, qpackCapacity.inWholeBytes),
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > ByteCount.ZERO) BLOCKED_STREAMS else 0L),
-                Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
+                Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, options.head.maxHeadBytes.inWholeBytes),
             )
         when (val wt = webTransport) {
             WebTransportRouting.Off ->
@@ -1149,11 +1185,11 @@ public class Http3ServerConnection internal constructor(
     }
 
     /** The decoder of a server that keeps no dynamic table: static references and literals, which a section with no insertion count needs. */
-    private val staticOnlyDecoder = QpackDecoder(0, DEFAULT_MAX_FIELD_SECTION_SIZE, 0)
+    private val staticOnlyDecoder = QpackDecoder(0, options.head.maxHeadBytes.inWholeBytes, 0, options.head.maxFields)
 
     /** A decoder of no dynamic table, for a client's encoder stream on a server that keeps none (RFC 9204 §4.3). */
     private fun noTableDecoder() =
-        QpackDecoderDriver(QpackDecoder(0, DEFAULT_MAX_FIELD_SECTION_SIZE, 0), decoderAcks) {
+        QpackDecoderDriver(QpackDecoder(0, options.head.maxHeadBytes.inWholeBytes, 0, options.head.maxFields), decoderAcks) {
             Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
         }
 

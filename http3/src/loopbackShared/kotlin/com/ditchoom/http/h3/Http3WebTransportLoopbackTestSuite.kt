@@ -31,7 +31,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.Http3WebTransportSession
 import com.ditchoom.http.h3.webtransport.SessionState
@@ -679,7 +679,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         events.send("h3-connection")
                                         serveHttp3(
                                             connectionOptions = connectionOptions,
-                                            options = Http3ServerOptions.Default.withWebTransport(on),
+                                            http3 = H3ServerSettings.Default.withWebTransport(on),
                                             onWebTransport = { offer ->
                                                 events.send("wt-connect:${offer.path}")
                                                 offer.accept {

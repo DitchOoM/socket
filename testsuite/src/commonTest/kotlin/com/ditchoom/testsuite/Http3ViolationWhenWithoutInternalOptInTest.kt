@@ -66,6 +66,7 @@ class Http3ViolationWhenWithoutInternalOptInTest {
             is Http3Violation.Fields.ConnectionSpecificField -> 3
             is Http3Violation.Fields.FieldSectionTooLarge -> 4
             is Http3Violation.Fields.FieldSectionExceedsPeerLimit -> 5
+            is Http3Violation.Fields.TooManyFields -> 6
         }
 
     private fun pseudoHeadersRules(v: Http3Violation.PseudoHeaders): Int =

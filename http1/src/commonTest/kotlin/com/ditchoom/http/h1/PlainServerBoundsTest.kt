@@ -6,6 +6,8 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Fields
@@ -104,11 +106,21 @@ class PlainServerBoundsTest {
             LoggedRequests(EventLog()) { server, _, exchange ->
                 server.respond(exchange, responseHead(Status.Ok, "x-large" to large, "Content-Length" to "0"), MessageContent.None)
             }
-        val server = H1Server(H1ServerSettings.Default, testMemory, requests).also { requests.server = it }
+        val server = H1Server(H1ServerSettings.Default, HttpServerOptions.Default, testMemory, requests).also { requests.server = it }
         server.onFlush(rig, Nanos(0))
         val request = wire("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
         server.onBytes(inletOf(request), Mark.None, Nanos(0))
-        assertEquals(Next.wakeAt(Nanos(60 * second)), server.onFlush(rig, Nanos(0)), "idle again, nothing owed")
+        assertEquals(
+            Next.wakeAt(
+                Nanos(
+                    ServerWaits.Default.idle
+                        .toDuration()
+                        .inWholeNanoseconds,
+                ),
+            ),
+            server.onFlush(rig, Nanos(0)),
+            "idle again, nothing owed",
+        )
         assertEquals("HTTP/1.1 200 OK\r\nx-large: $large\r\ncontent-length: 0\r\n\r\n", rig.written())
     }
 
@@ -157,7 +169,7 @@ class PlainServerBoundsTest {
 
     private fun echoRig(): Pair<MachineHarness, Echo> {
         val echo = Echo()
-        val server = H1Server(H1ServerSettings.Default, testMemory, echo).also { echo.server = it }
+        val server = H1Server(H1ServerSettings.Default, HttpServerOptions.Default, testMemory, echo).also { echo.server = it }
         val h = MachineHarness(server, VirtualClock(), 256 * 1024, 256 * 1024)
         h.room(Int.MAX_VALUE)
         return h to echo

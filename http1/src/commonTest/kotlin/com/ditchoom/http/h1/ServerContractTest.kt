@@ -4,18 +4,20 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.testkit.ContractSuite
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.Failures
 
-/** Settings small enough that an oversized head is cheap to build, large enough for every transcript here. */
-private val serverContractSettings: H1ServerSettings =
-    H1ServerSettings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(256.bytes))
+/** Options small enough that an oversized head is cheap to build, large enough for every transcript here. */
+private val serverContractOptions: HttpServerOptions =
+    HttpServerOptions.Default.withLimits(ServerLimits.Default.withHead(HeadLimits.Default.withMaxHeadBytes(256.bytes)))
 
 private fun answeringServer(log: EventLog): Machine {
     val requests = LoggedRequests(log, answerWith("ok"))
-    val server = H1Server(serverContractSettings, testMemory, requests)
+    val server = H1Server(H1ServerSettings.Default, serverContractOptions, testMemory, requests)
     requests.server = server
     return LoggedServer(server, log)
 }
@@ -25,7 +27,7 @@ private val chunkedPost =
     "POST /up HTTP/1.1\r\nHost: example.org\r\nTransfer-Encoding: chunked\r\n\r\n4;x=\"1\"\r\nWiki\r\n5\r\npedia\r\n0\r\nX-Sum: 9\r\n\r\n"
 private val lengthPost = "PUT /items/7 HTTP/1.1\r\nHost: example.org\r\nContent-Length: 11\r\n\r\n{\"id\":\"7\"}\n"
 
-/** A request head past [serverContractSettings]' 256 bytes, with no empty line. */
+/** A request head past [serverContractOptions]' 256 bytes, with no empty line. */
 private val oversizedRequestHead: ReadBuffer = wire("GET / HTTP/1.1\r\nHost: h\r\nX-Long: " + "a".repeat(300) + "\r\n")
 
 /**

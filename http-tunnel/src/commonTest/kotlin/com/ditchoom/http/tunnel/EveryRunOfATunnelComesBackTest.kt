@@ -18,9 +18,10 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h2.ExtendedConnectUse
 import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.servedBy
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.Reader
@@ -53,7 +54,7 @@ class EveryRunOfATunnelComesBackTest {
         bindHttp2(
             loopback,
             ServerTls.Plaintext,
-            Http2ServerOptions.Default.withSettings(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On)),
+            HttpServerOptions.Default.withHttp2(H2ServerSettings.Default.withExtendedConnect(ExtendedConnectUse.On)),
         ).servedBy(onRequest).fold({
             it.port
         }, { error("$it") })

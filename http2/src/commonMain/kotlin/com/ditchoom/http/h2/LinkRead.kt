@@ -132,7 +132,7 @@ private fun H2Link.readOffer(
     return Want.More
 }
 
-// A part of a frame is here, and the machine asks for all [octets] of it. A server waits [H2AbuseLimits.headWait] for the rest, however slowly
+// A part of a frame is here, and the machine asks for all [octets] of it. A server waits [ServerWaits.head] for the rest, however slowly
 // it comes; a client's calls have their own waits, and a pause of the network inside a frame is no reason to give all of them up.
 private fun H2Link.restOfFrame(octets: Int): Want {
     if (role == H2Role.Server) beginWholeWait()

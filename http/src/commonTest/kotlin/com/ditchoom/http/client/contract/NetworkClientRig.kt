@@ -24,8 +24,11 @@ import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.httpClientOn
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.Http2ServerOptions
+import com.ditchoom.http.serving.onTcp
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.http.testkit.client.CallRun
 import com.ditchoom.http.testkit.client.CallScript
 import com.ditchoom.http.testkit.client.EarlyAnswerRun
@@ -88,7 +91,7 @@ internal sealed interface ScriptNet {
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         override val server: Http2ServerOptions =
             kotlinx.coroutines.test.StandardTestDispatcher(test.testScheduler).let {
-                Http2ServerOptions.Default.withDispatcher(it)
+                HttpServerOptions.Default.withDispatcher(it)
             }
 
         override suspend fun serve(
@@ -106,7 +109,7 @@ internal sealed interface ScriptNet {
     object Loopback : ScriptNet {
         override val config: TransportConfig get() = TransportConfig.Default.leaked()
         override val reach: Reach get() = Reach.Os
-        override val server: Http2ServerOptions get() = Http2ServerOptions.Default
+        override val server: Http2ServerOptions get() = HttpServerOptions.Default.onTcp()
 
         override suspend fun serve(
             scope: CoroutineScope,

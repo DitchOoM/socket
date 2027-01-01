@@ -4,6 +4,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -36,7 +38,7 @@ internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server
         val verdict: String,
         /** Requests the handler sees before the refusal (a refusal inside content follows its own head). */
         val seen: Int = 0,
-        val settings: H1ServerSettings = H1ServerSettings.Default,
+        val options: HttpServerOptions = HttpServerOptions.Default,
         /** How the handler answers: at once with 200, or (for a refusal inside content) not before the content. */
         val answer: (H1Server, ReceivedRequest, H1Exchange) -> Unit = answerWith("ok"),
     )
@@ -45,7 +47,10 @@ internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server
 
     private val head = "POST / HTTP/1.1\r\nHost: h\r\n"
     private val get = "GET / HTTP/1.1\r\nHost: h\r\n\r\n"
-    private val small = H1ServerSettings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(64.bytes).withMaxFields(4))
+    private val small =
+        HttpServerOptions.Default.withLimits(
+            ServerLimits.Default.withHead(HeadLimits.Default.withMaxHeadBytes(64.bytes).withMaxFields(4)),
+        )
     private val bad = "400 Bad Request"
 
     private val rows =
@@ -170,21 +175,21 @@ internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server
                 "GET / HTTP/1.1\r\nHost: h\r\nX: " + "a".repeat(80) + "\r\n\r\n",
                 "431 Request Header Fields Too Large",
                 "Overrun(which=${HttpLimit.HeadBytes}",
-                settings = small,
+                options = small,
             ),
             Row(
                 "too many fields",
                 "GET / HTTP/1.1\r\nHost: h\r\nA: 1\r\nB: 2\r\nC: 3\r\nD: 4\r\n\r\n",
                 "431 Request Header Fields Too Large",
                 "Overrun(which=${HttpLimit.FieldCount}",
-                settings = small,
+                options = small,
             ),
             Row(
                 "request line too long",
                 "GET /" + "a".repeat(80) + " HTTP/1.1\r\nHost: h\r\n\r\n",
                 "414 URI Too Long",
                 "Overrun(which=${HttpLimit.RequestLineBytes}",
-                settings = small,
+                options = small,
             ),
             // ── a good request, then smuggled bytes: the good one is answered first, in order ───────────────────────
             Row(
@@ -214,7 +219,7 @@ internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server
     ): ServerRefusal {
         val row = byId.getValue(case.id)
         val text = textOf(steps)
-        val out = runServerCase(text, cutsOf(steps), row.settings, row.answer)
+        val out = runServerCase(text, cutsOf(steps), answer = row.answer, options = row.options)
         val written = out.substringAfter("written: ").substringBefore("\nlog: ")
         val refusal = "HTTP/1.1 ${row.status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|"
         val status =

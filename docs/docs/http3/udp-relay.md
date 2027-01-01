@@ -37,19 +37,21 @@ The connection needs QUIC datagrams: `QuicClientOptions.withDatagrams(DatagramSu
 
 ```kotlin given="publicIp: IpAddress.V4, isOurUser: (com.ditchoom.sansio.Fields) -> Boolean"
 import com.ditchoom.http.Status
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
+import com.ditchoom.http.h3.server.withHttp3
 import com.ditchoom.http.h3.tunnel.UdpProxyUse
 import com.ditchoom.http.h3.tunnel.UdpRelayAddress
 import com.ditchoom.http.h3.tunnel.UdpRelayPorts
 import com.ditchoom.http.h3.tunnel.UdpRelayUse
 import com.ditchoom.http.h3.tunnel.UdpTunnelAdmit
+import com.ditchoom.http.server.HttpServerOptions
 
 val relays =
     UdpRelayUse.On(UdpRelayAddress.V4(publicIp), UdpRelayPorts(Port(40_000), Port(49_999))) { ask ->
         if (isOurUser(ask.fields)) UdpTunnelAdmit.Allow else UdpTunnelAdmit.Refuse(Status(407))
     }
 val noTunnels = UdpProxyUse.On { UdpTunnelAdmit.Refuse(Status(403)) }
-val options = Http3ServerOptions.Default.withUdpProxy(noTunnels.withRelay(relays))
+val options = HttpServerOptions.Default.withHttp3(H3ServerSettings.Default.withUdpProxy(noTunnels.withRelay(relays)))
 ```
 
 This server gives addresses and opens no tunnels. A relay has an admission of its own: a server that lets its users open tunnels has not said that they may have an address. The ports have to be

@@ -18,7 +18,6 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
-import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Flood
 import com.ditchoom.http.h2.H2Flooded
@@ -28,6 +27,11 @@ import com.ditchoom.http.h2.H2Violation
 import com.ditchoom.http.h2.Http2
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.Http2ServerOptions
+import com.ditchoom.http.serving.onTcp
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -61,16 +65,13 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * [Http2ServerOptions.writeWait]: a client whose windows are open and that takes no byte of what is written to it is cut, and one that takes
+ * [ServerWaits.write]: a client whose windows are open and that takes no byte of what is written to it is cut, and one that takes
  * the content however slowly is served to the end. In virtual time; the client's side of the connection is a [FakeTcpConnection] that is told
  * when to take what the server sends.
  */
@@ -106,7 +107,7 @@ class Http2ServerWriteWaitTest {
     }
 
     private suspend fun TestScope.stalled(
-        options: Http2ServerOptions = Http2ServerOptions.Default,
+        options: Http2ServerOptions = HttpServerOptions.Default.onTcp(),
         counts: Boolean = false,
     ): Stalled {
         val net = FakeNetwork(this)
@@ -213,7 +214,7 @@ class Http2ServerWriteWaitTest {
     @Test
     fun aClientThatHasNotTakenTheEndOfItsAnswerIsNotIdle() =
         runTest(timeout = 60.seconds) {
-            val stalled = stalled(Http2ServerOptions.Default.withIdleWait(Deadline.Within(5.seconds)))
+            val stalled = stalled(HttpServerOptions.Default.withWaits(ServerWaits.Default.withIdle(5.seconds)).onTcp())
             while (!stalled.received.isCompleted) {
                 delay(50.seconds)
                 stalled.takeOne()
@@ -237,18 +238,12 @@ class Http2ServerWriteWaitTest {
     @Test
     fun aServerWithNoWaitForItsClientsKeepsOneThatTakesNothing() =
         runTest(timeout = 60.seconds) {
-            val stalled = stalled(Http2ServerOptions.Default.withWriteWait(Deadline.UntilClosed))
+            val stalled = stalled(HttpServerOptions.Default.withWaits(ServerWaits.Default.withWrite(Deadline.UntilClosed)).onTcp())
             delay(60.minutes)
             assertTrue(!stalled.handler.isCompleted)
             stalled.link.resumeSends()
             assertEquals(End.PeerFinished to CONTENT, stalled.received.await())
         }
-
-    @Test
-    fun aWaitIsAboveZero() {
-        assertFailsWith<WaitOutOfRange> { Http2ServerOptions.Default.withWriteWait(Deadline.Within(0.milliseconds)) }.let { }
-        assertIs<Deadline.Within>(Http2ServerOptions.Default.writeWait).let { assertEquals(60.seconds, it.duration) }
-    }
 
     private companion object {
         val BLOCK = "x".repeat(16 * 1024)

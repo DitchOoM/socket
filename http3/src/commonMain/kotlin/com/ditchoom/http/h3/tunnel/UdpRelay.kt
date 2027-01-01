@@ -49,7 +49,7 @@ public sealed interface UdpRelayUse {
      * val relay = UdpRelayUse.On(UdpRelayAddress.V4(IpAddress.V4(publicAddress)), UdpRelayPorts(Port(40_000), Port(49_999))) { ask ->
      *     if (ask.fields.hasGoodToken()) UdpTunnelAdmit.Allow else UdpTunnelAdmit.Refuse(Status(403))
      * }
-     * Http3ServerOptions.Default.withUdpProxy(proxy.withRelay(relay))
+     * H3ServerSettings.Default.withUdpProxy(proxy.withRelay(relay))
      * ```
      */
     @Value

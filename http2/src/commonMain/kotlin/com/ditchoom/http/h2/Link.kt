@@ -12,6 +12,7 @@ import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Wire.DEFAULT_TABLE
 import com.ditchoom.http.h2.H2Wire.ENCODER_TABLE
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -29,6 +30,7 @@ import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.peerReasonOf
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 internal enum class Conn { Preface, Open, Draining, Closing, Closed, Failing, Failed, Ended, EndedFailed }
 
@@ -65,6 +67,10 @@ internal class H2Link(
     val goodbyeGap: GoodbyeGap = GoodbyeGap.OneRoundTrip,
     /** What a peer may cost this side before the connection ends (RFC 9113 §10.5); a client keeps the defaults. */
     val abuse: H2AbuseLimits = H2AbuseLimits.Default,
+    /** How long a frame that has begun, and a header block with every frame of it, may take until it is whole. */
+    val wholeWait: Duration = PEER_WAIT,
+    /** How long the peer may take nothing of what this side has to write. */
+    val takeWait: Duration = PEER_WAIT,
     /** What a recording of this connection has in the place of secret fields; a connection that is not recorded hides nothing. */
     hiding: FieldHiding = FieldHiding.Off,
 ) {
@@ -167,7 +173,7 @@ internal class H2Link(
     // Whether the observer was told reading is held back for owed answers (once for each stretch of holding).
     var holdTold = Owed.No
 
-    // When the stretch of holding began, and for what: reading held longer than [H2AbuseLimits.windowStallWait] with what is owed still
+    // When the stretch of holding began, and for what: reading held longer than [ServerWaits.write] with what is owed still
     // not written ends the connection (a peer that sends and never reads must not keep its places for good).
     var holdAt = 0L
     var holdRow = H2Flood.Ping
@@ -175,7 +181,7 @@ internal class H2Link(
     var holdLimit = 0L
 
     // A header block half written that no flush could move on (the outlet is full): since when. It ends the connection after
-    // [H2AbuseLimits.windowStallWait], as a hold does (a peer that stops reading in the middle of a head cannot keep it for good).
+    // [ServerWaits.write], as a hold does (a peer that stops reading in the middle of a head cannot keep it for good).
     var headStalled = Owed.No
     var headStalledAt = 0L
 
@@ -189,7 +195,7 @@ internal class H2Link(
     /** The wait for the rest of a frame or a header block begins now, unless it has begun. */
     fun beginWholeWait() {
         if (wholeDue == Long.MAX_VALUE) {
-            wholeDue = nowRaw + abuse.headWait.inWholeNanoseconds
+            wholeDue = Nanos(nowRaw).after(wholeWait).raw
             wholePausedAt = Long.MAX_VALUE
         }
     }
@@ -316,7 +322,7 @@ internal class H2Link(
         val headWaitRuns = wholePausedAt == Long.MAX_VALUE && (conn == Conn.Open || conn == Conn.Closing || conn == Conn.Draining)
         if (now.raw >= wholeDue && headWaitRuns) {
             // The frame or the block was not whole in time: a head that dribbles in holds its octets and its place for as long as it likes.
-            tripped(H2Flood.Continuation, continuations.toLong(), abuse.headWait.inWholeMilliseconds)
+            tripped(H2Flood.Continuation, continuations.toLong(), wholeWait.inWholeMilliseconds)
             fail(H2Violation.Abuse.HeadTimeout).discard()
         }
         if (wholeDue != Long.MAX_VALUE) {
@@ -410,7 +416,7 @@ internal class H2Link(
         // A header block half written is finished first: the GOAWAY may not stand between its frames, or the peer fails with PROTOCOL_ERROR
         // and never reads ours (RFC 9113 §6.10). With no room for it the block waits, for as long as a hold does, and then the link is cut.
         if (headOpen == Owed.Yes && !continueHead(out)) {
-            val due = headStalledAt + abuse.windowStallWait.inWholeNanoseconds
+            val due = Nanos(headStalledAt).after(takeWait).raw
             return if (now.raw >= due) Next.abort(failCode) else Next.wakeAt(Nanos(due))
         }
         if (!writeGoAway(out, failCode)) return Next.Idle
@@ -450,17 +456,17 @@ internal class H2Link(
         if (wholeDue < at && wholePausedAt == Long.MAX_VALUE) at = wholeDue
         if (stallDue > now.raw && stallDue < at) at = stallDue
         if (headOpen == Owed.Yes && headStalled == Owed.Yes) {
-            val due = headStalledAt + abuse.windowStallWait.inWholeNanoseconds
+            val due = Nanos(headStalledAt).after(takeWait).raw
             if (now.raw >= due) {
                 // The block began and the peer's side takes no more of it; nothing else may be written until it ends, so no GOAWAY either.
-                tripped(H2Flood.WindowStall, (now.raw - headStalledAt) / 1_000_000L, abuse.windowStallWait.inWholeMilliseconds)
+                tripped(H2Flood.WindowStall, (now.raw - headStalledAt) / 1_000_000L, takeWait.inWholeMilliseconds)
                 fail(H2Violation.Abuse.WindowStall).discard()
                 return Next.abort(failCode)
             }
             if (due < at) at = due
         }
         if (holdTold == Owed.Yes) {
-            val due = holdAt + abuse.windowStallWait.inWholeNanoseconds
+            val due = Nanos(holdAt).after(takeWait).raw
             if (now.raw >= due) {
                 // What the peer made us owe was not written in the wait: its write side is not taking it.
                 tripped(holdRow, holdCount, holdLimit)
@@ -603,6 +609,8 @@ internal class H2Link(
     override fun toString(): String = "H2Link($role, conn=$conn)"
 
     companion object {
+        /** How long a client waits for the server, for either: a server's waits are told ([ServerWaits]). */
+        val PEER_WAIT = 30.seconds
         const val PEER_CLOSED = 32
         const val OWED_CLOSED = 8
         const val CLOSED_NOT = 0

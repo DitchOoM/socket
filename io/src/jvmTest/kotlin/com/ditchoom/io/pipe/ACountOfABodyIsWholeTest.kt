@@ -19,6 +19,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -86,7 +87,7 @@ class ACountOfABodyIsWholeTest {
 
     @Test
     fun aPieceCountedBeforeTheNextWaitStaysCounted() {
-        val inbox = PieceInbox(LookWait())
+        val inbox = PieceInbox(VirtualClock(), LookWait())
         val waits = CountDownLatch(1)
         val looksOn = CountDownLatch(1)
         val firstThreadLeft = CountDownLatch(1)

@@ -8,7 +8,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.Status
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.IdleTimeout
@@ -58,7 +58,7 @@ class Http3GoodbyeBeforeControlVirtualTest {
                     serveHttp3(
                         QuicLink(server, config),
                         config,
-                        Http3ServerOptions.Default,
+                        Http3Told(),
                         goodbyes = live,
                     ) { respond(h3Head(Status.NotFound)) }
                 }

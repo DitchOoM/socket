@@ -29,9 +29,10 @@ import com.ditchoom.http.h3.client.Http3Content
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.client.overHttp3
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.testkit.server.Heard
 import com.ditchoom.http.testkit.server.HttpServerContract
 import com.ditchoom.http.testkit.server.ServerClient
@@ -90,7 +91,7 @@ class Http3ServerContractTest {
     private class Rig(
         private val pair: VirtualPair,
         private val scope: CoroutineScope,
-        private val served: Http3ServerOptions = Http3ServerOptions.Default,
+        private val served: Http3Told = Http3Told(),
     ) : ServerRig {
         override val version: HttpVersion = HttpVersion.Http3
         override val internalErrorCode: Long = Http3ErrorCode.INTERNAL_ERROR
@@ -115,7 +116,7 @@ class Http3ServerContractTest {
                                 .withClocks(
                                     pair.clocks(),
                                 ).withWorkers(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher),
-                            served,
+                            served.waits,
                         ) { onRequest() }
                     }
                 val result = CompletableDeferred<T>()
@@ -336,7 +337,7 @@ class Http3ServerContractTest {
         answer: suspend ServerExchange.() -> Responded,
     ) = VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
         val responded = CompletableDeferred<Responded>()
-        Rig(pair, this, Http3ServerOptions.Default.withWriteWait(Deadline.Within(5.seconds))).serving(
+        Rig(pair, this, Http3Told(waits = ServerWaits.Default.withWrite(5.seconds))).serving(
             {
                 val came = runCatching { answer() }
                 responded.completeWith(came)

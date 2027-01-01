@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.RequestEvents
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -49,7 +50,7 @@ class BlockSettleTest {
         val factory = Rounding(BufferFactory.managed())
         lateinit var server: H2Server
         server =
-            H2Server(H2ServerSettings.Default, factory, com.ditchoom.http.HttpWatch.Off) { _, stream ->
+            H2Server(H2ServerSettings.Default, HttpServerOptions.Default, factory, com.ditchoom.http.HttpWatch.Off) { _, stream ->
                 object : RequestEvents {
                     override fun piece(content: ByteSegments) = content.close()
 

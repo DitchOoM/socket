@@ -50,7 +50,7 @@ internal open class LentContent(
     clock: Clock,
     inflaters: Inflaters = Inflaters(memory),
 ) : ReceiveStream {
-    private val inbox = PieceInbox(LookWait())
+    private val inbox = PieceInbox(clock, LookWait())
     private val source = ContentSource(inbox, inflaters)
 
     private val reads = ChunkedReads(source, memory = memory, clock = clock)

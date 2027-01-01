@@ -14,6 +14,7 @@ import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.textOr
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
@@ -121,6 +122,7 @@ internal enum class Handlers {
 /** A server on a scripted link, past the client's preface. */
 internal class ServerRig(
     settings: H2ServerSettings = H2ServerSettings.Default,
+    options: HttpServerOptions = HttpServerOptions.Default,
     room: Int = 1 shl 20,
     hello: ByteArray = clientHello,
     bound: Int = 1 shl 20,
@@ -139,7 +141,7 @@ internal class ServerRig(
     /** The bytes of request content, by stream. */
     val bodies = HashMap<Int, StringBuilder>()
     val server: H2Server =
-        H2Server(settings, memory, watch) { request, stream ->
+        H2Server(settings, options, memory, watch) { request, stream ->
             authorities.add(request.authority.toString())
             // The copy a handler keeps names the same host as the request itself, whichever field said it.
             val copy = request.toHead(BufferFactory.managed())

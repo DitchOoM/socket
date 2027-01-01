@@ -9,8 +9,8 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Http3ServerOptions
-import com.ditchoom.io.Deadline
+import com.ditchoom.http.h3.server.Http3Told
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
@@ -92,7 +92,7 @@ class QpackSectionsNeverSentTests {
     }
 
     private suspend fun TestScope.serves(
-        waits: Http3ServerOptions = Http3ServerOptions.Default,
+        options: Http3Told = Http3Told(),
         requests: Flow<QuicIncomingStream>,
         onRequest: suspend Http3ServerExchange.() -> Responded,
     ) = coroutineScope {
@@ -110,7 +110,7 @@ class QpackSectionsNeverSentTests {
                         requests.collect { emit(it) }
                     },
             )
-        Http3ServerConnection(this, QuicLink(connection, config), config, TABLE.bytes, onRequest = onRequest, waits = waits).serve()
+        Http3ServerConnection(this, QuicLink(connection, config), config, TABLE.bytes, onRequest = onRequest, options = options).serve()
     }
 
     private fun request(id: Long): FakeStream =
@@ -210,7 +210,7 @@ class QpackSectionsNeverSentTests {
         recordedTest {
             val head = H3Wire.headers(":method" to "POST", ":scheme" to "https", ":authority" to "h.test", ":path" to "/")
             serves(
-                waits = Http3ServerOptions.Default.withContentWait(Deadline.Within(3.seconds)),
+                options = Http3Told(waits = ServerWaits.Default.withContent(3.seconds)),
                 requests = flow { emit(peerStream(0, StalledStream(prefix = head + H3Wire.data("part")))) },
             ) { respond(h3Head(Status.Ok)) }
             // The stream's type, then Stream Cancellation of stream 0 (01, a 6-bit id).

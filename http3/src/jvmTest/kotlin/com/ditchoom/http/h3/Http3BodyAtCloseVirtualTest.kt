@@ -87,7 +87,7 @@ class Http3BodyAtCloseVirtualTest {
             var serverEnded = false
             val serving =
                 launch {
-                    server.serveHttp3(InThePairsSteps) {
+                    server.serveHttp3(pair.serving()) {
                         handlerStarted = true
                         if (!parked) lateGate.await()
                         val body =
@@ -166,7 +166,7 @@ class Http3BodyAtCloseVirtualTest {
             var clientEnded = false
             val serving =
                 launch {
-                    server.serveHttp3(InThePairsSteps) {
+                    server.serveHttp3(pair.serving()) {
                         h3Response.sendHeaders(Status(200))
                         headSent = true
                         bodyGate.await()

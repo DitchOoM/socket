@@ -6,7 +6,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -48,7 +48,7 @@ class NothingWaitsForDefaultHttp3Test {
                         Quiche,
                         tls = tls,
                         quicOptions = quic.forServer(),
-                        options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                        http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
                         config = TransportConfig.Default.withWorkers(Dispatchers.IO),
                         onWebTransport = { offer ->
                             offer.accept {

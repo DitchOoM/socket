@@ -22,9 +22,11 @@ import com.ditchoom.http.tell
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.after
 
 /** The server's writing of responses: interim and final heads, then content as the windows and room allow (RFC 9113 §6.1, §6.2, §6.9). */
 
@@ -60,7 +62,7 @@ internal fun H2Server.writeStreams(out: Outlet) {
     this.out = NoOutlet
 }
 
-// A response with content waiting for a window of a useful size (§2.6, CVE-2019-9511) is reset after [H2AbuseLimits.windowStallWait]:
+// A response with content waiting for a window of a useful size (§2.6, CVE-2019-9511) is reset after [ServerWaits.write]:
 // the wait is the peer's to end with a WINDOW_UPDATE.
 internal fun H2Server.watchWindow(slot: ServerSlot) {
     if (slot.hasPending == Owed.No && slot.starved == Owed.No) {
@@ -68,12 +70,12 @@ internal fun H2Server.watchWindow(slot: ServerSlot) {
         return
     }
     if (slot.heldAt == NOT_STALLED) slot.heldAt = link.nowRaw
-    val due = slot.heldAt + settings.abuse.windowStallWait.inWholeNanoseconds
+    val due = Nanos(slot.heldAt).after(link.takeWait).raw
     if (link.nowRaw < due) {
         if (due < link.stallDue) link.stallDue = due
         return
     }
-    link.tripped(H2Flood.WindowStall, (link.nowRaw - slot.heldAt) / 1_000_000L, settings.abuse.windowStallWait.inWholeMilliseconds)
+    link.tripped(H2Flood.WindowStall, (link.nowRaw - slot.heldAt) / 1_000_000L, link.takeWait.inWholeMilliseconds)
     resetStream(slot, H2Violation.Abuse.WindowStall.code, H2Violation.Abuse.WindowStall)
     writeReset(out, slot) // else the next flush sends it
 }
@@ -127,7 +129,7 @@ internal fun H2Server.writeStreamControl(out: Outlet): Boolean {
             if (!writeReset(out, slot)) return false
             continue
         }
-        if (slot.receive == Receive.Body && slot.consumed > 0 && slot.consumed >= settings.protocol.streamWindow.inWholeBytes / 2) {
+        if (slot.receive == Receive.Body && slot.consumed > 0 && slot.consumed >= protocol.streamWindow.inWholeBytes / 2) {
             val w = out.buffer()
             if (w.remaining() < FRAME_HEADER + 4) return false
             frameHeader(w, 4, WINDOW_UPDATE, 0, slot.id)

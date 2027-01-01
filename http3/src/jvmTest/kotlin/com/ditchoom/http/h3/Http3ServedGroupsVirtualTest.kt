@@ -30,7 +30,7 @@ import com.ditchoom.http.h3.client.Http3GoAway
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.BoundHttp3
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.NoneEarly
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
@@ -160,7 +160,7 @@ class Http3ServedGroupsVirtualTest {
         val others = owner.group(config, OnThrow.Cut)
         val offered = Offered(server)
         val listener = owner.listenedOn(offered, OnThrow.Cut).getOrElse { error("$it") }
-        val bound = BoundHttp3(listener, owner.group(config, OnThrow.Cut), config, Http3ServerOptions.Default, NoneEarly)
+        val bound = BoundHttp3(listener, owner.group(config, OnThrow.Cut), config, Http3Told(), NoneEarly)
         lateinit var run: Run
         val serving =
             launch {

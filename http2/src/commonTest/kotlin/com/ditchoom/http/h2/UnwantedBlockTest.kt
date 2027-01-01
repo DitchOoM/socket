@@ -40,7 +40,7 @@ class UnwantedBlockTest {
     }
 
     private fun full(): ServerRig {
-        val rig = ServerRig(H2ServerSettings.Default.withProtocol(H2Settings.Default.withMaxConcurrentStreams(1)))
+        val rig = ServerRig(H2ServerSettings.Default.withMaxConcurrentStreams(1))
         rig.feed(headers(1, 0, getBlock, entry))
         return rig
     }

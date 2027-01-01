@@ -15,8 +15,8 @@ import com.ditchoom.http.client.whole.CountedAnswers
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Server
 import com.ditchoom.http.h2.H2ServerSettings
-import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Fields
@@ -137,7 +137,7 @@ class CompressedAnswerH2Test : CompressedAnswerSuite() {
         private var stream = 0
         private val reader =
             MachineHarness(
-                H2Server(LISTENS, BufferFactory.managed()) { request, on ->
+                H2Server(LISTENS, HttpServerOptions.Default, BufferFactory.managed()) { request, on ->
                     fields.clear()
                     for (i in 0 until request.fields.size) {
                         val value = request.fields.value(i)
@@ -191,7 +191,7 @@ class CompressedAnswerH2Test : CompressedAnswerSuite() {
 
     private companion object {
         /** The reader answers nothing, so its streams stay open. */
-        val LISTENS = H2ServerSettings.Default.withProtocol(H2Settings.Default.withMaxConcurrentStreams(1_000))
+        val LISTENS = H2ServerSettings.Default.withMaxConcurrentStreams(1_000)
     }
 
     private object Unheard : RequestEvents {

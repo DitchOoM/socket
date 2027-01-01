@@ -141,7 +141,7 @@ class BindHttpOverTlsTest {
             assertTrue(heard.startsWith("HTTP/1.1 200") && heard.endsWith("over HTTP/1.1"), heard)
         }
         served(ServerTls.Plaintext) { port ->
-            for (version in listOf("--http1.1", "--http2")) {
+            for (version in listOfNotNull("--http1.1", "--http2".takeIf { "HTTP2" in version() })) {
                 // In clear text curl's --http2 asks for the h2c upgrade, which RFC 9113 dropped: the server goes on in HTTP/1.1.
                 val heard = curl(version, "http://127.0.0.1:$port/")
                 assertTrue(heard.startsWith("HTTP/1.1 200") && heard.endsWith("over HTTP/1.1"), "$version: $heard")

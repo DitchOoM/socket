@@ -1,9 +1,11 @@
-@file:OptIn(InternalIoApi::class, InternalCoroutinesApi::class)
+@file:OptIn(InternalIoApi::class, InternalCoroutinesApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.pipe
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -41,7 +43,7 @@ class OneWaitIsAnsweredOnceTests {
     fun aWaitThatWasAnsweredIsNotTakenBackThoughItsReaderWaitsAgain() {
         val waits = LookWait()
         // Its news wakes nobody here: the test does, so the order is the test's.
-        val inbox = PieceInbox()
+        val inbox = PieceInbox(VirtualClock())
         val context = Between(Job())
         val seen = ArrayList<Int>()
         context.between = {

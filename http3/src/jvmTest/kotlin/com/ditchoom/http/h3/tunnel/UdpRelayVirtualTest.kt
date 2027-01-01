@@ -18,7 +18,8 @@ import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.taken
 import com.ditchoom.io.InternalIoApi
@@ -120,7 +121,7 @@ class UdpRelayVirtualTest {
                 serveHttp3(
                     QuicLink(server, config),
                     config,
-                    Http3ServerOptions.Default.withUdpProxy(UdpProxyUse.On { UdpTunnelAdmit.Allow }.withRelay(giving)),
+                    Http3Told(http3 = H3ServerSettings.Default.withUdpProxy(UdpProxyUse.On { UdpTunnelAdmit.Allow }.withRelay(giving))),
                     relayOpener = OpensDoors(door),
                     onRequest = { respond(h3Head(Status(200))) },
                 )

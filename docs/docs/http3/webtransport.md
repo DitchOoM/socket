@@ -126,16 +126,18 @@ A server that answers HTTP/3 requests on the same port is `bindHttp3` whose `ser
 
 ```kotlin given="identity: TlsIdentity"
 import com.ditchoom.http.Status
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.h3.server.withHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.server.HttpServerOptions
 
 bindHttp3(
     Quiche,
     BindTo.Ephemeral,
     QuicTlsConfig.of(identity),
-    Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))),
+    HttpServerOptions.Default.withHttp3(H3ServerSettings.Default.withWebTransport(WebTransportUse.On(WebTransportLimits.Default.withSessions(4u)))),
 ) {
     serve(onWebTransport = { offer -> offer.accept { awaitEnd() } }) { respond(Status.NotFound) }
 }

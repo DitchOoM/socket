@@ -46,6 +46,7 @@ import com.ditchoom.http.h3.client.Http3ConnectionTests
 import com.ditchoom.http.h3.h3Head
 import com.ditchoom.http.h3.pairs
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.retainAll
@@ -330,13 +331,13 @@ class Http3ServerConnectionTests {
         connection: FakeQuicConnection,
         config: TransportConfig,
         qpackCapacity: Long,
-        waits: Http3ServerOptions = Http3ServerOptions.Default,
+        options: Http3Told = Http3Told(),
         onRequest: suspend Http3ServerExchange.() -> Responded,
     ): Http3ServerConnection =
         config
             // The handlers in the test's own steps, as everything else of it.
             .withWorkers(scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
-            .let { Http3ServerConnection(scope, QuicLink(connection, it), it, qpackCapacity.bytes, onRequest, waits = waits) }
+            .let { Http3ServerConnection(scope, QuicLink(connection, it), it, qpackCapacity.bytes, onRequest, options = options) }
 
     private suspend fun FakeQuicConnection.awaitCloseCode(): Long = withTimeout(5.seconds) { closeErrorCode.await() }
 
@@ -1148,7 +1149,7 @@ class Http3ServerConnectionTests {
                                 ended.complete(!ok)
                                 respond(h3Head(Status.Ok))
                             },
-                            waits = Http3ServerOptions.Default.withContentWait(Deadline.Within(5.seconds)),
+                            options = Http3Told(waits = ServerWaits.Default.withContent(5.seconds)),
                         ).serve()
                     }
                 }

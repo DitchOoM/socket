@@ -4,7 +4,7 @@ package com.ditchoom.http.h2.server
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h2.H2ServerSettings
-import com.ditchoom.http.h2.H2Settings
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.io.chunk.KeptMemory
 import com.ditchoom.io.read
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +29,7 @@ class UnreadUploadsTest {
     @Test
     fun manySmallMessagesDoNotStopTheCreditThatTheirHandlerWaitsFor() =
         runTest {
-            UnreadUploads(this, small, READS, answersFirst = 100_000).connected { client ->
+            UnreadUploads(this, small, tight, READS, answersFirst = 100_000).connected { client ->
                 val live = client.upload()
                 val chatty = client.upload()
                 repeat(MESSAGES) { client.sends(data(chatty, 20)) }
@@ -45,7 +45,7 @@ class UnreadUploadsTest {
     @Test
     fun anUploadOfManySmallMessagesThatIsNotReadStopsNoOther() =
         runTest {
-            UnreadUploads(this, small, READS).connected { client ->
+            UnreadUploads(this, small, tight, READS).connected { client ->
                 val live = client.upload()
                 val chatty = client.upload()
                 repeat(MESSAGES) {
@@ -74,7 +74,7 @@ class UnreadUploadsTest {
         val sent = ArrayList<Byte>()
         val got = ArrayList<Byte>()
         val ends = ArrayList<Any>()
-        UnreadUploads(this, small, READS, reader = {
+        UnreadUploads(this, small, tight, READS, reader = {
             for (most in turns) {
                 // One that waits for more holds what it has: what was sent must come to it all the same.
                 val over =
@@ -156,10 +156,8 @@ class UnreadUploadsTest {
 
 /** The smallest read buffer whose numbers are those of the default one, and a window of 64 KiB for two uploads. */
 private const val READS = 16_384L
-private val small =
-    H2ServerSettings.Default
-        .withProtocol(H2Settings.Default.withConnectionWindow(65_535.bytes))
-        .withMaxConcurrentStreams(2)
+private val small = H2ServerSettings.Default.withConnectionWindow(65_535.bytes).withMaxConcurrentStreams(2)
+private val tight = ServerLimits.Default.withUnreadBody(65_535.bytes)
 
 /** [rounds] read buffers of [readBuffer] octets: [octets] of one of [uploads] nobody reads, in turn, and the rest of one that is read. */
 internal fun unreadBesideALiveOne(
@@ -168,9 +166,9 @@ internal fun unreadBesideALiveOne(
     octets: Int,
     readBuffer: Long,
     settings: H2ServerSettings =
-        H2ServerSettings.Default.withProtocol(H2Settings.Default.withConnectionWindow(65_535.bytes)).withMaxConcurrentStreams(uploads + 1),
+        H2ServerSettings.Default.withConnectionWindow(65_535.bytes).withMaxConcurrentStreams(uploads + 1),
 ) = runTest {
-    UnreadUploads(this, settings, readBuffer).connected { client ->
+    UnreadUploads(this, settings, tight, readBuffer).connected { client ->
         val rest = readBuffer.toInt() - octets - 2 * UnreadUploads.FRAME
         val live = client.upload()
         val unread = List(uploads) { client.upload() }
@@ -180,8 +178,8 @@ internal fun unreadBesideALiveOne(
             assertEquals((it + 1L) * rest, this.live, "round $it: the upload that is read stands still")
             most = maxOf(most, held())
         }
-        val window = settings.protocol.connectionWindow.inWholeBytes
-        val bound = KeptMemory.linkFor(window, settings.protocol.maxConcurrentStreams, readBuffer)
+        val window = settings.connectionWindow.inWholeBytes
+        val bound = KeptMemory.linkFor(window, settings.maxConcurrentStreams, readBuffer)
         assertTrue(
             most <= bound,
             "$most bytes hold ${rounds.toLong() * octets} unread octets; $bound is the most a window of $window takes",

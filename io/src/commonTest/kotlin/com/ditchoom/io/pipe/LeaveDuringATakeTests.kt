@@ -11,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -19,7 +20,7 @@ class LeaveDuringATakeTests {
     @Test
     fun aTakeAndALeaveCloseEachPieceOnce() {
         val chunks = ReceiveChunkPool(64, PIECES, FactoryChunkMemory(BufferFactory.Default)) { }
-        val inbox = PieceInbox()
+        val inbox = PieceInbox(VirtualClock())
         // Told in the middle of a take, which is where another thread's leave comes.
         inbox.turns =
             object : ReadTurns {

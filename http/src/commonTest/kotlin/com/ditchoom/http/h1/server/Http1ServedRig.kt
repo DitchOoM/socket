@@ -14,10 +14,11 @@ import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h1.Http1Observed
 import com.ditchoom.http.pipebuf.CountedMemory
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServedConnection
 import com.ditchoom.http.server.ServerExchange
-import com.ditchoom.http.serving.ServingOptions
-import com.ditchoom.io.Deadline
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.asClocks
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.AllLayers
@@ -43,19 +44,21 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class Http1ServedRig(
     settings: H1ServerSettings = H1ServerSettings.Default,
-    readPolicy: Deadline = Deadline.Within(60.seconds),
+    waits: ServerWaits = ServerWaits.Default,
     onRequest: suspend ServerExchange.() -> Responded,
 ) {
     private val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+    private val clock = VirtualClock()
     private val config =
         TransportConfig.Default
+            .withClocks(clock.asClocks())
             .withEndWork(Dispatchers.Unconfined)
             .observe(AllLayers.Debug, recorder)
 
     /** Where the connection makes what it holds: counted, so that a test sees what did not come back. */
     val memory = CountedMemory()
     private val net =
-        VirtualTransport(VirtualClock(), LinkInfo.ByteStream, 1 shl 20, memory).also {
+        VirtualTransport(clock, LinkInfo.ByteStream, 1 shl 20, memory).also {
             it.watching =
                 config.watch
         }
@@ -65,15 +68,7 @@ internal class Http1ServedRig(
 
     init {
         val options =
-            Http1ServedOptions(
-                settings,
-                ServingOptions(
-                    readPolicy,
-                    Deadline.UntilClosed,
-                    Deadline.Within(60.seconds),
-                    Dispatchers.Unconfined,
-                ),
-            )
+            Http1ServedOptions(settings, HttpServerOptions.Default.withWaits(waits), Dispatchers.Unconfined)
         CoroutineScope(Dispatchers.Unconfined).launch { served.complete(owner.serveHttp1(net, options, onRequest)) }
         link = net.open()
     }

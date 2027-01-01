@@ -8,6 +8,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.client.Http2Peer
 import com.ditchoom.http.pipe.PipeMemory
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.read
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -49,7 +51,7 @@ class Http2PipeMemoryTest {
         val net = VirtualTransport(VirtualClock())
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
         val exchanges = Channel<ServerExchangeHandle>(Channel.UNLIMITED)
-        val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
+        val options = HttpServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
         CoroutineScope(Dispatchers.Unconfined).launch {
             owner.serveHttp2(net, options) {
                 exchanges.send(this as ServerExchangeHandle)

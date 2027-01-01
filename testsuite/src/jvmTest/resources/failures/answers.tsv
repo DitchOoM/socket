@@ -231,6 +231,7 @@ Http3Violation.Fields.FieldSectionTooLarge	PeerBroken	NotAsIs	WhenSafe	Never	-	e
 Http3Violation.Fields.InvalidFieldName	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 Http3Violation.Fields.InvalidFieldValue(fault=EdgeWhitespace)	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 Http3Violation.Fields.InvalidFieldValue(fault=ForbiddenCharacter)	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
+Http3Violation.Fields.TooManyFields	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 Http3Violation.Frame.FrameSizeExceedsAddressableRange	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 Http3Violation.Frame.FrameTruncatedAtEnd	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
 Http3Violation.Frame.MalformedFrame	PeerBroken	NotAsIs	WhenSafe	Never	-	ends	1	1	same	same	Warning/Info/Problem
@@ -1190,6 +1191,7 @@ UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Fields.FieldSec
 UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Fields.FieldSectionTooLarge)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Fields.InvalidFieldName)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Fields.InvalidFieldValue(fault=ForbiddenCharacter))	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Fields.TooManyFields)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Frame.FrameSizeExceedsAddressableRange)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Frame.FrameTruncatedAtEnd)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 UdpTunnelNotOpened.NotGranted.Malformed(violation=Http3Violation.Frame.MalformedFrame)	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

@@ -231,11 +231,11 @@ class Http2TunnelTest {
             val saying = async { tunnel.goodbye(5.seconds) }
             runCurrent()
             rig.peer.frames()
-            advanceTimeBy(5.seconds - 1.milliseconds)
+            rig.net.advance((5.seconds - 1.milliseconds).inWholeNanoseconds)
             runCurrent()
             assertTrue(rig.peer.frames().none { it.type == Http2Peer.RST_STREAM }, "reset before the bound")
             assertFalse(reading.isCompleted)
-            advanceTimeBy(2.milliseconds)
+            rig.net.advance(2.milliseconds.inWholeNanoseconds)
             runCurrent()
             assertEquals(Goodbye.Unanswered, saying.await())
             assertEquals(

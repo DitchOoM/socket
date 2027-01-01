@@ -20,7 +20,7 @@ import com.ditchoom.http.Authority
 import com.ditchoom.http.Origin
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Connection
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.tunnel.UdpProxyTemplate
 import com.ditchoom.http.h3.tunnel.UdpProxyUse
 import com.ditchoom.http.h3.tunnel.UdpRelayAddress
@@ -103,7 +103,7 @@ abstract class Http3UdpTunnelLoopbackTestSuite : Http3LoopbackHarness() {
             tls = testTlsConfig(),
             quicOptions = serverQuicOptions,
             config = proxyConfig,
-            options = Http3ServerOptions.Default.withUdpProxy(use),
+            http3 = H3ServerSettings.Default.withUdpProxy(use),
             onRequest = { respond(h3Head(Status(404))) },
         ) {
             com.ditchoom.http.h3.client

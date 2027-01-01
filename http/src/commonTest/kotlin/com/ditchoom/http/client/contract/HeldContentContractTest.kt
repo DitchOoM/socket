@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.client.contract
 
@@ -15,22 +15,33 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
+import com.ditchoom.http.client.CountedMemory
 import com.ditchoom.http.client.HttpContent
 import com.ditchoom.http.client.HttpRequest
 import com.ditchoom.http.client.HttpResponse
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.get
 import com.ditchoom.http.client.send
-import com.ditchoom.http.h2.H2Settings
+import com.ditchoom.http.h1.H1ServerSettings
+import com.ditchoom.http.h1.server.Http1ServedOptions
+import com.ditchoom.http.h1.server.serveHttp1
+import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerExchange
+import com.ditchoom.http.server.ServerLimits
+import com.ditchoom.http.serving.Http2ServerOptions
+import com.ditchoom.http.serving.withDispatcher
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.http.testkit.HeldContent
 import com.ditchoom.http.testkit.HeldContentContract
 import com.ditchoom.http.testkit.HeldContentRig
 import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.io.ByteOut
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.chunk.KeptMemory
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.sansio.Fields
@@ -41,6 +52,7 @@ import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -69,9 +81,13 @@ class HeldContentHttp11ClientTest : HeldContentRows({ UnreadAnswer(HttpVersion.H
 
 class HeldContentHttp2ClientTest : HeldContentRows({ UnreadAnswer(HttpVersion.Http2, it) })
 
-class HeldContentHttp2ServerTest : HeldContentRows({ UnreadUpload(it) })
+class HeldContentHttp11ServerTest : HeldContentRows({ UnreadUpload(HttpVersion.Http11, it) })
 
-private val BOUND = 256.KiB
+class HeldContentHttp2ServerTest : HeldContentRows({ UnreadUpload(HttpVersion.Http2, it) })
+
+internal val BOUND = 256.KiB
+
+private val READ_BUFFER = TransportConfig.Default.io.readBufferSize
 
 /** Writes [content] bytes in writes of [each], telling [wrote] of each once it is over. */
 private suspend fun ByteOut.writes(
@@ -88,7 +104,7 @@ private suspend fun ByteOut.writes(
     }
 }
 
-private suspend fun ReceiveStream.count(): Long {
+internal suspend fun ReceiveStream.count(): Long {
     var read = 0L
     readEach {
         read += remaining
@@ -167,15 +183,24 @@ private class UnreadAnswer(
     ): Responded = respond(ResponseHead(Status(200), HttpVersion.Http2, Fields.Empty)) { writes(content, each) }
 }
 
-/** HTTP/2's server side: a handler that has the request's head and does not read. */
-private class UnreadUpload(
+/** The server's side: a handler that has the request's head and does not read, and then takes the content as [reading] does. */
+internal class UnreadUpload(
+    override val version: HttpVersion,
     private val test: TestScope,
+    override val bound: ByteCount = BOUND,
+    /** What HTTP/2 has alone. */
+    private val http2: H2ServerSettings = H2ServerSettings.Default,
+    /** The config the app gives its server. */
+    private val own: (TransportConfig) -> TransportConfig = { it },
+    private val reading: suspend ReceiveStream.() -> Long = { count() },
 ) : HeldContentRig {
-    override val version = HttpVersion.Http2
-    override val bound = BOUND
-
-    /** The client's own queue of what its app wrote. */
-    override val peersQueue = 128.KiB
+    /** The client's own queue of what its app wrote, or the read buffers of HTTP/1.1's server around the content in them. */
+    override val peersQueue =
+        if (version == HttpVersion.Http2) {
+            128.KiB
+        } else {
+            (KeptMemory.linkFor(bound.inWholeBytes, flows = 1, READ_BUFFER.inWholeBytes) - bound.inWholeBytes).bytes
+        }
 
     override suspend fun offer(
         content: ByteCount,
@@ -183,24 +208,34 @@ private class UnreadUpload(
     ): HeldContent =
         with(test) {
             val net = FakeNetwork(this)
-            val served = ConnectionScope(backgroundScope, net.config())
+            val memory = CountedMemory()
+            val config = own(net.config()).withBufferFactory(memory)
+            val served = ConnectionScope(backgroundScope, config)
             val began = CompletableDeferred<Unit>()
             val reads = CompletableDeferred<Unit>()
             val got = CompletableDeferred<Long>()
-            val options = onTheTests(test)
-            val server = options.withSettings(options.settings.withProtocol(H2Settings.Default.withStreamWindow(bound)))
+            val options =
+                HttpServerOptions.Default
+                    .withLimits(ServerLimits.Default.withUnreadBody(bound))
+                    .withHttp2(http2)
+                    .withDispatcher(StandardTestDispatcher(test.testScheduler))
+            val handler: suspend ServerExchange.() -> Responded = {
+                began.complete(Unit)
+                reads.await()
+                got.complete(request.body.reading())
+                respond(ResponseHead(Status(200), version, Fields.Empty))
+            }
             net.host("files.test") {
                 launch {
                     net
-                        .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = net.config()) {
+                        .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = config) {
                             serve {
-                                served
-                                    .serveHttp2(transport(net.config()), server) {
-                                        began.complete(Unit)
-                                        reads.await()
-                                        got.complete(request.body.count())
-                                        respond(ResponseHead(Status(200), HttpVersion.Http2, Fields.Empty))
-                                    }.let { }
+                                if (version == HttpVersion.Http2) {
+                                    served.serveHttp2(transport(config), options) { handler() }.let { }
+                                } else {
+                                    val http1 = Http1ServedOptions(H1ServerSettings.Default, options.shared, options.dispatcher)
+                                    served.serveHttp1(transport(config), http1) { handler() }.let { }
+                                }
                             }
                         }.let { }
                 }
@@ -208,14 +243,15 @@ private class UnreadUpload(
             val http =
                 net.httpClient(
                     ConnectionScope(backgroundScope, net.config()),
-                    HttpSettings.Default.withVersions(Versions.Only(HttpVersion.Http2)),
+                    HttpSettings.Default.withVersions(Versions.Only(version)),
                 )
             var written = 0L
             val upload = HttpContent.streamed("text/plain", TransferTotal.Known(content)) { writes(content, each) { written += it } }
             val call = async { http.send(HttpRequest.of(Method.Post, "http://files.test/up").withContent(upload)) { } }
             began.await()
             runCurrent()
-            val taken = written
+            // Nothing here holds an HTTP/1.1 client back but the server's own reads, so what counts is the memory that its connection took.
+            val taken = if (version == HttpVersion.Http2) written else memory.heldBytes
             reads.complete(Unit)
             val read = got.await()
             call.await().let { }
@@ -224,4 +260,4 @@ private class UnreadUpload(
 }
 
 private fun onTheTests(test: TestScope): Http2ServerOptions =
-    StandardTestDispatcher(test.testScheduler).let { Http2ServerOptions.Default.withDispatcher(it) }
+    StandardTestDispatcher(test.testScheduler).let { HttpServerOptions.Default.withDispatcher(it) }

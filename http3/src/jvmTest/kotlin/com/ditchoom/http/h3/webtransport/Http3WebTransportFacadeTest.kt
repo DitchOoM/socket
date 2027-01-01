@@ -15,7 +15,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.receive
@@ -97,7 +97,7 @@ class Http3WebTransportFacadeTest {
             tls = tls,
             at = BindTo.Ephemeral,
             quicOptions = QuicServerOptions.Default,
-            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+            http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 if (accepting) {
                     offer.accept {
@@ -225,7 +225,7 @@ class Http3WebTransportFacadeTest {
             tls = tls,
             at = BindTo.Ephemeral,
             quicOptions = QuicServerOptions.Default,
-            options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+            http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
             onWebTransport = { offer ->
                 handler(offer)
                 offer.refuse(Status.Forbidden)
@@ -320,7 +320,7 @@ class Http3WebTransportFacadeTest {
                 Quiche,
                 tls = tls,
                 quicOptions = client.forServer(),
-                options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     assertEquals(listOf("a", "b"), offer.offeredProtocols)
                     assertEquals(WebTransportOrigin.Absent, offer.origin)

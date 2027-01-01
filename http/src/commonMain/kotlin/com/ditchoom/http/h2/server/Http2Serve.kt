@@ -19,10 +19,13 @@ import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServedConnection
+import com.ditchoom.http.serving.Http2ServerOptions
 import com.ditchoom.http.serving.ServerKind
 import com.ditchoom.http.serving.ServingExchange
 import com.ditchoom.http.serving.bindServer
+import com.ditchoom.http.serving.onTcp
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Failure
@@ -41,6 +44,7 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.stoppingAfter
+import kotlin.time.Duration
 
 /**
  * Serves one already-accepted connection ([transport]: a link handed over after ALPN, an in-memory link of a test, a custom listener's)
@@ -50,17 +54,29 @@ import com.ditchoom.transport.stoppingAfter
  *
  * [onRequest] runs once per well-formed request, on this owner's [TransportConfig.workers], and returns what its answer became: the only way to
  * make a [Responded] is to answer. A throw out of it resets THAT stream with INTERNAL_ERROR, never the connection. Main-thread safe:
- * nothing blocks, and the connection is pumped on [Http2ServerOptions.dispatcher].
+ * nothing blocks, and the connection is pumped on the dispatcher of its options ([com.ditchoom.http.serving.withDispatcher]).
  */
 @ExperimentalHttpApi
 @ExperimentalIoApi
 public suspend fun ConnectionScope.serveHttp2(
     transport: Transport,
-    options: Http2ServerOptions = Http2ServerOptions.Default,
+    options: HttpServerOptions = HttpServerOptions.Default,
     onRequest: suspend Http2ServerExchange.() -> Responded,
 ): Outcome<ServedConnection, Failure> {
     refusal()?.let { return Outcome.failed(it) }
-    return ServedCore(transport, options, onRequest, onThrow, HandlerRunner(config.workers)).serveOn(this)
+    return ServedCore(transport, options.onTcp(), config.writePolicy, onRequest, onThrow, HandlerRunner(config.workers)).serveOn(this)
+}
+
+/** [serveHttp2] with what HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun ConnectionScope.serveHttp2(
+    transport: Transport,
+    options: Http2ServerOptions,
+    onRequest: suspend Http2ServerExchange.() -> Responded,
+): Outcome<ServedConnection, Failure> {
+    refusal()?.let { return Outcome.failed(it) }
+    return ServedCore(transport, options, config.writePolicy, onRequest, onThrow, HandlerRunner(config.workers)).serveOn(this)
 }
 
 /**
@@ -83,7 +99,18 @@ public suspend fun ConnectionScope.serveHttp2(
 public suspend fun ConnectionScope.bindHttp2(
     at: BindTo,
     tls: ServerTls,
-    options: Http2ServerOptions = Http2ServerOptions.Default,
+    options: HttpServerOptions = HttpServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+): Outcome<HttpListener<Http2ServerExchange>, NotBound> = bindServer(http2Kind(config, options.onTcp()), at, tls, config, onThrow)
+
+/** [bindHttp2] with what HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun ConnectionScope.bindHttp2(
+    at: BindTo,
+    tls: ServerTls,
+    options: Http2ServerOptions,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
 ): Outcome<HttpListener<Http2ServerExchange>, NotBound> = bindServer(http2Kind(config, options), at, tls, config, onThrow)
@@ -96,7 +123,7 @@ internal fun http2Kind(
     options: Http2ServerOptions,
 ): ServerKind<Http2ServerExchange> =
     ServerKind("h2-server", listOf(Http2Alpn)) { connection, handler, onThrow, runner ->
-        ServedCore(connection.transport(config), options, handler, onThrow, runner)
+        ServedCore(connection.transport(config), options, config.writePolicy, handler, onThrow, runner)
     }
 
 /**
@@ -108,7 +135,22 @@ internal fun http2Kind(
 public suspend fun <R> ConnectionScope.bindHttp2(
     at: BindTo,
     tls: ServerTls,
-    options: Http2ServerOptions = Http2ServerOptions.Default,
+    options: HttpServerOptions = HttpServerOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    block: @IoDsl suspend HttpListener<Http2ServerExchange>.() -> R,
+): Outcome<R, NotBound> {
+    val server = bindHttp2(at, tls, options.onTcp(), config, onThrow).orReturn { return Outcome.failed(it) }
+    return Outcome.ok(stoppingAfter({ server.stopAccepting() }) { server.block() })
+}
+
+/** [bindHttp2] with what HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> ConnectionScope.bindHttp2(
+    at: BindTo,
+    tls: ServerTls,
+    options: Http2ServerOptions,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend HttpListener<Http2ServerExchange>.() -> R,
@@ -131,7 +173,19 @@ public suspend fun <R> ConnectionScope.bindHttp2(
 public suspend fun <R> bindHttp2(
     at: BindTo,
     tls: ServerTls,
-    options: Http2ServerOptions = Http2ServerOptions.Default,
+    options: HttpServerOptions = HttpServerOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    block: @IoDsl suspend HttpListener<Http2ServerExchange>.() -> R,
+): Outcome<R, NotBound> = connectionScope(config, onThrow) { bindHttp2(at, tls, options.onTcp(), config, onThrow, block) }
+
+/** [bindHttp2] with what HTTP/2 has alone, or a dispatcher. */
+@ExperimentalHttpApi
+@ExperimentalIoApi
+public suspend fun <R> bindHttp2(
+    at: BindTo,
+    tls: ServerTls,
+    options: Http2ServerOptions,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend HttpListener<Http2ServerExchange>.() -> R,
@@ -150,6 +204,8 @@ internal class ServerExchangeHandle(
     @InternalHttpApi
     override suspend fun answerStreaming(head: ResponseHead): StreamedAnswer {
         if (!lane.answer(head, lane)) return StreamedAnswer.Already(Responded.AlreadyAnswered(lane.responded.await()))
+        // What is read from now on is no request's content: the two ends may be silent for as long as they like.
+        lane.pipe.readGap = Duration.INFINITE
         return StreamedAnswer.Begun(ServedStream(lane))
     }
 

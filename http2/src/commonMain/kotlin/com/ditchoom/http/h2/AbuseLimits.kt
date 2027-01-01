@@ -3,10 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.WaitOutOfRange
 import com.ditchoom.sansio.LimitOutOfRange
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * How often a peer may do something that costs its server more than it costs the peer (RFC 9113 §10.5): a token bucket of [Bucket.burst]
@@ -94,15 +91,13 @@ public sealed interface ResetAccounting {
  * | [emptyFrames] | 100 at once, 100 a second | Netty: 2 in a row |
  * | [priorityFrames] | 100 at once, 50 a second | Go and nghttp2 process them |
  * | [continuations] | 16 a block | nghttp2: 8 |
- * | [headWait] | 30 s a frame and a header block | nginx: 60 s per head; our HTTP/1.1 and HTTP/3 servers: 30 s |
  * | [owedControl] | 16 PONGs and 16 SETTINGS ACKs | Netty and Go: 10 000 queued, then fail; nghttp2: 1 000 |
  * | [minDataFrame], [smallFrames] | 1 KiB; 32 at once, 8 a second | none |
- * | [windowStallWait] | 30 s | nginx `send_timeout`: 60 s |
  *
  * Others' figures read from source 2026-12-21: Netty 4.1.115.Final `AbstractHttp2ConnectionHandlerBuilder` (RST 200 per 30 s, 2 empty frames) and
  * `Http2CodecUtil` (10 000 control frames); nghttp2 v1.64.0 `lib/nghttp2_session.h` (reset burst 1000, rate 33, `MAX_OBQ_FLOOD_ITEM` 1000,
  * continuations 8); Go `golang.org/x/net` v0.30.0 `http2/server.go` (`maxQueuedControlFrames` 10 000, `too_many_early_resets`) and the
- * `net/http` bundle in go1.21.3 (the queue of unstarted handlers is absent in go1.21.2). The nginx figures are not verified from source.
+ * `net/http` bundle in go1.21.3 (the queue of unstarted handlers is absent in go1.21.2).
  */
 @ExperimentalHttpApi
 public class H2AbuseLimits private constructor(
@@ -122,23 +117,12 @@ public class H2AbuseLimits private constructor(
     public val priorityFrames: H2Rate,
     /** CONTINUATION frames after one HEADERS, empty ones included (CVE-2024-27316). */
     public val continuations: H2Count,
-    /**
-     * How long a frame that has begun to arrive may take until it is whole, and a header block with every CONTINUATION of it: one wait in all,
-     * from the first byte, which nothing restarts; longer and the connection ends. The payload of DATA is not in it: it is read as it comes, and
-     * a handler's read waits for it as the server's read policy says. It does not run while this side has stopped reading (every receive chunk
-     * held, [Outlet.readsStarved]): that is no slowness of the peer. Thirty seconds by default, as the head wait of our HTTP/1.1 and HTTP/3
-     * servers. A frame is at most
-     * [H2Settings.maxFrameSize] long: raise this for clients on links that take longer for one.
-     */
-    public val headWait: Duration,
     /** The PING answers and SETTINGS ACKs one connection owes at most; at the bound it stops reading until they are written (CVE-2019-9512, 9515, 9517). */
     public val owedControl: Int,
     /** The smallest DATA frame written without cost while more is waiting: a smaller one (a peer's window opened a little at a time) is a [smallFrames] event (CVE-2019-9511). */
     public val minDataFrame: ByteCount,
-    /** DATA frames below [minDataFrame] while more waits: with the bucket empty, the write waits for a larger window instead (and [windowStallWait] runs). */
+    /** DATA frames below [minDataFrame] while more waits: with the bucket empty, the write waits for a larger window instead (for as long as the server's `ServerWaits.write` lets it). */
     public val smallFrames: H2Rate,
-    /** How long a response that has content to send may wait for a window of [minDataFrame]: longer and its stream is reset with ENHANCE_YOUR_CALM. */
-    public val windowStallWait: Duration,
 ) {
     public fun withResets(rate: H2Rate): H2AbuseLimits = copy(resets = rate)
 
@@ -149,12 +133,6 @@ public class H2AbuseLimits private constructor(
     public fun withPriorityFrames(rate: H2Rate): H2AbuseLimits = copy(priorityFrames = rate)
 
     public fun withContinuations(count: H2Count): H2AbuseLimits = copy(continuations = count)
-
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withHeadWait(wait: Duration): H2AbuseLimits {
-        if (!wait.isPositive()) throw WaitOutOfRange(wait)
-        return copy(headWait = wait)
-    }
 
     /** @throws LimitOutOfRange when [frames] is less than one. */
     public fun withOwedControl(frames: Int): H2AbuseLimits {
@@ -170,23 +148,15 @@ public class H2AbuseLimits private constructor(
 
     public fun withSmallFrames(rate: H2Rate): H2AbuseLimits = copy(smallFrames = rate)
 
-    /** @throws WaitOutOfRange when [wait] is not above zero. */
-    public fun withWindowStallWait(wait: Duration): H2AbuseLimits {
-        if (!wait.isPositive()) throw WaitOutOfRange(wait)
-        return copy(windowStallWait = wait)
-    }
-
     private fun copy(
         resets: H2Rate = this.resets,
         resetAccounting: ResetAccounting = this.resetAccounting,
         emptyFrames: H2Rate = this.emptyFrames,
         priorityFrames: H2Rate = this.priorityFrames,
         continuations: H2Count = this.continuations,
-        headWait: Duration = this.headWait,
         owedControl: Int = this.owedControl,
         minDataFrame: ByteCount = this.minDataFrame,
         smallFrames: H2Rate = this.smallFrames,
-        windowStallWait: Duration = this.windowStallWait,
     ): H2AbuseLimits =
         H2AbuseLimits(
             resets,
@@ -194,17 +164,15 @@ public class H2AbuseLimits private constructor(
             emptyFrames,
             priorityFrames,
             continuations,
-            headWait,
             owedControl,
             minDataFrame,
             smallFrames,
-            windowStallWait,
         )
 
     override fun toString(): String =
         "H2AbuseLimits(resets=$resets, resetAccounting=$resetAccounting, emptyFrames=$emptyFrames, priorityFrames=$priorityFrames, " +
-            "continuations=$continuations, headWait=$headWait, owedControl=$owedControl, minDataFrame=$minDataFrame, " +
-            "smallFrames=$smallFrames, windowStallWait=$windowStallWait)"
+            "continuations=$continuations, owedControl=$owedControl, minDataFrame=$minDataFrame, " +
+            "smallFrames=$smallFrames)"
 
     public companion object {
         /** The table above. */
@@ -215,11 +183,9 @@ public class H2AbuseLimits private constructor(
                 H2Rate.Bucket(100, 100),
                 H2Rate.Bucket(100, 50),
                 H2Count.AtMost(16),
-                30.seconds,
                 16,
                 1024.bytes,
                 H2Rate.Bucket(32, 8),
-                30.seconds,
             )
     }
 }

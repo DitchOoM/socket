@@ -25,6 +25,7 @@ import com.ditchoom.http.client.pumpOf
 import com.ditchoom.http.client.whyCut
 import com.ditchoom.http.pipe.PipeMemory
 import com.ditchoom.http.server.ServedConnection
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.startOwed
@@ -82,12 +83,9 @@ internal sealed interface SendStall {
 
 /** What a served connection is told whatever its HTTP version: its waits, and where it is pumped. */
 internal class ServingOptions(
-    /** How long a handler's read of a request's content waits at most. */
-    val readPolicy: Deadline,
-    /** How long one write of a handler's may wait. */
+    val waits: ServerWaits,
+    /** How long one write of a handler's may wait in all: the connection's `TransportConfig` says it. */
     val writePolicy: Deadline,
-    /** How long a client may take not one byte of what waits to be sent to it. */
-    val writeWait: Deadline,
     /** Where the connection is pumped, and where its lane runs. */
     val dispatcher: CoroutineDispatcher,
 )
@@ -104,7 +102,7 @@ internal class ServingOptions(
 @ExperimentalIoApi
 internal abstract class ServingCore<S>(
     private val transport: Transport,
-    val waits: ServingOptions,
+    val told: ServingOptions,
     override val onThrow: OnThrow,
     runner: HandlerRunner,
     final override val at: Where.Link,
@@ -119,7 +117,7 @@ internal abstract class ServingCore<S>(
     /** Set by [serveOn]'s caller side ([graceful]) and read by the lane: the connection says its goodbye. */
     val closing = AtomicBoolean(false)
 
-    /** Set once the client took nothing for the whole of [ServingOptions.writeWait], and read by the lane, which ends the connection. */
+    /** Set once the client took nothing for the whole of [ServerWaits.write], and read by the lane, which ends the connection. */
     val sendStall = AtomicReference<SendStall>(SendStall.None)
 
     /** What the lane saw unanswered when the link ended. */
@@ -130,7 +128,7 @@ internal abstract class ServingCore<S>(
     private val ended = CompletableDeferred<Failure>()
     private val placed = OwnerPlace()
 
-    protected val sends = SendWatch(waits.writeWait, clock, work, transport, ::sendStalled)
+    protected val sends = SendWatch(told.waits.write, clock, work, transport, ::sendStalled)
 
     /** The session of the connection, whose machine [machines] makes: it has one link and never dials again. */
     protected fun sessionOf(
@@ -175,7 +173,7 @@ internal abstract class ServingCore<S>(
         var end: Failure = End.WeFinished
         try {
             begins()
-            end = withContext(pumpOf(waits.dispatcher)) { session.runOn(transport).last }
+            end = withContext(pumpOf(told.dispatcher)) { session.runOn(transport).last }
         } catch (e: CancellationException) {
             over.store(Over.Yes(End.Lost(LossKind.Other)))
             ended.complete(End.Lost(LossKind.Other))

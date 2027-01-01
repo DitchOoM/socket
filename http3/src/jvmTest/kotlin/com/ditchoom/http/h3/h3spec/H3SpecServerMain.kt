@@ -13,7 +13,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.http.h3.tracedTo
 import com.ditchoom.outcome.getOrElse
@@ -70,7 +70,7 @@ fun main() {
             at = if (requestedPort == 0) BindTo.Ephemeral else BindTo.anyAddress(Port(requestedPort)),
             tls = QuicTlsConfig.of(pemIdentity(pathOf(certPath), pathOf(keyPath))),
             quicOptions = if (traceDir.isEmpty()) QuicServerOptions.Default else tracedTo(File(traceDir).apply { mkdirs() }),
-            options = Http3ServerOptions.Default.withQpackCapacity(qpackCapacity.bytes),
+            http3 = H3ServerSettings.Default.withQpackCapacity(qpackCapacity.bytes),
             // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a
             // minimal always-legal 200 (HEADERS + FIN) is the right baseline for its valid-request cases.
             onRequest = { respond(h3Head(Status(200))) },

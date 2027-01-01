@@ -13,6 +13,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.http.h1.testkit.ScriptedContent
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
@@ -114,10 +115,11 @@ class ServerRig(
     answer: (server: H1Server, request: ReceivedRequest, exchange: H1Exchange) -> Unit = { _, _, _ -> },
     /** The most the link below holds unread for the machine. */
     hold: Int = 64 * 1024,
+    options: HttpServerOptions = HttpServerOptions.Default,
 ) {
     val log = EventLog()
     val requests = LoggedRequests(log, answer)
-    val server = H1Server(settings, testMemory, requests).also { requests.server = it }
+    val server = H1Server(settings, options, testMemory, requests).also { requests.server = it }
     val h = MachineHarness(LoggedServer(server, log), VirtualClock(), hold, hold)
 
     init {
@@ -142,8 +144,9 @@ fun runServerCase(
     cuts: IntArray,
     settings: H1ServerSettings = H1ServerSettings.Default,
     answer: (H1Server, ReceivedRequest, H1Exchange) -> Unit = answerWith("ok"),
+    options: HttpServerOptions = HttpServerOptions.Default,
 ): String {
-    val rig = ServerRig(settings, answer)
+    val rig = ServerRig(settings, answer, options = options)
     val h = rig.h
     val bytes = wire(requestBytes)
     var from = 0
@@ -170,13 +173,22 @@ fun assertServerSameAtEverySplit(
     requestBytes: String,
     settings: H1ServerSettings = H1ServerSettings.Default,
     answer: (H1Server, ReceivedRequest, H1Exchange) -> Unit = answerWith("ok"),
+    options: HttpServerOptions = HttpServerOptions.Default,
 ): String {
     val size = requestBytes.length
-    val whole = runServerCase(requestBytes, intArrayOf(size), settings, answer)
+    val whole = runServerCase(requestBytes, intArrayOf(size), settings, answer, options)
     for (k in 1 until size) {
-        kotlin.test.assertEquals(whole, runServerCase(requestBytes, intArrayOf(k, size), settings, answer), "$name: split at $k of $size")
+        kotlin.test.assertEquals(
+            whole,
+            runServerCase(requestBytes, intArrayOf(k, size), settings, answer, options),
+            "$name: split at $k of $size",
+        )
     }
-    kotlin.test.assertEquals(whole, runServerCase(requestBytes, IntArray(size) { it + 1 }, settings, answer), "$name: byte by byte")
+    kotlin.test.assertEquals(
+        whole,
+        runServerCase(requestBytes, IntArray(size) { it + 1 }, settings, answer, options),
+        "$name: byte by byte",
+    )
     return whole
 }
 

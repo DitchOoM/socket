@@ -10,6 +10,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Scheme
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
@@ -81,7 +82,8 @@ class ReleaseOnEndTest {
     @Test
     fun aServerGivesItsMemoryBackWhenItsLinkEnds() {
         val factory = OutFactory()
-        val server = H2Server(H2ServerSettings.Default, factory, HttpWatch.Off) { _, _ -> error("no request is sent") }
+        val server =
+            H2Server(H2ServerSettings.Default, HttpServerOptions.Default, factory, HttpWatch.Off) { _, _ -> error("no request is sent") }
         val h = MachineHarness(server)
         h.room(1 shl 16)
         h.lose()

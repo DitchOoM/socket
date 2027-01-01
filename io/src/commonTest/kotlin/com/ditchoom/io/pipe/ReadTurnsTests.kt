@@ -9,6 +9,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -17,7 +18,7 @@ class ReadTurnsTests {
     @Test
     fun aPieceIsToldTakenWhileItIsStillThere() {
         val chunks = ReceiveChunkPool(64, 2, FactoryChunkMemory(BufferFactory.Default)) { }
-        val inbox = PieceInbox()
+        val inbox = PieceInbox(VirtualClock())
         val seen = ArrayList<Boolean>()
         inbox.turns =
             object : ReadTurns {

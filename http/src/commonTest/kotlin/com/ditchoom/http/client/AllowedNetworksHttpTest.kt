@@ -19,8 +19,9 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.sansio.AllLayers
@@ -204,7 +205,7 @@ class AllowedNetworksHttpTest {
                                 ConnectionScope(backgroundScope, net.config())
                                     .serveHttp2(
                                         transport(net.config()),
-                                        Http2ServerOptions.Default.withDispatcher(turns),
+                                        HttpServerOptions.Default.withDispatcher(turns),
                                     ) {
                                         asked.complete(Unit)
                                         answers.await()

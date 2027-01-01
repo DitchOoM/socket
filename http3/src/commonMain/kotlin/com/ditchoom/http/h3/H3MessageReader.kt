@@ -50,7 +50,8 @@ internal class H3MessageReader(
             try {
                 pull(reader.begins(if (deadline < readTimeout) deadline else readTimeout))
             } catch (passed: WaitPassed) {
-                if (deadline >= readTimeout) throw reader.readDeadlinePassed(readTimeout)
+                // A server's wait for content ends the read as its own deadline does, in every version: the handler may still answer.
+                if (deadline >= readTimeout && context == Http3FrameContext.RESPONSE_BODY) throw reader.readDeadlinePassed(readTimeout)
                 DeadlinePassed(0)
             }
 

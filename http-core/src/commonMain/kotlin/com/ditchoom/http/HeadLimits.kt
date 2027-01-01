@@ -63,6 +63,9 @@ public object HttpLimit {
     /** The bytes of one chunk-size line, extensions included (HTTP/1.1 chunked). */
     public val ChunkLineBytes: Limit = Limit(0x4854_0003)
 
+    /** The bytes of a request's body that its handler has not read ([com.ditchoom.http.server.ServerLimits.unreadBody]). */
+    public val UnreadBodyBytes: Limit = Limit(0x4854_0006)
+
     /** Requests read and not yet answered whole on one connection (HTTP/1.1 pipelining). */
     public val InFlightRequests: Limit = Limit(0x4854_0004)
 }

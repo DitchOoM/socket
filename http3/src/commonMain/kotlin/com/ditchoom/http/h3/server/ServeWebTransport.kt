@@ -49,8 +49,13 @@ public suspend fun QuicListener<QuicConnection>.serveWebTransport(
     config: TransportConfig = TransportConfig.Default,
     onOffer: suspend (WebTransportOffer) -> Unit,
 ) {
-    val options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On(limits))
+    val http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On(limits))
     serve {
-        val _ = serveHttp3(config, options, onOffer) { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) }
+        val _ =
+            serveHttp3(
+                config,
+                http3 = http3,
+                onWebTransport = onOffer,
+            ) { respond(ResponseHead(Status.NotFound, HttpVersion.Http3, Fields.Empty)) }
     }
 }

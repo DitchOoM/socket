@@ -19,6 +19,8 @@ import com.ditchoom.http.h2.H2Wire.MAX_WINDOW
 import com.ditchoom.http.h2.H2Wire.PRIORITY
 import com.ditchoom.http.h2.H2Wire.PUSH_PROMISE
 import com.ditchoom.http.h2.H2Wire.RST_STREAM
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CloseAsker
@@ -59,6 +61,12 @@ import kotlin.time.Duration
 @ExperimentalHttpApi
 public class H2Server(
     internal val settings: H2ServerSettings,
+    /**
+     * What every version's server is told. The machine keeps [ServerWaits.head] for a frame that has begun and for a header block, [ServerWaits.write] for a
+     * client that opens no window or takes nothing, and the limits. [ServerWaits.idle], [ServerWaits.content] and the bytes a link holds are for whoever
+     * runs it: the servers of `:http` keep them.
+     */
+    options: HttpServerOptions,
     /** Where the connection's own buffers come from: its HPACK tables and arenas, its header block, a GOAWAY's text. */
     internal val factory: BufferFactory,
     /** Whether this connection tells facts ([Http2]), and as which link. As [H2Client]: the default tells nothing. */
@@ -66,6 +74,7 @@ public class H2Server(
     internal val requests: H2Requests,
 ) : Machine,
     Probe {
+    internal val protocol = settings.protocol(options.limits)
     internal val rules =
         object : H2Streams {
             // A stream the client has not opened yet; even ids are the server's, and it opens none.
@@ -130,11 +139,22 @@ public class H2Server(
         }
 
     internal val link =
-        H2Link(H2Role.Server, settings.protocol, factory, watch, rules, settings.extendedConnect, settings.goodbyeGap, settings.abuse)
+        H2Link(
+            H2Role.Server,
+            protocol,
+            factory,
+            watch,
+            rules,
+            settings.extendedConnect,
+            settings.goodbyeGap,
+            settings.abuse,
+            options.waits.head.toDuration(),
+            options.waits.write.toDuration(),
+        )
     internal val view = ServerRequestView(link.decoder)
     internal val heads = ServerHeads(link.encoder)
 
-    internal val slots = Array(settings.protocol.maxConcurrentStreams) { ServerSlot() }
+    internal val slots = Array(protocol.maxConcurrentStreams) { ServerSlot() }
     internal var active = 0
 
     // The highest stream id the client opened, a refused one included (§5.1.1); the highest handed to a handler (a GOAWAY's last id).

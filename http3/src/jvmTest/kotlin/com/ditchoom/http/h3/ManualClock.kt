@@ -4,6 +4,8 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.quic.quiche.core.edge.VirtualPair
+import com.ditchoom.quic.quiche.core.edge.clocks
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -57,5 +59,5 @@ internal class ManualClock : Clock {
     fun config(): TransportConfig = TransportConfig.Default.withClocks(Clocks(this, Clocks.System.wall)).withWorkers(Dispatchers.Unconfined)
 }
 
-/** For a server on a `VirtualPair`: its handlers run in the pair's own steps, on the thread that turns it. */
-internal val InThePairsSteps: TransportConfig = TransportConfig.Default.withWorkers(Dispatchers.Unconfined)
+/** For a server on this pair: its handlers run in the pair's own steps, on the thread that turns it, and its waits are counted in the pair's time. */
+internal fun VirtualPair.serving(): TransportConfig = TransportConfig.Default.withWorkers(Dispatchers.Unconfined).withClocks(clocks())

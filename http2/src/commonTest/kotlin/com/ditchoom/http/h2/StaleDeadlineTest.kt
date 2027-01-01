@@ -5,6 +5,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -45,7 +47,12 @@ class StaleDeadlineTest {
     fun aWindowStallDeadlinePassedWhileAHeadIsHalfWrittenIsNotAskedAsAWake() {
         lateinit var server: H2Server
         server =
-            H2Server(H2ServerSettings.Default, BufferFactory.managed(), com.ditchoom.http.HttpWatch.Off) { _, stream ->
+            H2Server(
+                H2ServerSettings.Default,
+                HttpServerOptions.Default,
+                BufferFactory.managed(),
+                com.ditchoom.http.HttpWatch.Off,
+            ) { _, stream ->
                 // Stream 1 answers with content the peer has no window for; stream 3 with a head far over one flush's room.
                 if (stream.id == 1) {
                     check(server.respond(stream, responseHead(), Once("body")) == H2Answer.Taken)
@@ -59,10 +66,10 @@ class StaleDeadlineTest {
             }
         val h = MachineHarness(server, VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
-        // The client's window is zero: the response's content waits, and the wait is due after windowStallWait.
+        // The client's window is zero: the response's content waits, and the wait is due after ServerWaits.write.
         h.feed(buffer(ascii(PREFACE) + settings(0x4 to 0L) + settingsAck + get(1)))
         parseFrames(h.writtenBytes())
-        val wait = H2AbuseLimits.Default.windowStallWait
+        val wait = ServerWaits.Default.write.toDuration()
         h.advance(20.seconds.inWholeNanoseconds)
         // Room for part of the second head only: its block is half written, and stays so.
         h.room(3 * 1024)

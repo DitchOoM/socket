@@ -23,9 +23,11 @@ import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.webtransport.taken
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.PeerKey
@@ -68,9 +70,11 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
@@ -101,6 +105,7 @@ class UdpTunnelVirtualTest {
         options: QuicClientOptions = this.options,
         use: UdpProxyUse = UdpProxyUse.On { UdpTunnelAdmit.Allow },
         target: ScriptedTarget = ScriptedTarget(),
+        waits: ServerWaits = ServerWaits.Default,
         body: suspend CoroutineScope.(VirtualPair, UdpTunnel) -> Unit,
     ) = VirtualPair.with(
         options,
@@ -133,7 +138,7 @@ class UdpTunnelVirtualTest {
                 serveHttp3(
                     QuicLink(server, config),
                     config,
-                    Http3ServerOptions.Default.withUdpProxy(use),
+                    Http3Told(waits, http3 = H3ServerSettings.Default.withUdpProxy(use)),
                     opener = OpensTarget(target),
                     onRequest = { respond(h3Head(Status(200))) },
                 )
@@ -173,6 +178,22 @@ class UdpTunnelVirtualTest {
             reading.cancel()
             tunnel.close()
             pair.runFor(1.seconds)
+        }
+    }
+
+    /** A tunnel is a request that lasts: the connection that carries one is not idle, however quiet it is. QUIC's own idle timeout is an hour here. */
+    @Test
+    fun aQuietTunnelKeepsItsConnection() {
+        val hour = (IdleTimeout.After.of(1.hours) as IdleTimeout.After.Made.Ok).timeout
+        tunnelled(options = options.withIdleTimeout(hour), waits = ServerWaits.Default.withIdle(5.seconds)) { pair, tunnel ->
+            val over = launch { ends.getValue(End.Client).awaitEnd().let { } }
+            pair.runFor(60.seconds)
+            assertFalse(over.isCompleted, "a tunnel is on it")
+            tunnel.close()
+            pair.runFor(4.seconds)
+            assertFalse(over.isCompleted, "the wait begins with the tunnel's end")
+            pair.runFor(3.seconds)
+            assertTrue(over.isCompleted, "no request is on it")
         }
     }
 

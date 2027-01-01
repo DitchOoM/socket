@@ -19,8 +19,9 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.client.ClientRig.Companion.PLAIN
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.io.KeptBytes
 import com.ditchoom.io.Lent
@@ -120,7 +121,7 @@ class KeptContentTest {
         val net = FakeNetwork(this)
         val served = ConnectionScope(backgroundScope, net.config(config))
         val pump = StandardTestDispatcher(testScheduler)
-        val options = Http2ServerOptions.Default.withDispatcher(pump)
+        val options = HttpServerOptions.Default.withDispatcher(pump)
         net.host("files.test") {
             launch {
                 net

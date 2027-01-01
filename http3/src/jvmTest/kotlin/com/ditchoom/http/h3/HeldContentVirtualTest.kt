@@ -28,16 +28,20 @@ import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.http.testkit.HeldContent
 import com.ditchoom.http.testkit.HeldContentContract
 import com.ditchoom.http.testkit.HeldContentRig
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ReceiveStream
+import com.ditchoom.io.readAll
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
@@ -167,7 +171,7 @@ class HeldContentVirtualTest {
         val server = accepted.await().public()
         served = server
         val client = pair.client.connection.public()
-        val serving = launch { server.serveHttp3(InThePairsSteps) { answer() } }
+        val serving = launch { server.serveHttp3(pair.serving()) { answer() } }
         val ready = CompletableDeferred<Http3Connection>()
         val using =
             launch {
@@ -279,6 +283,7 @@ class HeldContentVirtualTest {
         window: ByteCount,
         content: ByteCount,
         each: ByteCount,
+        reading: suspend ReceiveStream.() -> Long = { count() },
     ): HeldContent {
         val began = CompletableDeferred<Unit>()
         val reads = CompletableDeferred<Unit>()
@@ -287,11 +292,7 @@ class HeldContentVirtualTest {
         connected(options(stream = window), {
             began.complete(Unit)
             reads.await()
-            request.body
-                .readEach {
-                    read += remaining
-                    skip()
-                }.let { }
+            read = request.body.reading()
             respond(h3Head(Status(200)))
         }) { pair, connection ->
             val call =
@@ -329,6 +330,69 @@ class HeldContentVirtualTest {
     @Test
     fun upload_contentInSmallWritesIsTakenUpToTheSameBound() =
         recordedBlocking { HeldContentContract(UnreadUpload(64.KiB)).contentInSmallWritesIsTakenUpToTheSameBound() }
+
+    private suspend fun ReceiveStream.count(): Long {
+        var read = 0L
+        readEach {
+            read += remaining
+            skip()
+        }.let { }
+        return read
+    }
+
+    /** The smallest window a server may give a request's body carries its head too, and is slow and goes on. */
+    @Test
+    fun anUploadInTheSmallestWindowComesWhole() =
+        assertEquals(64.KiB, unreadUpload(ServerLimits.Default.withUnreadBody(1.KiB).unreadBody, 64.KiB, 700.bytes).read)
+
+    /** The window bounds what waits, never what one read may ask for. */
+    @Test
+    fun anUploadOfManyWindowsIsReadInOneRead() {
+        val came = unreadUpload(64.KiB, 1.MiB, 16.KiB) { readAll(2.MiB) { it.size.inWholeBytes }.getOrElse { throw AssertionError("$it") } }
+        assertEquals(1.MiB, came.read)
+    }
+
+    /** A handler that keeps up has a wider window, and one that then stops gets no more than that, however long it waits. */
+    @Test
+    fun theWindowOfAnUploadGrowsOnlyWhileItIsRead() {
+        val stops = CompletableDeferred<Unit>()
+        val goesOn = CompletableDeferred<Unit>()
+        var read = 0L
+        connected(options(stream = 64.KiB), {
+            request.body
+                .readEach {
+                    read += remaining
+                    skip()
+                    if (read >= 4.MiB.inWholeBytes && !stops.isCompleted) {
+                        stops.complete(Unit)
+                        goesOn.await()
+                    }
+                }.let { }
+            respond(h3Head(Status(200)))
+        }) { pair, connection ->
+            val call =
+                launch {
+                    connection
+                        .request(
+                            Method.Post,
+                            Authority("localhost"),
+                            RequestTarget("/up"),
+                            headers = Fields.Empty,
+                            body = { writes(32.MiB, 16.KiB) { write(it) } },
+                        ).close()
+                }
+            pair.until { stops.isCompleted }
+            pair.runs(1.seconds)
+            val waiting = pair.bytesFrom(Side.Client)
+            assertTrue(waiting - read > 64.KiB.inWholeBytes, "the window grew while the handler read: ${waiting - read} wait")
+            assertTrue(waiting < 32.MiB.inWholeBytes, "the client waits")
+            pair.runs(20.seconds)
+            assertTrue(pair.bytesFrom(Side.Client) - waiting < 16.KiB.inWholeBytes, "and no more while it does not")
+            goesOn.complete(Unit)
+            pair.until { call.isCompleted }
+            assertEquals(32.MiB.inWholeBytes, read)
+        }
+    }
 
     /** Three answers of 256 KiB nobody reads take three quarters of the connection's window; the fourth is read and comes whole. */
     @Test

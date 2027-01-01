@@ -2,29 +2,28 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Status
-import com.ditchoom.http.WaitOutOfRange
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Next
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The server's three waits, on the harness's virtual clock: a slow head, an idle connection, slow request content. */
 class ServerTimeoutTest {
-    private val settings =
-        H1ServerSettings.Default
-            .withHeadWait(Deadline.Within(10.seconds))
-            .withIdleWait(Deadline.Within(30.seconds))
-            .withContentWait(Deadline.Within(5.seconds))
+    private val waits =
+        ServerWaits.Default
+            .withHead(10.seconds)
+            .withIdle(30.seconds)
+            .withContent(5.seconds)
     private val second = 1_000_000_000L
 
     @Test
     fun aHeadThatDoesNotEndInTimeIsAnswered408AndClosed() {
-        val rig = ServerRig(settings)
+        val rig = ServerRig(options = HttpServerOptions.Default.withWaits(waits))
         rig.h.feed("GET / HTTP/1.1\r\nHo")
         assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(10 * second)), rig.h.lastNext)
         rig.h.advance(9 * second)
@@ -41,7 +40,7 @@ class ServerTimeoutTest {
 
     @Test
     fun anIdleConnectionFinishesInOrderOnceItsWaitPasses() {
-        val rig = ServerRig(settings, answerWith("ok"))
+        val rig = ServerRig(answer = answerWith("ok"), options = HttpServerOptions.Default.withWaits(waits))
         assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(30 * second)), rig.h.lastNext, "idle from the opening")
         rig.h.advance(20 * second)
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
@@ -60,7 +59,7 @@ class ServerTimeoutTest {
 
     @Test
     fun afterItsEndTheServerAwaitsTheClientsForTheIdleWaitThenResets() {
-        val rig = ServerRig(settings, answerWith("ok"))
+        val rig = ServerRig(answer = answerWith("ok"), options = HttpServerOptions.Default.withWaits(waits))
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n")
         assertTrue(rig.h.writtenHex().endsWith("|Finished|"), "finished after the answer")
         assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(30 * second)), rig.h.lastNext, "the client's end awaited")
@@ -72,7 +71,7 @@ class ServerTimeoutTest {
 
     @Test
     fun noIdleDeadlineRunsWhileARequestAwaitsItsAnswer() {
-        val rig = ServerRig(settings)
+        val rig = ServerRig(options = HttpServerOptions.Default.withWaits(waits))
         rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
         assertEquals(Next.Idle, rig.h.lastNext, "the handler's time is not the client's idleness")
         rig.h.advance(600 * second)
@@ -81,7 +80,7 @@ class ServerTimeoutTest {
 
     @Test
     fun contentThatStopsArrivingIsAnswered408WhenUnansweredAndClosed() {
-        val rig = ServerRig(settings)
+        val rig = ServerRig(options = HttpServerOptions.Default.withWaits(waits))
         rig.h.feed("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 10\r\n\r\nab")
         rig.h.advance(4 * second)
         rig.h.feed("cd") // progress moves the deadline
@@ -102,9 +101,9 @@ class ServerTimeoutTest {
     @Test
     fun chunkedContentThatStopsArrivingAfterItsAnswerClosesWithoutA408() {
         val rig =
-            ServerRig(settings, { server, _, x ->
+            ServerRig(answer = { server, _, x ->
                 server.respond(x, responseHead(Status.Accepted, "Content-Length" to "0"), MessageContent.None)
-            })
+            }, options = HttpServerOptions.Default.withWaits(waits))
         rig.h.feed("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWi")
         assertEquals("HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n", rig.h.written())
         rig.h.advance(5 * second)
@@ -114,21 +113,12 @@ class ServerTimeoutTest {
     }
 
     @Test
-    fun theDefaultsAreThirtySecondsForAHeadAndAMinuteIdleAndForContent() {
-        val defaults = H1ServerSettings.Default
-        assertEquals(Deadline.Within(30.seconds), defaults.headWait)
-        assertEquals(Deadline.Within(60.seconds), defaults.idleWait)
-        assertEquals(Deadline.Within(60.seconds), defaults.contentWait)
-    }
-
-    @Test
     fun anInfiniteWaitNeverEnds() {
-        val rig = ServerRig(settings.withIdleWait(Deadline.UntilClosed).withHeadWait(Deadline.UntilClosed))
+        val rig =
+            ServerRig(options = HttpServerOptions.Default.withWaits(waits.withIdle(Deadline.UntilClosed).withHead(Deadline.UntilClosed)))
         assertEquals(Next.Idle, rig.h.lastNext)
         rig.h.feed("GET / HTTP/1.1\r\nHo")
         assertEquals(Next.Idle, rig.h.lastNext)
-        assertFailsWith<WaitOutOfRange> { settings.withHeadWait(Deadline.Within(Duration.ZERO)) }
-        assertFailsWith<WaitOutOfRange> { settings.withContentWait(Deadline.Within((-1).seconds)) }
     }
 
     /** Compile test: a caller's `when` over the categories, and over one category's leaves, needs no `else`. */

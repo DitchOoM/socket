@@ -8,12 +8,9 @@
 
 package com.ditchoom.http.serving
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.codec.Decoder
-import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.http.ContentLengthMismatch
@@ -41,10 +38,10 @@ import com.ditchoom.http.server.ClippedSends
 import com.ditchoom.http.server.ContentClip
 import com.ditchoom.http.server.ServerRequest
 import com.ditchoom.http.server.ServerResponseBody
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.http.trailersNotSent
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.Lent
 import com.ditchoom.io.OwedWork
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.io.ScopedReads
@@ -563,66 +560,17 @@ internal class ServedRequest(
 @ExperimentalIoApi
 private class RequestBodyView(
     private val lane: ServingLane<*, *>,
-) : ScopedReads(),
-    ReceiveStream {
-    // One object is the stream and its reads: a wait of the lane's reads is reachable from here alone, so no verb can wait past the server's bound.
-    private val reads: ScopedReads get() = lane.reads
-
-    override val readPolicy: Deadline get() = lane.core.waits.readPolicy
+) : ReceiveStream {
+    /** None of its own: [ServerWaits.content] ends every read, whatever policy it names: HTTP/1.1's machine keeps it, and the lane of an HTTP/2 stream. */
+    override val readPolicy: Deadline get() = Deadline.UntilClosed
 
     @com.ditchoom.io.InternalIoApi
     override val scopedReads: ScopedReads
         get() {
             // Every read verb comes through here: the first one is the handler asking for the content.
             lane.contentWanted()
-            return this
+            return lane.reads
         }
-
-    /** The nearer end of the read's own wait and the server's for a request's content. */
-    private fun bounded(policy: Deadline): Deadline =
-        when (val most = readPolicy) {
-            Deadline.UntilClosed -> policy
-            is Deadline.Within -> if (policy is Deadline.Within && policy.duration < most.duration) policy else most
-        }
-
-    override suspend fun takeWaiting(
-        policy: Deadline,
-        atLeast: Int,
-    ): Any = reads.takeWaiting(bounded(policy), atLeast)
-
-    override suspend fun <D> frameWaiting(
-        decoder: D,
-        maxFrameBytes: ByteCount,
-        policy: Deadline,
-    ): Any where D : Decoder<*>, D : FrameDetector = reads.frameWaiting(decoder, maxFrameBytes, bounded(policy))
-
-    override val keepsIn: BufferFactory get() = reads.keepsIn
-
-    override val lent: Lent get() = reads.lent
-
-    override val decoded get() = reads.decoded
-
-    override fun takeNow(atLeast: Int): Any = reads.takeNow(atLeast)
-
-    override fun landed(
-        answer: Any,
-        atLeast: Int,
-    ): Any = reads.landed(answer, atLeast)
-
-    override fun waitThrew(thrown: Throwable): Any = reads.waitThrew(thrown)
-
-    override fun blockThrew() = reads.blockThrew()
-
-    override fun readDone() = reads.readDone()
-
-    override fun <D> frameNow(
-        decoder: D,
-        maxFrameBytes: ByteCount,
-    ): Any where D : Decoder<*>, D : FrameDetector = reads.frameNow(decoder, maxFrameBytes)
-
-    override fun frameDone() = reads.frameDone()
-
-    override fun close() = reads.close()
 }
 
 @ExperimentalHttpApi
@@ -631,7 +579,7 @@ internal class ResponseBodyHandle(
     private val lane: ServingLane<*, *>,
     clip: ContentClip,
 ) : ServerResponseBody {
-    override val writePolicy: Deadline get() = lane.core.waits.writePolicy
+    override val writePolicy: Deadline get() = lane.core.told.writePolicy
 
     // A response to HEAD or with a status that forbids content never carries what the handler writes: its sends are clipped.
     @com.ditchoom.io.InternalIoApi

@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.wait.Documented
 import com.ditchoom.io.testkit.wait.PeerScript
@@ -34,9 +36,9 @@ private fun bufferOf(bytes: List<Int>): ReadBuffer {
     return b
 }
 
-/** A server's wait is a setting of the connection and the machine answers by time, not by a call: one read is one connection, played to its end on the hand clock. */
+/** A server's wait is told for the connection and the machine answers by time, not by a call: one read is one connection, played to its end on the hand clock. */
 internal abstract class H1ServerWait : WaitSubject {
-    abstract fun settings(deadline: Duration): H1ServerSettings
+    abstract fun waits(deadline: Duration): ServerWaits
 
     /** Whether what the wait is for has arrived. */
     abstract fun answered(rig: ServerRig): Boolean
@@ -48,7 +50,7 @@ internal abstract class H1ServerWait : WaitSubject {
     override fun TestScope.open(script: PeerScript): WaitReader =
         object : WaitReader {
             override suspend fun read(deadline: Duration): WaitAnswer {
-                val rig = ServerRig(settings(deadline), { _, _, _ -> })
+                val rig = ServerRig(options = HttpServerOptions.Default.withWaits(waits(deadline)))
                 val written = StringBuilder()
                 val clock = rig.h.clock
                 val began = clock.now().raw
@@ -100,16 +102,16 @@ internal object H1ServerHeadWait : H1ServerWait() {
     override val rule = WaitRule.OneEndInAll
     override val documented =
         Documented.Stated(
-            "H1ServerSettings.headWait",
-            "How long a request head may take from its first byte to its empty line (a slow head, the slowloris shape)",
+            "ServerWaits.head",
+            "How long a request's head may take, from its first byte until it is whole",
         )
     override val wire = WaitWire(answer = ascii("GET / HTTP/1.1\r\nHost: h\r\n\r\n"), content = listOf(1), lead = 1)
 
-    override fun settings(deadline: Duration) =
-        H1ServerSettings.Default
-            .withHeadWait(Deadline.Within(deadline))
-            .withIdleWait(Deadline.UntilClosed)
-            .withContentWait(Deadline.UntilClosed)
+    override fun waits(deadline: Duration) =
+        ServerWaits.Default
+            .withHead(Deadline.Within(deadline))
+            .withIdle(Deadline.UntilClosed)
+            .withContent(Deadline.UntilClosed)
 
     override fun answered(rig: ServerRig) = rig.requests.exchanges.isNotEmpty()
 }
@@ -122,8 +124,8 @@ internal object H1ServerContentWait : H1ServerWait() {
     override val rule = WaitRule.SinceProgress(setOf(Progress.AnyByte))
     override val documented =
         Documented.Stated(
-            "H1ServerSettings.contentWait",
-            "How long request content may go without a byte arriving while it is owed",
+            "ServerWaits.content",
+            "How long a request's content may go without a byte arriving while it is owed",
         )
     override val wire =
         WaitWire(
@@ -133,11 +135,11 @@ internal object H1ServerContentWait : H1ServerWait() {
             lead = POST_HEAD.length,
         )
 
-    override fun settings(deadline: Duration) =
-        H1ServerSettings.Default
-            .withContentWait(Deadline.Within(deadline))
-            .withIdleWait(Deadline.UntilClosed)
-            .withHeadWait(Deadline.UntilClosed)
+    override fun waits(deadline: Duration) =
+        ServerWaits.Default
+            .withContent(Deadline.Within(deadline))
+            .withIdle(Deadline.UntilClosed)
+            .withHead(Deadline.UntilClosed)
 
     override fun answered(rig: ServerRig) = rig.log.transcript().contains("content 0 ${End.PeerFinished}")
 }

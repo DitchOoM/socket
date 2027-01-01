@@ -13,7 +13,7 @@ import com.ditchoom.http.h3.Http3Alpn
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.contract.ContractFactory
@@ -102,7 +102,7 @@ private class OnFakeNetwork(
             listener.serve {
                 serveHttp3(
                     config,
-                    Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                    http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
                     onWebTransport = { offer ->
                         offer.accept {
                             ofServer.complete(this)

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -45,10 +46,13 @@ import kotlin.time.Duration
  * Every read here is given the [WaitEnd] of the call it is made for ([H3Stream.waiting]) and throws [WaitPassed] once that came: what was
  * received until then is kept, and the next read goes on from it.
  */
-internal class Http3StreamReader(
+internal open class Http3StreamReader(
     private val stream: H3Stream,
     private var frames: StreamFrames = StreamFrames.Any,
 ) : BlockedSection {
+    /** How the frames of this stream start, and how long a field section may be. */
+    protected open val starts: FrameHeads get() = FrameStarts
+
     @kotlin.concurrent.Volatile
     private var framing: Framing = Framing.AwaitingHeader
     private var borrow: Borrow = Borrow.Nothing
@@ -106,7 +110,7 @@ internal class Http3StreamReader(
                             Source.Stream -> {
                                 val got =
                                     stream.reading {
-                                        stream.receiveNext(FrameStarts, FrameStarts, MAX_RECEIVED_FRAME_BYTES.bytes, until)
+                                        stream.receiveNext(starts, starts, MAX_RECEIVED_FRAME_BYTES.bytes, until)
                                     }
                                 when (got) {
                                     ScopedRead.End.PeerFinished -> {
@@ -492,7 +496,7 @@ internal class Http3StreamReader(
     private fun startIn(drained: Source.Drained): FrameStart {
         val bytes = drained.bytes
         val total =
-            FrameStarts.sizeIn(bytes).foldTotal(
+            starts.sizeIn(bytes).foldTotal(
                 declared = { it },
                 needsMoreData = { fail(drained.failure) },
                 unframed = { fail(drained.failure) },
@@ -502,7 +506,7 @@ internal class Http3StreamReader(
         val start = bytes.position()
         val limit = bytes.limit()
         bytes.setLimit(start + size)
-        val frame = FrameStarts.decode(bytes, DecodeContext.Empty)
+        val frame = starts.decode(bytes, DecodeContext.Empty)
         bytes.setLimit(limit)
         bytes.position(start + size)
         return frame
@@ -666,7 +670,7 @@ internal enum class StreamFrames {
 }
 
 /**
- * How a frame starts, as [FrameStarts] decodes it: the head of a DATA frame, or of one of an unknown type, as the [Framing] its payload is
+ * How a frame starts, as [FrameHeads] decodes it: the head of a DATA frame, or of one of an unknown type, as the [Framing] its payload is
  * read in.
  */
 internal sealed interface FrameStart {
@@ -690,9 +694,12 @@ internal sealed interface FrameStart {
 /**
  * The frames of an HTTP/3 stream as a receive takes them: the head alone of a DATA frame and of one of an unknown type, any other frame whole. A frame
  * refused for what its head says is taken as its head alone and decoded as [FrameStart.Refused]: the refusal is
- * HTTP/3's, and the stream is left as it is.
+ * HTTP/3's, and the stream is left as it is. A field section whose frame says it is longer than [mostSection] is refused so.
  */
-internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
+internal open class FrameHeads(
+    private val mostSection: ByteCount,
+) : Decoder<FrameStart>,
+    FrameDetector {
     override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
@@ -725,6 +732,9 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         if (type == Http3FrameType.DATA) {
             buffer.position(start + headerBytes)
             return Framing.InData(length, headerBytes.toLong())
+        }
+        if (type == Http3FrameType.HEADERS && length > mostSection.inWholeBytes) {
+            return FrameStart.Refused(Http3StreamException(Http3Violation.Fields.FieldSectionTooLarge(mostSection)))
         }
         if (headerBytes + length > MAX_RECEIVED_FRAME_BYTES) {
             return FrameStart.Refused(
@@ -761,9 +771,19 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         val headBytes = head.foldTotal(declared = { it.toInt() }, needsMoreData = { return head }, unframed = { return head })
         if (type == Http3FrameType.DATA || !Http3FrameType.isKnown(type)) return head
         val length = QuicVarInt.peek(typeBytes, available, byteAt)
-        return if (length > MAX_RECEIVED_FRAME_BYTES - headBytes) head else FrameSize.declared(headBytes, length)
+        val most = if (type == Http3FrameType.HEADERS) mostSection.inWholeBytes else Long.MAX_VALUE
+        return if (length > minOf(most, MAX_RECEIVED_FRAME_BYTES.toLong() - headBytes)) head else FrameSize.declared(headBytes, length)
     }
 }
+
+/** The reader of a request's stream, whose field sections are bounded by [starts]: their frame is refused for its length, before any of it is taken. */
+internal class RequestStreamReader(
+    stream: H3Stream,
+    override val starts: FrameHeads,
+) : Http3StreamReader(stream, StreamFrames.Message)
+
+/** [FrameHeads] for a reader with no limit of its own on a field section. */
+internal object FrameStarts : FrameHeads(MAX_RECEIVED_FRAME_BYTES.bytes)
 
 /** What a receive that broke a frame's rule means to HTTP/3. */
 private fun violationOf(failure: QuicFrameFailure): Http3Violation =

@@ -40,6 +40,7 @@ class Http3ViolationRulesTest {
             is Http3Violation.Fields.InvalidFieldValue -> "Http3/Fields/InvalidFieldValue"
             is Http3Violation.Fields.ConnectionSpecificField -> "Http3/Fields/ConnectionSpecificField"
             is Http3Violation.Fields.FieldSectionTooLarge -> "Http3/Fields/FieldSectionTooLarge"
+            is Http3Violation.Fields.TooManyFields -> "Http3/Fields/TooManyFields"
             is Http3Violation.Fields.FieldSectionExceedsPeerLimit -> "Http3/Fields/FieldSectionExceedsPeerLimit"
             is Http3Violation.PseudoHeaders.MissingPseudoHeader -> "Http3/PseudoHeaders/MissingPseudoHeader"
             Http3Violation.PseudoHeaders.MissingAuthority -> "Http3/PseudoHeaders/MissingAuthority"
@@ -151,6 +152,7 @@ class Http3ViolationRulesTest {
             ),
             Pin(Http3Violation.Fields.ConnectionSpecificField("x"), "H3_MESSAGE_ERROR", "RFC 9114 section 4.2"),
             Pin(Http3Violation.Fields.FieldSectionTooLarge(1.bytes), "H3_MESSAGE_ERROR", "RFC 9114 section 4.2.2"),
+            Pin(Http3Violation.Fields.TooManyFields(1), "H3_MESSAGE_ERROR", "RFC 9114 section 4.2.2"),
             Pin(Http3Violation.Fields.FieldSectionExceedsPeerLimit(1.bytes, 1.bytes), "H3_MESSAGE_ERROR", "RFC 9114 section 4.2.2"),
             Pin(Http3Violation.PseudoHeaders.MissingPseudoHeader("x"), "H3_MESSAGE_ERROR", "RFC 9114 section 4.3.1"),
             Pin(Http3Violation.PseudoHeaders.MissingAuthority, "H3_MESSAGE_ERROR", "RFC 9114 section 4.3.1"),
@@ -327,7 +329,7 @@ class Http3ViolationRulesTest {
     private val rules: List<Http3Violation> = pins.map { it.rule }
 
     /** The number of rules `pathOf` names: raised with it, so a rule that is in the `when` and not in [rules] is seen. */
-    private val count = 86
+    private val count = 87
 
     @Test
     fun everyRuleIsInTheListAndNamedOnce() {

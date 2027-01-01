@@ -12,7 +12,7 @@ import com.ditchoom.http.Responded
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusNotAllowedHere
 import com.ditchoom.http.h3.server.Http3ServerConnection
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
@@ -73,7 +73,7 @@ class CancelledResponseCloseTests {
                         Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, {
                             // The handler returns with nothing answered: the connection ends the response, which sends the FIN.
                             Responded.NotSent(StatusNotAllowedHere(Status(200)))
-                        }, waits = Http3ServerOptions.Default).serve()
+                        }, options = Http3Told()).serve()
                     }
                 stream.send.finishReached.await()
                 runCurrent()

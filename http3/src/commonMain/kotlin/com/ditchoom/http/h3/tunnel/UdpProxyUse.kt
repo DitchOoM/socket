@@ -34,7 +34,7 @@ public sealed interface UdpProxyUse {
      * val proxy = UdpProxyUse.On { ask ->
      *     if (ask.fields.hasGoodToken()) UdpTunnelAdmit.Allow else UdpTunnelAdmit.Refuse(Status(403))
      * }
-     * Http3ServerOptions.Default.withUdpProxy(proxy)
+     * H3ServerSettings.Default.withUdpProxy(proxy)
      * ```
      */
     @Value

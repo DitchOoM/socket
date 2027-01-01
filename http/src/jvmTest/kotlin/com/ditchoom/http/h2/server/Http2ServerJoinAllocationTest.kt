@@ -7,6 +7,8 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.client.Http2Peer
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.serving.withDispatcher
 import com.ditchoom.io.read
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -39,7 +41,7 @@ class Http2ServerJoinAllocationTest {
             val net = VirtualTransport(VirtualClock())
             val owner = ConnectionScope(CoroutineScope(SupervisorJob()), TransportConfig.Default.withEndWork(Dispatchers.Unconfined))
             val exchanges = Channel<ServerExchangeHandle>(Channel.UNLIMITED)
-            val options = Http2ServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
+            val options = HttpServerOptions.Default.withDispatcher(Dispatchers.Unconfined)
             CoroutineScope(Dispatchers.Unconfined).launch {
                 owner.serveHttp2(net, options) {
                     exchanges.send(this as ServerExchangeHandle)

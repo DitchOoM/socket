@@ -23,9 +23,9 @@ import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h2.client.Http2Options
 import com.ditchoom.http.h2.client.connectHttp2
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.http2Kind
 import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -348,7 +348,7 @@ class Http2ServerEndTest :
         config,
         pump,
         ->
-        http2Kind(config, Http2ServerOptions.Default.withDispatcher(pump))
+        http2Kind(config, HttpServerOptions.Default.withDispatcher(pump))
     }, listOf(askOverHttp2)) {
     @Test
     fun aClientsEndThatCutARequestAtItsLimitSaysSo() = aClientsEndSaysWhatItCut()

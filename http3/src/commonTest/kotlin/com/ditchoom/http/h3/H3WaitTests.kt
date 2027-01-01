@@ -18,8 +18,10 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.Status
 import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.Http3ServerConnection
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.wait.Documented
@@ -126,7 +128,7 @@ private fun open(vararg streams: QuicIncomingStream) =
         awaitCancellation()
     }
 
-/** A request's head on a server stream: the wait is the server's option, [Http3ServerOptions.headWait]. */
+/** A request's head on a server stream: the wait is the server's option, [ServerWaits.head]. */
 internal object H3ServerHeadWait : WaitSubject {
     override val name = "HTTP/3 server, request head"
     override val readsStop =
@@ -136,8 +138,8 @@ internal object H3ServerHeadWait : WaitSubject {
     override val rule = WaitRule.OneEndInAll
     override val documented =
         Documented.Stated(
-            "Http3ServerOptions.headWait",
-            "How long a request stream the client opened may take until its HEADERS are here and can be read: one wait in all, which nothing restarts.",
+            "ServerWaits.head",
+            "How long a request's head may take, from its first byte until it is whole",
         )
     override val wire =
         WaitWire(
@@ -155,10 +157,10 @@ internal object H3ServerHeadWait : WaitSubject {
                 val answered = CompletableDeferred<WaitAnswer>()
                 val peer = TimedPeer(scope.testScheduler, script.gaps(), whenEnded = { answered.complete(WaitAnswer.Passed) })
                 val options =
-                    Http3ServerOptions.Default
-                        .withHeadWait(Deadline.Within(deadline))
-                        .withContentWait(Deadline.Within(deadline))
-                        .withQpackCapacity(4096.bytes)
+                    Http3Told(
+                        waits = ServerWaits.Default.withHead(deadline).withContent(deadline),
+                        http3 = H3ServerSettings.Default.withQpackCapacity(4096.bytes),
+                    )
                 val sinks =
                     ArrayDeque<QuicSendStream>(
                         serverUniIds.dropLast(1).map { FakeSend(it, ScriptedPeer(emptyList())) } + FakeSend(11, ScriptedPeer(emptyList())),
@@ -182,7 +184,7 @@ internal object H3ServerHeadWait : WaitSubject {
                                 answered.complete(WaitAnswer.Answered(listOf(1)))
                                 respond(h3Head(Status(200)))
                             },
-                            waits = options,
+                            options = options,
                         ).serve()
                     }
                     answered.await().also { coroutineContext.job.cancelChildren() }

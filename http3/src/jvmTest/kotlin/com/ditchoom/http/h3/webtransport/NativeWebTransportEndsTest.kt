@@ -12,7 +12,7 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.h3Head
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.servingHttp3
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.PeerReason
@@ -66,7 +66,7 @@ class NativeWebTransportEndsTest {
                 tls = tls,
                 at = BindTo.Ephemeral,
                 quicOptions = QuicServerOptions.Default,
-                options = Http3ServerOptions.Default.withWebTransport(WebTransportUse.On()),
+                http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
                         close(WebTransportAppErrorCode(9u), "server done")

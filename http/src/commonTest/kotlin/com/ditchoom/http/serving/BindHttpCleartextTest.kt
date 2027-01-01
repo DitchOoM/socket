@@ -12,11 +12,11 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.Status
-import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h2.Http2ClientPreface
 import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.http.server.ServerExchange
-import com.ditchoom.io.Deadline
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -63,12 +63,12 @@ class BindHttpCleartextTest {
     )
 
     private suspend fun TestScope.bound(
-        settings: H1ServerSettings = H1ServerSettings.Default,
+        waits: ServerWaits = ServerWaits.Default,
         group: (ConnectionArrival) -> ConnectionScope = { it.owner },
     ): Bound {
         val net = FakeNetwork(this)
         val config = net.config(TransportConfig.Default.leaked())
-        val options = HttpServerOptions.Default.withDispatcher(StandardTestDispatcher(testScheduler)).withHttp1(settings)
+        val options = HttpServerOptions.Default.withWaits(waits).withDispatcher(StandardTestDispatcher(testScheduler))
         val owner = ConnectionScope(backgroundScope, config)
         val bound = CompletableDeferred<HttpListener<ServerExchange>>()
         net.host("server.test") {
@@ -169,7 +169,7 @@ class BindHttpCleartextTest {
     @Test
     fun aSilentClientIsClosedAfterTheIdleWait() =
         runTest {
-            bound(H1ServerSettings.Default.withIdleWait(Deadline.Within(20.seconds))).client {
+            bound(ServerWaits.Default.withIdle(20.seconds)).client {
                 assertEquals(End.PeerFinished, end())
                 assertEquals(20_000L, currentTime)
             }
@@ -190,7 +190,7 @@ class BindHttpCleartextTest {
     @Test
     fun aPrefaceThatNeverEndsIsClosedAfterTheHeadWait() =
         runTest {
-            bound(H1ServerSettings.Default.withHeadWait(Deadline.Within(10.seconds))).client {
+            bound(ServerWaits.Default.withHead(10.seconds)).client {
                 delay(5.seconds)
                 val ended = async { end() to currentTime }
                 for (c in "PRI * HTTP") {

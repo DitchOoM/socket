@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
+import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestEvents
@@ -14,6 +15,8 @@ import com.ditchoom.http.h1.testkit.RecordingMachine
 import com.ditchoom.http.h1.testkit.ScriptedContent
 import com.ditchoom.http.h1.testkit.requestHead
 import com.ditchoom.http.h1.testkit.wire
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -70,12 +73,12 @@ class ClientServerTest {
     }
 
     private class Pair(
-        settings: H1ServerSettings = H1ServerSettings.Default,
+        options: HttpServerOptions = HttpServerOptions.Default,
     ) {
         val log = EventLog()
         val client = H1Client(H1Settings.Default, testMemory)
         val echo = ClientServerTest().Echo(log)
-        val server = H1Server(settings, testMemory, echo).also { echo.server = it }
+        val server = H1Server(H1ServerSettings.Default, options, testMemory, echo).also { echo.server = it }
         val c = MachineHarness(LoggedClient(client, log))
         val s = MachineHarness(LoggedServer(server, log))
         var clientFinished = false
@@ -177,7 +180,7 @@ class ClientServerTest {
         val clientAbove = RecordingMachine(log)
         lateinit var server: H1Server
         server =
-            H1Server(H1ServerSettings.Default, testMemory) { _, x ->
+            H1Server(H1ServerSettings.Default, HttpServerOptions.Default, testMemory) { _, x ->
                 server.switchTo(
                     x,
                     responseHead(Status.SwitchingProtocols, "Upgrade" to "websocket", "Connection" to "upgrade"),
@@ -224,9 +227,8 @@ class ClientServerTest {
         // The client writes what it is given; the server refuses a request line past its head bound with 414.
         val p =
             Pair(
-                H1ServerSettings.Default.withHeadLimits(
-                    com.ditchoom.http.HeadLimits.Default
-                        .withMaxHeadBytes(64.bytes),
+                HttpServerOptions.Default.withLimits(
+                    ServerLimits.Default.withHead(HeadLimits.Default.withMaxHeadBytes(64.bytes)),
                 ),
             )
         val events = LoggedResponse(p.log)

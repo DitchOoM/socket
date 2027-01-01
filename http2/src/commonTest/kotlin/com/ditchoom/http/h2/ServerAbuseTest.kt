@@ -4,7 +4,9 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.WaitOutOfRange
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
@@ -120,7 +122,7 @@ class ServerAbuseTest {
         val unmetered = limits { it.withResets(H2Rate.Unlimited) }
         val rig = ServerRig(settings = unmetered, handlers = Handlers.Run, watch = watched())
         rig.frames()
-        val table = unmetered.protocol.maxConcurrentStreams
+        val table = unmetered.maxConcurrentStreams
         // The attack, a few streams to the turn so the refusals owed are written in between.
         for (turn in 0 until 30) {
             rig.feed(repeated(8) { k -> get(2 * (turn * 8 + k) + 1, flags = 0) + rst(2 * (turn * 8 + k) + 1) })
@@ -221,7 +223,7 @@ class ServerAbuseTest {
     fun aBlockGrowingPastTheBytesAHeadMayHoldIsCut() {
         // The head bound is 2 KiB: a block may be read up to four times that (a Huffman string written at its worst takes 3.75
         // octets for each octet it decodes to), and no further.
-        val rig = ServerRig(settings = smallList(), watch = watched())
+        val rig = ServerRig(options = smallList(), watch = watched())
         rig.frames()
         val most = rig.server.link.blockMost
         assertEquals(4 * 2048 + 64, most)
@@ -256,7 +258,7 @@ class ServerAbuseTest {
         assertEquals(0, rig.server.link.inBlock)
     }
 
-    /** What is not whole [H2AbuseLimits.headWait] after it began, however its octets come. */
+    /** What is not whole [ServerWaits.head] after it began, however its octets come. */
     private fun cutInTime(
         first: ByteArray,
         rest: ByteArray,
@@ -272,7 +274,7 @@ class ServerAbuseTest {
         assertEquals(H2Violation.Abuse.HeadTimeout, refusal().refusal)
     }
 
-    /** The wait of [H2AbuseLimits.headWait] is for the peer's slowness: while this side reads nothing (every receive chunk held) it does not run. */
+    /** The wait of [ServerWaits.head] is for the peer's slowness: while this side reads nothing (every receive chunk held) it does not run. */
     @Test
     fun aHeadWaitDoesNotRunWhileThisSideDoesNotRead() {
         val rig = ServerRig(watch = watched())
@@ -343,8 +345,8 @@ class ServerAbuseTest {
         rig.h.advance(10.seconds.inWholeNanoseconds)
         rig.feed(ping().copyOfRange(5, ping().size))
         assertEquals(Want.Hold, rig.h.lastWant)
-        // 41 s after its first octets, 31 s after it was held back: the stall wait of the hold ends the connection, and not the wait for the parts.
-        rig.h.advance(31.seconds.inWholeNanoseconds)
+        // The stall wait of the hold ends the connection, and not the wait for the parts.
+        rig.h.advance((ServerWaits.Default.write.toDuration() + 1.seconds).inWholeNanoseconds)
         assertTrue(rig.h.hasRefused || rig.h.isEnded, "the stall wait of the hold passed")
         assertEquals(H2Violation.Abuse.ResetsOwed, refusal().refusal, "the head wait ended a connection that this side was holding")
     }
@@ -407,11 +409,11 @@ class ServerAbuseTest {
     private val bigRef = bytes(0x80 or 62)
 
     private fun smallList() =
-        H2ServerSettings.Default.withProtocol(H2Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(2.KiB)))
+        HttpServerOptions.Default.withLimits(ServerLimits.Default.withHead(HeadLimits.Default.withMaxHeadBytes(2.KiB)))
 
     @Test
     fun aSectionOverTheListSizeIsAnsweredWith431AndTheTableStaysInStep() {
-        val rig = ServerRig(settings = smallList(), watch = watched())
+        val rig = ServerRig(options = smallList(), watch = watched())
         rig.frames()
         rig.feed(headers(1, END_STREAM, getBlock, bigEntry))
         rig.feed(headers(3, END_STREAM, getBlock, bigRef, bigRef))
@@ -430,7 +432,7 @@ class ServerAbuseTest {
 
     @Test
     fun aRequestStillBeingSentIsToldToStopAfterItsFourThirtyOne() {
-        val rig = ServerRig(settings = smallList())
+        val rig = ServerRig(options = smallList())
         rig.frames()
         rig.feed(headers(1, END_STREAM, getBlock, bigEntry))
         rig.feed(headers(3, 0, getBlock, bigRef, bigRef))
@@ -478,7 +480,7 @@ class ServerAbuseTest {
         val rig = ServerRig(room = 60, watch = watched())
         rig.h.room(0) // what is left of the 60 octets could still take a small frame: the outlet is closed now
         holdsUntilTheHostGivesUp { rig.feed(repeated(100) { ping() }) }
-        val wait = H2AbuseLimits.Default.windowStallWait
+        val wait = ServerWaits.Default.write.toDuration()
         rig.h.advance((wait - 1.seconds).inWholeNanoseconds)
         assertTrue(!rig.h.hasRefused && !rig.h.isEnded, "still within the wait")
         rig.h.advance(2.seconds.inWholeNanoseconds)
@@ -609,7 +611,7 @@ class ServerAbuseTest {
             rig.feed(frame(WINDOW_UPDATE, 0, 3, int32(1)))
             rig.frames()
         }
-        rig.h.advance(31.seconds.inWholeNanoseconds)
+        rig.h.advance((ServerWaits.Default.write.toDuration() + 1.seconds).inWholeNanoseconds)
         val after = rig.frames()
         assertEquals(H2Code.EnhanceYourCalm.wire, rig.resetCode(after, 3))
         assertEquals(-1L, rig.goAwayCode(after))
@@ -628,7 +630,6 @@ class ServerAbuseTest {
         }, { d.withMinDataFrame(com.ditchoom.buffer.ByteCount.ZERO) }, { H2Count.AtMost(0) })) {
             assertIs<com.ditchoom.sansio.LimitOutOfRange>(runCatching { bad() }.exceptionOrNull())
         }
-        assertIs<WaitOutOfRange>(runCatching { d.withHeadWait(0.seconds) }.exceptionOrNull())
         assertIs<com.ditchoom.sansio.LimitOutOfRange>(runCatching { H2Rate.Bucket(0, 1) }.exceptionOrNull())
         assertNotNull(H2ServerSettings.Default.abuse)
     }

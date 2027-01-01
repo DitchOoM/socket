@@ -20,9 +20,11 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.Trailers
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
+import com.ditchoom.http.h3.server.H3ServerSettings
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
-import com.ditchoom.http.h3.server.Http3ServerOptions
+import com.ditchoom.http.h3.server.Http3Told
+import com.ditchoom.http.server.ServerWaits
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -310,14 +312,14 @@ class HeldSectionTests {
             ArrayDeque<QuicSendStream>(serverUniIds.dropLast(1).map { FakeSend(it, ScriptedPeer(emptyList())) } + FakeSend(11, told))
         val connection = FakeQuicConnection(sinks, open(peerStream(6, encoder, config.clock), peerStream(0, peer, config.clock)))
         val options =
-            Http3ServerOptions.Default
-                .withHeadWait(Deadline.Within(5.seconds))
-                .withContentWait(Deadline.Within(20.seconds))
-                .withQpackCapacity(4096.bytes)
+            Http3Told(
+                waits = ServerWaits.Default.withHead(5.seconds).withContent(20.seconds),
+                http3 = H3ServerSettings.Default.withQpackCapacity(4096.bytes),
+            )
         coroutineScope {
             val serving =
                 launch {
-                    Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest, waits = options).serve()
+                    Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest, options = options).serve()
                 }
             while (serving.children.count() > 0 && peer.endedAt == null && testScheduler.currentTime < 600_000) delay(1.seconds)
             delay(60.seconds)

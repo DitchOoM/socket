@@ -1,7 +1,10 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Method
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.sansio.Want
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,7 +17,7 @@ class RefusalsAndWindowsTest {
         make: (Int) -> ByteArray,
     ): ByteArray = List(count, make).fold(ByteArray(0)) { a, b -> a + b }
 
-    private fun full() = H2ServerSettings.Default.withProtocol(H2Settings.Default.withMaxConcurrentStreams(1))
+    private fun full() = H2ServerSettings.Default.withMaxConcurrentStreams(1)
 
     @Test
     fun moreRefusalsThanTheOwedBoundInOneReadAreWrittenOutAndTheConnectionStands() {
@@ -72,8 +75,8 @@ class RefusalsAndWindowsTest {
     }
 
     @Test
-    fun aServerWithAOneOctetStreamWindowWritesNoZeroWindowUpdate() {
-        val rig = ServerRig(settings = H2ServerSettings.Default.withProtocol(H2Settings.Default.withStreamWindow(1.bytes)))
+    fun aServerWithTheSmallestStreamWindowWritesNoZeroWindowUpdate() {
+        val rig = ServerRig(options = HttpServerOptions.Default.withLimits(ServerLimits.Default.withUnreadBody(1.KiB)))
         rig.frames()
         rig.feed(post(1))
         val frames = rig.frames()

@@ -1,10 +1,12 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.chunk
 
 import com.ditchoom.io.pipe.LookWait
 import com.ditchoom.io.pipe.PieceInbox
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -21,7 +23,7 @@ import kotlin.test.assertFailsWith
 /** A reader that waits on a [LookWait], a lane that tells it the end, and whoever cancels it: it is resumed once, whatever comes first. */
 abstract class OneWait {
     internal val waits = LookWait()
-    internal val inbox = PieceInbox(waits)
+    internal val inbox = PieceInbox(VirtualClock(), waits)
     private val job = Job()
     private val resumed = AtomicInteger(0)
     private val news = AtomicInteger(0)
@@ -80,7 +82,7 @@ class LookWaitModel : OneWait() {
 
 /** Control: looks for news before it can be woken, and not after. */
 class LooksTooEarlyModel : OneWait() {
-    private val blind = PieceInbox(LookWait())
+    private val blind = PieceInbox(VirtualClock(), LookWait())
 
     override suspend fun look(): Any = if (inbox.peer() is PieceInbox.Peer.Over) NotNow else waits.await(blind)
 
@@ -97,7 +99,7 @@ class LooksTooEarlyModel : OneWait() {
 /** A reader that waits twice, with news there each time, and two threads that wake it: a wait that is over is never taken for the next one. */
 class WaitsTwiceModel {
     private val waits = LookWait()
-    private val inbox = PieceInbox().also { it.ended(End.PeerFinished) }
+    private val inbox = PieceInbox(VirtualClock()).also { it.ended(End.PeerFinished) }
     private val job = Job()
     private val counted = AtomicInteger(0)
     private val twice = AtomicInteger(0)

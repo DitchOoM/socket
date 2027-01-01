@@ -13,11 +13,14 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.Versions
 import com.ditchoom.http.api.HttpResult
-import com.ditchoom.http.h2.H2AbuseLimits
+import com.ditchoom.http.h2.H2ServerSettings
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.serveHttp2
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerWaits
+import com.ditchoom.http.serving.withDispatcher
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.http.testkit.httpClient
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -60,13 +63,11 @@ internal class HeldDownloads(
 
     init {
         // More streams than the client opens, and patience with a client that does not read: what stops a call is never the server's.
-        val options = Http2ServerOptions.Default.withDispatcher(pump)
         val many =
-            options.withSettings(
-                options.settings
-                    .withProtocol(H2Settings.Default.withMaxConcurrentStreams(1_000))
-                    .withAbuse(H2AbuseLimits.Default.withWindowStallWait(1.hours)),
-            )
+            HttpServerOptions.Default
+                .withWaits(ServerWaits.Default.withWrite(1.hours))
+                .withHttp2(H2ServerSettings.Default.withMaxConcurrentStreams(1_000))
+                .withDispatcher(pump)
         net.host("files.test") {
             launch {
                 net

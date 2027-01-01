@@ -32,6 +32,13 @@ internal class ServerLane(
     head: RequestHead,
     val kind: RequestKind,
 ) : ServingLane<H2Server, H2Code>(served, head, H2_FRAME_BYTES) {
+    init {
+        // Of a stream's silence the machine knows nothing: the other streams go on. So the handler's own read ends it.
+        pipe.readGap =
+            served.options.shared.waits.content
+                .toDuration()
+    }
+
     override val number: Long get() = id.id.toLong()
 
     override val cancelCode: H2Code get() = H2Code.Cancel

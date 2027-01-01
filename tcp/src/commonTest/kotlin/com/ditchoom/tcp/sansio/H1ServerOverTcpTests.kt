@@ -19,6 +19,7 @@ import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
 import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -72,7 +73,7 @@ class H1ServerOverTcpTests {
         ): Machine {
             lateinit var server: H1Server
             server =
-                H1Server(H1ServerSettings.Default, BufferFactory.managed()) { _, exchange ->
+                H1Server(H1ServerSettings.Default, HttpServerOptions.Default, BufferFactory.managed()) { _, exchange ->
                     val body = StringBuilder()
                     object : RequestEvents {
                         override fun piece(content: ByteSegments) {
@@ -248,7 +249,7 @@ class H1ServerOverTcpTests {
         ): Machine {
             lateinit var server: H1Server
             server =
-                H1Server(H1ServerSettings.Default, BufferFactory.managed()) { _, exchange ->
+                H1Server(H1ServerSettings.Default, HttpServerOptions.Default, BufferFactory.managed()) { _, exchange ->
                     object : RequestEvents {
                         override fun piece(content: ByteSegments) = content.close()
 

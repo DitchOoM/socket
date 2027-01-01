@@ -1,0 +1,3 @@
+src/Left.kt:6: by hand: the options of a server are HttpServerOptions now, and what a version has alone is put on with withHttp2 or withHttp3; serveHttp3 takes waits, head and http3
+src/Left.kt:7: by hand: a wait of every version: HttpServerOptions.Default.withWaits(ServerWaits.Default…)
+src/Left.kt:8: by hand: the stream window is ServerLimits.withUnreadBody, the head limits are ServerLimits.withHead, the rest are with… calls of H2ServerSettings

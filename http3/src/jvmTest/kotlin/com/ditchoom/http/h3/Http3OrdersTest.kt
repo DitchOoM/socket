@@ -153,7 +153,7 @@ class Http3OrdersTest {
             val client = pair.client.connection.public()
             val serving =
                 launch {
-                    server.public().serveHttp3(InThePairsSteps) {
+                    server.public().serveHttp3(pair.serving()) {
                         respond(h3Head(Status(200), Fields.Empty)) {
                             repeat(ANSWER / PIECE) {
                                 val piece = BufferFactory.deterministic().allocate(PIECE.bytes)

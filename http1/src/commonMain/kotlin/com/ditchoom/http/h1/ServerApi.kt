@@ -1,19 +1,11 @@
-@file:OptIn(InternalHttpApi::class)
-
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.Status
-import com.ditchoom.http.positiveWait
-import com.ditchoom.io.Deadline
-import com.ditchoom.outcome.End
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Where an HTTP/1.1 server connection hands each request it reads, on the lane: the machine side of the raw
@@ -61,70 +53,28 @@ public value class Answered private constructor(
 }
 
 /**
- * The settings of one HTTP/1.1 server connection. Built from [Default] with one `with…` per field, each returning a new
- * value. A wait of [Deadline.UntilClosed] never ends (liveness is then the
- * transport's); a wait that passes is an [End.Lost] whose [H1Loss] names what was late.
+ * What a server has for HTTP/1.1 alone. What every version has is [com.ditchoom.http.server.HttpServerOptions]. Built from [Default] with one `with…` per
+ * field, each returning a new value.
  */
 @ExperimentalHttpApi
 public class H1ServerSettings private constructor(
-    /** The bounds on each request head and trailer section read. */
-    public val headLimits: HeadLimits,
     /**
      * The requests read and not yet answered whole, at most (pipelining, RFC 9112 §9.3.2). A request past it is not
      * read: the connection closes after answering the ones before it, which the client retries.
      */
     public val maxInFlight: Int,
-    /**
-     * How long a request head may take from its first byte to its empty line (a slow head, the slowloris shape): past
-     * it the request is answered 408 and the connection closes, verdict [H1Loss.Head].
-     */
-    public val headWait: Deadline,
-    /**
-     * How long the connection may sit with no request and no response owed (keep-alive, RFC 9112 §9.5): past it the
-     * connection finishes in order. Not a failure: the verdict is the link's end. Once the server ended a connection,
-     * the client's end is awaited this long at most; past it the connection is reset.
-     */
-    public val idleWait: Deadline,
-    /**
-     * How long request content may go without a byte arriving while it is owed: past it the request is answered 408
-     * (when it has no answer yet) and the connection closes, verdict [H1Loss.Content] (or [H1Loss.Chunked]).
-     * Content a handler holds back (by keeping its pieces) counts as not arriving.
-     */
-    public val contentWait: Deadline,
 ) {
-    public fun withHeadLimits(limits: HeadLimits): H1ServerSettings = H1ServerSettings(limits, maxInFlight, headWait, idleWait, contentWait)
-
     /** @throws LimitOutOfRange when [requests] is less than one. */
     public fun withMaxInFlight(requests: Int): H1ServerSettings {
         if (requests < 1) throw LimitOutOfRange(HttpLimit.InFlightRequests, requests.toLong())
-        return H1ServerSettings(headLimits, requests, headWait, idleWait, contentWait)
+        return H1ServerSettings(requests)
     }
 
-    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
-    public fun withHeadWait(wait: Deadline): H1ServerSettings =
-        H1ServerSettings(headLimits, maxInFlight, positiveWait(wait), idleWait, contentWait)
-
-    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
-    public fun withIdleWait(wait: Deadline): H1ServerSettings =
-        H1ServerSettings(headLimits, maxInFlight, headWait, positiveWait(wait), contentWait)
-
-    /** @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero. */
-    public fun withContentWait(wait: Deadline): H1ServerSettings =
-        H1ServerSettings(headLimits, maxInFlight, headWait, idleWait, positiveWait(wait))
-
-    override fun toString(): String =
-        "H1ServerSettings($headLimits, maxInFlight=$maxInFlight, headWait=$headWait, idleWait=$idleWait, contentWait=$contentWait)"
+    override fun toString(): String = "H1ServerSettings(maxInFlight=$maxInFlight)"
 
     public companion object {
-        /** [HeadLimits.Default]; 16 requests in flight; 30 s for a head, 60 s idle, 60 s between content bytes. */
-        public val Default: H1ServerSettings =
-            H1ServerSettings(
-                HeadLimits.Default,
-                16,
-                Deadline.Within(30.seconds),
-                Deadline.Within(60.seconds),
-                Deadline.Within(60.seconds),
-            )
+        /** 16 requests in flight. */
+        public val Default: H1ServerSettings = H1ServerSettings(16)
     }
 }
 

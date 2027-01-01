@@ -32,11 +32,14 @@ import com.ditchoom.http.h2.H2StreamCode
 import com.ditchoom.http.h2.RequestKind
 import com.ditchoom.http.h2.client.connectHttp2
 import com.ditchoom.http.h2.server.Http2ServerExchange
-import com.ditchoom.http.h2.server.Http2ServerOptions
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.http.server.HttpListener
+import com.ditchoom.http.server.HttpServerOptions
+import com.ditchoom.http.server.ServerLimits
 import com.ditchoom.http.server.servedBy
+import com.ditchoom.http.serving.withHttp2
 import com.ditchoom.io.BidiStream
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -109,6 +112,7 @@ class Http2ServerTunnelTests {
         policy: com.ditchoom.io.Deadline = com.ditchoom.io.Deadline.UntilClosed,
         config: TransportConfig = TransportConfig.Default.leaked(),
         client: H2Settings = H2Settings.Default,
+        limits: ServerLimits = ServerLimits.Default,
         handler: suspend Http2ServerExchange.() -> Responded,
     ): Rig {
         val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
@@ -117,7 +121,8 @@ class Http2ServerTunnelTests {
                 .bindHttp2(
                     BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                     ServerTls.Plaintext,
-                    Http2ServerOptions.Default.withSettings(settings).withWritePolicy(policy),
+                    HttpServerOptions.Default.withLimits(limits).withHttp2(settings),
+                    config.withWritePolicy(policy),
                 ).servedBy(handler)
                 .fold({
                     it
@@ -262,17 +267,10 @@ class Http2ServerTunnelTests {
     @Test
     fun aWriteIsHeldAtTheStreamWindowUntilTheServerHasReadAndReleasedIt() =
         inServerTest {
-            val settings =
-                H2ServerSettings.Default
-                    .withExtendedConnect(ExtendedConnectUse.On)
-                    .withProtocol(
-                        com.ditchoom.http.h2.H2Settings.Default
-                            .withStreamWindow(10.bytes),
-                    )
             val serverStream = CompletableDeferred<H2ServedTunnelStream>()
             val done = CompletableDeferred<Unit>()
             val rig =
-                rig(settings) {
+                rig(limits = ServerLimits.Default.withUnreadBody(1024.bytes)) {
                     acceptTunnel().ok().let { tunnel ->
                         serverStream.complete(tunnel)
                         done.await()
@@ -281,21 +279,21 @@ class Http2ServerTunnelTests {
                     }
                 }
             val stream = rig.stream()
-            val writing = async { stream.write { writeText("x".repeat(100)) } }
+            val writing = async { stream.write { writeText("x".repeat(10 * 1024)) } }
             val server = serverStream.await()
             var heldInside = false
-            // Inside the read the first ten bytes are held: their credit goes back when the read ends, not before.
+            // Inside the read the first window of bytes is held: their credit goes back when the read ends, not before.
             val first =
                 server
-                    .read(atLeast = 10) {
+                    .read(atLeast = 1024) {
                         val got = readString().length
                         heldInside = !writing.isCompleted
                         got
                     }.ok()
-            assertEquals(10, first)
-            assertTrue(heldInside, "the write returned with 90 bytes past the stream window")
-            val rest = server.readExactly(90)
-            assertEquals(90, rest.length)
+            assertEquals(1024, first)
+            assertTrue(heldInside, "the write returned with 9 KiB past the stream window")
+            val rest = server.readExactly(9 * 1024)
+            assertEquals(9 * 1024, rest.length)
             assertTrue(writing.await().fold({ true }, { false }), "the write failed once the window opened")
             done.complete(Unit)
             stream.abort()
@@ -531,7 +529,7 @@ class Http2ServerTunnelTests {
 
     /** A tunnel is quiet for as long as its two ends like: the server's limit on a request's content is not one on it. */
     @Test
-    fun aTunnelsReadsHaveNoLimitFromTheServersReadPolicy() =
+    fun aTunnelsReadsNameNoLimit() =
         inTest {
             val seen = CompletableDeferred<com.ditchoom.io.Deadline>()
             val rig =
@@ -541,7 +539,6 @@ class Http2ServerTunnelTests {
                         readEach { skip() }
                     }
                 }
-            assertIs<com.ditchoom.io.Deadline.Within>(Http2ServerOptions.Default.readPolicy)
             rig.stream().close()
             assertEquals<com.ditchoom.io.Deadline>(com.ditchoom.io.Deadline.UntilClosed, seen.await())
             rig.finish()

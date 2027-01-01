@@ -13,6 +13,7 @@ import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
+import com.ditchoom.http.server.HttpServerOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -82,7 +83,7 @@ class H2ServerAllocationTest {
         }
 
     private val server: H2Server =
-        H2Server(H2ServerSettings.Default, factory) { request, stream ->
+        H2Server(H2ServerSettings.Default, HttpServerOptions.Default, factory) { request, stream ->
             sink += request.fields.size
             current = stream
             events
