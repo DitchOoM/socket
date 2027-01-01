@@ -118,8 +118,9 @@ internal class FlightArena(
         var k = 0
         while (k < kept) {
             val from = ((at + k) % capacity).toInt()
-            if (kept - k >= WORD && capacity - from >= WORD) {
-                // Eight bytes in one read (every supported target stores a word least significant byte first): the byte at a time was
+            if (kept - k >= WORD && capacity - from >= WORD && from % WORD == 0) {
+                // Eight bytes in one read, at a multiple of eight as 32-bit ARM wants it (every supported target stores a word least
+                // significant byte first): the byte at a time was
                 // most of the time of a dump in the native debug binary, a call into memory each.
                 val word = bytes.longAt(from)
                 for (j in 0 until WORD) {
