@@ -663,7 +663,7 @@ jobs:
         env:
           GRADLE_RETRY_COMMAND: gradle
         run: |
-          .github/scripts/gradle-retry.sh -p .ci/consumer-smoke macosArm64TestBinaries iosSimulatorArm64TestBinaries \
+          .github/scripts/gradle-retry.sh -p .ci/consumer-smoke compileAppleMainKotlinMetadata macosArm64TestBinaries iosSimulatorArm64TestBinaries \
             -PsocketVersion="${RESOLVED_VERSION}" \
             -PmavenRepoPath=/tmp/maven-local-merged \
             --no-daemon

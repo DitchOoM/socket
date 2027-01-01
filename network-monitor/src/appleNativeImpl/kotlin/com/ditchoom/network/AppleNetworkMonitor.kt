@@ -309,5 +309,4 @@ internal fun appleLinkAddresses(
             },
     )
 
-/** Creates an Apple [NetworkMonitor] backed by `NWPathMonitor`. */
-fun NetworkMonitor.Companion.apple(): NetworkMonitor = AppleNetworkMonitor()
+actual fun NetworkMonitor.Companion.apple(): NetworkMonitor = AppleNetworkMonitor()

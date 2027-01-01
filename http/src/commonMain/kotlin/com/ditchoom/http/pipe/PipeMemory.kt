@@ -30,12 +30,16 @@ internal class PipeMemory(
 
         fun trim()
 
+        fun end()
+
         fun kept(): Int
 
         class Given(
             override val factory: BufferFactory,
         ) : Source {
             override fun trim() = Unit
+
+            override fun end() = Unit
 
             override fun kept(): Int = 0
         }
@@ -46,6 +50,8 @@ internal class PipeMemory(
             override val factory: BufferFactory get() = shared
 
             override fun trim() = shared.trim()
+
+            override fun end() = shared.end()
 
             override fun kept(): Int = shared.kept()
         }
@@ -75,7 +81,7 @@ internal class PipeMemory(
 
     /** The connection ended: what the pool keeps idle goes back to the factory. */
     fun ended() {
-        source.trim()
+        source.end()
     }
 
     /** The idle buffers kept right now, as the pool counts them: what an idle connection holds. */
@@ -103,7 +109,13 @@ internal class PipeMemory(
                 return if (made.compareAndSet(now, fresh)) fresh.pool else (made.load() as Made.Yes).pool
             }
 
+        /** Once: a buffer another thread's take hid from it stays for the next stream, or for [end]. */
         fun trim() {
+            val now = made.load()
+            if (now is Made.Yes) now.pool.trim()
+        }
+
+        fun end() {
             val now = made.load()
             if (now is Made.Yes) now.pool.keepNothing()
         }
