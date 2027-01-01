@@ -1559,6 +1559,35 @@ def timer_and_wire(path, side, captures, gave_up, handshake_timeouts, peer_conne
     return facts
 
 
+ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
+S2N_CONNECTION_LINE = re.compile(r"s2n_quic:client:conn: (.*) id=(\d+)\s*$")
+S2N_REMOTE_ID = re.compile(r"remote_cid: 0x([0-9a-f]+)")
+
+
+def s2n_idled_out_ids(logs_txt):
+    """Every connection id of ours that the s2n-quic client's own log shows on a connection it closed for its idle timeout."""
+    ids, idled = collections.defaultdict(set), set()
+    if os.path.exists(logs_txt):
+        with open(logs_txt, errors="replace") as f:
+            for line in f:
+                m = S2N_CONNECTION_LINE.search(ANSI_STYLE.sub("", line))
+                if not m:
+                    continue
+                event, connection = m.groups()
+                ids[connection].update(S2N_REMOTE_ID.findall(event))
+                if event.startswith("connection_closed: error=IdleTimerExpired"):
+                    idled.add(connection)
+    return set().union(*(ids[connection] for connection in idled))
+
+
+def attribute_by_connection_id(connections, idled_out):
+    """A connection of our server that never received a request and whose id the peer's log names among those it idled out on is one
+    it gave up on. The client ends at its first failure, so others may be as stuck at that moment, and a count cannot tell them apart."""
+    for c in connections:
+        if "wire" in c and c["wire"]["scid"] in idled_out and "first_request_ms" not in c:
+            c["peer_gave_up_requests"] = 1
+
+
 def attribute_by_elimination(connections, side, gave_up, unanswered):
     """A peer whose report names no port (s2n-quic names request paths) gave up on unanswered requests; when exactly
     that many connections of our server never received a request (one request per connection), those are the ones."""
@@ -1649,6 +1678,7 @@ def evidence(logs, direction, peer):
         )
         if side == "server":
             attribute_by_request_path(connections, gave_up_by_session(os.path.join(test_dir, "output.txt")))
+            attribute_by_connection_id(connections, s2n_idled_out_ids(os.path.join(test_dir, "client", "logs.txt")))
         if not any(c.get("peer_gave_up_requests") for c in connections):
             attribute_by_elimination(connections, side, gave_up, unanswered)
         peer_no_client_id = peer_log_lines_matching(test_dir, side, NGINX_NO_CLIENT_ID)

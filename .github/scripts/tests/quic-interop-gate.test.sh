@@ -944,6 +944,26 @@ named = conns(); ev.attribute_by_elimination(named, "server", {40000: 1}, 1)
 print([c["peer_gave_up_requests"] for c in one], [c["peer_gave_up_requests"] for c in two], [c["peer_gave_up_requests"] for c in named])
 PY
 expect "elimination ties the report to the one connection without a request, and only then" "$(cat "$tmp/elim.out")" "[0, 1] [0, 0] [0, 0]"
+# Run 53191741947: two connections never received a request when the s2n-quic client ended at its first failure. Its own log names the one it gave up on.
+printf '%b\n' "$(cat <<'LOG'
+  1.1s s2n_quic:client:conn: recovery_metrics: path=Path { local_cid: 0x01, remote_addr: 193.167.100.100:443, remote_cid: 0xbb, id: 0 } min_rtt=1s \033[3mid\033[0m\033[2m=\033[0m37
+  1.2s s2n_quic:client:conn: recovery_metrics: path=Path { local_cid: 0x02, remote_addr: 193.167.100.100:443, remote_cid: 0xcc, id: 0 } min_rtt=1s \033[3mid\033[0m\033[2m=\033[0m45
+  2.0s s2n_quic:client:conn: connection_closed: error=Closed { initiator: Local } \033[3mid\033[0m\033[2m=\033[0m44
+  35.4s s2n_quic:client:conn: connection_closed: error=IdleTimerExpired { source: Location { line: 1251 } } \033[3mid\033[0m\033[2m=\033[0m37
+LOG
+)" >"$tmp/s2n-logs.txt"
+python3 - "$extract" "$tmp/s2n-logs.txt" <<'PY' >"$tmp/s2n-id.out"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("ev", sys.argv[1])
+ev = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ev)
+conns = [{"qlog": q, "wire": {"scid": q}, "peer_gave_up_requests": 0} for q in ("aa", "bb", "cc")]
+answered = [{"qlog": "bb", "wire": {"scid": "bb"}, "first_request_ms": 1.0, "peer_gave_up_requests": 0}]
+ids = ev.s2n_idled_out_ids(sys.argv[2])
+ev.attribute_by_connection_id(conns, ids); ev.attribute_by_connection_id(answered, ids)
+print([c["peer_gave_up_requests"] for c in conns], [c["peer_gave_up_requests"] for c in answered], sorted(ev.s2n_idled_out_ids("/nonexistent")))
+PY
+expect "the s2n-quic client's log names the connection it idled out on, not its stuck sibling" "$(cat "$tmp/s2n-id.out")" "[0, 1, 0] [0] []"
 # Run 44717833402: every Initial of one quinn connection was lost, so our server never began that connection.
 fromlost='{"kind":"sim-lost-every-datagram-from-the-peer","min_datagrams":5}'
 wired="$(hconn a '"wire":{"port":33276,"peer_sent_after_last_rx":0,"peer_delivered_after_last_rx":0,"peer_packets_unread":0}')"

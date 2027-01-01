@@ -78,12 +78,22 @@ class ChannelLoopPlaybackTests {
     private fun play(
         recording: LoopSteps,
         late: Long = 0L,
+        asItStarts: (ChannelLoop) -> Unit = {},
     ): Played {
         lateinit var played: PlayedChannelLoop
         // Their bytes are not in the recording: a socket of the playback has none, and its seat does what it does without them.
         val system = ScriptedSystem(nanosACall = 1L)
         val work = List(SOCKETS) { attach(ScriptedSocketChannel(system.socket()).also { it.configureBlocking(false) }, late) } + Work { }
-        val playback = LoopPlayback(recording, work.map { task -> { played.loop.submit(task) } })
+        val playback =
+            LoopPlayback(
+                recording,
+                work.mapIndexed { i, task ->
+                    {
+                        if (i == 0) asItStarts(played.loop)
+                        played.loop.submit(task)
+                    }
+                },
+            )
         played = PlayedChannelLoop(playback)
         played.run()
         return playback.played()
@@ -95,6 +105,13 @@ class ChannelLoopPlaybackTests {
         val served = recording.steps.count { it.kind === LoopStepKind.SeatServed }
         assertTrue(served >= SOCKETS + 2, "the run to play serves $served")
         repeat(3) { play(recording).let { assertIs<Played.Same>(it, "$it") } }
+    }
+
+    /** A loop that runs is listed for the whole process, and whoever reads that list asks each loop its time: that is no step of the one that plays. */
+    @Test
+    fun anotherThreadThatReadsTheClockAsTheLoopStartsChangesNothing() {
+        val played = play(recorded(), asItStarts = { loop -> Thread { val _ = loop.now() }.apply { start() }.join() })
+        assertIs<Played.Same>(played, "$played")
     }
 
     @Test

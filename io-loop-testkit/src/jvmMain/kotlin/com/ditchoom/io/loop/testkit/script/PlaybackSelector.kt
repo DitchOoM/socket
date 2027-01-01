@@ -91,7 +91,7 @@ class PlayedChannelLoop(
         ChannelLoop(
             name = "played-loop",
             poller = SelectorPoller(SelectedKeys.ByConsumer, ReadyOps.OfKey, PlaybackSelector(playback)),
-            clock = { playback.time.now().value },
+            clock = ::reading,
             lateBoundNanos = Long.MAX_VALUE,
             threadOf = { name, body ->
                 LoopThread(name) {
@@ -104,6 +104,21 @@ class PlayedChannelLoop(
             },
             recorder = playback.recorder,
         )
+
+    /** What the loop's own thread read last. */
+    @Volatile
+    private var lastRead = 0L
+
+    /** The loop's thread reads the recording's clock. Any other (a reader of the process's loops) is told the last reading, and takes none from it. */
+    private fun reading(): Long =
+        if (loop.onLoop) {
+            playback.time
+                .now()
+                .value
+                .also { lastRead = it }
+        } else {
+            lastRead
+        }
 
     /** Runs the loop until the recording is over. */
     fun run() {
