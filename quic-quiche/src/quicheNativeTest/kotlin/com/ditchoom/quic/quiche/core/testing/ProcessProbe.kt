@@ -31,8 +31,14 @@ internal fun openDescriptors(): Set<Int> {
     return (0 until limit).filterTo(HashSet()) { fcntl(it, F_GETFD) != -1 }
 }
 
-/** The operating system threads of this process now, each by its name (empty where it has none). */
-internal expect fun processThreads(): List<String>
+/** One operating system thread: [id] is its own while it lives, [name] is empty where it has none. */
+internal data class ProcessThread(
+    val id: ULong,
+    val name: String,
+)
+
+/** The operating system threads of this process now. */
+internal expect fun processThreads(): List<ProcessThread>
 
 private const val DESCRIPTORS_LOOKED_AT = 1 shl 16
 

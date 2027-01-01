@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.quiche.core.edge.TrackedFactory
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
+import com.ditchoom.quic.quiche.core.testing.ProcessThread
 import com.ditchoom.quic.quiche.core.testing.RealClock
 import com.ditchoom.quic.quiche.core.testing.RealTime
 import com.ditchoom.quic.quiche.core.testing.openDescriptors
@@ -206,7 +207,7 @@ class LoopConstructionStressTests {
 
     /**
      * Runs [body] after a warm-up loop, so that whatever the runtime makes once is made, and then, once every worker this test
-     * started has told its termination, looks that the process holds no more descriptors or threads than before [body], and
+     * started has told its termination, looks that the process holds no descriptor and no thread that it did not hold before [body], and
      * every factory [body] returns has had each buffer it made freed.
      */
     private fun leavesNothing(body: () -> List<TrackedFactory>) {
@@ -217,26 +218,53 @@ class LoopConstructionStressTests {
         val threads = ownThreads()
         val factories = body()
         // Every stop the body made was awaited by its own completion, which comes after the loop closed its poller and freed its
-        // memory; what is left to wait for is each worker's own termination, told by its future, and then the process is looked at once.
+        // memory; what is left to wait for is each worker's own termination, told by its future, and the end of its thread.
         awaitLoopWorkersEnded()
         val leftOpen = openDescriptors() - descriptors
         val leftRunning = loopWorkers()
-        val threadsNow = ownThreads()
+        val newThreads = threadsStillThereBut(threads)
         val live = factories.map { it.live() }
-        if (leftOpen.isEmpty() && leftRunning.isEmpty() && threadsNow.size <= threads.size && live.all { it == 0 }) return
+        if (leftOpen.isEmpty() && leftRunning.isEmpty() && newThreads.isEmpty() && live.all { it == 0 }) return
         val names = leftRunning.map { started.load().getValue(it) }
         fail(
             "after the loops stopped and their workers terminated: descriptors left open $leftOpen, loop workers still running $names, " +
-                "threads ${threadsNow.size} $threadsNow (before ${threads.size} $threads), buffers unfreed $live",
+                "threads the body left $newThreads (before it $threads), buffers unfreed $live",
         )
     }
 
     /**
      * The process's threads less the collector's: Kotlin/Native starts those on demand (its finalizer processor on the
-     * first object a sweep finalizes), whatever this test does. A loop's worker carries no thread name on Kotlin/Native,
-     * so threads are counted, not told apart.
+     * first object a sweep finalizes), whatever this test does.
      */
-    private fun ownThreads(): List<String> = processThreads().filterNot { it.startsWith(COLLECTOR_THREADS) }
+    private fun ownThreads(): List<ProcessThread> = processThreads().filterNot { it.name.startsWith(COLLECTOR_THREADS) }
+
+    /**
+     * The process's own threads that are not among [before], once there are none, or those left when that did not come. A worker tells its termination from its
+     * own thread, which has still to end then: 395 of 400 looks at 8 such workers found some of them, gone a moment later. They are told apart by id and not
+     * counted, because [before] may hold threads that are ending too, and each of those hid one that was left.
+     */
+    private fun threadsStillThereBut(before: List<ProcessThread>): List<ProcessThread> {
+        val known = before.mapTo(HashSet()) { it.id }
+        var left = emptyList<ProcessThread>()
+        cameWithin(STOP_BOUND) {
+            left = ownThreads().filterNot { it.id in known }
+            left.isEmpty()
+        }
+        return left
+    }
+
+    /** Whether [come] answered true within [bound]: asked at once, and again every [POLL_MICROS]. */
+    private fun cameWithin(
+        bound: Duration,
+        come: () -> Boolean,
+    ): Boolean {
+        val deadline = TimeSource.Monotonic.markNow() + bound
+        while (!come()) {
+            if (deadline.hasPassedNow()) return false
+            usleep(POLL_MICROS)
+        }
+        return true
+    }
 
     /** The ids of the loop workers this test started that [listed] holds; the listing is the only thing asked. */
     private fun loopWorkers(listed: List<Worker> = Worker.activeWorkers): Set<Int> {
@@ -257,13 +285,7 @@ class LoopConstructionStressTests {
         stopped: LoopsStopped,
         what: String,
     ) {
-        val deadline = TimeSource.Monotonic.markNow() + STOP_BOUND
-        for (done in stopped.done) {
-            while (!done.isCompleted) {
-                if (deadline.hasPassedNow()) fail("$what: a loop did not stop within $STOP_BOUND")
-                usleep(POLL_MICROS)
-            }
-        }
+        if (!cameWithin(STOP_BOUND) { stopped.done.all { it.isCompleted } }) fail("$what: a loop did not stop within $STOP_BOUND")
     }
 
     /**
@@ -271,12 +293,11 @@ class LoopConstructionStressTests {
      * passes once and sleeps again, so the stop that follows finds it asleep unless that pass is still running.
      */
     private fun awaitAsleep(loop: Loop) {
-        val deadline = TimeSource.Monotonic.markNow() + STOP_BOUND
-        while (loop.callerCounts.loopWakes == 0L) {
-            if (deadline.hasPassedNow()) fail("${loop.name} never slept in its poller within $STOP_BOUND")
-            loop.port.poke()
-            usleep(POLL_MICROS)
-        }
+        val slept =
+            cameWithin(STOP_BOUND) {
+                (loop.callerCounts.loopWakes != 0L).also { woken -> if (!woken) loop.port.poke() }
+            }
+        if (!slept) fail("${loop.name} never slept in its poller within $STOP_BOUND")
         usleep(PARK_MICROS)
     }
 
@@ -308,11 +329,8 @@ class LoopConstructionStressTests {
                     }
                 }
             }
-        val deadline = TimeSource.Monotonic.markNow() + DRIVERS_BOUND
-        while (ended.load() < count) {
-            if (deadline.hasPassedNow()) fail("${count - ended.load()} of $count drivers still running after $DRIVERS_BOUND")
-            usleep(POLL_MICROS)
-        }
+        val allEnded = cameWithin(DRIVERS_BOUND) { ended.load() >= count }
+        if (!allEnded) fail("${count - ended.load()} of $count drivers still running after $DRIVERS_BOUND")
         drivers.forEach { it.requestTermination().result }
         failures.load().firstOrNull()?.let { first ->
             failures.load().drop(1).forEach(first::addSuppressed)

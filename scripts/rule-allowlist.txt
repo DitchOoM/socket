@@ -1440,7 +1440,7 @@ quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/edge/AppleS
 quic-quiche/src/quicheAppleTest/kotlin/com/ditchoom/quic/quiche/core/testing/CorePlatform.apple.kt|TC|1|burn-down: convert to a clock of the test's own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/RawWaitBaseline.kt|TC|2|real integration: what is proven is the operating system's own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/edge/NativeEchoAllocationReport.kt|TC|1|CPU or allocation proof: it counts what the real loops cost
-quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/loop/LoopConstructionStressTests.kt|TC|4|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
+quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/loop/LoopConstructionStressTests.kt|TC|2|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/loop/SecondLoopStartTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/InteropMigratingClient.kt|TC|1|real integration: the other end is another implementation, process or host
 quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/PeerCertificateGenerationTests.kt|TC|6|burn-down: convert to a clock of the test's own

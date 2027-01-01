@@ -15,21 +15,21 @@ import platform.posix.fopen
 import platform.posix.opendir
 import platform.posix.readdir
 
-/** Each entry of `/proc/self/task`, by the name in its `comm`. */
-internal actual fun processThreads(): List<String> {
+/** Each entry of `/proc/self/task`, by its number and the name in its `comm`. */
+internal actual fun processThreads(): List<ProcessThread> {
     val dir = opendir("/proc/self/task") ?: error("/proc/self/task did not open")
-    val names = ArrayList<String>()
+    val threads = ArrayList<ProcessThread>()
     try {
         while (true) {
             val entry = readdir(dir) ?: break
             val tid = entry.pointed.d_name.toKString()
             if (tid.startsWith(".")) continue
-            names += commOf(tid)
+            threads += ProcessThread(tid.toULong(), commOf(tid))
         }
     } finally {
         closedir(dir)
     }
-    return names
+    return threads
 }
 
 /** The name of thread [tid], or nothing when it ended before its `comm` was read. */
