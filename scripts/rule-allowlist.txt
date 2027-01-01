@@ -172,6 +172,7 @@ io/src/commonMain/kotlin/com/ditchoom/io/pipe/PieceInbox.kt|Z:nullable|1|ChunkRe
 io/src/jsMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.js.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/jvmMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.jvm.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 io/src/jvmMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.jvm.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+io-loop/src/linuxTest/kotlin/com/ditchoom/io/loop/uring/RingTestSupport.kt|RT|2|a watchdog of real time: a ring test that is stuck after a minute says what its loop did last; no test waits for it, and it is cancelled when the test ends
 io/src/jvmTest/kotlin/com/ditchoom/io/chunk/StrictLentCrossThreadTest.kt|RT|2|(b) the proof is two real threads, one inside a read while the other ends the lending, the order forced with latches; the timeouts are hang guards
 io/src/wasmJsMain/kotlin/com/ditchoom/io/decode/ThreadAllocation.wasmJs.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/androidMain/kotlin/com/ditchoom/network/AndroidApplicationContext.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception

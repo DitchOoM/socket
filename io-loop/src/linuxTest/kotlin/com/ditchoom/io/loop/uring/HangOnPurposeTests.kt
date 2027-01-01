@@ -4,14 +4,13 @@ package com.ditchoom.io.loop.uring
 
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.toKString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.posix.POLLIN
 import platform.posix.getenv
 import platform.posix.pipe
 import kotlin.test.Test
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The self-test of the evidence a hung native test leaves. Each test hangs on purpose, in one of three forms, and only when
@@ -38,10 +37,15 @@ class HangOnPurposeTests {
     fun theCleanupBlocksTheThreadOfTheTest() =
         onAFreshRing {
             if (!asked("cleanup")) return@onAFreshRing
-            val kernel = ScriptedKernel().apply { hang.value = Hang.WaitSleepsForEver }
+            val waits = CompletableDeferred<Unit>()
+            val kernel =
+                ScriptedKernel().apply {
+                    hang.value = Hang.WaitSleepsForEver
+                    onWait.value = { waits.complete(Unit) }
+                }
             withKernel(kernel) { engine ->
                 launch(Dispatchers.Default) { aCallerWaits(engine) }
-                while (kernel.waitCalls.value == 0) delay(10.milliseconds)
+                waits.await()
                 // The loop's thread sleeps in its wait: this call waits for the loop to end, on the thread of the test.
                 engine.cleanup()
             }
