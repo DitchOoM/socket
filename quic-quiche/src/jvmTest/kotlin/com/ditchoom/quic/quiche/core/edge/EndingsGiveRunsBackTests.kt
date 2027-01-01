@@ -460,6 +460,13 @@ class EndingsGiveRunsBackTests {
             unread(this)
             awaitEnd().let { }
         }
+
+        /** Reads nothing at first, so the peer's writes wait on flow control, and then everything. */
+        val readsLate: suspend QuicConnection.() -> Unit = {
+            unread(this)
+            delay(50.milliseconds)
+            acceptReplaySafe { s, _ -> s.readEach { skip() } }.let { }
+        }
     }
 
     private suspend fun QuicStream.say(count: Int) {
@@ -609,6 +616,8 @@ class EndingsGiveRunsBackTests {
                 inside.await()
                 job.cancelAndJoin()
             },
+            // All of it fits the peer's window, so it is acknowledged and the close is quick. One chunk past the window would wait, unread, for
+            // the close's ten seconds, which is right and no business of this test.
             onServer("caller cancelled while writing", handler = env.holds) { port, _ ->
                 val inside = CompletableDeferred<Unit>()
                 val job =
@@ -616,13 +625,33 @@ class EndingsGiveRunsBackTests {
                         connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
-                                inside.complete(Unit)
-                                while (true) sayAnyway(WRITE_CHUNK)
+                                repeat(CHUNKS_IN_THE_WINDOW) { n ->
+                                    if (n == CHUNKS_IN_THE_WINDOW / 2) inside.complete(Unit)
+                                    sayAnyway(WRITE_CHUNK)
+                                }
+                                awaitCancellation()
                             }.let { }
                         }
                     }
                 inside.await()
-                delay(20.milliseconds)
+                job.cancelAndJoin()
+            },
+            onServer("caller cancelled while its write waits for a peer that reads late", handler = env.readsLate) { port, _ ->
+                val inside = CompletableDeferred<Unit>()
+                val job =
+                    launch {
+                        connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, env.options(), env.config("client")) {
+                            env.unread(this)
+                            openStream {
+                                var n = 0
+                                while (true) {
+                                    if (n++ == CHUNKS_IN_THE_WINDOW) inside.complete(Unit)
+                                    sayAnyway(WRITE_CHUNK)
+                                }
+                            }.let { }
+                        }
+                    }
+                inside.await()
                 job.cancelAndJoin()
             },
             Ending.OnServer(
@@ -1034,6 +1063,9 @@ class EndingsGiveRunsBackTests {
         const val WIDTH = 8
         const val PAYLOAD = 1000
         const val WRITE_CHUNK = 16_384
+
+        /** The writes of [WRITE_CHUNK] that fill the default window of a stream the client opens, 1 MiB. */
+        const val CHUNKS_IN_THE_WINDOW = 64
         const val DATAGRAMS = 5
         const val BULK_CHUNKS = 16
         const val ADMISSION_CLIENTS = 6

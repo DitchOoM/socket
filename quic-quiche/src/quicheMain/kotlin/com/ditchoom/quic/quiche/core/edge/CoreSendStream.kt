@@ -173,10 +173,15 @@ internal class CoreSendStream(
     ): Boolean {
         val length = bytes.remaining()
         if (length < ADOPT_FROM_BYTES || bytes.nativeMemoryAccess == null || verdict.load() is Verdict.Failed) return false
+        val start = bytes.position()
+        val end = bytes.limit()
         // The slice holds the run's memory out of its pool and answers the run's own native address and size.
         val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
         if (outbox.adopt(kept) === Queued.All) return true
         kept.freeIfNeeded()
+        // The run's own bounds again, for the copy that follows.
+        bytes.setLimit(end)
+        bytes.position(start)
         return false
     }
 

@@ -81,7 +81,8 @@ sealed interface QuicCloseLinger {
      * It waits at most ten seconds, and a write after the close is refused at once.
      *
      * It returns as soon as delivery is done: the limit is a cap for a peer that stops acknowledging,
-     * not a delay.
+     * not a delay. A peer that stops reading is such a peer: what was written past its flow-control window
+     * waits here until it reads, also what a cancelled stream block wrote.
      */
     data object UntilAcked : QuicCloseLinger
 
