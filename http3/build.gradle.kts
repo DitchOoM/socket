@@ -629,6 +629,14 @@ afterEvaluate {
         // Default cert paths (testcerts/cert.{crt,key}) resolve relative to the module dir.
         workingDir = projectDir
     }
+    // Everything h3specServer runs on, without the server: run-h3spec.sh builds this first, so its limit for "the server is ready" counts no build.
+    tasks.register("h3specServerClasses") {
+        group = "verification"
+        description = "Build what h3specServer needs, without starting it."
+        dependsOn("jvmTestClasses")
+        dependsOn(quicProject.tasks.named("stageQuicheNativeResources"))
+        dependsOn(kotlin.jvm().compilations["test"].runtimeDependencyFiles)
+    }
 }
 
 // --- The server a real browser dials (webtransport/scripts/browser-interop.sh) ---------------------

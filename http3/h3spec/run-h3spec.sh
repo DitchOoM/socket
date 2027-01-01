@@ -72,6 +72,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The build is a step of its own, with its output shown: on a slow runner without a build cache it took most of the 180 s below, and a server
+# that hangs looked the same as a build that was not done.
+echo "[h3spec] building the server"
+( cd "$ROOT" && ./gradlew --no-daemon --console=plain :http3:h3specServerClasses )
+
+# What the server's JVM and the Gradle JVMs that started it do right now, for a server that never said it was ready. Gradle may run the build in
+# a JVM with a process group of its own, so the server is found by its main class, and Gradle as its parents.
+tell_stacks() {
+  command -v jstack >/dev/null 2>&1 || { echo "(no jstack on PATH)"; return 0; }
+  local all pids pid line
+  all="$(ps -A -ww -o pid=,ppid=,command=)"
+  pids="$SERVER_PID $(printf '%s\n' "$all" | awk -v s="$SERVER_PID" '$2 == s { print $1 }')"
+  pid="$(printf '%s\n' "$all" | awk '/[H]3SpecServerMain/ && $3 ~ /java$/ { p = $1 } END { print p }')"
+  [ -n "$pid" ] || echo "(no JVM runs H3SpecServerMain: Gradle has not started the server)"
+  while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
+    pids="$pids $pid"
+    pid="$(printf '%s\n' "$all" | awk -v p="$pid" '$1 == p { print $2 }')"
+  done
+  for pid in $(printf '%s\n' $pids | sort -un); do
+    line="$(ps -ww -o command= -p "$pid" 2>/dev/null)" || continue
+    case "${line%% *}" in *java) ;; *) continue ;; esac
+    echo "--- threads of pid $pid ($(printf '%s' "$line" | grep -oE 'H3SpecServerMain|GradleDaemon|GradleWrapperMain|gradle-wrapper' | tail -1)):"
+    jstack -l "$pid" 2>&1 || true
+  done
+}
+
 start_server
 echo "[h3spec] starting withHttp3Server on udp/$PORT (log: $LOG)"
 ready=0
@@ -80,7 +106,13 @@ for _ in $(seq 1 180); do
   kill -0 "$SERVER_PID" 2>/dev/null || { echo "ERROR: server exited before becoming ready" >&2; cat "$LOG" >&2; exit 1; }
   sleep 1
 done
-[ "$ready" = 1 ] || { echo "ERROR: server not ready within 180s" >&2; tail -40 "$LOG" >&2; exit 1; }
+if [ "$ready" != 1 ]; then
+  echo "ERROR: server not ready within 180s; its log, then the stacks of its JVMs" >&2
+  tail -40 "$LOG" >&2
+  tell_stacks >&2
+  KEEP_TRACES=1
+  exit 1
+fi
 
 # 3. Run h3spec against the host server. --network host lets the container reach the host UDP port.
 # -n (--no-validate) is h3spec's own switch for the client not checking the server certificate: the server here
