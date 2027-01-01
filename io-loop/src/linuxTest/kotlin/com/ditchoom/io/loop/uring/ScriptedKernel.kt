@@ -13,6 +13,8 @@ import kotlinx.cinterop.value
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import platform.posix.EALREADY
+import platform.posix.ETIME
+import platform.posix.usleep
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
@@ -36,6 +38,9 @@ internal class ScriptedKernel : RingKernel {
     private val waitFailure = AtomicInt(0)
 
     val waitCalls = AtomicInt(0)
+
+    /** What every wait does instead of asking the kernel: only the self-test of the hang evidence sets it ([HangOnPurposeTests]). */
+    val hang = AtomicReference<Hang>(Hang.None)
 
     /** What the last wait was asked for, in nanoseconds. */
     val lastWaitNanos = AtomicLong(0L)
@@ -146,6 +151,15 @@ internal class ScriptedKernel : RingKernel {
         val calls = waitCalls.incrementAndGet()
         lastWaitNanos.value = timeout.pointed.tv_sec * 1_000_000_000L + timeout.pointed.tv_nsec
         onWait.value(calls)
+        when (hang.value) {
+            Hang.None -> Unit
+            Hang.WaitSleepsForEver -> {
+                note("wait(${lastWaitNanos.value}ns) sleeps for ever")
+                while (true) usleep(SLEEP_OF_A_HANG_MICROS)
+            }
+            // No note: a loop that turns this fast would fill the log.
+            Hang.WaitReturnsAtOnce -> return -ETIME
+        }
         val result = if (waitFails.value == 1) refused(waitFailure.value) else RealRingKernel.wait(ring, completion, timeout)
         note("wait(${lastWaitNanos.value}ns)=$result")
         seeCompletions(ring)
@@ -248,6 +262,19 @@ internal class ScriptedKernel : RingKernel {
     }
 }
 
+/** A wait that never ends as the kernel's does: the forms of the hang the self-test makes on purpose. */
+internal sealed interface Hang {
+    data object None : Hang
+
+    /** The loop's thread sleeps inside the wait and never returns. */
+    data object WaitSleepsForEver : Hang
+
+    /** The wait answers `-ETIME` at once, so the loop turns as fast as it can and never rests. */
+    data object WaitReturnsAtOnce : Hang
+}
+
+private const val SLEEP_OF_A_HANG_MICROS = 100_000u
+
 /**
  * Runs [test] on an engine of its own whose loops ask [kernel]; the loop that ends the test is stopped at the end. The process's engine is
  * not touched.
@@ -258,6 +285,7 @@ internal suspend fun withKernel(
 ) {
     val engine = IoUringEngine(kernel, IoUringManager.engine.queueInit)
     kernel.answersTo(engine)
+    scripted.value = engine to kernel
     try {
         test(engine)
     } finally {

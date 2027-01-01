@@ -3108,7 +3108,7 @@ allprojects {
         .withType<org.gradle.api.tasks.testing.Test>()
         // The allocation gates take jvmTest's launcher (a Provider), so they log and check it the same way: a CI step that runs
         // only them on a 17 launcher can then show every gate task ran there.
-        .matching { it.name in setOf("jvmTest", "jvmAllocationTest", "http3AllocationTest") }
+        .matching { it.name in setOf("jvmTest", "jvmAllocationTest", "http3AllocationTest", "quickTest") }
         .configureEach {
             if (requestedLauncher != null && project.path != ":quic-quiche" && name == "jvmTest") {
                 javaLauncher.set(
@@ -4309,6 +4309,94 @@ run {
                 logger.lifecycle(
                     "baseline profile: none in this build's AARs (CI generates one before a release; -PbaselineProfileBundle=<dir> adds a generated one)",
                 )
+            }
+        }
+    }
+}
+
+// quickTest: the JVM tests that need no real time, no foreign server and no thousand connections, to iterate with. It is jvmTest's own
+// classes, classpath and settings without the tests scripts/slow-tests.txt names: a new test is quick unless it is named there, and
+// jvmTest (what CI runs) still runs every one. `./gradlew quickTest` runs the task of every module that has one.
+// The budget: a quick test over `quickTestBudgetSeconds` of wall time fails the task and is told to become quick or to be named. The
+// number is high on purpose (10,568 of 11,602 tests take under 50 ms): a loaded machine slows a quick test by a small factor, not by
+// forty. Workers per module: `-PquickForks=N` (default: what jvmTest uses).
+run {
+    val slowFile = file("scripts/slow-tests.txt")
+    val budget = providers.gradleProperty("quickTestBudgetSeconds").map { it.toLong() }.orElse(2L)
+    val slow =
+        slowFile
+            .readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .map { line ->
+                val parts = line.split(" | ")
+                require(
+                    parts.size == 3 && parts.all { it.isNotBlank() },
+                ) { "scripts/slow-tests.txt: want '<module> | <Class.method> | <why>': $line" }
+                parts[0].trim() to parts[1].trim()
+            }
+    allprojects {
+        pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+            if (!hasJvmTestSources()) return@withPlugin
+            val mine = slow.filter { it.first == path }.map { it.second }
+            tasks.register<Test>("quickTest") {
+                description = "jvmTest without the tests scripts/slow-tests.txt names; red when a quick test takes over the budget"
+                group = "verification"
+                val jvmTestTask = tasks.named<Test>("jvmTest")
+                dependsOn(
+                    Callable {
+                        jvmTestTask.get().let { from ->
+                            from.taskDependencies.getDependencies(from).filter { dep -> dep !is Test }
+                        }
+                    },
+                )
+                testClassesDirs = files(Callable { jvmTestTask.get().testClassesDirs })
+                classpath = files(Callable { jvmTestTask.get().classpath })
+                javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+                jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.get().jvmArgs.orEmpty() })
+                useJUnitPlatform()
+                doFirst {
+                    val from = jvmTestTask.get()
+                    systemProperties(from.systemProperties)
+                    environment(from.environment)
+                    // What jvmTest leaves to a task of its own (Lincheck, allocation gates, timing) stays out here too.
+                    filter.setExcludePatterns(*(from.filter.excludePatterns + mine).toTypedArray())
+                    filter.setIncludePatterns(*from.filter.includePatterns.toTypedArray())
+                }
+                maxParallelForks =
+                    providers.gradleProperty("quickForks").map { it.toInt() }.getOrElse(1)
+                filter.isFailOnNoMatchingTests = false
+                val over = ConcurrentLinkedQueue<String>()
+                doFirst { over.clear() }
+                addTestListener(
+                    object : TestListener {
+                        override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                        override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                        override fun afterTest(
+                            testDescriptor: TestDescriptor,
+                            result: TestResult,
+                        ) {
+                            val took = result.endTime - result.startTime
+                            if (took >
+                                budget.get() * 1000
+                            ) {
+                                over.add("${testDescriptor.className}.${testDescriptor.name} took ${took / 1000.0} s")
+                            }
+                        }
+
+                        override fun afterSuite(
+                            suite: TestDescriptor,
+                            result: TestResult,
+                        ) = Unit
+                    },
+                )
+                doLast {
+                    check(over.isEmpty()) {
+                        "quickTest: ${over.size} test(s) took over ${budget.get()} s. Make each quick (no real wait), or name it with a " +
+                            "reason in scripts/slow-tests.txt (module | Class.method | why):\n" + over.sorted().joinToString("\n")
+                    }
+                }
             }
         }
     }

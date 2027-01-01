@@ -80,6 +80,25 @@ runs:
           >> "$out" \
           || echo "::warning title=Test summary::junit-summary.py failed; the job summary has no test table"
         exit 0
+    # A test that ends within 0.15 s of 5, 10, 20, 30 or 60 s waited for a limit to run out: red unless .github/test-limit-ends-known.txt names it
+    # (a list that only shrinks). Report-only for its first rounds: the list is to hold what CI's own results show (the harnesses and foreign servers run there) before it can be red. Only the JVM tasks' results; a lane with none (exit 2) has nothing to say.
+    - name: Tests that end at a limit
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        py=python3
+        command -v "$py" >/dev/null 2>&1 || py=python
+        args=()
+        if [ -n "$BASE_REF" ] && git show "origin/$BASE_REF:.github/test-limit-ends-known.txt" > "${RUNNER_TEMP:-/tmp}/limit-ends-base.txt" 2>/dev/null; then
+          args+=(--base-file "${RUNNER_TEMP:-/tmp}/limit-ends-base.txt")
+        fi
+        "$py" -I "$GITHUB_ACTION_PATH/../../scripts/test-limit-ends.py" --root "$GITHUB_WORKSPACE" --tasks '^jvm' --report-only \
+          --known "$GITHUB_ACTION_PATH/../../test-limit-ends-known.txt" "${args[@]}" && exit 0
+        rc=$?
+        [ "$rc" -eq 2 ] && exit 0
+        exit "$rc"
     # One small file per job, which review.yaml's run summary gathers into the run's own summary.
     - name: Keep the summary for the run's summary
       if: ${{ !cancelled() }}

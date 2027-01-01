@@ -1,0 +1,174 @@
+# Tests that are not quick: quickTest leaves them out, jvmTest runs them. A test not named here is quick, and quickTest is red when it takes more than the budget
+# (build.gradle.kts, quickTestBudget). A line: <module> | <fully qualified class>.<method> | <why it is not quick>. The reason is real work or a bound that is what
+# the test proves; a wait that is only the test's own is repaired, not listed.
+:file | com.ditchoom.file.JvmFileEngineTests.noDescriptorIsLeftAfterOpensClosesFailuresAndCancels | fills the process descriptor table, real work
+:http-okhttp | com.ditchoom.http.okhttp.FailureTests.aSilentServerIsASocketTimeoutOnTheReadTimeoutAndAnInterruptedIoOnTheCallTimeout | the bound on the real clock is what it proves
+:http-okhttp | com.ditchoom.http.okhttp.FailureTests.theCallTimeoutAlsoEndsTheReadingOfAContentThatStops | the bound on the real clock is what it proves
+:http-okhttp | com.ditchoom.http.okhttp.HeldBodiesTests.aSeventhCallWaitsForAPlaceNoLongerThanItsCallTimeout | the bound on the real clock is what it proves
+:http-tunnel | com.ditchoom.http.tunnel.GivenUpWritesOverSocketsTest.answersOfAServer | proves nothing more arrives: the peer reads until 5 s of quiet
+:http-tunnel | com.ditchoom.http.tunnel.GivenUpWritesOverSocketsTest.answersOfAServerOverTls | proves nothing more arrives: the peer reads until 5 s of quiet
+:http-tunnel | com.ditchoom.http.tunnel.GivenUpWritesOverSocketsTest.contentOfRequests | proves nothing more arrives: the peer reads until 5 s of quiet
+:http-tunnel | com.ditchoom.http.tunnel.GivenUpWritesOverSocketsTest.contentOfRequestsOverTls | proves nothing more arrives: the peer reads until 5 s of quiet
+:http-tunnel | com.ditchoom.http.tunnel.GivenUpWritesOverSocketsTest.tunnels | proves nothing more arrives: the peer reads until 5 s of quiet
+:http-tunnel | com.ditchoom.http.tunnel.GivenUpWritesOverSocketsTest.tunnelsOverTls | proves nothing more arrives: the peer reads until 5 s of quiet
+:http-tunnel | com.ditchoom.http.tunnel.Http2ServerTunnelTests.aServedTunnelWhoseClientVanishesGivesItsMemoryBack | loopback connections on the real clock, 2.7 s measured
+:http-tunnel | com.ditchoom.http.tunnel.TunnelStreamBufferTests.h2ClosedAfterItsOwnerEndedGivesItsMemoryBack | ends at a round 1 s: a bound on the real clock, not yet examined
+:http-tunnel | com.ditchoom.http.tunnel.TunnelStreamBufferTests.h2WhoseOwnerEndsDuringItsGoodbyeGivesItsMemoryBack | ends at a round 1 s: a bound on the real clock, not yet examined
+:http2 | com.ditchoom.http.h2.ReplayClientTest.conformanceRowsReplayTheSame_cutInTwo | loopback connections on the real clock, 2.1 s measured
+:http3 | com.ditchoom.http.h3.Http3DockerInteropTests.evictingEncoderRoundTripsAgainstAioquic_orSkips | foreign peer; skips at once when it is absent, real work when present
+:http3 | com.ditchoom.http.h3.Http3EveryRunComesBackTest.theClientHoweverItReadsTheResponse | ends at a round 3 s: a bound on the real clock, not yet examined
+:http3 | com.ditchoom.http.h3.JvmHttp3UdpTunnelLoopbackTest.anyQuicClientReachesAServerThatHasNoAddress | loopback connections on the real clock, 1.1 s measured
+:http3 | com.ditchoom.http.h3.JvmHttp3UdpTunnelLoopbackTest.quicRunsThroughTheTunnel | loopback connections on the real clock, 2.1 s measured
+:http3 | com.ditchoom.http.h3.JvmHttp3UdpTunnelLoopbackTest.twoClientsReachEachOtherThroughTheProxyAlone | loopback connections on the real clock, 1.2 s measured
+:http3 | com.ditchoom.http.h3.QpackQifCorpusTest.everyFileOfTheCorpusDecodesToItsHeaderLists | many seeded or repeated runs over real loopback connections
+:http3 | com.ditchoom.http.h3.webtransport.Http3WebTransportFacadeTest.anUnreachableServerIsASessionFailureNotAHang | the 1 s connect bound of a dial to a closed port is what it proves
+:http3 | com.ditchoom.http.h3.webtransport.WebTransportReadsOverHttp3Test.theReadsTakeTheServersBytesInOrderOneUnitAtATimeAndWholeChunks | loopback connections on the real clock, 1.1 s measured
+:io | com.ditchoom.io.DroppableDoesNotCompileTest.aTakeOnceCannotReplaceItsDrop | starts the Kotlin compiler on a snippet
+:quic | com.ditchoom.quic.QuicMisuseDoesNotCompileTest.aPlainAcceptHandsOverNoArrival | starts the Kotlin compiler on a snippet
+:quic | com.ditchoom.quic.QuicMisuseDoesNotCompileTest.theControlsCompile | starts the Kotlin compiler on a snippet
+:quic-quiche | com.ditchoom.quic.quiche.ConnectToClosedPortTests.aClosedPortAnswersARefusalOrAHandshakeTimeoutNotAnUnclassifiedClose | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.JvmQuicConnectCancelTestSuite.cancelAtEverySuspensionPointOfTheConnect | loopback connections on the real clock, 1.3 s measured
+:quic-quiche | com.ditchoom.quic.quiche.JvmQuicServerLifecycleTestSuite.streamsFlowCompletesWhenConnectionCloses | ends at a round 3 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.JvmServerCertVerifierTests.aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget | real TLS handshakes of several engines
+:quic-quiche | com.ditchoom.quic.quiche.QuicIdleTimeoutTests.aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.QuicIdleTimeoutTests.idleTimeoutFailsAPendingReadWithTheTypedClose | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.QuicImpairmentTests.streamStallsUnderTotalBlackhole | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.QuicIntegrationTests.connectionTimeout_onUnreachableHost | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.conformance.H3SpecStateTests.everyRowGivesItsVerdictInEveryStateItIsPlayedInAndAtEveryEndItBinds | loopback connections on the real clock, 1.1 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.conn.CoreClientAgainstServerTests.aCoreClientEchoesOneMebibyteByteExactAndClosesItsConnection | ends at a round 1 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.conn.PacerBurstTests.aLateSenderAndAPunctualOneShareALineWithAShallowQueue | loopback connections on the real clock, 1.9 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.conn.PacerBurstTests.aSenderThatWokeLateSendsNoMoreAtOnceThanTheInitialWindowOrTwoMillisecondsOfItsRate | loopback connections on the real clock, 3.3 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.conn.PromotionMigratedSeqTests.aPathValidatedInTheWakeItsDeadlineFallsDueIsMigratedTo | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.demux.CoreNativeCrossingTests.sixtyFourConnectionsEchoCrossIntoQuicheAFewTimesPerEcho | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.demux.CoreNewTokenTests.aTokenAConnectNeverSentGoesBackAndTheNextConnectProvesItsAddress | ends at a round 1 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.demux.CoreServerCloseTests.aServerThatWasClosedAcceptsNoMoreConnections | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.AbandonedMoveIdsVirtualTests.movesGivenUpAsTheirPathAnswersLeaveEveryIdForTheNext | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ClaimedRadioTests.claimsInAnHourOnABadWifi | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreAccessDeniedTests.androidWithThePermissionWithheldDoesNotBlameItForLoopbackOrInternetPeers | ends at a round 4 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreAccessDeniedTests.macosEverySendToAPeerOffTheLinkRefusedWithNoRouteStillWaitsOutTheBound | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreAccessDeniedTests.macosEverySendToAnOnLinkPeerRefusedWithNoRouteWaitsOutTheBound | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreBusyLaneTests.aConnectThatSentItsInitialAndThenWaitsOutItsDeadlineIsAHandshakeTimeout | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreBusyLaneTests.aConnectWhoseSetupIsHeldPastItsDeadlineEndsAsNeverSentAndSendsNothing | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreBusyLaneTests.aSetupStillRunningWhenItsCallerLeftIsReleasedWholeByTheLane | loopback connections on the real clock, 2.2 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreClientMemoryTests.anIdleClientConnectionHoldsUnderItsBudgetOfNativeMemory | the idle read buffers are given back by the library trim tick, 5 s twice; no setting shortens it
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreConnectSetupFailureTests.aConnectFailingAfterItsPartsAreBuiltReleasesQuicheTheSockaddrsTheScopeTheSocketAndTheSeatOnce | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreConnectTimeoutTests.aTimeoutBeyondTheClocksRangeNeverEndsAHandshake | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreDatagramSizeTests.aProbedClientEchoesOverALinkOf1280BytesAndAConfiguredOneDoesNot | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreDecodePlacementTests.aCodecThatOverrunsThreeTimesRunningIsTakenBackByTheReaderAsTcpDoes | loopback connections on the real clock, 1.5 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreDecodePlacementTests.aSlowReaderIsWaitedForNotGuessedAt | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreEarlyDataServerTests.aHandshakeThatFailsAfterTheHandlerStartedClosesItTypedAndTheServerServesTheNext | ends at a round 3 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreEarlyEdgeTests.aDatagramSentAs0RttReachesASingleReceiveOnlyOnceTheHandshakeCompleted | loopback connections on the real clock, 3.4 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreEarlyEdgeTests.anEarlyStreamOfAHandshakeThatNeverCompletedTakesNoReceiver | ends at a round 3 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreLentSendFaultTests.aLentServerWhoseSendsToOnePeerAreRefusedKeepsEchoingWithTheOthers | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreNettyServerMoveTests.aStockQuicheServerAdmitsAsManyPathsAsItsLimitAndTheConnectionOutlivesTheNextMove | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreNettyServerMoveTests.aStreamStaysByteExactWhenTheServerSwitchesLongAfterTheLandingAndWhatItSentTheLeftSocketArrivesFirst | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreNetworkFeedTests.aMoveWhosePathNeverAnswersClosesItsSocketAndKeepsEchoingOnTheOldOne | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreNetworkFeedTests.anOutageOfSeveralSecondsKeepsTheConnectionAndItEchoesOnceTheNetworkReturns | ends at a round 4 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreNetworkFeedTests.theCarryingSocketIsTheOldOneUntilTheLoopPromotesTheNewOne | loopback connections on the real clock, 1.9 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreNetworkFeedTests.theSameAddressOnANewNetworkOpensASocketOnAFreshPortAndTheConnectionEchoesFromIt | loopback connections on the real clock, 1.8 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CorePinnedRadioLifeTests.theRequestIsLetGoOnceWhenAPinnedConnectionClosesAndOnceWhenItGoesIdle | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreRefusedServerTicketTests.aTicketFromAServerTheCheckRefusedIsNeverKept | loopback connections on the real clock, 1.5 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreResumedResetTokenTests.aResetForTheTicketsConnectionDoesNotEndTheConnectionResumedWithZeroRtt | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreResumedResetTokenTests.aResetForTheTicketsConnectionDoesNotEndTheResumedOne | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreServerStalledHandshakeVirtualTests.aServerWhoseHandshakeStalledDrainsItsPeersCloseForThreePtosOfThePathAndThenRoutesNothing | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreStallEvidenceTests.aStalledBodyWritesEachLiveConnectionsRingAtBothEnds | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreStreamPlacementTests.aHandlerInADispatcherOfItsOwnIsPinnedOffTheLoop | loopback connections on the real clock, 1.2 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreStreamPlacementTests.aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreStreamPlacementTests.aStreamOnTheWorkersComesBackToTheLoopAfterItsCalmWindowsAndKeepsItsOrder | loopback connections on the real clock, 1.2 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CoreStreamPlacementTests.aStreamsHandlerStartsOnItsConnectionsLoop | loopback connections on the real clock, 1.4 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.CountAwaitedTests.aCountReachedWellWithinTheBoundIsReachedHoweverFastTheWaiterLoops | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.DeadWifiCostVirtualTests.aNewDefaultRouteThatCarriesNothingIsAskedAFewPacketsAMinute | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.EndingsGiveRunsBackTests.everyWayAConnectionEndsGivesItsRunsBack | 64 endings of a real connection at once; the slowest sets the time
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.LateWakeUploadVirtualTests.aSenderHeldForSecondsComesBackWithAShortBurst | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.LateWakeUploadVirtualTests.aSenderWhoseTimersWakeLateFillsALinkThatOpened | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.LateWakeUploadVirtualTests.theSameUploadFillsTheLinkWithExactTimersAndWithoutPacing | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ListenerCloseReportTests.aListenerWhoseSocketTakesNothingSaysWhatItCouldNotSend | loopback connections on the real clock, 1.1 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ListenerGivesBuffersBackTests.aConnectOverACallersChannelThatTimesOutGivesBack | ends at a round 1 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ListenerGivesBuffersBackTests.aConnectOverReturnsOnlyWhenItsClaimHasLetGo | ends at a round 1 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ListenerGivesBuffersBackTests.aListenerClosedWithAHalfOpenHandshakeGivesBack | ends at a round 1 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ListenerGivesBuffersBackTests.aRetryRightAfterATimedOutConnectOverIsNotRefused | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ListenerStopsAcceptingTests.aListenerThatStoppedAcceptingRefusesANewClientAndKeepsItsPortAndItsConnection | ends at a round 2 s: a bound on the real clock, not yet examined
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.MovesGiveIdsBackVirtualTests.onceAllIsQuietBothEndsHoldTheIdsTheyStartedWith | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.NetworkOrdersWalkTests.everyOrderOfThreeReadingsEndsOnTheNetworkNamedLast | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.NewNetworkAfterSilenceTests.aNetworkNamedAfterASilenceIsNotGivenUpForThePathThatWasSilent | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.NewsAsksTests.aSystemThatNeverStopsTalkingIsNotAskedForMoreThanAPaceAtItsFirstWait | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.OnDemandLinkTests.needlessClaimsGetRareOverAnHourOfStalls | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.OpenConnectionLeakTests.aReadDeadlinePassedLeavesNothingHeld | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.OutboxGiveBackTests.pastTheRoomCancelledThenIdleTimeout | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.QuicCertificateTableTests.noSessionCrossesTwoChecks | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.QuicTimerLateVirtualTests.aDeadlineThatRunsSecondsAfterItsTimeIsToldOnceWithHowLate | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.QuicheEarlyBidiStreamsContractTests.aConnectionThatEndsBeforeTheHandshakeFailsConfirmed | the server ends a held handshake by its bound, 3 s; the contract is that it ends Lost
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.QuicheEarlyBidiStreamsContractTests.acceptEachRunsNoBlockForAStreamWhoseHandshakeNeverCompletes | the server ends a held handshake by its bound, 3 s; the contract is that it ends Lost
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.QuicheEarlyBidiStreamsContractTests.acceptReplayHandsOutTheStreamAtOnceAndItReadsTheEarlyBytes | the server ends a held handshake by its bound, 3 s; the contract is that it ends Lost
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.ReceiverBackpressureTests.aReceiverThatBlocksHoldsBackOnlyItsOwnStreamsPeer | loopback connections on the real clock, 6.3 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.RouteScenarioVirtualTests.everyLineOfTheTableHoldsForQuic | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.SlowReturnTests.aDefaultRouteThatFailsAMinuteAfterEachReturnIsLeftForLonger | loopback connections on the real clock, 2.2 s measured
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.StandbyLinkTests.tenBlipsEachMoveOntoTheStandbyLinkAndEveryReturnValidates | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.StoppedClientVirtualTests.aClientThatWasStoppedKeepsAPathThatAnswers | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.StoppedClientVirtualTests.aClientThatWasStoppedStillLeavesAPathThatIsDead | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.StreamPerRequestSettleTests.aStreamWhoseOnlyReadTookEveryByteAndTheFinGivesBackItsBufferAndItsEntry | the bound on the real clock is what it proves
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.WifiThatStopsTests.aWifiThatDiesSoonAfterEachReturnIsLeftAloneEverLonger | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.edge.WifiThatStopsTests.aWifiThatStopsNowAndThenCostsLittleMobileData | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.loop.SharedClientLoopTests.sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.core.patch.QuichePatchTrackedPacketsTests.aPeerThatNeverAcknowledgesDoesNotEndTheConnection | loopback connections on the real clock, 3.6 s measured
+:quic-quiche | com.ditchoom.quic.quiche.trace.RecordingLoadTests.aThousandConnectionsWithASinkEach | many seeded or repeated runs over real loopback connections
+:quic-quiche | com.ditchoom.quic.quiche.trace.RecordingLoadTests.aThousandConnectionsWithOneSink | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.ConnectTimeoutRealTests.aDialNothingAnswersEndsAtItsConnectTimeoutAsATimeout | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.FullDescriptorTableTests.aDialAndABindWithNoDescriptorLeftForTheirLoopSaySoAndKeepNone | fills the process descriptor table, real work
+:tcp | com.ditchoom.tcp.FullDescriptorTableTests.aListenerServesOnWhileEachConnectionTakesTheLastDescriptor | fills the process descriptor table, real work
+:tcp | com.ditchoom.tcp.FullDescriptorTableTests.aListenerWhoseProcessRanOutOfDescriptorsServesTheNextClientOnceOneIsFree | fills the process descriptor table, real work
+:tcp | com.ditchoom.tcp.FullDescriptorTableTests.aProcessWhoseTableWasFullBeforeItsFirstSocketOpensOneOnceDescriptorsAreFree | fills the process descriptor table, real work
+:tcp | com.ditchoom.tcp.InsecureTlsAsksForItsMarkerTest.whoOnlyReadsNamesTheCheckedCase | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.JvmTlsChainRejectionTests.anExpiredLeafNamesTheFaultAndTheConfiguredTrustStore | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.NioFullDuplexTests.repeatedParkReadThenWriteNeverLosesAWake | loopback connections on the real clock, 1.3 s measured
+:tcp | com.ditchoom.tcp.ProcessWideNameCheckTests.androidsTlsRefusesAnotherNameWhateverTheProcessAccepts | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.ServerTlsJvmTests.anExpiredCertificateIsRefusedByTheClientAndTheListenerGoesOn | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.ServerTlsJvmTests.theAuthorityInTheServersStoreVouchesForNoClient | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.ServerTlsTests.aHandshakeThatDoesNotFinishInTheConnectTimeoutIsRefused | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.SocketTransportOnOsTests.aPeerThatDoesNotReadLeavesTheMachineWithZeroRoomNotTheHeapGrowing | loopback connections on the real clock, 2.1 s measured
+:tcp | com.ditchoom.tcp.SocketTransportOnOsTests.theConfigsRedialHintsAreWhatASessionWaitsOn | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.StreamFailuresDoNotCompileTest.theControlsCompile | loopback connections on the real clock, 1.6 s measured
+:tcp | com.ditchoom.tcp.TcpTlsBidiStreamContractTests.aFinishAfterAWriteWhoseBoundPassedNeverEndsAPartOfAMessage | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.TcpTlsBidiStreamContractTests.aWriteWhoseBoundHadPassedAtTheCallLeavesNoPartBeforeTheNextOneOrTheFinish | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.TlsAlertOutcomeTests.everyAlertByteComesOutAsTheSameRefusalWithEitherEngine | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.TlsCertificateTableTests.aServerThatAnyCheckRefusesNeverSeesTheClientsCertificate | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.TlsCertificateTableTests.noSessionCrossesTwoChecksOverTls12 | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.TlsCertificateTableTests.noSessionCrossesTwoChecksOverTls13 | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.TlsRecordsTable.everyCaseHoldsAtEverySplit | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.TlsRecordsTruncationTests.aStreamCutAtAnyByteGivesItsWholeRecordsThenFailsForGood | real TLS handshakes of several engines
+:tcp | com.ditchoom.tcp.UnsentLimitObservedTest.aWriteWaitingOnTheLimitIsToldAtDebug_andTheEndCarriesThePeakUnsent | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.UnsentLimitObservedTest.anInfoObserverIsToldNoWaitAndNoMove | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.harness.ReadTimeoutContractTests.boundedReadOfSilentPeerTimesOut | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.ReadTimeoutContractTests.connectionSurvivesReadTimeoutForReading | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.ReadTimeoutContractTests.connectionSurvivesReadTimeoutForWriting | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.ReadTimeoutContractTests.untilClosedReadOfSilentPeerDoesNotTimeOut | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.WriteTimeoutContractTests.boundedWriteTimeoutClosesConnection | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.WriteTimeoutContractTests.boundedWriteTimeoutThrowsSocketTimeoutException | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.WriteTimeoutContractTests.boundedWriteToNonDrainingPeerTimesOut | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.WriteTimeoutContractTests.enclosingDeadlineDuringBoundedWriteIsTheCallersCancellation | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.harness.WriteTimeoutContractTests.untilClosedWriteToNonDrainingPeerSuspends | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.internal.seat.SeatWriteWholeAtItsBoundTest.aWriteWhoseLastByteLeavesAsItsDeadlineFiresIsDone | the bound on the real clock is what it proves
+:tcp | com.ditchoom.tcp.internal.seat.SeatWriteWholeAtItsBoundTest.aWriteWithAPartOutSaysHowMuch | loopback connections on the real clock, 1.8 s measured
+:tcp | com.ditchoom.tcp.internal.seat.SeatWriteWholeAtItsBoundTest.aWriteWithNothingOutSaysSo | loopback connections on the real clock, 1.8 s measured
+:tcp | com.ditchoom.tcp.internal.seat.UnsentLimitSocketTest.aStalledReaderLeavesNoMoreUnsentInTheKernelThanTheLimitAndOneWrite | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.internal.seat.UnsentLimitSocketTest.closingTheSeatWhileAWriteIsParkedOnTheLimitFailsTheWriteAtOnce | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.internal.seat.UnsentLimitSocketTest.theControl_withNoLimitAStalledReaderLeavesFarMoreUnsentThanTheFloor | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.internal.seat.UnsentLimitSocketTest.theParkedWriteWakesWithNoTimerWhenThePeerReadsAgain_andEveryByteArrives | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.internal.seat.UnsentLimitSocketTest.whatThePeerTakesOfOneWriteThatWaitsIsSeen_withALimitAndWithout | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms
+:tcp | com.ditchoom.tcp.orders.SafeCallsOverTlsOrdersTest.onConscrypt | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.orders.SafeCallsOverTlsOrdersTest.onTls12 | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.orders.SafeCallsOverTlsOrdersTest.onTls13 | many seeded or repeated runs over real loopback connections
+:tcp | com.ditchoom.tcp.sansio.AcceptedPumpTests.aReadAndAWriteOfOneTurnNeverRunAtOnce | ends at a round 1 s: a bound on the real clock, not yet examined
+:testkit | com.ditchoom.testkit.flight.LateLoopCaptureTests.theFirstLateLoopOfATestTakesOneCaptureWithTheStuckThreadsStackInIt | loopback connections on the real clock, 1.6 s measured
+:testkit | com.ditchoom.testkit.flight.StallWatchTests.aHungBodyLeavesItsEvidenceMarkedStalledWhileItStillRuns | the bound on the real clock is what it proves
+:testkit | com.ditchoom.testkit.net.FakeNetworkOrdersTests.aClientAndAServerInManyOrders | many seeded or repeated runs over real loopback connections
+:testsuite | com.ditchoom.testsuite.failures.FailureAnswersTest.everyFailureIsAnsweredAsTheTableSays | many seeded or repeated runs over real loopback connections
+:testsuite | com.ditchoom.testsuite.quic.StallDumpTests.aRunQuicTestThatTimesOutNamesTheCallItWasBlockedIn | the bound on the real clock is what it proves
+:websocket | com.ditchoom.websocket.MaskingIsNotTolerableTest.theControlCompiles | loopback connections on the real clock, 1.6 s measured
+:websocket | com.ditchoom.websocket.conformance.AutobahnLoopbackTest.theSelectedRowsOverARealConnectionAreJudgedAsTheTablesJudgeThem | foreign peer; skips at once when it is absent, real work when present
+:quic | com.ditchoom.quic.QuicMisuseDoesNotCompileTest.* | each test starts the Kotlin compiler on a snippet (1.2 to 2.1 s)
+:sans-io-testkit | com.ditchoom.sansio.testkit.FailureKindGrowsTest.* | compiles an app against two releases of the outcome sources (4.6 s)
+:http3 | com.ditchoom.http.h3.Http3EveryRunComesBackTest.theServerHoweverItReadsTheRequest | every way the server reads over a real loopback connection (6 s)
+:tcp | com.ditchoom.tcp.CloseWriteAfterWaitingWritesTests.aTlsCloseWriteAfterACancelledWriteNeverEndsHalfAMessage | proves nothing more comes after a cancelled write: the reader waits its 3 s deadline (0.1 s when the write had finished first)
+:quic-quiche | com.ditchoom.quic.quiche.core.demux.CoreServerEchoTests.aThousandAndTwentyFourConcurrentConnectionsEchoOnOneServerLoop | a thousand and twenty-four real connections
+:quic-quiche | com.ditchoom.quic.quiche.core.demux.CoreServerSlowHostHerdTests.aThousandAndTwentyFourConnectsWhoseSetupsTakeTwelveSecondsInAllEveryOneConnects | a thousand and twenty-four real connects, setups of 12 s in all

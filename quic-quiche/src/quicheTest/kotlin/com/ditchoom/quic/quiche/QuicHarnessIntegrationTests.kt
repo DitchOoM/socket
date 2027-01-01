@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.harness.QuicHarnessConfig
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.nothingHoldsUdpPort
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
@@ -235,6 +236,18 @@ class QuicHarnessIntegrationTests {
         // A peer that has answered no test and let one whole handshake time out is not there: the other tests skip as that one
         // did, at once. Once it has answered, a timeout is that test's own, and the next one asks again: CI fails a lane only
         // when every test skipped, so a single lost connect must never skip the rest.
+        // A port nobody holds is the quiet peer, found at once: the dial would wait out a whole handshake to learn it.
+        if (harnessPeer == HarnessPeer.NotAsked && nothingHoldsUdpPort(QuicHarnessConfig.quicEchoPort)) {
+            println("[QuicHarnessIntegrationTests] harness SKIP: no socket holds UDP ${QuicHarnessConfig.quicEchoPort}")
+            return recordSkip(
+                QuicHarnessIntegrationTests::class,
+                SkipReason.HarnessUnreachableFromDevice(
+                    "$harnessHost:${QuicHarnessConfig.quicEchoPort}: no socket holds that UDP port, so no peer was started there " +
+                        "(`harnessUp` starts it; a lane with HARNESS_DISABLED=true never does)",
+                ),
+                SkipGate.HostCannotProvideIt("a running quic-echo harness peer"),
+            )
+        }
         val run =
             when (val known = harnessPeer) {
                 is HarnessPeer.NeverAnswered -> known.run

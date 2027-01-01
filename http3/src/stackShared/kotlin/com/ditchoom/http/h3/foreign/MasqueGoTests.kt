@@ -53,6 +53,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.nothingHoldsUdpPort
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.DialCheck
@@ -92,6 +93,7 @@ class MasqueGoTests {
     private fun foreign(body: suspend Http3Connection.(Int) -> Unit) =
         recordedTest(timeout = 90.seconds) {
             withContext(Dispatchers.Default) {
+                if (nothingHoldsUdpPort(PORT)) return@withContext notRunning("no socket holds UDP $PORT")
                 connectionScope(config) {
                     val echo = bindUdp(BindTo.loopback(LocalPort.Ephemeral)).getOrElse { fail("no echo: $it") }
                     coroutineScope {

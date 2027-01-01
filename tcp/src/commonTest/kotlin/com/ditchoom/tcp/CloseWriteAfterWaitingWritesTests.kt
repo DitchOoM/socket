@@ -68,7 +68,8 @@ class CloseWriteAfterWaitingWritesTests {
         val first = reader.readSome().fold({ it }, { error("no first bytes: $it") })
         withTimeout(20.seconds) { writing.cancelAndJoin() }
         val closing = async(start = CoroutineStart.UNDISPATCHED) { writer.closeWrite() }
-        val got = reader.readTheMessage(first)
+        // What the cancelled write did not send never comes: the reader waits out its deadline, and a deadline that ends it is an end the test accepts.
+        val got = reader.readTheMessage(first, Deadline.Within(CUT_MESSAGE_WAIT))
         if (got.end == End.PeerFinished) assertEquals(SIZE, got.bytes, "a clean end came after a part of the message")
         closing.await()
     }
@@ -79,9 +80,12 @@ class CloseWriteAfterWaitingWritesTests {
         val end: Failure?,
     )
 
-    private suspend fun TcpConnection.readTheMessage(first: Int): Got {
+    private suspend fun TcpConnection.readTheMessage(
+        first: Int,
+        deadline: Deadline = Deadline.Within(20.seconds),
+    ): Got {
         var bytes = first
-        while (bytes < SIZE) readSome().fold({ bytes += it }, { return Got(bytes, it) })
+        while (bytes < SIZE) read(deadline) { remaining.also { skip() } }.fold({ bytes += it }, { return Got(bytes, it) })
         return Got(bytes, null)
     }
 
@@ -155,5 +159,6 @@ class CloseWriteAfterWaitingWritesTests {
 
     private companion object {
         const val SIZE = 32 * 1024 * 1024
+        val CUT_MESSAGE_WAIT = 3.seconds
     }
 }

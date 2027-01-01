@@ -10,7 +10,7 @@ package = com.ditchoom.io.loop.uring.linux
 # libraryPaths/staticLibraries are injected by the generateUringRingDef<Arch> task in build.gradle.kts, which rewrites the
 # linkerOpts.linux line below into static-library embedding.
 
-headers = liburing.h sys/eventfd.h poll.h string.h errno.h unistd.h
+headers = liburing.h sys/eventfd.h sys/prctl.h poll.h string.h errno.h unistd.h
 
 compilerOpts.linux = -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L
 

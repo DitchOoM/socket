@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.io.InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.http.tunnel
 
@@ -13,6 +13,7 @@ import com.ditchoom.http.h2.client.Http2NotOpened
 import com.ditchoom.http.tunnel.testkit.Http2Peer
 import com.ditchoom.http.tunnel.testkit.ScriptedLink
 import com.ditchoom.http.tunnel.testkit.ScriptedTransport
+import com.ditchoom.io.testkit.wait.handClock
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -175,12 +176,14 @@ class TunnelOpenEndsTests {
     fun aSecondHttp2OpenGoesOverTheConnectionOfTheFirst() =
         runTest {
             var dials = 0
+            // The connection stays open at the end of the test: on this test's clock its waits pass in virtual time, not in real time.
+            val clock = handClock()
             val counted =
-                object : Transport by ScriptedTransport(link, memory) {
+                object : Transport by ScriptedTransport(link, memory, clock) {
                     override suspend fun run(session: Driven): Failure {
                         dials++
                         Http2Peer(link, backgroundScope)
-                        return ScriptedTransport(link, memory).run(session)
+                        return ScriptedTransport(link, memory, clock).run(session)
                     }
                 }
             val tunnels = Http2Tunnels(counted, scopeOfConnections())

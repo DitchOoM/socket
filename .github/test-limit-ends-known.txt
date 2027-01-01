@@ -1,0 +1,8 @@
+# Tests that end at 5, 10, 20, 30 or 60 s today, each with its limit and why (.github/scripts/test-limit-ends.py). The list only shrinks:
+# a line added here is red against the base branch. <fully.qualified.Class.method> | <limit seconds> | <reason>
+com.ditchoom.quic.quiche.core.edge.CoreClientMemoryTests.anIdleClientConnectionHoldsUnderItsBudgetOfNativeMemory | 20 | idle read buffers are given back by the library's trim tick (5 s, twice); no setting shortens it
+com.ditchoom.tcp.internal.seat.UnsentLimitSocketTest.whatThePeerTakesOfOneWriteThatWaitsIsSeen_withALimitAndWithout | 30 | the kernel buffers of a real peer that reads nothing settle by polls of 100 ms, 15 steady polls, several times
+com.ditchoom.quic.quiche.JvmQuicCertificateHashPinningTests.rejectsExpiredLeaf | 10 | ended at its limit once in a full run, 0.14 s alone; cause not found, kept visible
+com.ditchoom.quic.quiche.core.edge.GatedLoopAllocationTests.aCopySlotThatNeverComesBackFailsTheGate | 10 | the gate's bound is what the test proves; not yet given a short one
+com.ditchoom.quic.quiche.core.edge.CoreWorkCountAllocationTests.anEchoOnANewStreamDoesAFixedAmountOfWorkWhenCallersSendInPlace | 5 | the gate measures a fixed run; ends near 5 s by its length, not by a wait
+com.ditchoom.quic.quiche.core.edge.CoreWorkCountAllocationTests.anEchoOnANewStreamDoesAFixedAmountOfWorkWhenTheLoopSends | 5 | the gate measures a fixed run; ends near 5 s by its length, not by a wait

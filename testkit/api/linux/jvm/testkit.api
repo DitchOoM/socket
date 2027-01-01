@@ -171,6 +171,10 @@ public final class com/ditchoom/testkit/TestTimeScaleKt {
 	public static final fun testTimeScale ()D
 }
 
+public final class com/ditchoom/testkit/UdpPortHeldKt {
+	public static final fun nothingHoldsUdpPort (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/testkit/VirtualClocksKt {
 	public static final fun ownerOnTheTest (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ConnectionScope;
 	public static synthetic fun ownerOnTheTest$default (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/transport/ConnectionScope;

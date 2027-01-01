@@ -14,7 +14,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.forServer
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -118,7 +120,9 @@ internal fun withFailureRig(
     body: suspend CoroutineScope.(FailureRig) -> Unit,
 ) = recordedBlocking {
     for (rule in sends) {
-        withCoreEchoServer(realClock, sends = rule) { server ->
+        // The rig's client dies by a planted error with its bytes undelivered: the server does not wait for an acknowledgement that cannot come.
+        val serving = coreTestOptions.forServer().withCloseLinger(QuicCloseLinger.Immediate)
+        withCoreEchoServer(realClock, sends = rule, options = serving) { server ->
             withContext(Dispatchers.IO) {
                 val rig = FailureRig.start(server.port, rule, factory)
                 try {

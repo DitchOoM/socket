@@ -349,7 +349,16 @@ class Http3WebTransportFacadeTest {
             val failed =
                 withTimeout(
                     30.seconds,
-                ) { sessions.owner.connectWebTransport(engine, Url.Https("https://localhost:1/wt")) }
+                ) {
+                    // Nothing answers a QUIC dial to a closed UDP port: the connect's own bound ends it, here set short.
+                    sessions.owner.connectWebTransport(
+                        engine,
+                        Url.Https("https://localhost:1/wt"),
+                        config =
+                            com.ditchoom.transport.TransportConfig.Default
+                                .withConnectTimeout(1.seconds),
+                    )
+                }
             failed.fold({ fail("an unreachable server made a session") }, { it })
             Unit
         }

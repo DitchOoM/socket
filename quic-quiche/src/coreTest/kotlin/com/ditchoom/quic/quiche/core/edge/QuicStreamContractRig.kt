@@ -31,6 +31,7 @@ import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.EarlyDataRule
 import com.ditchoom.quic.EarlyQuicConnection
+import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAccept
@@ -330,7 +331,13 @@ internal class QuicStreamContractRig(
 
     private suspend fun earlyOnTheClock(): Early {
         val hold = HandshakeHoldApi(platformQuicheApi())
-        val serverOptions = options.forServer().withEarlyDataRule(EarlyDataRule.Accepted)
+        // A connection that ends before its handshake does is lost to the server, which learns it by this bound: the clients' Handshake
+        // packets, a close among them, are dropped. A handshake here takes milliseconds.
+        val serverOptions =
+            options
+                .forServer()
+                .withEarlyDataRule(EarlyDataRule.Accepted)
+                .withHandshakePolicy(HandshakePolicy.Bounded(HELD_HANDSHAKE_BOUND))
         val listener = listener(hold, serverOptions, Serves.Early)
         val cache = FirstTicket()
         val first = dial(listener.port.number, options.withSessionStore(QuicSessionStore.Supplied(cache)))
@@ -453,6 +460,7 @@ internal class QuicStreamContractRig(
         const val LOOPBACK = "127.0.0.1"
         const val PRIME = "."
         val WAIT = 10.seconds
+        val HELD_HANDSHAKE_BOUND = 3.seconds
     }
 }
 

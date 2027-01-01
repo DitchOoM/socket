@@ -511,7 +511,19 @@ class LoopGuardTests {
         org.junit.Assume.assumeTrue("mkfifo is not here", made == 0)
         // Opened for reading and writing, which does not wait for a peer, and read: a pipe with nothing in it never returns.
         try {
-            blockedBy("file-read", BlockingCall.BlockingRead) { java.io.RandomAccessFile(fifo.toFile(), "rw").use { it.read() } }
+            // A read of a pipe is not interruptible: the loop ends when a byte arrives, so the test does not wait for its join bound.
+            blockedBy(
+                "file-read",
+                BlockingCall.BlockingRead,
+                letGo = {
+                    java.io
+                        .File(fifo.toString())
+                        .outputStream()
+                        .use { it.write(1) }
+                },
+            ) {
+                java.io.RandomAccessFile(fifo.toFile(), "rw").use { it.read() }
+            }
         } finally {
             dir.toFile().deleteRecursively()
         }

@@ -34,6 +34,7 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.nothingHoldsUdpPort
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ConnectionScope
@@ -102,6 +103,10 @@ abstract class ForeignHttp3ServerTests(
             recordSkip(owner, notRunning(silent))
             return@recordedTest
         }
+        if (nothingHoldsUdpPort(port)) {
+            recordSkip(owner, notRunning("no socket holds UDP $port"))
+            return@recordedTest
+        }
         withContext(Dispatchers.Default) {
             client(versions) { http ->
                 val probe = http.get("$origin/status/204", Bodies.Discard)
@@ -122,6 +127,15 @@ abstract class ForeignHttp3ServerTests(
         blackholePort: Int,
         body: suspend (HttpClient) -> Unit,
     ) = withContext(Dispatchers.Default) {
+        if (nothingHoldsUdpPort(blackholePort)) {
+            recordSkip(
+                owner,
+                SkipReason.ServerNotRunning(
+                    "$family blackhole at $host:$blackholePort: no socket holds UDP $blackholePort; the lane starts it",
+                ),
+            )
+            return@withContext
+        }
         client(Versions.Http3First) { http ->
             val probe = http.get("https://$host:$blackholePort/probe", Bodies.Text)
             if (probe is HttpResult.NotSent) {

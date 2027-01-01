@@ -291,7 +291,11 @@ fun writeStacks(
         file.writeText("pid $pid: no stack tool for this process here\n")
         return
     }
-    val output = commandOutput(*command.toTypedArray(), seconds = 60)
+    var output = commandOutput(*command.toTypedArray(), seconds = 60)
+    // A runner's kernel lets a process trace only its own children (yama/ptrace_scope 1), and the hung test is not gdb's: there, root asks.
+    if (command[0] == "gdb" && onCi && !output.contains("#0 ")) {
+        output += "\nasked again as root:\n" + commandOutput("sudo", "-n", *command.toTypedArray(), seconds = 60)
+    }
     if (command[0] == "sample") file.writeText("native stacks of pid $pid are in $stem.sample.txt\n$output\n") else file.writeText(output + "\n")
 }
 
@@ -330,9 +334,24 @@ fun dumpTestProcesses(
     File(out, "${task.name}.hang.txt").appendText(
         "round $round: no test started, ended or printed for $quietSeconds s in ${task.path}; running now: ${running.ifEmpty { listOf("(no test began)") }.joinToString(", ")}\n",
     )
-    ProcessHandle.current().descendants().filter { isTestProcess(it) }.forEach { process ->
-        writeStacks(task, process, out, "${task.name}-$round-${process.pid()}")
+    // Only this task's own test processes are asked for stacks: the build runs other modules' tests beside it, and their stacks hid the hung one's.
+    val all = ProcessHandle.current().descendants().filter { isTestProcess(it) }.toList()
+    val own = all.filter { runsTestsOf(task, it) }
+    // The launcher script of a native test binary (and the shell it starts) holds no test: its child, the .kexe, does.
+    val shells = setOf("bash", "sh", "dash")
+    val asked = own.filter { File(it.info().command().orElse("")).name !in shells }
+    val header = "HUNG: ${task.path}, test process(es) ${asked.joinToString(", ") { "${it.pid()}" }.ifEmpty { "(none found)" }}, round $round, quiet for $quietSeconds s, " +
+        "running tests: ${running.ifEmpty { listOf("(no test began)") }.joinToString(", ")}"
+    File(out, "${task.name}.hang.txt").appendText(
+        "$header\n" + (all - asked.toSet()).joinToString("") { "  not asked (${if (it in own) "a launcher script of this task" else "another task's test process"}): pid ${it.pid()}\n" },
+    )
+    asked.forEach { process ->
+        val stem = "${task.name}-$round-${process.pid()}"
+        writeStacks(task, process, out, stem)
+        val stacks = File(out, "$stem.threads.txt")
+        if (stacks.exists()) stacks.writeText("$header\nthis file: the stacks of pid ${process.pid()}, asked from its own task's watchdog\n\n" + stacks.readText())
     }
+    task.logger.lifecycle(header)
     File(flight, "REPRODUCE.${task.name}.txt").writeText(reproduceText(task, facts, flight))
     task.logger.lifecycle("NO-PROGRESS WATCHDOG: ${task.path} quiet for $quietSeconds s; stacks of its test processes are in ${out.relativeTo(rootCheckout).path}")
 }

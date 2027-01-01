@@ -32,6 +32,10 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 # Compile everything, no tests: the gate to run before merging a rename or any public-name change
 scripts/compile-everything.sh
 
+# Quick JVM tests to iterate with (every module, or `:tcp:quickTest`): jvmTest without the tests scripts/slow-tests.txt names.
+# A new test is quick unless named there with a reason; a quick test over 2 s fails the task (-PquickTestBudgetSeconds, -PquickForks=N).
+./gradlew quickTest
+
 # Lint
 ./gradlew ktlintCheck
 ./gradlew ktlintFormat           # auto-fix
