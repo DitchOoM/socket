@@ -34,7 +34,6 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.sched.PoolLife
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
 import com.ditchoom.transport.TlsAlert
@@ -43,6 +42,7 @@ import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ChainJudge
 import com.ditchoom.transport.tls.ChainRole
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.SystemTrustVerdict
 import com.ditchoom.transport.tls.TlsIdentity
 import com.ditchoom.transport.tls.TrustedRoots

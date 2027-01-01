@@ -80,7 +80,7 @@ kotlin {
 
     sourceSets {
         // What the TLS guide tells a consumer to write for tests against a server of their own.
-        matching { it.name.endsWith("Test") }.configureEach { languageSettings.optIn("com.ditchoom.transport.InsecureTlsApi") }
+        matching { it.name.endsWith("Test") }.configureEach { languageSettings.optIn("com.ditchoom.transport.tls.InsecureTlsApi") }
 
         commonMain.dependencies {
             // The published library surface a real consumer touches. Compiling commonMain against

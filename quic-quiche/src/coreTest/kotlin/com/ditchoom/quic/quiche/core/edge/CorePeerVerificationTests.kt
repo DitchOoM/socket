@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class, com.ditchoom.transport.InsecureTlsApi::class)
+@file:OptIn(kotlin.time.ExperimentalTime::class, com.ditchoom.transport.tls.InsecureTlsApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 

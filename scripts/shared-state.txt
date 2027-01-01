@@ -128,11 +128,11 @@ io-loop/DeadlineQueue.kt:DeadlineQueue modelled DeadlineQueueLincheckTest.kt
 io-loop/EpollSeatPoller.kt:SeatPoller owed
 io-loop/FixedPool.kt:FixedPool modelled FixedPoolLincheckTest.kt
 io-loop/IoUringEngine.kt:IoUringEngine owed
-io-loop/RingRecorder.kt:RingRecorder reason one writer (the loop's thread) and readers on any thread: a sequence lock per entry, proved by forced-interleaving tests in RingRecorderTests (a lap during a copy, an entry mid-write, a close during a read), not by a Lincheck model, which runs on the JVM only
 io-loop/IoUringManager.kt:IoUringManager owed
 io-loop/IoUringTypes.kt:Running owed
 io-loop/LoopLateness.kt:LatenessCell modelled LatenessLincheckTest.kt
 io-loop/LoopPort.kt:LoopPort modelled LoopPortSleepLincheckTest.kt
+io-loop/LoopRecorder.kt:LoopRecorder reason one writer, the loop's thread; its one shared word is the number of that thread, stored once as the loop starts. The ring itself is modelled (StepStore)
 io-loop/MemoryHold.kt:Claim modelled MemoryHoldLincheckTest.kt via MemoryHold.kt
 io-loop/MemoryHold.kt:MemoryHold modelled MemoryHoldLincheckTest.kt
 io-loop/ReadinessSeat.kt:ReadinessSeat owed
@@ -144,7 +144,11 @@ io-loop/SeatedDescriptor.kt:SeatedDescriptor owed
 io-loop/SocketSeat.kt:Counted owed
 io-loop/StateCell.jvm.kt:StateCell.jvm.kt owed
 io-loop/StateCell.native.kt:StateCell owed
+io-loop/StepStore.apple.kt:StepStore reason the order of its stores is that of StepStore.jvm.kt, which LoopRecorderLincheckTest models; the forced laps of LoopRecorderTests run here too
+io-loop/StepStore.jvm.kt:StepStore modelled LoopRecorderLincheckTest.kt
 io-loop/StopNotice.kt:StopNotice modelled StopNoticeLincheckTest.kt
+io-loop/StuckWatch.kt:Listening reason whether it left, set once, and the step it was told of last, where one exchange says who tells it; both inside StuckWatch, which is modelled
+io-loop/StuckWatch.kt:StuckWatch modelled StuckWatchLincheckTest.kt
 io-loop/WorkInbox.kt:ReusableInboxItem owed
 io-loop/WorkInbox.kt:WorkInbox modelled WorkInboxLincheckTest.kt
 io/ByteInReadAll.kt:KeptBytes modelled KeptBytesLincheckTest.kt
@@ -152,6 +156,7 @@ io/ChunkReads.kt:OwnedChunks reason one reference to the reader's ask, read once
 io/ChunkedReads.kt:ChunkedReads modelled ReadAgainstLookLincheckTest.kt
 io/ChunkedSends.kt:ChunkedSends owed
 io/ClockWithin.kt:Claim modelled ClockWithinClaimLincheckTest.kt
+io/DatagramHost.kt:DatagramHost reason one reference, the name of its first link, which the loop's thread writes and one that looks at the loop from outside reads: an older name is as right
 io/DatagramLink.kt:LoopWake owed
 io/DecodeDemotions.kt:DecodeDemotions modelled LoopFrameAskLincheckTest.kt via LoopFrameAsk.kt
 io/DescriptorLimit.jvm.kt:DescriptorLimit.jvm.kt owed
@@ -163,6 +168,7 @@ io/FailingReads.kt:FailingReads reason one reference to the listener, replaced b
 io/GapZeroingWriter.kt:GapZeroingWriter reason used by the one that took it from its slot by an exchange; it goes back by a compare-and-set into an empty slot, after which nobody holds it
 io/HeldChunk.kt:HeldChunk modelled ReadTurnMarkLincheckTest.kt
 io/HeldPart.kt:HeldPart modelled HeldPartLincheckTest.kt
+io/HeldShot.kt:HeldShot modelled PauseTimerLincheckTest.kt via PauseTimer.kt
 io/InPlaceReads.kt:InPlaceReads owed
 io/InlineRun.kt:InlineRun modelled FinishWaitLincheckTest.kt
 io/LaneSignal.kt:LaneSignal modelled LaneSignalLincheckTest.kt
@@ -516,7 +522,6 @@ udp/NwUdpConnection.kt:NwUdpConnection owed
 udp/NwUdpDatagramChannel.kt:NwUdpDatagramChannel owed
 udp/NwUdpDatagramChannel.kt:Receive reason one compare-and-set between the answer and the timeout, whose winner alone completes
 udp/PassResults.kt:SharedCounts modelled SharedCountsLincheckTest.kt
-udp/PauseTimer.kt:Armed modelled PauseTimerLincheckTest.kt via PauseTimer.kt
 udp/PauseTimer.kt:PauseTimer modelled PauseTimerLincheckTest.kt
 udp/PosixUdpDatagramChannel.kt:PosixUdpDatagramChannel owed
 udp/QnetDatagramLink.kt:QnetDatagramLink owed

@@ -49,6 +49,7 @@ class LatenessAllocationTest {
                     end: Unit,
                 ) = Unit
             },
+            time = { Nanos(0L) },
         )
 
     private class Item : InboxItem<Item>() {
@@ -81,6 +82,42 @@ class LatenessAllocationTest {
         val seen = port.lateness(Nanos(clock + 1))
         assertTrue(seen.lateFires > 0 && seen.worst.isPositive(), "the fires were recorded: $seen")
         assertEquals(0L, bytes.min(), "bytes per round of $FIRES fires: ${bytes.toList()}")
+    }
+
+    /** Every step of a turn with a seat to serve and somebody who listens for a stuck loop: the ring, the turn's look at the watch, and the wait's. */
+    @Test
+    fun aTurnsStepsAllocateNothingWithAListenerOrWithout() {
+        val ready = ReadyTokens(4).also { it.add(1, 1) }
+        var clock = 1_000L
+
+        fun round() {
+            repeat(FIRES) {
+                clock += 7
+                port.fireDue(Nanos(clock))
+                port.runWork()
+                port.endPass()
+                port.beginSleep(NextDue.None)
+                port.endSleep()
+                port.waited(ready, WakeCause.Readable, Nanos(clock))
+                port.serves(SeatNumber.of(1), 1, 0)
+            }
+        }
+        port.started(Nanos(clock))
+        val me = longArrayOf(Thread.currentThread().id)
+        for (listens in listOf(false, true)) {
+            if (listens) port.watch.tell(com.ditchoom.io.LateLoopSink { })
+            repeat(WARM_UP) { round() }
+            val bytes = AllocationWindows.roundsOn(me, ROUNDS) { round() }.all(0)
+            assertEquals(0L, bytes.min(), "bytes per round of $FIRES turns, a listener: $listens: ${bytes.toList()}")
+        }
+        assertEquals(
+            LoopStepKind.SeatServed,
+            port.recorder
+                .read()
+                .steps
+                .last()
+                .kind,
+        )
     }
 
     private companion object {

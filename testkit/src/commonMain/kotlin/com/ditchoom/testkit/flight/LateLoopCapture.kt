@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LateLoops
+import com.ditchoom.io.StuckLoop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -89,7 +90,12 @@ internal object LateLoopCapture {
         current.store(test)
         claimed.store(0)
         if (installed.compareAndSet(0, 1)) {
-            val sink = LateLoopSink { late(it) }
+            val sink =
+                object : LateLoopSink {
+                    override fun late(report: LateLoop) = this@LateLoopCapture.late(report)
+
+                    override fun stuck(report: StuckLoop) = this@LateLoopCapture.stuck(report)
+                }
             LateLoops.listen(sink)
             startLateLoopWatch(sink)
         }
@@ -111,6 +117,17 @@ internal object LateLoopCapture {
         println("core-flight: ${test.testClass}.${test.method} had a late loop ($report); evidence: $written")
     }
 
+    /** Any thread but the loop's: [report] says a loop that an observer listens to is stuck. Its steps are kept beside the late loop's capture. */
+    fun stuck(report: StuckLoop) {
+        val test = current.load() ?: return
+        val directory = flightDirectory() + "/" + test.testClass
+        if (makeDirectories(directory)) writeTextFile("$directory/${test.method}.stuck.txt", "$report\n")
+    }
+
+    /** What the loops named [loop] did last: one line of numbers a step. */
+    private fun stepsOf(loop: String): String =
+        LateLoops.running().filter { it.name == loop }.joinToString("") { "last steps of $loop:\n${it.lastSteps()}\n" }
+
     private fun write(
         test: TestName,
         report: LateLoop,
@@ -122,6 +139,7 @@ internal object LateLoopCapture {
         val summary = StringBuilder()
         summary.append("late loop: ").append(report).append('\n')
         summary.append("loop thread: ").append(report.loop).append('\n')
+        summary.append(stepsOf(report.loop))
         when (stacks) {
             is LateStacks.Taken -> {
                 summary.append("taken at: ").append(stacks.at).append('\n')

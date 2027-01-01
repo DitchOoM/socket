@@ -68,6 +68,7 @@ abstract class LoopPortSleepModel {
                     end: Unit,
                 ) = Unit
             },
+            time = { Nanos(NOW) },
         )
 
     /** Loop thread only: blocked in the poller, and the wakes counted when it blocked. */

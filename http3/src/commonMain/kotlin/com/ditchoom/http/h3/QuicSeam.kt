@@ -24,6 +24,7 @@ import com.ditchoom.io.ReplaySafe
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.chunk.PoolBackedMemory
+import com.ditchoom.io.chunk.keepNothing
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.BesideTheVpn
@@ -109,7 +110,7 @@ internal class QuicLink(
     @OptIn(InternalIoApi::class)
     fun releasePool() {
         // The connection's factory may itself be a pool, or sit over one, which is the process's or the application's, not this link's to trim.
-        if (pool !== connection.bufferFactory && !(connection.bufferFactory is PoolBackedMemory)) pool.trim()
+        if (pool !== connection.bufferFactory && !(connection.bufferFactory is PoolBackedMemory)) pool.keepNothing()
     }
 
     /** The connection's factory, handed to applications that write request and response bodies. */

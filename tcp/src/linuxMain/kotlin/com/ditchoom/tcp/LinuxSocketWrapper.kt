@@ -16,6 +16,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.expiryAfter
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
@@ -117,7 +118,10 @@ internal class LinuxSocketWrapper(
             config.maxFrameBytes,
             config.clocks.monotonic,
             config.bufferFactory,
-        ).also { it.limitUnavailable(NoLimitReason.LinuxNative) }
+        ).also {
+            it.limitUnavailable(NoLimitReason.LinuxNative)
+            it.servedBy(IoUringManager.tells)
+        }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

@@ -407,11 +407,26 @@ sealed interface com.ditchoom.http.testkit/AnswerEnds { // com.ditchoom.http.tes
 }
 
 sealed interface com.ditchoom.http.testkit/CannedAnswer { // com.ditchoom.http.testkit/CannedAnswer|null[0]
+    final class Piece { // com.ditchoom.http.testkit/CannedAnswer.Piece|null[0]
+        constructor <init>(kotlin/String, kotlin.time/Duration = ...) // com.ditchoom.http.testkit/CannedAnswer.Piece.<init>|<init>(kotlin.String;kotlin.time.Duration){}[0]
+
+        final val after // com.ditchoom.http.testkit/CannedAnswer.Piece.after|{}after[0]
+            final fun <get-after>(): kotlin.time/Duration // com.ditchoom.http.testkit/CannedAnswer.Piece.after.<get-after>|<get-after>(){}[0]
+        final val text // com.ditchoom.http.testkit/CannedAnswer.Piece.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.http.testkit/CannedAnswer.Piece.text.<get-text>|<get-text>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/CannedAnswer.Piece.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/CannedAnswer.Piece.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.testkit/CannedAnswer.Piece.toString|toString(){}[0]
+    }
+
     final class Response : com.ditchoom.http.testkit/CannedAnswer { // com.ditchoom.http.testkit/CannedAnswer.Response|null[0]
         final fun after(kotlin.time/Duration): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.after|after(kotlin.time.Duration){}[0]
         final fun cutAfterHead(): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.cutAfterHead|cutAfterHead(){}[0]
+        final fun cutAfterPieces(kotlin/Int): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.cutAfterPieces|cutAfterPieces(kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.testkit/CannedAnswer.Response.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.testkit/CannedAnswer.Response.hashCode|hashCode(){}[0]
+        final fun streamed(kotlin/Array<out com.ditchoom.http.testkit/CannedAnswer.Piece>...): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.streamed|streamed(kotlin.Array<out|com.ditchoom.http.testkit.CannedAnswer.Piece>...){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.testkit/CannedAnswer.Response.toString|toString(){}[0]
         final fun withField(com.ditchoom.sansio/FieldName, kotlin/String): com.ditchoom.http.testkit/CannedAnswer.Response // com.ditchoom.http.testkit/CannedAnswer.Response.withField|withField(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
     }

@@ -94,11 +94,24 @@ public final class com/ditchoom/http/testkit/CannedAnswer$HangsUp : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/testkit/CannedAnswer$Piece {
+	public synthetic fun <init> (Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAfter-UwyO8pc ()J
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/testkit/CannedAnswer$Response : com/ditchoom/http/testkit/CannedAnswer {
+	public synthetic fun <init> (ILjava/util/List;Lcom/ditchoom/http/testkit/HttpBody;JLcom/ditchoom/http/testkit/AnswerEnds;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun after-LRDsOJo (J)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
 	public final fun cutAfterHead ()Lcom/ditchoom/http/testkit/CannedAnswer$Response;
+	public final fun cutAfterPieces (I)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
+	public final fun streamed ([Lcom/ditchoom/http/testkit/CannedAnswer$Piece;)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
 	public fun toString ()Ljava/lang/String;
 	public final fun withField-kN7b4hw (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/testkit/CannedAnswer$Response;
 }

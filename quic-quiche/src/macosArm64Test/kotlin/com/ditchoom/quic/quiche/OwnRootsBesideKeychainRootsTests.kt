@@ -8,10 +8,10 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ChainJudge
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.transport.tls.appleJudge
 import com.ditchoom.transport.tls.evaluateWithSecTrust

@@ -2631,6 +2631,16 @@ public final class com/ditchoom/quic/QuicListener$DefaultImpls {
 	public static synthetic fun serve$default (Lcom/ditchoom/quic/QuicListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/quic/QuicLoopStuck : com/ditchoom/sansio/Fact, com/ditchoom/io/StuckLoopFact, com/ditchoom/quic/QuicObserved {
+	public fun <init> (Lcom/ditchoom/io/StuckLoop;Lcom/ditchoom/sansio/Where;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public fun getReport ()Lcom/ditchoom/io/StuckLoop;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/quic/QuicLoss {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicLoss;
 	public final fun getAccessDenied-0OPBoro ()I

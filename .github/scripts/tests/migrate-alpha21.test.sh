@@ -39,6 +39,9 @@ if diff -r "$here/fixtures/migrate-alpha21/a1/before" "$tmp/off" > /dev/null; th
 cp -R "$here/fixtures/migrate-alpha21/a1/before" "$tmp/dry"
 python3 "$root/scripts/reorg/migrate-alpha21.py" --dry-run "$tmp/dry" > /dev/null || true
 if diff -r "$here/fixtures/migrate-alpha21/a1/before" "$tmp/dry" > /dev/null; then ok "--dry-run leaves the tree"; else bad "--dry-run changed the tree"; fi
+# a dry run says what it would change, as a diff
+out=$(python3 "$root/scripts/reorg/migrate-alpha21.py" --dry-run "$tmp/dry" 2>&1) || true
+if grep -q '^--- a/' <<<"$out" && grep -q '^+++ b/' <<<"$out" && grep -q '^@@ ' <<<"$out"; then ok "--dry-run prints the diff"; else bad "--dry-run prints no diff"; echo "$out"; fi
 cp -R "$here/fixtures/migrate-alpha21/a1/before" "$tmp/skip"
 python3 "$root/scripts/reorg/migrate-alpha21.py" --skip docs "$tmp/skip" > /dev/null || true
 if diff -r "$here/fixtures/migrate-alpha21/a1/before/docs" "$tmp/skip/docs" > /dev/null; then ok "--skip leaves a folder"; else bad "--skip changed the folder"; fi

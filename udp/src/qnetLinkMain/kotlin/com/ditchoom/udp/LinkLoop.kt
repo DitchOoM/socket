@@ -4,7 +4,10 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.GaugeTicket
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoops
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLink
@@ -29,9 +32,11 @@ import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.PollingDriver
+import com.ditchoom.io.loop.PortGauge
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.ReusableInboxItem
+import com.ditchoom.io.loop.SeatNumber
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCounter
 import com.ditchoom.io.loop.WriteInterest
@@ -85,7 +90,7 @@ internal interface LoopWaiting {
  * ([LoopEnd.LoopFailed]).
  */
 internal class LinkLoop(
-    name: String,
+    private val name: String,
     makeWaiting: () -> LoopWaiting,
     private val clock: Clock,
     factory: BufferFactory,
@@ -96,12 +101,14 @@ internal class LinkLoop(
     private val onKept: (Throwable) -> Unit,
     /** Completed when the memory and the poller are given back, and nothing of this loop is left but its thread's last steps. */
     private val stopped: CompletableJob,
+    /** The time that who looks at this loop from outside is woken on. */
+    looks: LookClock = LookClock.Process,
 ) : LoopPass {
     private val waiting = LateWaiting(makeWaiting)
     private val poller: Poller = waiting
     private val ready = ReadyTokens(READY_TOKENS)
     private val time = LoopTime { LoopNanos(clock.now().raw) }
-    private val port: LoopPort<LinkTask, LoopEnd> = LoopPort(poller, WakeCounter { }, Tasks(), name)
+    private val port: LoopPort<LinkTask, LoopEnd> = LoopPort(poller, WakeCounter { }, Tasks(), name, time = time, looks = looks)
     private val memory = HostMemory(factory, slots)
     private val sessions = ArrayList<Session>()
     private val toTurn = ArrayList<Session>()
@@ -147,9 +154,11 @@ internal class LinkLoop(
 
     /** The body of the loop's thread. */
     fun run() {
+        val listed = LateLoops.register(PortGauge(name, port, time))
         try {
             PollingDriver(poller, port, time, ready).drive(this)
         } finally {
+            listed.stopped()
             endAll(how, passBegan)
             freeing { port.stop(how) }
             giveBack()
@@ -200,7 +209,10 @@ internal class LinkLoop(
         ready.clear()
         port.runWork()
         // A turn may give another machine of this loop news through the network only, which the next wait reports.
-        for (i in toTurn.indices) toTurn[i].turn(passBegan)
+        for (i in toTurn.indices) {
+            port.serves(toTurn[i].token, 0, toTurn.size - 1 - i)
+            toTurn[i].turn(passBegan)
+        }
         toTurn.clear()
         return port.nextDue(time.now())
     }
@@ -255,7 +267,10 @@ internal class LinkLoop(
         /** What a link that calls back submits from its own thread: one object, queued at most once. */
         val called: LinkTask =
             object : LinkTask() {
-                override fun run(now: Nanos) = session.news()
+                override fun run(now: Nanos) {
+                    port.calledBack(token)
+                    session.news()
+                }
 
                 override fun gone(how: LoopEnd) = Unit
             }
@@ -386,6 +401,9 @@ internal class LinkLoop(
         private val ended: LoopEnded,
     ) : DatagramLoop {
         val seats = ArrayList<Seat>(1)
+
+        /** What the loop's steps name the machine by: its first link's token. */
+        val token: SeatNumber get() = if (seats.isEmpty()) SeatNumber.None else SeatNumber.of(seats[0].token)
         private val fused = Fused(machine)
         private val host =
             DatagramHost.onLoop(
@@ -406,6 +424,7 @@ internal class LinkLoop(
             )
         private val deadline = port.rearmable { news() }
         private var armed = DatagramWake.Idle
+        private var hears = GaugeTicket { }
         private var stage = Stage.Opening
         private var turning = Turning.No
 
@@ -419,6 +438,7 @@ internal class LinkLoop(
                     if (after == AfterPass.End) return gone(LoopEnd.Closed)
                     stage = Stage.Running
                     sessions.add(this@Session)
+                    hears = host.hearOf(port.watch)
                     news()
                 }
 
@@ -512,6 +532,7 @@ internal class LinkLoop(
         ) {
             if (stage != Stage.Running) return
             stage = Stage.Ended
+            hears.stopped()
             this.how = how
             // A machine that threw is not called again, not even to hear that its links are gone.
             if (how is LoopEnd.MachineThrew) fused.blow()

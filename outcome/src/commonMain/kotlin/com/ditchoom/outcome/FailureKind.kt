@@ -268,7 +268,7 @@ public value class UserAction private constructor(
         /** Sign in to this network, or to its proxy: not to your service. */
         public val SignInToNetwork: UserAction = UserAction(4)
 
-        /** Free space on the volume. */
+        /** Free space on the volume, here or on the server that answered "507". */
         public val FreeSpace: UserAction = UserAction(5)
 
         /** A policy of this system or of who runs it stands in the way (a firewall, a sandbox): there is no switch that an app could name. */

@@ -10,6 +10,7 @@ import com.ditchoom.file.path.FilePath
 import com.ditchoom.file.path.FilePathParent
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.forManyThreads
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.NonCancellable
@@ -178,7 +179,7 @@ class FileSystem
          * The same files, with the memory of [factory] for what this library reads and copies: the chunks of [reader] and of a lent [read], and
          * the copy of a buffer the system cannot be given. The default is [BufferPool.io].
          */
-        fun withBufferFactory(factory: BufferFactory): FileSystem = FileSystem(engine.withBufferFactory(factory))
+        fun withBufferFactory(factory: BufferFactory): FileSystem = FileSystem(engine.withBufferFactory(factory.forManyThreads()))
 
         companion object
     }

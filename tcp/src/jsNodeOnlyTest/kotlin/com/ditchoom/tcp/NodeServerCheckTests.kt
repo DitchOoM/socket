@@ -12,7 +12,6 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NotBound
@@ -26,6 +25,7 @@ import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.ServerCertVerdict

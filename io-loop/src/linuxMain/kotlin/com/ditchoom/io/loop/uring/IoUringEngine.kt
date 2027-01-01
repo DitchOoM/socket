@@ -2,6 +2,9 @@
 
 package com.ditchoom.io.loop.uring
 
+import com.ditchoom.io.LookClock
+import com.ditchoom.io.loop.LoopRecorder
+import com.ditchoom.io.loop.StuckWatch
 import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
@@ -49,14 +52,19 @@ internal class IoUringEngine(
     internal val ringKernel: RingKernel,
     /** The `io_uring_queue_init_params` call of the ring's setup. */
     internal val queueInit: QueueInit,
+    /** The time that who looks at the loop from outside is woken on. */
+    looks: LookClock = LookClock.Process,
 ) {
     internal val ringRef = AtomicReference<RingHandle>(RingHandle.None)
 
     /**
-     * The last steps of this engine's loops, for a failure report ([RingRecorder]): written by the loop's thread, read by any. It is turned
-     * into text only in a report. An engine that is dropped (a test's) frees it with [RingRecorder.close]; the process's engine never does.
+     * The last steps of this engine's loops, for a failure report ([LoopRecorder]): written by the loop's thread, read by any. It is turned
+     * into text only in a report.
      */
-    internal val recorder = RingRecorder()
+    internal val recorder = LoopRecorder()
+
+    /** Who hears that this engine's loop is stuck, and who looks. */
+    internal val watch = StuckWatch(WatchedRing(this), looks)
 
     /** Process-wide ring depth. */
     internal val queueDepth: Int = QUEUE_DEPTH
@@ -261,7 +269,7 @@ internal class IoUringEngine(
             )
             appendLine("  ${loopLineOrWhyNot()}")
             appendLine(holdingReport())
-            appendLine(recorder.describe())
+            appendLine(lastSteps())
             when (val told = lastLongCancelWait.value) {
                 is LongCancelWait.Told -> appendLine("  last long cancel wait: ${told.line}")
                 LongCancelWait.None -> Unit
@@ -298,7 +306,9 @@ internal class IoUringEngine(
 
     /** Wakes the loop if it is sleeping: one `eventfd_write`, skipped while it is awake. */
     private fun wakePoller() {
-        if (pollerSleeping.value == 1) writeWakeup()
+        if (pollerSleeping.value != 1) return
+        writeWakeup()
+        watch.leftIdle()
     }
 
     internal fun writeWakeup() {
@@ -456,7 +466,7 @@ internal class IoUringEngine(
                     val line =
                         "io_uring: a cancelled operation (user_data=$userData) has not ended " +
                             "$CANCELLED_WAIT_REPORT_AFTER after its cancel; its caller waits on. state=${state.value}\n" +
-                            recorder.describe(LAST_STEPS_OF_A_LONG_WAIT)
+                            lastSteps(LAST_STEPS_OF_A_LONG_WAIT)
                     lastLongCancelWait.value = LongCancelWait.Told(line)
                     reportToStderr(line)
                     deferred.join()

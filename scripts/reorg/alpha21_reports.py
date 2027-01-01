@@ -89,7 +89,7 @@ REPORTS = {
     "S1": strings_with_outcome,
     "S2": poet_outcome,
     "A9": withworkers,
-    "C1": scan(r"(?<![\w$])bindHttp[23]\s*\(", "bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it"),
+    "C1": None,  # alpha21_servers.c1_bind_still_old: it needs the call's block
     "C2": scan(r"(?<![\w$])serveHttp[23]\s*\(", "serveHttp2/serveHttp3: most need nothing; look at the ones that pass a handler"),
     "C3": scan(r"Shutdown\.Immediate", "close(Shutdown.Immediate) of a QUIC connection becomes abort(code): choose the code", only_if=r"QuicConnection|connectQuic", not_after=r"(?<!\.)\bshutdown\(\s*$"),
     "C4": scan(r"\.abort\(\s*(?:[\w.]*\.)?QuicError\b", "abort(QuicError): a QUIC error is no app code; use QuicAppErrorCode"),
@@ -110,5 +110,6 @@ REPORTS = {
     "C9": scan(r"(?<![\w$.])(?:[\w.]*\.)?(?:NotSent|NoResponse)\s*\(", "NotSent(why) / NoResponse(why) made here: its why is a RequestNotSent / ResponseLost case now; choose it", not_after=r"\bis\s+$"),
 }
 for name, fn in REPORTS.items():
-    k.REPORTS[name] = fn
+    if fn is not None:
+        k.REPORTS[name] = fn
     k.REPORT_ROWS[name] = ROWS[name]

@@ -84,14 +84,14 @@ private fun tellWhatIsStuck(): Job {
             "STUCK: a ring test runs for $stuckAfter. The process's engine: ${standing(process)} " +
                 "turned ${process.loopTurns - turnsThen} times in the last second",
         )
-        told(process.recorder.describe(STEPS_TOLD))
+        told(process.lastSteps(STEPS_TOLD))
         val (engine, kernel) = scriptedThen ?: return@launch
         told(
             "STUCK: the scripted engine: ${standing(engine)} turned ${engine.loopTurns - scriptedTurnsThen} times in the last second, " +
                 "waits=${kernel.waitCalls.value} pauses=${kernel.pauses.size}\n  " +
                 kernel.events.takeLast(EVENTS_TOLD).joinToString("\n  "),
         )
-        told(engine.recorder.describe(STEPS_TOLD))
+        told(engine.lastSteps(STEPS_TOLD))
     }
 }
 

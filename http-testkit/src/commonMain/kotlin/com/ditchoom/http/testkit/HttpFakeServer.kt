@@ -7,6 +7,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.ExperimentalHttpApi
@@ -38,19 +39,71 @@ sealed interface CannedAnswer {
         internal val body: HttpBody,
         internal val wait: Duration,
         internal val ends: AnswerEnds,
+        internal val pieces: List<Piece> = emptyList(),
     ) : CannedAnswer {
         /** This answer with the field [name]: [value] added. Its length is written by the server. */
         fun withField(
             name: FieldName,
             value: String,
-        ): Response = Response(status, fields + HttpField(name.text, value), body, wait, ends)
+        ): Response = Response(status, fields + HttpField(name.text, value), body, wait, ends, pieces)
 
         /** This answer [wait] after the request came, on the test's clock. */
-        fun after(wait: Duration): Response = Response(status, fields, body, wait, ends)
+        fun after(wait: Duration): Response = Response(status, fields, body, wait, ends, pieces)
 
         /** This answer without its content: the head says how long it is, then the connection is lost. The client's call is `Incomplete`. */
-        fun cutAfterHead(): Response = Response(status, fields, body, wait, AnswerEnds.CutAfter(0, LossKind.NetworkGone))
+        fun cutAfterHead(): Response = Response(status, fields, body, wait, AnswerEnds.CutAfter(0, LossKind.NetworkGone), pieces)
+
+        /**
+         * This answer's content as [pieces], the way a stream or a download comes: each piece [Piece.after] its pause since the one before, the
+         * first since the request plus [after], all on the test's clock. The head comes with the first piece. The head's length is the whole of
+         * the pieces, so [cutAfterPieces] makes a download that breaks in the middle. The content this answer had is replaced.
+         */
+        fun streamed(vararg pieces: Piece): Response = Response(status, fields, body, wait, ends, pieces.toList())
+
+        /**
+         * This answer broken after the first [count] of its [streamed] pieces: the client has the head and those pieces, then the connection is
+         * lost, and its call is `Incomplete` with what arrived. [count] at or above the number of pieces breaks nothing.
+         */
+        fun cutAfterPieces(count: Int): Response =
+            Response(status, fields, body, wait, AnswerEnds.CutAfter(count, LossKind.NetworkGone), pieces)
+
+        /** What the server serves: this answer, its [pieces] as one body and the times they come at, if it has any. */
+        internal fun recorded(): RecordedHttpResponse {
+            if (pieces.isEmpty()) return RecordedHttpResponse(status.code, fields, body)
+            val held = pieces.map { it.text.toReadBuffer() }
+            val total = held.sumOf { it.remaining() }
+            val content = BufferFactory.managed().allocate(total.bytes)
+            for (piece in held) content.write(piece.slice())
+            content.resetForRead()
+            var at = wait
+            val timed =
+                pieces.indices.map { i ->
+                    at += pieces[i].after
+                    BodyPiece(held[i].remaining(), at)
+                }
+            return RecordedHttpResponse(
+                status.code,
+                fields,
+                if (total ==
+                    0
+                ) {
+                    HttpBody.Empty
+                } else {
+                    HttpBody.Held(content)
+                },
+                timed,
+                AnswerEnd.Whole,
+            )
+        }
     }
+
+    /** A piece of a [Response.streamed] answer: [text], coming [after] the pause since the piece before it. */
+    @ExperimentalHttpApi
+    @Value
+    class Piece(
+        val text: String,
+        val after: Duration = Duration.ZERO,
+    )
 
     /** The request is never answered: for the app's own time limit. */
     data object Silence : CannedAnswer
@@ -110,7 +163,7 @@ private class CannedAnswers(
             CannedAnswer.HangsUp -> Reply.HangsUp
             is CannedAnswer.Response ->
                 Reply.With(
-                    Answer(Answer.NO_CALL, RecordedHttpResponse(answer.status.code, answer.fields, answer.body), answer.wait, answer.ends),
+                    Answer(Answer.NO_CALL, answer.recorded(), answer.wait, answer.ends),
                 )
         }
     }

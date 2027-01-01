@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
@@ -50,7 +51,7 @@ abstract class Http3BufferFactoryMatrixSuite : Http3LoopbackHarness() {
             Kind("default") { BufferFactory.Default },
             Kind("managed") { BufferFactory.managed() },
             Kind("deterministic") { BufferFactory.deterministic() },
-            Kind("own pool") { BufferPool(factory = BufferFactory.deterministic()) },
+            Kind("own pool") { BufferPool(ThreadingMode.MultiThreaded, factory = BufferFactory.deterministic()) },
         )
 
     private val on = WebTransportUse.On(WebTransportLimits.Default.withSessions(4u))

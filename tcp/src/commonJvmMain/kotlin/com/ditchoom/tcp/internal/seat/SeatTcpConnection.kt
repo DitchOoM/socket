@@ -121,6 +121,7 @@ internal abstract class SeatTcpConnection(
         this.seat = seat
         seat.lateTell = scopedReads
         seat.handoffs = scopedReads
+        scopedReads.servedBy(seat.loop.port.watch)
         return claim.give(seat)
     }
 

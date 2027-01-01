@@ -44,7 +44,7 @@ class StatusKindTest {
                 503 to FailureKind.busy,
                 504 to FailureKind.tooSlow,
                 505 to FailureKind.declined,
-                507 to FailureKind.declined,
+                507 to FailureKind.needsUser(UserAction.FreeSpace),
                 510 to FailureKind.declined,
                 511 to FailureKind.needsUser(UserAction.SignInToNetwork),
             )

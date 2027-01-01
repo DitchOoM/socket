@@ -85,7 +85,8 @@ What a status means, as a kind:
 | 408, 504 | `TooSlow` |
 | 423, 425, 429, 503, and 413 with a `Retry-After` | `Busy(wait)`: `Wait.AtLeast(time)` from `Retry-After`, `Wait.Unstated` without one |
 | 502 | `NoConnection`: the gateway has no connection to the server behind it |
-| 501, 505, 507, 510 | `Declined`: it cannot, or will not, do this |
+| 507 | `NeedsUser(FreeSpace)`: the server is full, so make room there and ask again (`ServerError.InsufficientStorage`) |
+| 501, 505, 510 | `Declined`: it cannot, or will not, do this |
 | 500 and every other 5xx | `PeerBroken` |
 | 404 and every other 4xx, and a redirect that was not followed | `Declined` |
 

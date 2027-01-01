@@ -28,7 +28,6 @@ import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
@@ -37,6 +36,7 @@ import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.webtransport.DialedWebTransport
 import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportEngine

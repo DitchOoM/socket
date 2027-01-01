@@ -8,9 +8,9 @@ import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.core.edge.inNativeMemory
 import com.ditchoom.quic.quiche.core.edge.refuse
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.TrustedRoots
 

@@ -80,8 +80,9 @@ fun settings(
         .withTls(internal, TlsConfig.Default.withCertificateCheck(CertificateCheck.Required.Default.withRoots(ourAuthority)))
 ```
 
-The last word is the only one, for every origin and for each. `withHttp3` and `withHttp3Only` throw `HttpSettingOutOfRange` if their
-`QuicClientOptions` have a check or a client certificate of their own.
+The last word is the only one, for every origin and for each. The options that `withHttp3` and `withHttp3Only` take are `Http3QuicOptions`: the tuning
+and the resumption of the QUIC connections, and no setting for a check or for a client certificate, so a second word on it does not compile.
+(Before alpha22 they were the QUIC client's own `QuicClientOptions`, and a check in them compiled and threw `HttpSettingOutOfRange` when the client was made.)
 
 A client certificate (`TlsConfig.withClientIdentity`) is shown over TCP only for now, so an origin with one is reached over HTTP/2 or HTTP/1.1.
 With `withHttp3Only` the call fails with `TlsNotPossible`; with `withHttp3`, `NeitherConnected.http3` gives that reason if TCP fails too.

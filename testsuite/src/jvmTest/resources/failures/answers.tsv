@@ -536,7 +536,15 @@ NoCodecFor	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warn
 NoCommonProtocol	Declined	NotAsIs	Never	Never	-	slow	15	61	NotAsIs/Never/ends	same	Warning/Info/Warning
 NoDatagramEngine	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 NotACertificateHash	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
-NotAKeyPin	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Certificate	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Digest	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=BareBase64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=Hex)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=OtherAlgorithm)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=OtherSpelling)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=Pem)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=Unknown)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+NotAKeyPin.Text(looksLike=WrongLength)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 NotAccepted(why=TransportFailure.Connect.NetworkUnreachable)	Offline	WhenNetworkChanges	WhenSafe	Never	-	fast	83	61	WhenNetworkChanges/WhenSafe/fast	same	Warning/Info/Warning
 NotAccepted(why=TransportFailure.Connect.Refused)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 NotAccepted(why=TransportFailure.Connect.Unclassified)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem

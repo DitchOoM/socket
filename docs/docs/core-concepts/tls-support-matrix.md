@@ -87,7 +87,7 @@ What switches a check off, wholly or for the name, needs an opt-in, or the code 
 ```kotlin skip="Gradle build script"
 kotlin {
     sourceSets.matching { it.name.endsWith("Test") }.configureEach {
-        languageSettings.optIn("com.ditchoom.transport.InsecureTlsApi")
+        languageSettings.optIn("com.ditchoom.transport.tls.InsecureTlsApi")
     }
 }
 ```

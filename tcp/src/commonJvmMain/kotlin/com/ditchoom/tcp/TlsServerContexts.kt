@@ -1,13 +1,13 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.TrustedRoots
 import java.security.GeneralSecurityException
 import java.security.KeyStore

@@ -477,6 +477,7 @@ abstract fun interface com.ditchoom.io/GaugeTicket { // com.ditchoom.io/GaugeTic
 
 abstract fun interface com.ditchoom.io/LateLoopSink { // com.ditchoom.io/LateLoopSink|null[0]
     abstract fun late(com.ditchoom.io/LateLoop) // com.ditchoom.io/LateLoopSink.late|late(com.ditchoom.io.LateLoop){}[0]
+    open fun stuck(com.ditchoom.io/StuckLoop) // com.ditchoom.io/LateLoopSink.stuck|stuck(com.ditchoom.io.StuckLoop){}[0]
 
     final object Companion { // com.ditchoom.io/LateLoopSink.Companion|null[0]
         final val None // com.ditchoom.io/LateLoopSink.Companion.None|{}None[0]
@@ -488,6 +489,15 @@ abstract fun interface com.ditchoom.io/LetsGo { // com.ditchoom.io/LetsGo|null[0
     abstract suspend fun letGo() // com.ditchoom.io/LetsGo.letGo|letGo(){}[0]
 
     final object Companion // com.ditchoom.io/LetsGo.Companion|null[0]
+}
+
+abstract fun interface com.ditchoom.io/LoopTells { // com.ditchoom.io/LoopTells|null[0]
+    abstract fun tell(com.ditchoom.io/LateLoopSink): com.ditchoom.io/GaugeTicket // com.ditchoom.io/LoopTells.tell|tell(com.ditchoom.io.LateLoopSink){}[0]
+
+    final object Companion { // com.ditchoom.io/LoopTells.Companion|null[0]
+        final val NoLoop // com.ditchoom.io/LoopTells.Companion.NoLoop|{}NoLoop[0]
+            final fun <get-NoLoop>(): com.ditchoom.io/LoopTells // com.ditchoom.io/LoopTells.Companion.NoLoop.<get-NoLoop>|<get-NoLoop>(){}[0]
+    }
 }
 
 abstract fun interface com.ditchoom.io/ThrownFailures { // com.ditchoom.io/ThrownFailures|null[0]
@@ -849,6 +859,7 @@ abstract interface com.ditchoom.io/LoopGauge { // com.ditchoom.io/LoopGauge|null
 
     abstract fun passRunningFor(): kotlin.time/Duration // com.ditchoom.io/LoopGauge.passRunningFor|passRunningFor(){}[0]
     abstract fun passes(): kotlin/Long // com.ditchoom.io/LoopGauge.passes|passes(){}[0]
+    open fun lastSteps(): kotlin/String // com.ditchoom.io/LoopGauge.lastSteps|lastSteps(){}[0]
 }
 
 abstract interface com.ditchoom.io/OwedWork { // com.ditchoom.io/OwedWork|null[0]
@@ -873,6 +884,11 @@ abstract interface com.ditchoom.io/SendStream : com.ditchoom.io/ByteOut { // com
 abstract interface com.ditchoom.io/StreamCode { // com.ditchoom.io/StreamCode|null[0]
     abstract val end // com.ditchoom.io/StreamCode.end|{}end[0]
         abstract fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.io/StreamCode.end.<get-end>|<get-end>(){}[0]
+}
+
+abstract interface com.ditchoom.io/StuckLoopFact : com.ditchoom.sansio/Observed { // com.ditchoom.io/StuckLoopFact|null[0]
+    abstract val report // com.ditchoom.io/StuckLoopFact.report|{}report[0]
+        abstract fun <get-report>(): com.ditchoom.io/StuckLoop // com.ditchoom.io/StuckLoopFact.report.<get-report>|<get-report>(){}[0]
 }
 
 abstract interface com.ditchoom.io/TimerClock : com.ditchoom.sansio/Clock // com.ditchoom.io/TimerClock|null[0]
@@ -2271,6 +2287,63 @@ sealed interface com.ditchoom.io/LocalStall { // com.ditchoom.io/LocalStall|null
     }
 }
 
+sealed interface com.ditchoom.io/LoopDebt { // com.ditchoom.io/LoopDebt|null[0]
+    final class Deadline : com.ditchoom.io/LoopDebt { // com.ditchoom.io/LoopDebt.Deadline|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.io/LoopDebt.Deadline.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val past // com.ditchoom.io/LoopDebt.Deadline.past|{}past[0]
+            final fun <get-past>(): kotlin.time/Duration // com.ditchoom.io/LoopDebt.Deadline.past.<get-past>|<get-past>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopDebt.Deadline.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopDebt.Deadline.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LoopDebt.Deadline.toString|toString(){}[0]
+    }
+
+    final class Seats : com.ditchoom.io/LoopDebt { // com.ditchoom.io/LoopDebt.Seats|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io/LoopDebt.Seats.<init>|<init>(kotlin.Int){}[0]
+
+        final val waiting // com.ditchoom.io/LoopDebt.Seats.waiting|{}waiting[0]
+            final fun <get-waiting>(): kotlin/Int // com.ditchoom.io/LoopDebt.Seats.waiting.<get-waiting>|<get-waiting>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopDebt.Seats.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopDebt.Seats.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LoopDebt.Seats.toString|toString(){}[0]
+    }
+
+    final object Turn : com.ditchoom.io/LoopDebt { // com.ditchoom.io/LoopDebt.Turn|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopDebt.Turn.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopDebt.Turn.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LoopDebt.Turn.toString|toString(){}[0]
+    }
+
+    final object Work : com.ditchoom.io/LoopDebt { // com.ditchoom.io/LoopDebt.Work|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopDebt.Work.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopDebt.Work.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LoopDebt.Work.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io/LoopStands { // com.ditchoom.io/LoopStands|null[0]
+    final class InTurn : com.ditchoom.io/LoopStands { // com.ditchoom.io/LoopStands.InTurn|null[0]
+        constructor <init>(kotlin/Long, com.ditchoom.io/TurnPart) // com.ditchoom.io/LoopStands.InTurn.<init>|<init>(kotlin.Long;com.ditchoom.io.TurnPart){}[0]
+
+        final val part // com.ditchoom.io/LoopStands.InTurn.part|{}part[0]
+            final fun <get-part>(): com.ditchoom.io/TurnPart // com.ditchoom.io/LoopStands.InTurn.part.<get-part>|<get-part>(){}[0]
+        final val turn // com.ditchoom.io/LoopStands.InTurn.turn|{}turn[0]
+            final fun <get-turn>(): kotlin/Long // com.ditchoom.io/LoopStands.InTurn.turn.<get-turn>|<get-turn>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopStands.InTurn.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopStands.InTurn.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LoopStands.InTurn.toString|toString(){}[0]
+    }
+
+    final object InKernel : com.ditchoom.io/LoopStands { // com.ditchoom.io/LoopStands.InKernel|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopStands.InKernel.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopStands.InKernel.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/LoopStands.InKernel.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io/ReplaySafe { // com.ditchoom.io/ReplaySafe|null[0]
     final object Idempotent : com.ditchoom.io/ReplaySafe { // com.ditchoom.io/ReplaySafe.Idempotent|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/ReplaySafe.Idempotent.equals|equals(kotlin.Any?){}[0]
@@ -2313,6 +2386,43 @@ sealed interface com.ditchoom.io/StreamNotOpened : com.ditchoom.outcome/Failure 
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/StreamNotOpened.DeadlinePassed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/StreamNotOpened.DeadlinePassed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/StreamNotOpened.DeadlinePassed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io/TurnPart { // com.ditchoom.io/TurnPart|null[0]
+    final class Serving : com.ditchoom.io/TurnPart { // com.ditchoom.io/TurnPart.Serving|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io/TurnPart.Serving.<init>|<init>(kotlin.Int){}[0]
+
+        final val seat // com.ditchoom.io/TurnPart.Serving.seat|{}seat[0]
+            final fun <get-seat>(): kotlin/Int // com.ditchoom.io/TurnPart.Serving.seat.<get-seat>|<get-seat>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/TurnPart.Serving.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/TurnPart.Serving.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/TurnPart.Serving.toString|toString(){}[0]
+    }
+
+    final object Beginning : com.ditchoom.io/TurnPart { // com.ditchoom.io/TurnPart.Beginning|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/TurnPart.Beginning.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/TurnPart.Beginning.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/TurnPart.Beginning.toString|toString(){}[0]
+    }
+
+    final object Between : com.ditchoom.io/TurnPart { // com.ditchoom.io/TurnPart.Between|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/TurnPart.Between.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/TurnPart.Between.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/TurnPart.Between.toString|toString(){}[0]
+    }
+
+    final object Handlers : com.ditchoom.io/TurnPart { // com.ditchoom.io/TurnPart.Handlers|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/TurnPart.Handlers.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/TurnPart.Handlers.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/TurnPart.Handlers.toString|toString(){}[0]
+    }
+
+    final object Work : com.ditchoom.io/TurnPart { // com.ditchoom.io/TurnPart.Work|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/TurnPart.Work.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io/TurnPart.Work.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io/TurnPart.Work.toString|toString(){}[0]
     }
 }
 
@@ -2795,6 +2905,7 @@ final class com.ditchoom.io.datagram/DatagramHost { // com.ditchoom.io.datagram/
     final fun add(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramLink, com.ditchoom.sansio/Where.Link = ...): com.ditchoom.io.datagram/LinkAdded // com.ditchoom.io.datagram/DatagramHost.add|add(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramLink;com.ditchoom.sansio.Where.Link){}[0]
     final fun close(com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramHost.close|close(com.ditchoom.sansio.Nanos){}[0]
     final fun forget(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/DatagramHost.forget|forget(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun hearOf(com.ditchoom.io/LoopTells): com.ditchoom.io/GaugeTicket // com.ditchoom.io.datagram/DatagramHost.hearOf|hearOf(com.ditchoom.io.LoopTells){}[0]
     final fun lost(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/DatagramRefusal.LinkRefusal, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramHost.lost|lost(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.DatagramRefusal.LinkRefusal;com.ditchoom.sansio.Nanos){}[0]
     final fun remove(com.ditchoom.io.datagram/PeerKey, com.ditchoom.sansio/Nanos) // com.ditchoom.io.datagram/DatagramHost.remove|remove(com.ditchoom.io.datagram.PeerKey;com.ditchoom.sansio.Nanos){}[0]
     final fun turn(com.ditchoom.sansio/Nanos): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.datagram/DatagramHost.turn|turn(com.ditchoom.sansio.Nanos){}[0]
@@ -3682,6 +3793,33 @@ final class com.ditchoom.io/LentWrites { // com.ditchoom.io/LentWrites|null[0]
     final suspend fun writeAll(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.io/LinkWrites) // com.ditchoom.io/LentWrites.writeAll|writeAll(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.io.LinkWrites){}[0]
 }
 
+final class com.ditchoom.io/LookClock { // com.ditchoom.io/LookClock|null[0]
+    constructor <init>(com.ditchoom.sansio/Clock) // com.ditchoom.io/LookClock.<init>|<init>(com.ditchoom.sansio.Clock){}[0]
+
+    final val clock // com.ditchoom.io/LookClock.clock|{}clock[0]
+        final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.io/LookClock.clock.<get-clock>|<get-clock>(){}[0]
+
+    final object Companion { // com.ditchoom.io/LookClock.Companion|null[0]
+        final val Process // com.ditchoom.io/LookClock.Companion.Process|{}Process[0]
+            final fun <get-Process>(): com.ditchoom.io/LookClock // com.ditchoom.io/LookClock.Companion.Process.<get-Process>|<get-Process>(){}[0]
+    }
+}
+
+final class com.ditchoom.io/LoopDebts { // com.ditchoom.io/LoopDebts|null[0]
+    constructor <init>(com.ditchoom.io/LoopDebt, kotlin.collections/List<com.ditchoom.io/LoopDebt>) // com.ditchoom.io/LoopDebts.<init>|<init>(com.ditchoom.io.LoopDebt;kotlin.collections.List<com.ditchoom.io.LoopDebt>){}[0]
+
+    final val all // com.ditchoom.io/LoopDebts.all|{}all[0]
+        final fun <get-all>(): kotlin.collections/List<com.ditchoom.io/LoopDebt> // com.ditchoom.io/LoopDebts.all.<get-all>|<get-all>(){}[0]
+    final val first // com.ditchoom.io/LoopDebts.first|{}first[0]
+        final fun <get-first>(): com.ditchoom.io/LoopDebt // com.ditchoom.io/LoopDebts.first.<get-first>|<get-first>(){}[0]
+    final val others // com.ditchoom.io/LoopDebts.others|{}others[0]
+        final fun <get-others>(): kotlin.collections/List<com.ditchoom.io/LoopDebt> // com.ditchoom.io/LoopDebts.others.<get-others>|<get-others>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/LoopDebts.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io/LoopDebts.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io/LoopDebts.toString|toString(){}[0]
+}
+
 final class com.ditchoom.io/News { // com.ditchoom.io/News|null[0]
     constructor <init>() // com.ditchoom.io/News.<init>|<init>(){}[0]
 
@@ -3737,6 +3875,27 @@ final class com.ditchoom.io/ReofferSpin : com.ditchoom.io/Spin { // com.ditchoom
 
     final val unread // com.ditchoom.io/ReofferSpin.unread|{}unread[0]
         final fun <get-unread>(): kotlin/Int // com.ditchoom.io/ReofferSpin.unread.<get-unread>|<get-unread>(){}[0]
+}
+
+final class com.ditchoom.io/StuckLoop { // com.ditchoom.io/StuckLoop|null[0]
+    constructor <init>(kotlin/String, kotlin/Long, com.ditchoom.io/LoopStands, com.ditchoom.io/LoopDebts, kotlin.time/Duration, kotlin.time/Duration, kotlin/String) // com.ditchoom.io/StuckLoop.<init>|<init>(kotlin.String;kotlin.Long;com.ditchoom.io.LoopStands;com.ditchoom.io.LoopDebts;kotlin.time.Duration;kotlin.time.Duration;kotlin.String){}[0]
+
+    final val bound // com.ditchoom.io/StuckLoop.bound|{}bound[0]
+        final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.io/StuckLoop.bound.<get-bound>|<get-bound>(){}[0]
+    final val loop // com.ditchoom.io/StuckLoop.loop|{}loop[0]
+        final fun <get-loop>(): kotlin/String // com.ditchoom.io/StuckLoop.loop.<get-loop>|<get-loop>(){}[0]
+    final val owes // com.ditchoom.io/StuckLoop.owes|{}owes[0]
+        final fun <get-owes>(): com.ditchoom.io/LoopDebts // com.ditchoom.io/StuckLoop.owes.<get-owes>|<get-owes>(){}[0]
+    final val stands // com.ditchoom.io/StuckLoop.stands|{}stands[0]
+        final fun <get-stands>(): com.ditchoom.io/LoopStands // com.ditchoom.io/StuckLoop.stands.<get-stands>|<get-stands>(){}[0]
+    final val steps // com.ditchoom.io/StuckLoop.steps|{}steps[0]
+        final fun <get-steps>(): kotlin/String // com.ditchoom.io/StuckLoop.steps.<get-steps>|<get-steps>(){}[0]
+    final val still // com.ditchoom.io/StuckLoop.still|{}still[0]
+        final fun <get-still>(): kotlin.time/Duration // com.ditchoom.io/StuckLoop.still.<get-still>|<get-still>(){}[0]
+    final val thread // com.ditchoom.io/StuckLoop.thread|{}thread[0]
+        final fun <get-thread>(): kotlin/Long // com.ditchoom.io/StuckLoop.thread.<get-thread>|<get-thread>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.io/StuckLoop.toString|toString(){}[0]
 }
 
 final class com.ditchoom.io/UnnamedFailure : kotlin/IllegalStateException { // com.ditchoom.io/UnnamedFailure|null[0]
@@ -4053,6 +4212,13 @@ open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.d
     open suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ChunkedSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
 }
 
+open class com.ditchoom.io/HeldShot { // com.ditchoom.io/HeldShot|null[0]
+    constructor <init>() // com.ditchoom.io/HeldShot.<init>|<init>(){}[0]
+
+    final fun drop() // com.ditchoom.io/HeldShot.drop|drop(){}[0]
+    final fun held(com.ditchoom.sansio/OneShot) // com.ditchoom.io/HeldShot.held|held(com.ditchoom.sansio.OneShot){}[0]
+}
+
 sealed class com.ditchoom.io.chunk/QueueTop // com.ditchoom.io.chunk/QueueTop|null[0]
 
 sealed class com.ditchoom.io/Spin : com.ditchoom.outcome/End.Violated { // com.ditchoom.io/Spin|null[0]
@@ -4133,6 +4299,7 @@ final object com.ditchoom.io/LateLoops { // com.ditchoom.io/LateLoops|null[0]
     final fun passRanLong(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long = ...): com.ditchoom.io/LateLoop? // com.ditchoom.io/LateLoops.passRanLong|passRanLong(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
     final fun register(com.ditchoom.io/LoopGauge): com.ditchoom.io/GaugeTicket // com.ditchoom.io/LateLoops.register|register(com.ditchoom.io.LoopGauge){}[0]
     final fun report(com.ditchoom.io/LateLoop) // com.ditchoom.io/LateLoops.report|report(com.ditchoom.io.LateLoop){}[0]
+    final fun report(com.ditchoom.io/StuckLoop) // com.ditchoom.io/LateLoops.report|report(com.ditchoom.io.StuckLoop){}[0]
     final fun running(): kotlin.collections/List<com.ditchoom.io/LoopGauge> // com.ditchoom.io/LateLoops.running|running(){}[0]
 }
 
@@ -4201,6 +4368,8 @@ final val com.ditchoom.io/ownWork // com.ditchoom.io/ownWork|{}ownWork[0]
 
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/decodeCost(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/decodeCost|decodeCost@com.ditchoom.buffer.codec.Decoder<*>(){}[0]
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/keptAcross(kotlin/Any?): kotlin/Any // com.ditchoom.io.decode/keptAcross|keptAcross@com.ditchoom.buffer.codec.Decoder<*>(kotlin.Any?){}[0]
+final fun (com.ditchoom.buffer.pool/BufferPool).com.ditchoom.io.chunk/keepNothing() // com.ditchoom.io.chunk/keepNothing|keepNothing@com.ditchoom.buffer.pool.BufferPool(){}[0]
+final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.io.chunk/forManyThreads(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.chunk/forManyThreads|forManyThreads@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.buffer/ReadBuffer).com.ditchoom.io/copyRemainingTo(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.io/copyRemainingTo|copyRemainingTo@com.ditchoom.buffer.ReadBuffer(com.ditchoom.buffer.WriteBuffer){}[0]
 final fun (com.ditchoom.io.datagram/Ecn).com.ditchoom.io.datagram/toSendMark(): com.ditchoom.io.datagram/SendMark // com.ditchoom.io.datagram/toSendMark|toSendMark@com.ditchoom.io.datagram.Ecn(){}[0]
 final fun (com.ditchoom.io.datagram/PeerKey).com.ditchoom.io.datagram/endpoint(): com.ditchoom.io.datagram/PeerAddress // com.ditchoom.io.datagram/endpoint|endpoint@com.ditchoom.io.datagram.PeerKey(){}[0]
@@ -4217,6 +4386,7 @@ final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditcho
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asTransferFailed(): com.ditchoom.outcome/TransferFailed // com.ditchoom.io/asTransferFailed|asTransferFailed@com.ditchoom.outcome.Failure(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/droppableShot(com.ditchoom.sansio/Nanos, kotlin.coroutines/CoroutineContext, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/OneShot // com.ditchoom.io/droppableShot|droppableShot@com.ditchoom.sansio.Clock(com.ditchoom.sansio.Nanos;kotlin.coroutines.CoroutineContext;com.ditchoom.sansio.LaneWake){}[0]
+final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.io/put(com.ditchoom.io/StuckLoop) // com.ditchoom.io/put|put@com.ditchoom.sansio.FactWriter(com.ditchoom.io.StuckLoop){}[0]
 final fun (com.ditchoom.sansio/Session).com.ditchoom.io/letGo(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/letGo|letGo@com.ditchoom.sansio.Session(com.ditchoom.buffer.ReadBuffer){}[0]
 final fun (kotlin.time/Clock).com.ditchoom.io/epochMillis(): kotlin/Long // com.ditchoom.io/epochMillis|epochMillis@kotlin.time.Clock(){}[0]
 final fun (kotlin/Exception).com.ditchoom.io/asTheAppThrewIt(): kotlin/Throwable // com.ditchoom.io/asTheAppThrewIt|asTheAppThrewIt@kotlin.Exception(){}[0]

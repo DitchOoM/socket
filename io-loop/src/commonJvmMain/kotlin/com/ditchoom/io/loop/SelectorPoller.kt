@@ -214,7 +214,7 @@ internal fun interface ReadyOps {
 }
 
 /** A registered socket's token, as its key's attachment. */
-private class Token(
+internal class Token(
     val value: Int,
 )
 

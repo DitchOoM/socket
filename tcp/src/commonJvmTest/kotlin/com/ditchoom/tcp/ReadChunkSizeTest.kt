@@ -8,6 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -60,7 +61,7 @@ class ReadChunkSizeTest {
             }
         }
         runBlocking {
-            val pool = BufferPool(factory = BufferFactory.Default)
+            val pool = BufferPool(ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
             val config = TransportConfig.Default.leaked().withBufferFactory(pool)
             val sockets = List(CONNECTIONS) { SeatTcpClientConnection(TcpConfig.client(config), NetworkBinding.DefaultRoute) }
             try {

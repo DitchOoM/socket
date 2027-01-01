@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, EngineApi::class)
+@file:OptIn(ExperimentalHttpApi::class, InternalSocketApi::class, InternalIoApi::class, EngineApi::class)
 
 package com.ditchoom.benchmark.app
 
@@ -22,6 +22,8 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.quic.Http3QuicOptions
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DeclaresDecodeCost
@@ -133,7 +135,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun httpWorkload() = HttpWorkload(tcpOwner, ::tlsIdentity, ::tlsConfig, OPTIONS, SERVER_OPTIONS)
+    private fun httpWorkload() = HttpWorkload(tcpOwner, ::tlsIdentity, ::tlsConfig, HTTP3_OPTIONS, SERVER_OPTIONS)
 
     /** Only the first TCP round trip: a server, one connection, 64 bytes there and back. */
     private suspend fun tcpFirstRequest() =
@@ -458,6 +460,12 @@ class MainActivity : Activity() {
                     (IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout,
                 ).withMigration(ClientMigration.Never)
                 .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
+
+        /** What the HTTP client's HTTP/3 takes: no certificate check, the client's `withTls` says it for every version. */
+        val HTTP3_OPTIONS =
+            Http3QuicOptions.Default
+                .withIdleTimeout((IdleTimeout.After.of(30.seconds) as IdleTimeout.After.Made.Ok).timeout)
+                .withMigration(ClientMigration.Never)
 
         /** The same for the serving end. */
         val SERVER_OPTIONS =

@@ -211,6 +211,7 @@ internal abstract class EpollTcpConnection(
         seat = on.seat
         seat.lateTell = scopedReads
         seat.handoffs = scopedReads
+        scopedReads.servedBy(seat.loop.port.watch)
         if (life.give(on) == SocketClaim.Given.ToTheConnection) return true
         on.close()
         return false

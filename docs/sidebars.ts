@@ -57,6 +57,7 @@ const sidebars: SidebarsConfig = {
       label: 'Guides',
       items: [
         'guides/choosing-the-network',
+        'guides/an-app-and-a-machine-at-home',
         'guides/connecting-to-untrusted-addresses',
         'guides/building-a-protocol',
         'guides/protocols-and-engines',

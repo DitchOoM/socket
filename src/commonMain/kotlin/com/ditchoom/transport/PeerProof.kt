@@ -1,8 +1,8 @@
 package com.ditchoom.transport
 
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.TlsVersion
 
 /**

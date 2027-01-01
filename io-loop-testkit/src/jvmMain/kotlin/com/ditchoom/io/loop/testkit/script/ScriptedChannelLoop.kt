@@ -1,6 +1,8 @@
 package com.ditchoom.io.loop.testkit.script
 
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.LoopRecorder
 import com.ditchoom.io.loop.LoopThread
 import com.ditchoom.io.loop.ReadyOps
 import com.ditchoom.io.loop.SelectedKeys
@@ -37,6 +39,8 @@ class ScriptedCallers :
  */
 class ScriptedChannelLoop(
     val system: ScriptedSystem,
+    recorder: LoopRecorder = LoopRecorder(),
+    looks: LookClock = LookClock.Process,
 ) {
     val callers = ScriptedCallers()
     private val ended = CountDownLatch(1)
@@ -45,8 +49,10 @@ class ScriptedChannelLoop(
         ChannelLoop(
             name = "scripted-loop",
             poller = SelectorPoller(SelectedKeys.ByConsumer, ReadyOps.OfKey, ScriptedSelector(system)),
-            clock = { system.now.value },
+            clock = recorder.noting { system.now }.let { time -> { time.now().value } },
             lateBoundNanos = NEVER_LATE,
+            recorder = recorder,
+            looks = looks,
             threadOf = ::endingThread,
         )
 

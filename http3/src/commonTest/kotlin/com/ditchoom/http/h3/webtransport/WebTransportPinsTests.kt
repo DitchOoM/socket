@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, com.ditchoom.transport.InsecureTlsApi::class)
+@file:OptIn(ExperimentalIoApi::class, com.ditchoom.transport.tls.InsecureTlsApi::class)
 
 package com.ditchoom.http.h3.webtransport
 

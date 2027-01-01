@@ -5,11 +5,11 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toHexString
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.chainVerdictOf
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.PeerCertificateChain

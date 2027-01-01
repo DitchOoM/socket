@@ -33,7 +33,7 @@ import kotlin.test.assertSame
 /** [SendPort] classifies every refusal the way design section 8.3 says, on every path, against a scripted io. */
 class SendPortTests {
     private val io = FakeIo()
-    private val port = loopPort(FakePoller())
+    private val port = loopPort(FakePoller(), { Nanos(0L) })
     private val died = RecordingWork()
     private val loopCounts = LoopCounts()
     private val callerCounts = CallerCounts()

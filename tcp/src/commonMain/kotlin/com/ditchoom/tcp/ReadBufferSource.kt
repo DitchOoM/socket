@@ -7,6 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.io.chunk.keepNothing
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -81,7 +82,7 @@ internal class ReadBufferSource internal constructor(
         class Own(
             override val pool: BufferPool,
         ) : Memory {
-            override fun trim() = pool.trim()
+            override fun trim() = pool.keepNothing()
         }
 
         /** Kept for this source while it is used, and trimmed when it is quiet too. */
@@ -93,7 +94,7 @@ internal class ReadBufferSource internal constructor(
 
             override fun cameBack() = quiet.cameBack()
 
-            override fun trim() = pool.trim()
+            override fun trim() = pool.keepNothing()
 
             override fun end() {
                 quiet.close()

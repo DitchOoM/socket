@@ -1804,6 +1804,7 @@ public final class com/ditchoom/http/Status$Companion {
 	public final fun getGatewayTimeout-kktcdmY ()I
 	public final fun getGone-kktcdmY ()I
 	public final fun getHttpVersionNotSupported-kktcdmY ()I
+	public final fun getInsufficientStorage-kktcdmY ()I
 	public final fun getInternalServerError-kktcdmY ()I
 	public final fun getLengthRequired-kktcdmY ()I
 	public final fun getMethodNotAllowed-kktcdmY ()I
@@ -2784,6 +2785,19 @@ public final class com/ditchoom/http/api/HttpResult$ServerError$HttpVersionNotSu
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/api/HttpResult$ServerError$InsufficientStorage : com/ditchoom/http/api/HttpResult$ServerError {
+	public fun <init> (Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/outcome/Evidence;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/outcome/Evidence;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getContent ()Lcom/ditchoom/outcome/Evidence;
+	public fun getHead ()Lcom/ditchoom/http/ResponseHead;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun getRetryAfter ()Lcom/ditchoom/http/RetryHint;
+	public fun getStatus-kktcdmY ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/api/HttpResult$ServerError$InternalServerError : com/ditchoom/http/api/HttpResult$ServerError {
 	public fun <init> (Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/outcome/Evidence;)V
 	public synthetic fun <init> (Lcom/ditchoom/sansio/Fields;Lcom/ditchoom/outcome/Evidence;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -2947,6 +2961,7 @@ public final class com/ditchoom/http/api/StatusCodes {
 	public static final field Gone I
 	public static final field HttpVersionNotSupported I
 	public static final field INSTANCE Lcom/ditchoom/http/api/StatusCodes;
+	public static final field InsufficientStorage I
 	public static final field InternalServerError I
 	public static final field LengthRequired I
 	public static final field MethodNotAllowed I
@@ -2983,6 +2998,7 @@ public final class com/ditchoom/http/api/StatusCodesKt {
 	public static final field GatewayTimeout I
 	public static final field Gone I
 	public static final field HttpVersionNotSupported I
+	public static final field InsufficientStorage I
 	public static final field InternalServerError I
 	public static final field LengthRequired I
 	public static final field MethodNotAllowed I

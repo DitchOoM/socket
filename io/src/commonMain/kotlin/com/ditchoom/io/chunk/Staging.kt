@@ -105,7 +105,7 @@ class Staging private constructor(
      */
     fun settled() {
         val now = life.load()
-        if (now is Life.OwnClosed) now.pool.trim()
+        if (now is Life.OwnClosed) now.pool.keepNothing()
     }
 
     /**

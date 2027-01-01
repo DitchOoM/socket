@@ -3,6 +3,7 @@
 package com.ditchoom.io.loop.uring
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LoopTells
 import com.ditchoom.io.loop.CloseAccounts
 import com.ditchoom.io.loop.uring.linux.io_uring
 import com.ditchoom.io.loop.uring.linux.io_uring_queue_init_params
@@ -16,9 +17,12 @@ import kotlin.concurrent.AtomicInt
 @InternalIoApi
 object IoUringManager {
     internal val engine =
-        IoUringEngine(RealRingKernel) { ring, params -> io_uring_queue_init_params(QUEUE_DEPTH.toUInt(), ring, params) }
+        IoUringEngine(RealRingKernel, { ring, params -> io_uring_queue_init_params(QUEUE_DEPTH.toUInt(), ring, params) })
 
     private val closes = CloseAccounts()
+
+    /** Where the observer of a connection on the ring hears of its loop. */
+    val tells: LoopTells get() = engine.watch
 
     /** Sockets currently counted as open; the last one's close releases the ring. */
     val activeSockets: Int get() = engine.activeSockets

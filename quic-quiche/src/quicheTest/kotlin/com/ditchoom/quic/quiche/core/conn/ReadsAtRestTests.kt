@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 /** One tick for all connections of a loop, and none while no connection keeps a buffer. */
 class ReadsAtRestTests {
     private var now = Nanos(0L)
-    private val port = loopPort(FakePoller())
+    private val port = loopPort(FakePoller(), { Nanos(0L) })
     private val list = RestList.OfLoop(ReadsAtRest(), port) { now }
 
     /** A connection on [list], and how often it was asked for its buffer. */

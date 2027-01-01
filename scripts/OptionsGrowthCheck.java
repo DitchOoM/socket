@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
  *    what a test needs of a published module is in a published test kit.
  *
  * Covered: the public options, config, settings and limits types of :tcp, :udp, :io, the root transport module, :http1, :http-core,
- * :quic, :http3, :webtransport, :http2 and :http. Left out on purpose: `Http3Settings` (the peer's parsed SETTINGS,
+ * :quic, :http3, :http-quic, :webtransport, :http2 and :http. Left out on purpose: `Http3Settings` (the peer's parsed SETTINGS,
  * a reading, not a setting a caller makes) and the sealed policy families of :quic (`IdleTimeout`, `Pacing`, ...: their cases with fields are
  * `@Value` classes, which O1 allows).
  */
@@ -71,6 +71,7 @@ public final class OptionsGrowthCheck {
             "com/ditchoom/http/serving/HttpTcpServerOptions"},
         new String[] {"http/api/macos/jvm/http.api", "com/ditchoom/http/client/HttpSettings", "com/ditchoom/http/client/PoolLimits",
             "com/ditchoom/http/client/Lifetime$Bounded"},
+        new String[] {"http-quic/api/macos/jvm/http-quic.api", "com/ditchoom/http/quic/Http3QuicOptions"},
         new String[] {"address/api/macos/jvm/address.api", "com/ditchoom/address/Backlog$AtMost"});
 
     /**

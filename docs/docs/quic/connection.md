@@ -331,7 +331,7 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 
 ## Server Certificate Trust
 
-How a client checks its server is one value, `CertificateCheck`, set with `QuicClientOptions.withCertificateCheck`. TCP takes the same one:
+How a client checks its server is one value, `CertificateCheck`, set with `QuicClientOptions.withCertificateCheck`. TCP takes the same one, and so does HTTP for every version: `HttpSettings.withTls(TlsConfig.Default.withCertificateCheck(check))`. The options that `withHttp3` takes (`Http3QuicOptions`) have no such setting, so a check cannot be said twice:
 
 | Value | What decides |
 |---|---|
@@ -347,6 +347,8 @@ How a client checks its server is one value, `CertificateCheck`, set with `QuicC
 | `CertificateCheck.Skipped` | nothing: anybody may answer for the server. For tests on one machine; needs `@OptIn(InsecureTlsApi::class)` |
 
 The name is one of the certificate's subject alternative names; a common name is not looked at.
+
+The marker is `com.ditchoom.transport.tls.InsecureTlsApi`, beside `CertificateCheck` and the other TLS types: `import com.ditchoom.transport.tls.InsecureTlsApi`.
 
 A PEM text is read when the roots are made, not at the connect: `TrustedRoots.only` answers with `NotRoots` for a text without a certificate, one that
 cannot be read, and one that is no authority.
@@ -371,7 +373,32 @@ import com.ditchoom.transport.tls.CertificateCheck
 val byHash = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.ShortLivedCertificate.of(current, next))
 ```
 
-A key is pinned by its text, which a refusal (`TrustFailure.Key`) prints for the keys the server really had:
+A key is pinned by its text: `sha256/` and the 44 characters of base64 of the 32-byte SHA-256 of the server's **public key**. What is hashed is the
+certificate's SubjectPublicKeyInfo, the DER of the key together with its algorithm, so a renewed certificate of the same key has the same pin. For a
+certificate made with `openssl req -x509 -newkey ec ...` the pin is printed by
+
+```sh
+openssl x509 -in server.pem -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64
+# iDwPRF5HbQ5ElRwKrfOigw3bF1WERznTQP9lYMkxreg=    put sha256/ before it:  sha256/iDwPRF5HbQ5ElRwKrfOigw3bF1WERznTQP9lYMkxreg=
+```
+
+A refusal (`TrustFailure.Key`) prints the pins of the keys the server really had, in the same text. A pin is made from text, from the hash, or from
+the certificate, and each says what was wrong when it is no pin:
+
+```kotlin given="fromAQrCode: String, hash: ReadBuffer, certificate: ReadBuffer"
+import com.ditchoom.transport.tls.KeyPin
+import com.ditchoom.transport.tls.NotAKeyPin
+
+// the text: "sha256/" and 44 characters of base64. A bare base64 is NotAKeyPin.Text(looksLike = BareBase64), which says to put "sha256/" before it
+val text = KeyPin.parse(fromAQrCode).orReturn { return Outcome.failed(it) }
+// the 32 bytes of the SHA-256 of the key; any other size is NotAKeyPin.Digest(size)
+val fromHash = KeyPin.sha256(hash).orReturn { return Outcome.failed(it) }
+// the certificate, DER or PEM (of a chain, the first): its key is hashed here. Nothing else is NotAKeyPin.Certificate
+val fromCertificate = KeyPin.ofCertificate(certificate).orReturn { return Outcome.failed(it) }
+println("pin: $text $fromHash $fromCertificate")
+```
+
+Pinning, beside a chain or alone:
 
 ```kotlin given="now: KeyPin, next: KeyPin"
 import com.ditchoom.transport.tls.CertificateCheck

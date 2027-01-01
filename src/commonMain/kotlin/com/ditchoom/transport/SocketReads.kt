@@ -16,11 +16,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.GaugeTicket
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LinkLoss
+import com.ditchoom.io.LoopTells
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.StuckLoop
 import com.ditchoom.io.asTimeSource
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.LeaseTable
@@ -100,6 +103,28 @@ open class SocketReads(
         BufferSeat.name(memory, at)
         tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at, layer)
         attached()
+        hearOfTheLoop()
+    }
+
+    private var servedOn: LoopTells = LoopTells.NoLoop
+
+    /** The loop that serves this link from now on tells its observer, when one watches, that it is stuck. Before the link is handed out. */
+    fun servedBy(loop: LoopTells) {
+        servedOn = loop
+        hearOfTheLoop()
+    }
+
+    private fun hearOfTheLoop() {
+        val counted = tally
+        if (counted !is LinkTally.On || servedOn === LoopTells.NoLoop || !counted.watch.wants(counted.layer, Level.Problem)) return
+        counted.loop.exchange(servedOn.tell(this)).stopped()
+        // It may have ended meanwhile, and the end has dropped the ticket before this one.
+        if (ended.load() != null) counted.loop.load().stopped()
+    }
+
+    override fun stuck(report: StuckLoop) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.end.tell { at -> LoopStuck(report, at) }
     }
 
     @Volatile
@@ -182,6 +207,7 @@ open class SocketReads(
         val counted = tally
         if (counted is LinkTally.On) counted.told(how)
         if (ended.compareAndSet(null, how)) runHook(how)
+        if (counted is LinkTally.On) counted.loop.load().stopped()
     }
 
     /** The hook runs once. One of a chosen network stays, as it says how the link ended to whoever reads later. */
@@ -434,6 +460,9 @@ internal sealed class LinkTally {
 
         /** Whether a close was asked of this link already: it is told once. */
         val asked = AtomicBoolean(false)
+
+        /** Its place among those that hear of the loop that serves it. */
+        val loop = AtomicReference(GaugeTicket { })
 
         val bytesIn = AtomicLong(0L)
         val bytesOut = AtomicLong(0L)

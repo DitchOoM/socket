@@ -139,6 +139,7 @@ internal class CoreQuicConnection(
         core.edge.watch.observe(watch, at, memory, core.clocks.marks)
         if (memory is StagedMemory) watch.offer(ManagedMemoryStaged(memory.injected.toString(), at))
         core.handlers.observe(watch, at, slowStep)
+        core.hearsOfItsLoop(watch, at)
     }
 
     override fun threw(

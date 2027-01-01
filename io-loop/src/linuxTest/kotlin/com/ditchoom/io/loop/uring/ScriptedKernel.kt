@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.loop.uring
 
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.loop.uring.linux.__kernel_timespec
 import com.ditchoom.io.loop.uring.linux.io_uring
 import com.ditchoom.io.loop.uring.linux.io_uring_cqe
@@ -281,9 +282,10 @@ private const val SLEEP_OF_A_HANG_MICROS = 100_000u
  */
 internal suspend fun withKernel(
     kernel: ScriptedKernel,
+    looks: LookClock = LookClock.Process,
     test: suspend (IoUringEngine) -> Unit,
 ) {
-    val engine = IoUringEngine(kernel, IoUringManager.engine.queueInit)
+    val engine = IoUringEngine(kernel, IoUringManager.engine.queueInit, looks)
     kernel.answersTo(engine)
     scripted.value = engine to kernel
     try {
@@ -291,7 +293,6 @@ internal suspend fun withKernel(
     } finally {
         kernel.lift()
         engine.cleanup()
-        engine.recorder.close()
     }
 }
 

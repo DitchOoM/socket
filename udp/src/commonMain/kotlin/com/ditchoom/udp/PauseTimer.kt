@@ -3,17 +3,16 @@
 package com.ditchoom.udp
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.HeldShot
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ownWork
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.OneShot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.selects.select
-import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
@@ -41,20 +40,7 @@ internal class PauseTimer(
     /** The wake that the clock holds for [at], dropped once it is replaced; the clock's answer may come after the replacement. */
     private class Armed(
         val at: Long,
-    ) {
-        private val shot = AtomicReference<OneShot>(OneShot.None)
-        private val dropped = AtomicBoolean(false)
-
-        fun held(by: OneShot) {
-            shot.store(by)
-            if (dropped.load()) by.cancel()
-        }
-
-        fun drop() {
-            dropped.store(true)
-            shot.load().cancel()
-        }
-    }
+    ) : HeldShot()
 
     private class State(
         val waiting: List<Waiter>,

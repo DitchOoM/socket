@@ -14,6 +14,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
+import com.ditchoom.io.chunk.forManyThreads
 import com.ditchoom.io.sleepUntilOrRung
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Value
@@ -224,11 +225,13 @@ class TransportConfig private constructor(
      *
      * A connection calls [factory]'s `allocate` on the thread of its loop, which serves other connections too: a factory that waits
      * there holds all of them. `BufferFactory.Default` can: on the JVM and Android its memory is freed by the garbage collector, and
-     * an `allocate` that finds the limit reached waits for a collection. Keep the default, or pass a pool (`BufferPool`) or a factory
-     * whose memory is freed when its buffer is (`BufferFactory.deterministic()`). A connection keeps one read buffer of [factory]
+     * an `allocate` that finds the limit reached waits for a collection. Keep the default, or pass a factory whose
+     * memory is freed when its buffer is (`BufferFactory.deterministic()`), or a pool for many threads
+     * (`BufferPool(threadingMode = ThreadingMode.MultiThreaded)`): a pool for one thread, which `BufferPool()` is, is refused with an
+     * `IllegalArgumentException`, because it would lend one buffer to two owners. A connection keeps one read buffer of [factory]
      * while its reads keep coming, and gives it back once it read nothing for five to ten seconds.
      */
-    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
+    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory.forManyThreads())
 
     fun withReadPolicy(policy: Deadline): TransportConfig = with(readPolicy = policy)
 

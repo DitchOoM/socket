@@ -5527,6 +5527,21 @@ final class com.ditchoom.quic/QuicLeft { // com.ditchoom.quic/QuicLeft|null[0]
         final fun <get-streams>(): kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> // com.ditchoom.quic/QuicLeft.streams.<get-streams>|<get-streams>(){}[0]
 }
 
+final class com.ditchoom.quic/QuicLoopStuck : com.ditchoom.io/StuckLoopFact, com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicLoopStuck|null[0]
+    constructor <init>(com.ditchoom.io/StuckLoop, com.ditchoom.sansio/Where) // com.ditchoom.quic/QuicLoopStuck.<init>|<init>(com.ditchoom.io.StuckLoop;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.quic/QuicLoopStuck.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicLoopStuck.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.quic/QuicLoopStuck.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicLoopStuck.level.<get-level>|<get-level>(){}[0]
+    final val report // com.ditchoom.quic/QuicLoopStuck.report|{}report[0]
+        final fun <get-report>(): com.ditchoom.io/StuckLoop // com.ditchoom.quic/QuicLoopStuck.report.<get-report>|<get-report>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicLoopStuck.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicLoopStuck.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicLoopStuck.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.quic/QuicNativeMemoryRequiredException : kotlin/IllegalArgumentException { // com.ditchoom.quic/QuicNativeMemoryRequiredException|null[0]
     constructor <init>(com.ditchoom.quic/QuicWriteTarget, com.ditchoom.quic/RejectedBuffer) // com.ditchoom.quic/QuicNativeMemoryRequiredException.<init>|<init>(com.ditchoom.quic.QuicWriteTarget;com.ditchoom.quic.RejectedBuffer){}[0]
 

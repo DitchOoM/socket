@@ -8,6 +8,7 @@ package com.ditchoom.udp.script
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.datagram.Arrived
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLink
@@ -162,6 +163,8 @@ private class ConductMachine(
 /** UDP's shared loop over a script: the production loop and hosts; the poller and the links are the script's. */
 internal class ScriptedLinkLoop(
     private val slots: DatagramSlots = DatagramSlots.Standard,
+    looks: LookClock = LookClock.Process,
+    private val options: HostOptions = HostOptions.Default,
 ) : ScriptedLoop {
     override val system = ScriptedSystem()
     private val scripted = ScriptedPoller(system)
@@ -190,6 +193,7 @@ internal class ScriptedLinkLoop(
             onFailed = { },
             onKept = { throw it },
             stopped = Job(),
+            looks = looks,
         )
     private var ports = 1000
     private val hosted = ArrayList<DatagramLoop>()
@@ -197,7 +201,7 @@ internal class ScriptedLinkLoop(
     override fun connection(conduct: Conduct): ScriptedSocket {
         val socket = scripted.socket()
         val local = PeerKey.v4(ports++, 0x7F000001L)
-        val machine = loop.host(ConductMachine(conduct), BufferFactory.deterministic(), HostOptions.Default, LoopEnded.Untold)
+        val machine = loop.host(ConductMachine(conduct), BufferFactory.deterministic(), options, LoopEnded.Untold)
         hosted += machine
         machine.post { host, _ -> assertEquals(LinkAdded.Added, host.add(local, ScriptedLink(socket, slots.count))) }
         return socket

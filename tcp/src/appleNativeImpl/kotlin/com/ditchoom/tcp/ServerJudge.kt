@@ -11,12 +11,12 @@ import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsUnchecked
 import com.ditchoom.tcp.nwhelpers.nw_helper_key_sha256
 import com.ditchoom.tcp.nwhelpers.nw_helper_sha256
 import com.ditchoom.transport.CertificateHashPinningFailure
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.PeerCertificateChain

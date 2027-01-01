@@ -85,6 +85,9 @@ class LatenessCell(
     /** Any thread: how many passes the loop has begun. */
     fun passesBegun(): Long = (passes.load() + 1) / 2
 
+    /** Any thread: whether a pass runs. */
+    val isRunning: Boolean get() = passes.load() % 2 == 1L
+
     /** Loop thread: a pass begins at [nowNanos]. */
     fun passBegan(nowNanos: Long) {
         passStarted.store(nowNanos)
@@ -141,4 +144,6 @@ class PortGauge(
     override fun passRunningFor(): Duration = port.lateness(time.now()).passRunningFor
 
     override fun passes(): Long = port.passesBegun()
+
+    override fun lastSteps(): String = port.lastSteps()
 }

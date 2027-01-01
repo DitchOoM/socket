@@ -109,6 +109,9 @@ public object StatusCodes {
     /** `505`. */
     public const val HttpVersionNotSupported: Int = 505
 
+    /** `507`. */
+    public const val InsufficientStorage: Int = 507
+
     /** `511`. */
     public const val NetworkAuthenticationRequired: Int = 511
 }
@@ -240,6 +243,10 @@ public const val GatewayTimeout: Int = StatusCodes.GatewayTimeout
 /** `505`. */
 @ExperimentalHttpApi
 public const val HttpVersionNotSupported: Int = StatusCodes.HttpVersionNotSupported
+
+/** `507`. */
+@ExperimentalHttpApi
+public const val InsufficientStorage: Int = StatusCodes.InsufficientStorage
 
 /** `511`. */
 @ExperimentalHttpApi

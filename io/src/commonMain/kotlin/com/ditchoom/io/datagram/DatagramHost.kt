@@ -7,7 +7,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.GaugeTicket
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoop
+import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LateLoops
+import com.ditchoom.io.LoopTells
+import com.ditchoom.io.StuckLoop
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
@@ -18,6 +24,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -157,7 +164,26 @@ class DatagramHost private constructor(
     private var turns = 0L
 
     // The name facts about datagrams no link carried are told under: the first link added.
+    @Volatile
     private var firstAt: Where.Link? = null
+
+    /** Any thread: the host's links hear from here that the loop which turns them is stuck ([DatagramLoopStuck]), when [loop] has an observer to tell. */
+    @InternalIoApi
+    fun hearOf(loop: LoopTells): GaugeTicket {
+        val told = watch
+        if (told !is Watch.On || !told.wants(DatagramLayer, Level.Problem)) return GaugeTicket { }
+        return loop.tell(
+            object : LateLoopSink {
+                // The host says itself how late it was turned.
+                override fun late(report: LateLoop) = Unit
+
+                override fun stuck(report: StuckLoop) {
+                    val at = firstAt ?: return
+                    told.tell(DatagramLayer, Level.Problem) { DatagramLoopStuck(report, at) }
+                }
+            },
+        )
+    }
 
     // Peers of datagrams no link could carry, until the machine is told: a ring, so nothing is allocated for one.
     private val unroutedTo = Array(UNROUTED_CAPACITY) { PeerKey.Unknown }

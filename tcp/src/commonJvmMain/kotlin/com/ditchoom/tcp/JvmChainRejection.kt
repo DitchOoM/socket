@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
@@ -10,6 +9,7 @@ import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.chainVerdictOf
 import com.ditchoom.transport.requireCertificateNames
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import java.io.File
 import java.net.Socket
 import java.security.GeneralSecurityException

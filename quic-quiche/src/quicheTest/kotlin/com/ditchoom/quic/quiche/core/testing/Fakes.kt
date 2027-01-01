@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.loop.LoopPort
@@ -121,6 +122,11 @@ internal class VirtualClock(
 ) : LoopClock {
     private val owner = currentThreadId()
     var reads = 0L
+
+    /** When a loop on this clock is looked at from outside: when the test says. */
+    val looks = HeldLooks()
+
+    override fun looks(): LookClock = LookClock(looks)
 
     /** Told each reading, when a test keeps or checks the tape of the core's calls. */
     var tap: ClockTap? = null

@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.tls.ChainJudge
 import com.ditchoom.transport.tls.ChainRole
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.TrustedRoots
 
 /** Whether a client that shows no certificate is let in. */

@@ -1,7 +1,7 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.outcome.Value
-import com.ditchoom.transport.InsecureTlsApi
+import com.ditchoom.transport.tls.InsecureTlsApi
 
 /**
  * How a client checks that it talks to the right server: one value, for every protocol whose server shows a certificate. Each case names

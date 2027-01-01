@@ -7,7 +7,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportException
@@ -15,6 +14,7 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.PeerCertificateChain
 import com.ditchoom.transport.tls.ServerCertVerdict

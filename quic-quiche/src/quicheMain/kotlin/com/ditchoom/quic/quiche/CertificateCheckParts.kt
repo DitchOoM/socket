@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.ServerCertVerifier
 import com.ditchoom.transport.tls.TrustedRoots
 

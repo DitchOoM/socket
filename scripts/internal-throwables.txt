@@ -68,7 +68,6 @@ tcp/WhoReads.kt:NobodysReadGivenBack defect the reads given back by one that did
 tcp/ReadState.kt:UnreadOutOfTurn defect the loop gives back what no reader left
 tcp/LoopBuffers.kt:LoopBufferMisuse defect a loop's buffer given back twice or on another thread
 io-loop/ReadinessSeat.kt:ConcurrentWait defect a second waiter on one side of a socket
-io-loop/RingRecorder.kt:NoStepKind defect an entry of the recorder's memory holds a code no step kind has, so something else wrote it
 
 # UDP
 udp/PosixUdpDatagramChannel.kt:NoWakePipe caught UdpSocket.apple.kt the open answers the refusal
@@ -91,6 +90,7 @@ io/OutcomeWrites.kt:Refused caught OutcomeWrites.kt the write answers the failur
 io/ReceiveChunkPool.kt:HeldAfterRelease defect a chunk held after its last holder left
 io/ReceiveChunkPool.kt:ReleasedTwice defect a chunk given back twice
 io/Leases.kt:TooManyLeases defect half a million lent blocks at once
+io/SharedMemory.kt:PoolForOneThread defect an application hands a pool for one thread to something that several threads use
 io/DatagramOutbox.kt:OutboxFreed defect an outbox used after it was freed
 io/LentTurns.kt:NobodysTurnGivenUp defect a turn at lent bytes given up by who does not have it
 io/DriverLane.kt:KeptPastOffered defect a machine keeps more than it was offered

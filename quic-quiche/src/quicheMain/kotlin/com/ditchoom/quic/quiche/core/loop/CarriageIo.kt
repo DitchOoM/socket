@@ -47,6 +47,9 @@ internal class CarriageIo(
     /** The carrying socket may hold datagrams. */
     fun carryingReadable() = carryingInput.mayHold()
 
+    /** Whether it may: what it does not hold for certain, it is asked for. */
+    fun mayHold(): Boolean = carryingInput.now != ReceiveInput.Drained || readiness != Readiness.Polled
+
     /** The carrying socket failed for good and is read no more: nothing it held back is waited for. */
     fun carryingLost() {
         carryingInput.read(ReceiveInput.Drained)
@@ -121,7 +124,7 @@ internal class CarriageIo(
         ring: FlightRing,
     ) {
         if (reading == Reading.Resting || lastRead.failed()) return
-        if (carryingInput.now == ReceiveInput.Drained && readiness == Readiness.Polled) return
+        if (!mayHold()) return
         var taken = 0
         var cut = 0
         var answers = 0

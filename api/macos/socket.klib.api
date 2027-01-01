@@ -7,12 +7,12 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:socket>
-open annotation class com.ditchoom.transport/ExperimentalDatagramApi : kotlin/Annotation { // com.ditchoom.transport/ExperimentalDatagramApi|null[0]
-    constructor <init>() // com.ditchoom.transport/ExperimentalDatagramApi.<init>|<init>(){}[0]
+open annotation class com.ditchoom.transport.tls/InsecureTlsApi : kotlin/Annotation { // com.ditchoom.transport.tls/InsecureTlsApi|null[0]
+    constructor <init>() // com.ditchoom.transport.tls/InsecureTlsApi.<init>|<init>(){}[0]
 }
 
-open annotation class com.ditchoom.transport/InsecureTlsApi : kotlin/Annotation { // com.ditchoom.transport/InsecureTlsApi|null[0]
-    constructor <init>() // com.ditchoom.transport/InsecureTlsApi.<init>|<init>(){}[0]
+open annotation class com.ditchoom.transport/ExperimentalDatagramApi : kotlin/Annotation { // com.ditchoom.transport/ExperimentalDatagramApi|null[0]
+    constructor <init>() // com.ditchoom.transport/ExperimentalDatagramApi.<init>|<init>(){}[0]
 }
 
 open annotation class com.ditchoom.transport/InternalSocketApi : kotlin/Annotation { // com.ditchoom.transport/InternalSocketApi|null[0]
@@ -50,6 +50,22 @@ final enum class com.ditchoom.transport.tls/MinimumTlsVersion : kotlin/Enum<com.
 
     final fun valueOf(kotlin/String): com.ditchoom.transport.tls/MinimumTlsVersion // com.ditchoom.transport.tls/MinimumTlsVersion.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.transport.tls/MinimumTlsVersion> // com.ditchoom.transport.tls/MinimumTlsVersion.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.transport.tls/PinTextShape : kotlin/Enum<com.ditchoom.transport.tls/PinTextShape> { // com.ditchoom.transport.tls/PinTextShape|null[0]
+    enum entry BareBase64 // com.ditchoom.transport.tls/PinTextShape.BareBase64|null[0]
+    enum entry Hex // com.ditchoom.transport.tls/PinTextShape.Hex|null[0]
+    enum entry OtherAlgorithm // com.ditchoom.transport.tls/PinTextShape.OtherAlgorithm|null[0]
+    enum entry OtherSpelling // com.ditchoom.transport.tls/PinTextShape.OtherSpelling|null[0]
+    enum entry Pem // com.ditchoom.transport.tls/PinTextShape.Pem|null[0]
+    enum entry Unknown // com.ditchoom.transport.tls/PinTextShape.Unknown|null[0]
+    enum entry WrongLength // com.ditchoom.transport.tls/PinTextShape.WrongLength|null[0]
+
+    final val entries // com.ditchoom.transport.tls/PinTextShape.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport.tls/PinTextShape> // com.ditchoom.transport.tls/PinTextShape.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport.tls/PinTextShape // com.ditchoom.transport.tls/PinTextShape.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport.tls/PinTextShape> // com.ditchoom.transport.tls/PinTextShape.values|values#static(){}[0]
 }
 
 final enum class com.ditchoom.transport.tls/TlsVersion : kotlin/Enum<com.ditchoom.transport.tls/TlsVersion> { // com.ditchoom.transport.tls/TlsVersion|null[0]
@@ -615,6 +631,48 @@ sealed interface com.ditchoom.transport.tls/KeyPins { // com.ditchoom.transport.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/KeyPins.None.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/KeyPins.None.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.tls/KeyPins.None.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.tls/NotAKeyPin : com.ditchoom.outcome/Failure { // com.ditchoom.transport.tls/NotAKeyPin|null[0]
+    open val kind // com.ditchoom.transport.tls/NotAKeyPin.kind|{}kind[0]
+        open fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport.tls/NotAKeyPin.kind.<get-kind>|<get-kind>(){}[0]
+    open val wants // com.ditchoom.transport.tls/NotAKeyPin.wants|{}wants[0]
+        open fun <get-wants>(): kotlin/String // com.ditchoom.transport.tls/NotAKeyPin.wants.<get-wants>|<get-wants>(){}[0]
+
+    final class Certificate : com.ditchoom.transport.tls/NotAKeyPin { // com.ditchoom.transport.tls/NotAKeyPin.Certificate|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.transport.tls/NotAKeyPin.Certificate.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val size // com.ditchoom.transport.tls/NotAKeyPin.Certificate.size|{}size[0]
+            final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport.tls/NotAKeyPin.Certificate.size.<get-size>|<get-size>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotAKeyPin.Certificate.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotAKeyPin.Certificate.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotAKeyPin.Certificate.toString|toString(){}[0]
+    }
+
+    final class Digest : com.ditchoom.transport.tls/NotAKeyPin { // com.ditchoom.transport.tls/NotAKeyPin.Digest|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.transport.tls/NotAKeyPin.Digest.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val size // com.ditchoom.transport.tls/NotAKeyPin.Digest.size|{}size[0]
+            final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport.tls/NotAKeyPin.Digest.size.<get-size>|<get-size>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotAKeyPin.Digest.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotAKeyPin.Digest.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotAKeyPin.Digest.toString|toString(){}[0]
+    }
+
+    final class Text : com.ditchoom.transport.tls/NotAKeyPin { // com.ditchoom.transport.tls/NotAKeyPin.Text|null[0]
+        constructor <init>(kotlin/Int, com.ditchoom.transport.tls/PinTextShape) // com.ditchoom.transport.tls/NotAKeyPin.Text.<init>|<init>(kotlin.Int;com.ditchoom.transport.tls.PinTextShape){}[0]
+
+        final val length // com.ditchoom.transport.tls/NotAKeyPin.Text.length|{}length[0]
+            final fun <get-length>(): kotlin/Int // com.ditchoom.transport.tls/NotAKeyPin.Text.length.<get-length>|<get-length>(){}[0]
+        final val looksLike // com.ditchoom.transport.tls/NotAKeyPin.Text.looksLike|{}looksLike[0]
+            final fun <get-looksLike>(): com.ditchoom.transport.tls/PinTextShape // com.ditchoom.transport.tls/NotAKeyPin.Text.looksLike.<get-looksLike>|<get-looksLike>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotAKeyPin.Text.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotAKeyPin.Text.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotAKeyPin.Text.toString|toString(){}[0]
     }
 }
 
@@ -4667,8 +4725,10 @@ final class com.ditchoom.transport.tls/KeyPin { // com.ditchoom.transport.tls/Ke
     final fun toString(): kotlin/String // com.ditchoom.transport.tls/KeyPin.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.transport.tls/KeyPin.Companion|null[0]
+        final fun ofCertificate(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/KeyPin, com.ditchoom.transport.tls/NotAKeyPin> // com.ditchoom.transport.tls/KeyPin.Companion.ofCertificate|ofCertificate(com.ditchoom.buffer.ReadBuffer){}[0]
         final fun ofDigest(com.ditchoom.buffer/ReadBuffer): com.ditchoom.transport.tls/KeyPin // com.ditchoom.transport.tls/KeyPin.Companion.ofDigest|ofDigest(com.ditchoom.buffer.ReadBuffer){}[0]
         final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/KeyPin, com.ditchoom.transport.tls/NotAKeyPin> // com.ditchoom.transport.tls/KeyPin.Companion.parse|parse(kotlin.String){}[0]
+        final fun sha256(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport.tls/KeyPin, com.ditchoom.transport.tls/NotAKeyPin> // com.ditchoom.transport.tls/KeyPin.Companion.sha256|sha256(com.ditchoom.buffer.ReadBuffer){}[0]
     }
 }
 
@@ -4683,19 +4743,6 @@ final class com.ditchoom.transport.tls/NotACertificateHash : com.ditchoom.outcom
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotACertificateHash.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotACertificateHash.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotACertificateHash.toString|toString(){}[0]
-}
-
-final class com.ditchoom.transport.tls/NotAKeyPin : com.ditchoom.outcome/Failure { // com.ditchoom.transport.tls/NotAKeyPin|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.transport.tls/NotAKeyPin.<init>|<init>(kotlin.Int){}[0]
-
-    final val kind // com.ditchoom.transport.tls/NotAKeyPin.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport.tls/NotAKeyPin.kind.<get-kind>|<get-kind>(){}[0]
-    final val length // com.ditchoom.transport.tls/NotAKeyPin.length|{}length[0]
-        final fun <get-length>(): kotlin/Int // com.ditchoom.transport.tls/NotAKeyPin.length.<get-length>|<get-length>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.tls/NotAKeyPin.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport.tls/NotAKeyPin.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport.tls/NotAKeyPin.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport.tls/PeerCertificateChain { // com.ditchoom.transport.tls/PeerCertificateChain|null[0]
@@ -5876,6 +5923,7 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
     final fun onEnded(kotlin/Function1<com.ditchoom.outcome/End, kotlin/Unit>) // com.ditchoom.transport/SocketReads.onEnded|onEnded(kotlin.Function1<com.ditchoom.outcome.End,kotlin.Unit>){}[0]
     final fun putOn(com.ditchoom.transport/OnNetwork) // com.ditchoom.transport/SocketReads.putOn|putOn(com.ditchoom.transport.OnNetwork){}[0]
     final fun repliesSent(kotlin/Long) // com.ditchoom.transport/SocketReads.repliesSent|repliesSent(kotlin.Long){}[0]
+    final fun servedBy(com.ditchoom.io/LoopTells) // com.ditchoom.transport/SocketReads.servedBy|servedBy(com.ditchoom.io.LoopTells){}[0]
     final fun threw(kotlin/Throwable) // com.ditchoom.transport/SocketReads.threw|threw(kotlin.Throwable){}[0]
     final fun unsentSeen(kotlin/Long) // com.ditchoom.transport/SocketReads.unsentSeen|unsentSeen(kotlin.Long){}[0]
     final fun whenBesideVpn(kotlin/Function2<com.ditchoom.transport/ConnectionNetwork, com.ditchoom.transport/VpnSeen, kotlin/Unit>) // com.ditchoom.transport/SocketReads.whenBesideVpn|whenBesideVpn(kotlin.Function2<com.ditchoom.transport.ConnectionNetwork,com.ditchoom.transport.VpnSeen,kotlin.Unit>){}[0]
@@ -5886,6 +5934,7 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
     open fun late(com.ditchoom.io/LateLoop) // com.ditchoom.transport/SocketReads.late|late(com.ditchoom.io.LateLoop){}[0]
     open fun ourEnd(): com.ditchoom.outcome/End // com.ditchoom.transport/SocketReads.ourEnd|ourEnd(){}[0]
     open fun sendsFoundTheEnd(com.ditchoom.outcome/End) // com.ditchoom.transport/SocketReads.sendsFoundTheEnd|sendsFoundTheEnd(com.ditchoom.outcome.End){}[0]
+    open fun stuck(com.ditchoom.io/StuckLoop) // com.ditchoom.transport/SocketReads.stuck|stuck(com.ditchoom.io.StuckLoop){}[0]
     open fun wrote(kotlin/Long) // com.ditchoom.transport/SocketReads.wrote|wrote(kotlin.Long){}[0]
 }
 

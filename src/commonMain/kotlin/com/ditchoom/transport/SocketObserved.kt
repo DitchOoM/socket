@@ -10,6 +10,9 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
+import com.ditchoom.io.StuckLoop
+import com.ditchoom.io.StuckLoopFact
+import com.ditchoom.io.put
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.InternalOutcomeApi
@@ -430,6 +433,22 @@ class LoopLate internal constructor(
         out.put("late", late)
         out.put("bound", bound)
     }
+}
+
+/**
+ * The loop that serves this connection is stuck, as [report] says: it owes something and has not made one step for a bound. Told from
+ * outside the loop, once for each stall, to every observed connection on it. Internal until its public shape is decided.
+ */
+@OptIn(InternalIoApi::class)
+internal class LoopStuck(
+    override val report: StuckLoop,
+    override val at: Where,
+) : Fact(),
+    SocketLayerFact,
+    StuckLoopFact {
+    override val level: Level get() = Level.Problem
+
+    override fun write(out: FactWriter) = out.put(report)
 }
 
 /** The library's own machinery threw [cause] and went on: a bug of ours, never the app's. */

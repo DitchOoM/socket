@@ -170,11 +170,34 @@ public final class com/ditchoom/io/loop/InterruptPutAsideKt {
 	public static final fun interruptPutAside (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/io/loop/LastStep {
+}
+
+public final class com/ditchoom/io/loop/LastStep$At : com/ditchoom/io/loop/LastStep {
+	public fun <init> (Lcom/ditchoom/io/loop/LoopStep;)V
+	public final fun getStep ()Lcom/ditchoom/io/loop/LoopStep;
+}
+
+public final class com/ditchoom/io/loop/LastStep$Moving : com/ditchoom/io/loop/LastStep {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LastStep$Moving;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LastStep$NoneYet : com/ditchoom/io/loop/LastStep {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LastStep$NoneYet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/loop/LatenessCell {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;J)V
 	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun fired (JJ)V
+	public final fun isRunning ()Z
 	public final fun passBegan (J)V
 	public final fun passEnded ()V
 	public final fun passesBegun ()J
@@ -220,16 +243,20 @@ public final class com/ditchoom/io/loop/LoopPass$DefaultImpls {
 }
 
 public final class com/ditchoom/io/loop/LoopPort {
-	public fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;J)V
-	public synthetic fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;JLcom/ditchoom/io/loop/LoopTime;Lcom/ditchoom/io/loop/LoopRecorder;Lcom/ditchoom/io/LookClock;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;JLcom/ditchoom/io/loop/LoopTime;Lcom/ditchoom/io/loop/LoopRecorder;Lcom/ditchoom/io/LookClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun arm (Lcom/ditchoom/io/loop/DeadlineNode;)V
 	public final fun arm-d1XPCBY (Lcom/ditchoom/io/loop/Rearmable;J)V
 	public final fun arm-eDOpccU (JLjava/lang/Runnable;)Lcom/ditchoom/io/loop/DeadlineNode;
 	public final fun beginSleep-5iz7XAw (J)Lcom/ditchoom/io/loop/SleepPlan;
+	public final fun calledBack (I)V
 	public final fun deadlinesMade ()J
 	public final fun endPass ()V
 	public final fun endSleep ()V
 	public final fun fireDue-67Y0Q18 (J)V
+	public final fun getRecorder ()Lcom/ditchoom/io/loop/LoopRecorder;
+	public final fun getWatch ()Lcom/ditchoom/io/loop/StuckWatch;
+	public final fun lastSteps ()Ljava/lang/String;
 	public final fun lateness-67Y0Q18 (J)Lcom/ditchoom/io/loop/LoopLateness;
 	public final fun nextDue-4KVjs_o (J)J
 	public final fun node-eDOpccU (JLjava/lang/Runnable;)Lcom/ditchoom/io/loop/DeadlineNode;
@@ -239,8 +266,251 @@ public final class com/ditchoom/io/loop/LoopPort {
 	public final fun rearmable (Lcom/ditchoom/io/loop/DeadlineFired;)Lcom/ditchoom/io/loop/Rearmable;
 	public final fun rearmsTaken ()J
 	public final fun runWork ()I
+	public final fun runsHandlers ()V
+	public final fun serves-TdB6_Ms (III)V
+	public final fun standing ()Lcom/ditchoom/io/loop/LoopStanding;
+	public final fun started-67Y0Q18 (J)V
 	public final fun stop (Ljava/lang/Object;)I
 	public final fun submit (Lcom/ditchoom/io/loop/InboxItem;)V
+	public final fun threw ()V
+	public final fun waited-UuLinQE (Lcom/ditchoom/io/loop/ReadyTokens;Lcom/ditchoom/io/loop/WakeCause;J)V
+}
+
+public final class com/ditchoom/io/loop/LoopRecorder {
+	public static final field Companion Lcom/ditchoom/io/loop/LoopRecorder$Companion;
+	public static final field LAST I
+	public fun <init> ()V
+	public final fun asAnother (Lkotlin/jvm/functions/Function0;)V
+	public final fun clockRead-67Y0Q18 (J)V
+	public final fun getMade ()J
+	public final fun lastStep ()Lcom/ditchoom/io/loop/LastStep;
+	public final fun loopStarted-67Y0Q18 (J)V
+	public final fun loopStopped ()V
+	public final fun loopThrew ()V
+	public final fun noting (Lcom/ditchoom/io/loop/LoopTime;)Lcom/ditchoom/io/loop/LoopTime;
+	public final fun read (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/io/loop/LoopSteps;
+	public static synthetic fun read$default (Lcom/ditchoom/io/loop/LoopRecorder;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/io/loop/LoopSteps;
+}
+
+public final class com/ditchoom/io/loop/LoopRecorder$Companion {
+	public final fun whole (I)Lcom/ditchoom/io/loop/LoopRecorder;
+	public static synthetic fun whole$default (Lcom/ditchoom/io/loop/LoopRecorder$Companion;IILjava/lang/Object;)Lcom/ditchoom/io/loop/LoopRecorder;
+}
+
+public abstract interface class com/ditchoom/io/loop/LoopStanding {
+}
+
+public final class com/ditchoom/io/loop/LoopStanding$Idle : com/ditchoom/io/loop/LoopStanding {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDue-QVqEeE8 ()J
+	public final fun getSleepsFor ()J
+}
+
+public final class com/ditchoom/io/loop/LoopStanding$Moving : com/ditchoom/io/loop/LoopStanding {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStanding$Moving;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStanding$Owes : com/ditchoom/io/loop/LoopStanding {
+	public fun <init> (Lcom/ditchoom/io/LoopStands;Lcom/ditchoom/io/LoopDebts;J)V
+	public final fun getOwes ()Lcom/ditchoom/io/LoopDebts;
+	public final fun getStands ()Lcom/ditchoom/io/LoopStands;
+	public final fun getStep ()J
+}
+
+public final class com/ditchoom/io/loop/LoopStep {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArgument ()J
+	public final fun getAt-o-abl8s ()J
+	public final fun getKind ()Lcom/ditchoom/io/loop/LoopStepKind;
+	public final fun getNumber ()J
+	public final fun getResult ()I
+	public final fun getSeat-6P_HLpI ()I
+	public final fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/ditchoom/io/loop/LoopStepKind {
+	public static final field Companion Lcom/ditchoom/io/loop/LoopStepKind$Companion;
+	public synthetic fun <init> (ILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$CalledBack : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$CalledBack;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$CancelBegan : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$CancelBegan;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$CancelEnded : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$CancelEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$ClockRead : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$ClockRead;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$Companion {
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$HandlersRun : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$HandlersRun;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$LookBegan : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$LookBegan;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$LoopGaveUp : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$LoopGaveUp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$LoopStarted : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$LoopStarted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$LoopStopped : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$LoopStopped;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$LoopThrew : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$LoopThrew;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$OwnWork : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$OwnWork;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$Pause : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$Pause;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$QueueDrained : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$QueueDrained;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$Reap : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$Reap;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$SeatReady : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$SeatReady;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$SeatServed : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$SeatServed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$Submit : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$Submit;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$TurnBegan : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$TurnBegan;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$Unreadable : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$Unreadable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$WaitBegan : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$WaitBegan;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$WaitEnded : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$WaitEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$WorkRan : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$WorkRan;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopStepKind$WorkTaken : com/ditchoom/io/loop/LoopStepKind {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/LoopStepKind$WorkTaken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/LoopSteps {
+	public final fun getSteps ()Ljava/util/List;
+	public final fun getThread ()J
+	public final fun getTorn ()I
+	public final fun getWritten ()J
+	public final fun isEverything ()Z
+	public final fun text-eDOpccU (JI)Ljava/lang/String;
+	public static synthetic fun text-eDOpccU$default (Lcom/ditchoom/io/loop/LoopSteps;JIILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/loop/LoopStopped {
@@ -403,6 +673,7 @@ public abstract interface annotation class com/ditchoom/io/loop/Pool : java/lang
 public final class com/ditchoom/io/loop/PortGauge : com/ditchoom/io/LoopGauge {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/io/loop/LoopPort;Lcom/ditchoom/io/loop/LoopTime;)V
 	public fun getName ()Ljava/lang/String;
+	public fun lastSteps ()Ljava/lang/String;
 	public fun passRunningFor-UwyO8pc ()J
 	public fun passes ()J
 }
@@ -478,6 +749,26 @@ public final class com/ditchoom/io/loop/SeatKey {
 	public final fun getReports ()Lcom/ditchoom/io/loop/Reports;
 	public final fun setInterest (I)V
 	public final fun standing ()Lcom/ditchoom/io/loop/SeatStanding;
+}
+
+public final class com/ditchoom/io/loop/SeatNumber {
+	public static final field Companion Lcom/ditchoom/io/loop/SeatNumber$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/loop/SeatNumber;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public static final fun fold-impl (ILkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+	public static final fun word-impl (I)I
+}
+
+public final class com/ditchoom/io/loop/SeatNumber$Companion {
+	public final fun getNone-6P_HLpI ()I
+	public final fun of-OgDnRV4 (I)I
 }
 
 public abstract interface class com/ditchoom/io/loop/SeatStanding {
@@ -617,6 +908,11 @@ public abstract class com/ditchoom/io/loop/StateCell : java/util/concurrent/atom
 	protected final fun loadState ()Lcom/ditchoom/io/loop/NodeState;
 	protected final fun setInitial (Lcom/ditchoom/io/loop/NodeState;)V
 	protected final fun swapState (Lcom/ditchoom/io/loop/NodeState;Lcom/ditchoom/io/loop/NodeState;)Z
+}
+
+public final class com/ditchoom/io/loop/StuckWatch : com/ditchoom/io/LoopTells {
+	public final fun leftIdle ()V
+	public fun tell (Lcom/ditchoom/io/LateLoopSink;)Lcom/ditchoom/io/GaugeTicket;
 }
 
 public final class com/ditchoom/io/loop/WakeCause : java/lang/Enum {

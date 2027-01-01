@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.TrustedRoots
 import java.security.KeyStore
 import java.security.NoSuchAlgorithmException

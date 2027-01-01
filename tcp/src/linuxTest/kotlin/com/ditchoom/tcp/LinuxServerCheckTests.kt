@@ -11,7 +11,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.linux.ditchoom_sha256
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.ChainFault
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportException
@@ -21,6 +20,7 @@ import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.PeerCertificateChain
 import com.ditchoom.transport.tls.ServerCertVerdict

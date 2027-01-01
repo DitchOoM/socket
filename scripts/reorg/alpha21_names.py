@@ -99,15 +99,37 @@ def a8_http2_security(text, path, say):
         parts = c.split_top(s, m.end(), close)
         if close < 0 or len(parts) != 1:
             continue
+        if first_of_bind_http2(s, m.start()):
+            say(m.start(), "bindHttp2(Http2Security.Tls(x), at) { handler }: the order and the handler change with it; A15 rewrites the whole call")
+            continue
         edits.append((m.start(), close + 1, text[parts[0][0] : parts[0][1]]))
     for m in re.finditer(r"(?<![\w$])(?:com\.ditchoom\.http\.h2\.server\.)?Http2Security\.Cleartext(?![\w$])", s):
+        if first_of_bind_http2(s, m.start()):
+            say(m.start(), "bindHttp2(Http2Security.Cleartext, at) { handler }: the order and the handler change with it; A15 rewrites the whole call")
+            continue
         edits.append((m.start(), m.end(), "ServerTls.Plaintext"))
     if not edits:
         return text
     text = k.apply(text, edits)
     if "ServerTls.Plaintext" in text and path.endswith(".kt"):
         text = k.with_import(text, "com.ditchoom.tcp.ServerTls")
+    if path.endswith(".kt"):
+        text = drop_unused_import(text, "com.ditchoom.http.h2.server.Http2Security")
     return text
+
+
+def first_of_bind_http2(s, at):
+    """True when the code at `at` is the first argument of a `bindHttp2(` call: the whole call is A15's, half of it is nobody's."""
+    return re.search(r"(?<![\w$])bindHttp2\s*\(\s*$", s[:at]) is not None
+
+
+def drop_unused_import(text, name):
+    """`text` without `import name` when no code names it any more."""
+    simple = name.rpartition(".")[2]
+    rest = re.sub(rf"^import {re.escape(name)}[ \t]*$", "", k.strip(text), flags=re.M)
+    if re.search(rf"(?<![\w$]){simple}(?![\w$])", rest):
+        return text
+    return re.sub(rf"^import {re.escape(name)}[ \t]*\n", "", text, flags=re.M)
 
 
 def a10_accept(text, path, say):

@@ -15,6 +15,8 @@ val config = TransportConfig.Default.withConnectTimeout(5.seconds)
 connectTcp(Dial("example.com", 443), TlsConfig.Default, config = config) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
+import com.ditchoom.transport.tls.InsecureTlsApi
+
 @OptIn(InsecureTlsApi::class)
 connectTcp(Dial("localhost", 8443), TlsConfig.Insecure) { }
 ```

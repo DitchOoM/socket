@@ -7,6 +7,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.chunk.PoolBackedMemory
+import com.ditchoom.io.chunk.keepNothing
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 
@@ -104,7 +105,7 @@ internal class PipeMemory(
 
         fun trim() {
             val now = made.load()
-            if (now is Made.Yes) now.pool.trim()
+            if (now is Made.Yes) now.pool.keepNothing()
         }
 
         fun kept(): Int {

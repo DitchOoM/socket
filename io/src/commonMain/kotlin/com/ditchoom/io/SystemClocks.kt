@@ -38,6 +38,17 @@ class Clocks(
     }
 }
 
+/** The time that those who look at a loop from outside its thread are woken on: the process's, or a test's own. */
+@InternalIoApi
+class LookClock(
+    val clock: Clock,
+) {
+    @InternalIoApi
+    companion object {
+        val Process: LookClock = LookClock(MonotonicClock)
+    }
+}
+
 /** Milliseconds of this clock since 1970, for a caller that reads it often: the system's is read without an `Instant` where the platform can. */
 @InternalIoApi
 fun kotlin.time.Clock.epochMillis(): Long = if (this === kotlin.time.Clock.System) systemEpochMillis() else now().toEpochMilliseconds()

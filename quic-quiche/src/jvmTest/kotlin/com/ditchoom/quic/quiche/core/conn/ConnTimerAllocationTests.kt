@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 class ConnTimerAllocationTests {
     private val api = StubQuicheApi()
-    private val port = loopPort(FakePoller())
+    private val port = loopPort(FakePoller(), { Nanos(0L) })
     private val timer = ConnTimer(QuicheConnRef(api, QuicheConn(1L)), port, WakeSink())
     private var fired = 0
     private val fire = Runnable { fired++ }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.loop.uring
 
+import com.ditchoom.io.loop.LoopRecorder
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
@@ -32,9 +33,10 @@ internal class RingLoop(
     private val ring: CPointer<io_uring>,
     kernel: RingKernel = RealRingKernel,
 ) {
-    /** What the loop asks of the kernel is written down on the way ([RingRecorder]); the other steps are written by the loop itself. */
+    /** What the loop asks of the kernel is written down on the way ([LoopRecorder]); the other steps are written by the loop itself. */
     private val recorder = manager.recorder
     private val kernel: RingKernel = RecordingRingKernel(kernel, recorder)
+    private val clock = RingClock()
 
     private val entries = RingEntries(ring)
     private val operations = RingOperations()
@@ -74,7 +76,7 @@ internal class RingLoop(
     /** Runs the life to its end; throws nothing. */
     fun run() {
         manager.loopRunning = true
-        recorder.loopStarted()
+        recorder.loopStarted(clock.now())
         val exit =
             try {
                 turns()
@@ -91,6 +93,7 @@ internal class RingLoop(
         nativeHeap.free(waitTime)
         nativeHeap.free(wakeCount)
         nativeHeap.free(cqePtr)
+        clock.free()
         // As every loop of the library: an Error is told to the thread's handler besides its callers.
         if (exit is LoopExit.Threw && exit.thrown is Error) reportOnThisThread(exit.thrown)
     }
@@ -98,7 +101,8 @@ internal class RingLoop(
     private fun turns(): LoopExit {
         while (manager.state.value === life) {
             manager.loopTurns++
-            recorder.turnBegan(manager.loopTurns)
+            recorder.turnBegan(manager.loopTurns, clock.now())
+            manager.watch.leftIdle()
             pausedThisTurn = false
             // 0. A last-socket close may have asked for the ring.
             if (mayRelease()) return manager.handOnIdle(life, wish)
@@ -166,8 +170,8 @@ internal class RingLoop(
         waitTime.tv_sec = wait.seconds
         waitTime.tv_nsec = wait.nanosOfSecond
         val asked = wait.nanos
-        recorder.waitBegan(asked)
-        return kernel.wait(ring, cqePtr.ptr, waitTime.ptr).also { recorder.waitEnded(asked, it) }
+        recorder.ringWaitBegan(asked)
+        return kernel.wait(ring, cqePtr.ptr, waitTime.ptr).also { recorder.ringWaitEnded(it, clock.now()) }
     }
 
     /**
@@ -504,7 +508,7 @@ internal class RingLoop(
         }
         while (!operations.isEmpty()) {
             pausedThisTurn = false
-            recorder.turnBegan(manager.loopTurns)
+            recorder.turnBegan(manager.loopTurns, clock.now())
             cancels.turnBegins(quiet = lastWait == -ETIME)
             placeCancels()
             val submitted = handOver()

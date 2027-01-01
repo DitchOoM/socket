@@ -39,7 +39,7 @@ class SendOrderTests {
                     Room.Open -> BatchSent.All.also { taken.add(batch.lane) }
                 }
         }
-    private val port = loopPort(FakePoller())
+    private val port = loopPort(FakePoller(), { Nanos(0L) })
     private val lanes =
         CallerLanes.Of(
             FixedPool(2) { CallerSend(it, SendBatch(nativeBytes(Limits.maxDatagrams * Limits.maxDatagramSize), Limits, it + 1)) },

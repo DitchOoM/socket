@@ -4218,3 +4218,28 @@ process of each, base first then new, so a drifting box hits both. `RingLoopCost
 - Allocation: 0 objects a step (`RingRecorderTests.aStepAllocatesNothing`, 4 million steps, a few objects of other threads; a pointer made per step
   was one object a step and is made once now).
 - Left out: the wake-up another thread writes. Recording it would need a shared write on the submitting path; `wakeupsWritten` still counts them.
+
+## 2027-01-01 Every IO loop keeps its last 512 steps (`LoopRecorder`): +7 to +114 ns a turn, nothing measurable on an operation, no allocation
+
+What it is: io_uring's recorder (the entry above) as common code, written by every loop over `LoopPort`: turn began, work taken and ran, wait began and ended, seat
+served, handlers run. No clock is read for it. Base 915e3cddba.
+
+`loopTurns` (`:benchmark-native`): a loop's own calls for one turn with one socket ready and one item of work, without a system call, a thousand an operation. Median of 4 to 5 processes each, base and new in turn:
+
+| ns a turn | Before | After |
+|---|---|---|
+| arm64 Mac, JDK 25 | 11.6 | 64.7 |
+| arm64 Mac, Kotlin/Native | 40.2 | 154.5 |
+| x64 Linux, JDK 25 | 51.1 | 57.7 |
+| x64 Linux, Kotlin/Native | 73.7 | 167.0 |
+
+- Passes an operation, counted (`LoopPort.passesBegun`, both ends): TCP 64 B 4, UDP 6, QUIC 3.9 to 4.1. Each taken as a full turn, that is at most 0.9 %, 0.8 % and 0.4 % of the
+  operation's CPU on the Mac's JVM, and 0.4 % of a native QUIC round trip.
+- Native UDP on the Mac: its passes were not counted. With the JVM's six it is at most 1.4 %; measured +0.6 % (base again: +1.3 %).
+- End to end, `knbench` 64 B round trips, three arms in turn (base, new, the same base again), CPU an operation, in brackets base again to base: x64 Linux, 20 rounds: native TCP -1.5 % (-0.3 %), native UDP
+  +0.0 % (-0.2 %), JVM TCP +0.9 % (+2.5 %), JVM UDP +2.6 % (+2.0 %); 9 rounds: native QUIC +0.3 % (+0.1 %), JVM QUIC -2.8 % (-4.3 %). Mac native, 12 rounds: QUIC +0.2 % (+3.5 %), UDP +0.6 % (+1.3 %). JVM UDP
+  read +6.2 % (-1.4 %) in a first run of 9 rounds and was run again for that. None of these rows resolves one percent: the turn's cost above is what stands for them.
+- A first run on the Mac showed +15 to +20 % on native TCP, a path with no recorder: other work ran beside it. Without the third arm it would have been read as a result.
+- Allocation: equal in every row (objects and bytes an operation).
+- Tried: the code of a step as a constant instead of from its `LoopStepKind` object: 158 -> 154 ns on the Mac's native turn, kept. A step for each seat that a wait named: dropped from the last steps (178 -> 158 ns); a
+  whole recording for a test keeps it.

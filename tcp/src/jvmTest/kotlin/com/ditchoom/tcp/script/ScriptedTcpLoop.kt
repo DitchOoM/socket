@@ -10,6 +10,7 @@ package com.ditchoom.tcp.script
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.loop.DeadlineFired
 import com.ditchoom.io.loop.LoopStopped
@@ -26,6 +27,7 @@ import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.Tick
 import com.ditchoom.tcp.TickCodec
@@ -63,15 +65,17 @@ internal class ScriptedTcpConnection(
     }
 
     val itsSeat: TcpSeat get() = linkSeat
+    val itsReads: TcpReads get() = scopedReads as TcpReads
 }
 
 /** TCP's loop on the JVM over a script: the production loop, poller, seat and connection; the selector and the channels are the script's. */
 internal class ScriptedTcpLoop(
     private val runsOn: RunsOn,
+    looks: LookClock = LookClock.Process,
 ) : ScriptedLoop {
     /** A millisecond a call: NIO's selector waits whole ones, and with less a timer beside a flood would be late by that and not by the flood. */
     override val system = ScriptedSystem(nanosACall = 1_000_000L)
-    val on = ScriptedChannelLoop(system)
+    val on = ScriptedChannelLoop(system, looks = looks)
     private val callers = CoroutineScope(on.callers)
     private val connections = mutableListOf<ScriptedTcpConnection>()
     private val messages = TickCodec(WireSize.exact(ScriptedLoop.MESSAGE.bytes), DecodeCost.Parse)
@@ -88,7 +92,7 @@ internal class ScriptedTcpLoop(
         }
 
     /** The connections' clock stands still: how long a callback took is no part of the script. */
-    private val config = leakedConfig().withClocks(TestCoroutineScheduler().virtualClocks())
+    val config = leakedConfig().withClocks(TestCoroutineScheduler().virtualClocks())
 
     fun connect(
         config: TransportConfig = this.config,

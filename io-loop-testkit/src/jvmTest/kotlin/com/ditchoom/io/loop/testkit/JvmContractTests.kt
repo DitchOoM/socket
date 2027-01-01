@@ -21,7 +21,10 @@ import java.nio.file.Files
 /** A connected pair of loopback datagram channels: the selector watches the first, the second fills it. */
 private class DatagramSource : PollSource {
     private val watched = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).also { it.configureBlocking(false) }
-    private val sender = DatagramChannel.open().connect(watched.localAddress)
+
+    // Bound to the same address first, so that it gets a port of its own: left to connect, macOS at times gives it the number the watched one
+    // has (18 of 251400 pairs), and it then sends to itself.
+    private val sender = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0)).connect(watched.localAddress)
     private val scratch = ByteBuffer.allocate(64)
 
     override val ref: SocketRef = SocketRef(watched)

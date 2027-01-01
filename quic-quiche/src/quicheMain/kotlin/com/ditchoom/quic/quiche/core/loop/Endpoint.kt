@@ -96,6 +96,9 @@ internal class Endpoint(
         seats: Loop,
     ) = step(BesideEvent.Made, poller, seats)
 
+    /** Whether [receive] asks the carrying socket for datagrams. */
+    fun mayHold(): Boolean = sockets.mayHold()
+
     /** Receives what waits on the carrying socket and hands it to the route ([CarriageIo.receiveCarrying]). */
     fun receive(
         batch: ReceiveBatch,

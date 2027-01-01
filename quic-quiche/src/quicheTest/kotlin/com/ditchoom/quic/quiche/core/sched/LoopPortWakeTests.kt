@@ -17,7 +17,7 @@ import kotlin.test.assertSame
  */
 class LoopPortWakeTests {
     private val poller = FakePoller()
-    private val port = loopPort(poller)
+    private val port = loopPort(poller, { Nanos(0L) })
 
     @Test
     fun aPokeWhileTheLoopIsAwakeMakesItPassAgainInsteadOfSleeping() {

@@ -1,6 +1,7 @@
 package com.ditchoom.http.testkit
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldNames
@@ -114,5 +115,42 @@ class HttpFakeServerTests {
             assertIs<HttpResult.NoResponse>(http.post("$shop/gone", HttpContent.None, Bodies.Text))
             val cut = assertIs<HttpResult.Incomplete>(http.get("$shop/cut", Bodies.Text))
             assertEquals(Status.Ok, cut.status)
+        }
+
+    private val events =
+        arrayOf(
+            CannedAnswer.Piece("data: 1\n\n"),
+            CannedAnswer.Piece("data: 2\n\n", 2.seconds),
+            CannedAnswer.Piece("data: 3\n\n", 3.seconds),
+        )
+
+    /** What an app with a stream of events tests: the pieces come with their pauses, on the test's clock, and the call ends when the last one has. */
+    @Test
+    fun aStreamComesInPiecesWithItsPausesOnTheTestsClock() =
+        runTest {
+            val (http, _) = shop { CannedAnswer.of(Status.Ok).withField(FieldNames.ContentType, "text/event-stream").streamed(*events) }
+            assertEquals(
+                "data: 1\n\ndata: 2\n\ndata: 3\n\n",
+                assertIs<HttpResult.Success<String>>(http.get("$shop/events", Bodies.Text)).value,
+            )
+            assertEquals(5_000, currentTime)
+        }
+
+    /** A download that breaks in the middle: the call is `Incomplete` with the pieces that came, when the second one did. */
+    @Test
+    fun aDownloadThatBreaksInTheMiddleIsIncompleteWithWhatCame() =
+        runTest {
+            val (http, _) =
+                shop {
+                    CannedAnswer
+                        .of(Status.Ok)
+                        .after(1.seconds)
+                        .streamed(*events)
+                        .cutAfterPieces(2)
+                }
+            val cut = assertIs<HttpResult.Incomplete>(http.get("$shop/events", Bodies.Text))
+            assertEquals(Status.Ok, cut.status)
+            assertEquals(18.bytes, cut.received)
+            assertEquals(3_000, currentTime)
         }
 }

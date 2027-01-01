@@ -1080,9 +1080,6 @@ public final class com/ditchoom/transport/HostResolverKt {
 	public static final fun resolvedInOrder (Ljava/util/List;Lcom/ditchoom/address/Host$Name;)Lcom/ditchoom/transport/Resolution;
 }
 
-public abstract interface annotation class com/ditchoom/transport/InsecureTlsApi : java/lang/annotation/Annotation {
-}
-
 public final class com/ditchoom/transport/Intercepted : com/ditchoom/transport/NotBound$NotAllowed, com/ditchoom/transport/NotOpened$NotAllowed {
 	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -3123,6 +3120,8 @@ public class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads, 
 	public final fun putOn (Lcom/ditchoom/transport/OnNetwork;)V
 	public final fun repliesSent (J)V
 	protected fun sendsFoundTheEnd (Lcom/ditchoom/outcome/End;)V
+	public final fun servedBy (Lcom/ditchoom/io/LoopTells;)V
+	public fun stuck (Lcom/ditchoom/io/StuckLoop;)V
 	public final fun threw (Ljava/lang/Throwable;)V
 	public final fun unsentSeen (J)V
 	public final fun whenBesideVpn (Lkotlin/jvm/functions/Function2;)V
@@ -4513,6 +4512,9 @@ public final class com/ditchoom/transport/tls/HostnameCheck : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/transport/tls/HostnameCheck;
 }
 
+public abstract interface annotation class com/ditchoom/transport/tls/InsecureTlsApi : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/transport/tls/InvalidApplicationProtocol {
 }
 
@@ -4561,8 +4563,10 @@ public final class com/ditchoom/transport/tls/KeyPin {
 }
 
 public final class com/ditchoom/transport/tls/KeyPin$Companion {
+	public final fun ofCertificate-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public final fun ofDigest (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/transport/tls/KeyPin;
 	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun sha256-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/transport/tls/KeyPins {
@@ -4604,11 +4608,43 @@ public final class com/ditchoom/transport/tls/NotACertificateHash : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/tls/NotAKeyPin : com/ditchoom/outcome/Failure {
-	public fun <init> (I)V
+public abstract interface class com/ditchoom/transport/tls/NotAKeyPin : com/ditchoom/outcome/Failure {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun getWants ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotAKeyPin$Certificate : com/ditchoom/transport/tls/NotAKeyPin {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getSize-6dmygjs ()J
+	public fun getWants ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotAKeyPin$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/transport/tls/NotAKeyPin;)Lcom/ditchoom/outcome/FailureKind;
+	public static fun getWants (Lcom/ditchoom/transport/tls/NotAKeyPin;)Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotAKeyPin$Digest : com/ditchoom/transport/tls/NotAKeyPin {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getSize-6dmygjs ()J
+	public fun getWants ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/tls/NotAKeyPin$Text : com/ditchoom/transport/tls/NotAKeyPin {
+	public fun <init> (ILcom/ditchoom/transport/tls/PinTextShape;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getLength ()I
+	public final fun getLooksLike ()Lcom/ditchoom/transport/tls/PinTextShape;
+	public fun getWants ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -4696,6 +4732,19 @@ public final class com/ditchoom/transport/tls/PeerCertificatesHeld {
 public final class com/ditchoom/transport/tls/PeerCertificatesHeld$Companion {
 	public final fun getNotReported ()Lcom/ditchoom/transport/tls/PeerCertificatesHeld;
 	public final fun of (Lcom/ditchoom/transport/tls/PeerCertificates;)Lcom/ditchoom/transport/tls/PeerCertificatesHeld;
+}
+
+public final class com/ditchoom/transport/tls/PinTextShape : java/lang/Enum {
+	public static final field BareBase64 Lcom/ditchoom/transport/tls/PinTextShape;
+	public static final field Hex Lcom/ditchoom/transport/tls/PinTextShape;
+	public static final field OtherAlgorithm Lcom/ditchoom/transport/tls/PinTextShape;
+	public static final field OtherSpelling Lcom/ditchoom/transport/tls/PinTextShape;
+	public static final field Pem Lcom/ditchoom/transport/tls/PinTextShape;
+	public static final field Unknown Lcom/ditchoom/transport/tls/PinTextShape;
+	public static final field WrongLength Lcom/ditchoom/transport/tls/PinTextShape;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/tls/PinTextShape;
+	public static fun values ()[Lcom/ditchoom/transport/tls/PinTextShape;
 }
 
 public final class com/ditchoom/transport/tls/PinnedLeafFields_jvmKt {

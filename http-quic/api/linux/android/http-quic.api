@@ -1,7 +1,61 @@
+public final class com/ditchoom/http/quic/Http3QuicOptions {
+	public static final field Companion Lcom/ditchoom/http/quic/Http3QuicOptions$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbortCodes ()Lcom/ditchoom/quic/QuicAbortCodes;
+	public final fun getActiveConnectionIdLimit ()J
+	public final fun getCloseLinger ()Lcom/ditchoom/quic/QuicCloseLinger;
+	public final fun getCongestionControl ()Lcom/ditchoom/quic/tuning/CongestionControl;
+	public final fun getDatagrams ()Lcom/ditchoom/quic/DatagramSupport;
+	public final fun getFlowControl ()Lcom/ditchoom/quic/tuning/FlowControl;
+	public final fun getGrease ()Lcom/ditchoom/quic/Grease;
+	public final fun getHandshakePacing ()Lcom/ditchoom/quic/tuning/HandshakePacing;
+	public final fun getHandshakePolicy ()Lcom/ditchoom/quic/HandshakePolicy;
+	public final fun getIdleTimeout ()Lcom/ditchoom/quic/IdleTimeout;
+	public final fun getIncomingStreams ()Lcom/ditchoom/quic/IncomingStreams;
+	public final fun getInitialCongestionWindow ()Lcom/ditchoom/quic/tuning/InitialCongestionWindow;
+	public final fun getKeepAlive ()Lcom/ditchoom/quic/KeepAlivePolicy;
+	public final fun getMaxUdpPayloadSize-6dmygjs ()J
+	public final fun getMigration ()Lcom/ditchoom/quic/ClientMigration;
+	public final fun getPacing ()Lcom/ditchoom/quic/tuning/Pacing;
+	public final fun getPmtuDiscovery ()Lcom/ditchoom/quic/PmtuDiscovery;
+	public final fun getResumption ()Lcom/ditchoom/quic/session/QuicResumption;
+	public final fun getSessionStore ()Lcom/ditchoom/quic/session/QuicSessionStore;
+	public final fun getStandbyLink ()Lcom/ditchoom/network/StandbyLink;
+	public final fun getUdpBatching ()Lcom/ditchoom/quic/tuning/UdpBatching;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withAbortCodes (Lcom/ditchoom/quic/QuicAbortCodes;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withActiveConnectionIdLimit (J)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withCloseLinger (Lcom/ditchoom/quic/QuicCloseLinger;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withCongestionControl (Lcom/ditchoom/quic/tuning/CongestionControl;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withDatagrams (Lcom/ditchoom/quic/DatagramSupport;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withFlowControl (Lcom/ditchoom/quic/tuning/FlowControl;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withGrease (Lcom/ditchoom/quic/Grease;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withHandshakePacing (Lcom/ditchoom/quic/tuning/HandshakePacing;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withHandshakePolicy (Lcom/ditchoom/quic/HandshakePolicy;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withIdleTimeout (Lcom/ditchoom/quic/IdleTimeout;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withIncomingStreams (Lcom/ditchoom/quic/IncomingStreams;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withInitialCongestionWindow (Lcom/ditchoom/quic/tuning/InitialCongestionWindow;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withKeepAlive (Lcom/ditchoom/quic/KeepAlivePolicy;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withMaxUdpPayloadSize-LRkh7Os (J)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withMigration (Lcom/ditchoom/quic/ClientMigration;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withPacing (Lcom/ditchoom/quic/tuning/Pacing;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withPmtuDiscovery (Lcom/ditchoom/quic/PmtuDiscovery;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withReplay (Lcom/ditchoom/quic/trace/QuicTraceCapture;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withResumption (Lcom/ditchoom/quic/session/QuicResumption;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withSessionStore (Lcom/ditchoom/quic/session/QuicSessionStore;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withStandbyLink (Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+	public final fun withUdpBatching (Lcom/ditchoom/quic/tuning/UdpBatching;)Lcom/ditchoom/http/quic/Http3QuicOptions;
+}
+
+public final class com/ditchoom/http/quic/Http3QuicOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/quic/Http3QuicOptions;
+}
+
 public final class com/ditchoom/http/quic/Http3SettingsKt {
-	public static final fun withHttp3 (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicClientOptions;)Lcom/ditchoom/http/client/HttpSettings;
-	public static synthetic fun withHttp3$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicClientOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
-	public static final fun withHttp3Only (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicClientOptions;)Lcom/ditchoom/http/client/HttpSettings;
-	public static synthetic fun withHttp3Only$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/quic/QuicClientOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
+	public static final fun withHttp3 (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/http/quic/Http3QuicOptions;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withHttp3$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/http/quic/Http3QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
+	public static final fun withHttp3Only (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/http/quic/Http3QuicOptions;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withHttp3Only$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/quic/QuicEngine;Lcom/ditchoom/http/quic/Http3QuicOptions;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
 }
 

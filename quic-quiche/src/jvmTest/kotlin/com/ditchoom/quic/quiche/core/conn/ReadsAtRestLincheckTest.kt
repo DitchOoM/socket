@@ -19,7 +19,7 @@ import kotlin.test.Test
  */
 class ReadsAtRestLincheckTest {
     private val now = AtomicLong()
-    private val port = loopPort(FakePoller())
+    private val port = loopPort(FakePoller(), { Nanos(0L) })
     private val rests = ReadsAtRest()
     private val list = RestList.OfLoop(rests, port) { Nanos(now.get()) }
     private val first = Reads(list)

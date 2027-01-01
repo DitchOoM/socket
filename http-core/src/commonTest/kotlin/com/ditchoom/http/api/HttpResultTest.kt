@@ -210,6 +210,7 @@ class HttpResultTest {
                 Triple("ServiceUnavailable", ServiceUnavailable, Status.ServiceUnavailable.code),
                 Triple("GatewayTimeout", GatewayTimeout, Status.GatewayTimeout.code),
                 Triple("HttpVersionNotSupported", HttpVersionNotSupported, Status.HttpVersionNotSupported.code),
+                Triple("InsufficientStorage", InsufficientStorage, Status.InsufficientStorage.code),
                 Triple("NetworkAuthenticationRequired", NetworkAuthenticationRequired, Status.NetworkAuthenticationRequired.code),
             )
         for ((name, constant, status) in named) assertEquals(status, constant, name)
@@ -246,6 +247,7 @@ class HttpResultTest {
             StatusCodes.ServiceUnavailable to ServiceUnavailable,
             StatusCodes.GatewayTimeout to GatewayTimeout,
             StatusCodes.HttpVersionNotSupported to HttpVersionNotSupported,
+            StatusCodes.InsufficientStorage to InsufficientStorage,
             StatusCodes.NetworkAuthenticationRequired to NetworkAuthenticationRequired,
         )) {
             assertEquals(inObject, bare)
@@ -360,6 +362,7 @@ class HttpResultTest {
                 HttpResult.ServerError.ServiceUnavailable(),
                 HttpResult.ServerError.GatewayTimeout(),
                 HttpResult.ServerError.HttpVersionNotSupported(),
+                HttpResult.ServerError.InsufficientStorage(),
                 HttpResult.ServerError.NetworkAuthenticationRequired(),
             )
         for (answer in made) assertEquals<Any>(of(answer.status.code)::class, answer::class, "$answer")

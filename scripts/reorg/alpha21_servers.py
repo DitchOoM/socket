@@ -110,3 +110,102 @@ MOVED = {
 k.register("A14", a14_one_options_type, False, "Http2ServerOptions.Default and Http3ServerOptions.Default are HttpServerOptions.Default, with withWaits, withHttp2, withHttp3")
 k.REPORTS["B13"] = b13_what_is_left
 k.REPORT_ROWS["B13"] = "options of an HTTP server that are not one chain, and the waits and limits that the settings of a version had"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# A15: the bind of a server with a handler is the bind of alpha21 with `serve { handler }`, whole or not at all.
+
+from alpha21_names import drop_unused_import  # noqa: E402
+
+BINDS = re.compile(r"(?<![\w$])(bindHttp2|bindHttp3)\s*\(")
+TLS_LIKE = re.compile(r"QuicTlsConfig|TlsServerConfig|ServerTls|Http2Security|(?<![\w$])[\w.]*[tT]ls\w*(?![\w$])")
+
+
+def _tls_like(value):
+    return TLS_LIKE.search(value) is not None
+
+
+def a15_bind_with_serve(text, path, say):
+    """`bindHttp2(Http2Security.Tls(x), at) { h }` is `bindHttp2(at, x) { serve { h } }`; `bindHttp3(engine, tls, at) { h }` is `bindHttp3(engine, at, tls) { serve { h } }`.
+
+    Done only when the call is in exactly that shape (positional arguments, the handler as the trailing lambda without a parameter of its own,
+    none of it in the new shape already). Any other old-looking call is left as it is and named: a half rewrite is worse than none."""
+    if "bindHttp2" not in text and "bindHttp3" not in text:
+        return text
+    s = k.view(text, path)
+    edits, used_plaintext = [], False
+    for m in BINDS.finditer(s):
+        if c.is_declaration(s, m.start()):
+            continue
+        open_ = m.end() - 1
+        close = c.matching(s, open_)
+        if close < 0:
+            continue
+        parts = c.split_top(s, open_ + 1, close)
+        args = [c.argument(text, a, b) for a, b in parts]
+        lam = re.match(r"\s*\{", s[close + 1 :])
+        name = m.group(1)
+        first = args[0][1] if args else ""
+        if name == "bindHttp2":
+            old = bool(args) and first.lstrip().startswith(("Http2Security.", "com.ditchoom.http.h2.server.Http2Security."))
+        else:
+            old = len(args) >= 3 and _tls_like(args[1][1]) and not _tls_like(args[2][1]) and not _tls_like(first)
+        if not old:
+            continue
+        where = m.start()
+        if len(args) != (2 if name == "bindHttp2" else 3) or any(n for n, _ in args) or lam is None:
+            say(where, f"{name}: the old shape, but not one that is rewritten whole (positional arguments, a trailing handler lambda): move the arguments to (at, tls, ...) and put the handler in serve {{ }} by hand")
+            continue
+        lb = close + 1 + lam.end() - 1
+        rb = c.matching(s, lb)
+        body = s[lb + 1 : rb]
+        if rb < 0 or re.match(r"\s*[\w, ]+->", body):
+            say(where, f"{name}: the handler lambda has a parameter of its own: move the arguments to (at, tls, ...) and put the handler in serve {{ }} by hand")
+            continue
+        if re.search(r"(?<![\w$.])serve\s*[({]", body):
+            continue
+        real = text[lb + 1 : rb]
+        if name == "bindHttp2":
+            sec = first.strip()
+            tls = re.sub(r"^(?:com\.ditchoom\.http\.h2\.server\.)?Http2Security\.Tls\s*\((.*)\)$", r"\1", sec, flags=re.S)
+            if sec.endswith("Cleartext"):
+                tls, used_plaintext = "ServerTls.Plaintext", True
+            elif tls == sec:
+                say(where, "bindHttp2: the security is not Http2Security.Tls(x) or Http2Security.Cleartext: rewrite the call by hand")
+                continue
+            at = args[1][1]
+            new = f"{at.strip()}, {tls.strip()}) {{ serve {{{real}}} }}"
+            edits.append((open_ + 1, rb + 1, new))
+        else:
+            engine, tls, at = (a[1].strip() for a in args)
+            edits.append((open_ + 1, rb + 1, f"{engine}, {at}, {tls}) {{ serve {{{real}}} }}"))
+    if not edits:
+        return text
+    text = k.apply(text, edits)
+    if used_plaintext and path.endswith(".kt"):
+        text = k.with_import(text, "com.ditchoom.tcp.ServerTls")
+    if path.endswith(".kt"):
+        text = drop_unused_import(text, "com.ditchoom.http.h2.server.Http2Security")
+    return text
+
+
+def c1_bind_still_old(text, path, say):
+    """C1: a bindHttp2 or bindHttp3 with a handler that is not `serve { }` yet."""
+    if "bindHttp2" not in text and "bindHttp3" not in text:
+        return
+    s = k.view(text, path)
+    for m in BINDS.finditer(s):
+        if c.is_declaration(s, m.start()) or re.match(r"\s*import\b", s[s.rfind("\n", 0, m.start()) + 1 : m.start()]):
+            continue
+        close = c.matching(s, m.end() - 1)
+        lam = re.match(r"\s*\{", s[close + 1 :]) if close > 0 else None
+        if lam is not None:
+            lb = close + 1 + lam.end() - 1
+            rb = c.matching(s, lb)
+            if rb > 0 and re.search(r"(?<![\w$.])serve\s*[({]", s[lb + 1 : rb]):
+                continue
+        say(m.start(), "bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it")
+
+
+k.register("A15", a15_bind_with_serve, False, "bindHttp2(Http2Security.Tls(x), at) { h } and bindHttp3(engine, tls, at) { h } are (at, tls) { serve { h } }, whole or not at all")
+k.REPORTS["C1"] = c1_bind_still_old

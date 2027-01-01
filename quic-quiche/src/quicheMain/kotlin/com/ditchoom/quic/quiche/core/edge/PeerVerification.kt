@@ -11,8 +11,8 @@ import com.ditchoom.quic.quiche.core.conn.ChainSource
 import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.platformChainTrust
 import com.ditchoom.quic.quiche.verifiersOf
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.tls.CertificateCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 
 /**
  * The calls a client config is built with from [options]: the shared option calls, with quiche's own chain check

@@ -26,7 +26,7 @@ class EarlyWakeTests {
     private var clock = 0L
     private val time = LoopTime { Nanos(clock) }
     private val poller = EarlyWakePoller({ clock }, { clock = it }, SHORT)
-    private val port = LoopPort(poller, {}, Kind)
+    private val port = LoopPort(poller, {}, Kind, time = time)
     private val ready = ReadyTokens(4)
 
     private class Task : InboxItem<Task>() {

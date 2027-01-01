@@ -1,4 +1,4 @@
-package com.ditchoom.transport
+package com.ditchoom.transport.tls
 
 /**
  * Marks what switches the check of a server's certificate off, wholly or for its name, or leaves it to the app's own code alone: anybody on the way can answer for the server then.
@@ -7,7 +7,7 @@ package com.ditchoom.transport
  *
  * ```kts
  * kotlin.sourceSets.matching { it.name.endsWith("Test") }.configureEach {
- *     languageSettings.optIn("com.ditchoom.transport.InsecureTlsApi")
+ *     languageSettings.optIn("com.ditchoom.transport.tls.InsecureTlsApi")
  * }
  * ```
  *

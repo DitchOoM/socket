@@ -84,6 +84,7 @@ abstract class PollingDriverSleepModel {
                     end: Unit,
                 ) = Unit
             },
+            time = { Nanos(NOW) },
         )
 
     protected val time = LoopTime { Nanos(NOW) }

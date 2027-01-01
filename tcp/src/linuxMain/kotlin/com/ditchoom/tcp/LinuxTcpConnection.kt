@@ -22,6 +22,7 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.Expiry
+import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.RingCompletion
 import com.ditchoom.io.loop.uring.endedByACancel
 import com.ditchoom.io.loop.uring.expiryAfter
@@ -448,7 +449,9 @@ internal class LinuxTcpConnection(
     }
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
-    private val linkReads = TcpReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads =
+        TcpReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+            .also { it.servedBy(IoUringManager.tells) }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

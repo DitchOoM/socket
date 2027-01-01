@@ -39,7 +39,6 @@ import com.ditchoom.http.api.HttpResult
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpClient
 import com.ditchoom.http.client.HttpContent
-import com.ditchoom.http.client.HttpSettingOutOfRange
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Silence
 import com.ditchoom.http.client.get
@@ -47,6 +46,7 @@ import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.client.post
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connector
+import com.ditchoom.http.quic.Http3QuicOptions
 import com.ditchoom.http.quic.withHttp3
 import com.ditchoom.http.quic.withHttp3Only
 import com.ditchoom.io.Deadline
@@ -54,15 +54,17 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
-import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialCheck
 import com.ditchoom.transport.TrustFailure
@@ -82,11 +84,11 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The HTTP/3 connector and the pool's connection over real QUIC on loopback: [Http3Connector] dials a server, a call is begun through
@@ -97,8 +99,11 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
     /** The settings of a client that takes the loopback server's certificate, over every version. */
     private val trusting = HttpSettings.Default.withTls(TlsConfig.Insecure)
 
-    /** [clientQuicOptions] for such a client, whose settings say how the server is checked. */
-    private val tunedOptions = clientQuicOptions.withCertificateCheck(CertificateCheck.Required.Default)
+    /** What [clientQuicOptions] tunes, for such a client, whose settings say how the server is checked. */
+    private val tunedOptions =
+        Http3QuicOptions.Default
+            .withIdleTimeout((IdleTimeout.After.of(10.seconds.scaled) as IdleTimeout.After.Made.Ok).timeout)
+            .withReplay(QuicTraceCapture.sharing(diagnostics.clientSink))
 
     /** What one call heard, whole: its status, its body text, and how it ended. */
     private class Heard : CallEvents {
@@ -476,21 +481,6 @@ abstract class Http3LaneLoopbackTestSuite : Http3LoopbackHarness() {
             // The session the first client won under its own check, in the process's store, is not the second one's: it was refused above.
             assertEquals(200, statusOf(http(limitedTo(TestAuthorities.other)).get(Url.Https(origin), Bodies.Discard)))
         }
-
-    /** Two words on how a server is checked cannot be said: the options that would be the second are refused where the settings are built. */
-    @Test
-    fun optionsWithACheckOfTheirOwnAreRefusedWhereTheSettingsAreBuilt() {
-        val checking = QuicClientOptions.Default.withCertificateCheck(CertificateCheck.Skipped)
-        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3(Quiche, checking) }
-        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3Only(Quiche, checking) }
-    }
-
-    @Test
-    fun optionsWithAClientIdentityAreRefusedWhereTheSettingsAreBuilt() {
-        val presenting = QuicClientOptions.Default.withClientIdentity(TestAuthorities.named.identity())
-        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3(Quiche, presenting) }
-        assertFailsWith<HttpSettingOutOfRange> { HttpSettings.Default.withHttp3Only(Quiche, presenting) }
-    }
 
     /** Runs [ask] against a server of [tls] that answers 200 to everything: it makes clients of an owner that ends with it, and has the server's origin. */
     private fun answersOf(

@@ -22,9 +22,10 @@ class PollingDriver(
     override fun drive(loop: LoopPass) {
         try {
             // A reading after the pass times the wait; one after the wait is the next pass's time.
-            var after = turn(loop) { time.now().also(loop::started) }
+            var after = turn(loop) { time.now().also(port::started).also(loop::started) }
             while (after == AfterPass.Wait) after = turn(loop) { sleep(loop, next, ended) }
         } catch (failure: Throwable) {
+            port.threw()
             loop.failed(failure)
         }
     }
@@ -52,22 +53,25 @@ class PollingDriver(
                 loop.sleeping()
                 val cause = poller.await(next, ready, now)
                 port.endSleep()
-                woke(loop, Slept.Waited.of(cause), now)
+                woke(loop, Slept.Waited.of(cause), cause, now)
             }
             SleepPlan.Skip -> {
                 // Awake again before the look: news handed over during it wakes nothing, since the next pass runs anyway.
                 port.endSleep()
                 // Never straight to the next pass: a loop that always has work would not read its sockets.
-                woke(loop, Slept.Looked.of(poller.await(NextDue.at(now.value), ready, now)), now)
+                val cause = poller.await(NextDue.at(now.value), ready, now)
+                woke(loop, Slept.Looked.of(cause), cause, now)
             }
         }
 
     private fun woke(
         loop: LoopPass,
         sleep: Slept,
+        cause: WakeCause,
         from: Nanos,
     ): Nanos {
         val woke = time.now()
+        port.waited(ready, cause, woke)
         loop.slept(sleep, from, woke)
         return woke
     }

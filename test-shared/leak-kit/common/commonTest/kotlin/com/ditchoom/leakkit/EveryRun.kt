@@ -1,4 +1,4 @@
-@file:OptIn(InternalBufferApi::class, ExperimentalIoApi::class)
+@file:OptIn(InternalBufferApi::class, ExperimentalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.leakkit
 
@@ -11,12 +11,14 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readAll
 import com.ditchoom.io.retainAll
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -25,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Thrown by [Reader.Throws] out of the block that reads. */
 class ReaderThrew : Exception("a reader that throws")
@@ -75,8 +78,38 @@ suspend fun everyRunComesBack(
         }
         // A loop gives its runs back in a turn of its own after the end was answered: a bound no machine's speed comes near.
         withTimeoutOrNull(10.seconds) { while (moreThan(before).isNotEmpty()) delay(5.milliseconds) }
-        assertEquals(emptyMap(), moreThan(before), "$name, ${end::class.simpleName}: runs out by size")
+        val left = moreThan(before)
+        if (left.isNotEmpty()) {
+            fail(
+                "$name, ${end::class.simpleName}: runs out by size expected:<{}> but was:<$left>; ${whyStillOut(owner, before)}",
+            )
+        }
     }
+}
+
+/**
+ * What tells a run that is late from one that is lost, when a row found runs out ten seconds after its owner's end: what the owner still
+ * held at that moment (sockets not closed, connections not released), and whether the runs came back in the next fifty seconds, and when.
+ * A run that comes back was late (and the owner's counts name who it waited for); one that does not was lost.
+ */
+private suspend fun whyStillOut(
+    owner: ConnectionScope,
+    before: Map<Int, Int>,
+): String {
+    val sockets = owner.facts.openLinks.first()
+    val connections = owner.facts.liveConns.first()
+    val held = "the owner held $sockets socket(s) not closed and $connections connection(s) not released"
+    val mark = TimeSource.Monotonic.markNow()
+    val back = withTimeoutOrNull(50.seconds) { while (moreThan(before).isNotEmpty()) delay(50.milliseconds) }
+    val after =
+        if (back ==
+            null
+        ) {
+            "still out after 60 s: ${moreThan(before)}"
+        } else {
+            "all back ${10 + mark.elapsedNow().inWholeMilliseconds / 1000.0} s after the end"
+        }
+    return "$held; $after"
 }
 
 /**

@@ -32,7 +32,8 @@ internal val RetryHint.wait: Wait
  * | 413 with `Retry-After` | Busy | section 15.5.14: the condition is temporary |
  * | 423, 425, 429, 503 | Busy | a lock, a replay risk, a rate limit, a load: each passes |
  * | 502 | NoConnection | the way behind the gateway is broken |
- * | 501, 505, 507, 510 | Declined | it cannot, or will not, do this |
+ * | 507 | NeedsUser(FreeSpace) | the server has no room: make room there, then try again |
+ * | 501, 505, 510 | Declined | it cannot, or will not, do this |
  * | any other 4xx, 404 among them | Declined | it was asked and said no |
  * | 500 and any other 5xx | PeerBroken | the server failed on its own |
  * | 3xx | Declined | the answer is somewhere else, and the client did not go there |
@@ -51,7 +52,8 @@ public fun Status.failureKind(retryAfter: RetryHint): FailureKind =
             }
         423, 425, 429, 503 -> FailureKind.busy(retryAfter.wait)
         502 -> FailureKind.noConnection
-        501, 505, 507, 510 -> FailureKind.declined
+        507 -> FailureKind.needsUser(UserAction.FreeSpace)
+        501, 505, 510 -> FailureKind.declined
         in 300..499 -> FailureKind.declined
         else -> FailureKind.peerBroken
     }

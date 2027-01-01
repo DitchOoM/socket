@@ -41,6 +41,7 @@ internal val ALL: List<() -> Bench> =
         { TcpUdpMixed(64) },
         { UdpEcho(64, "::1") },
         { TcpUdpMixed(64, "::1") },
+        { LoopTurns() },
     )
 
 internal fun names(): List<String> = ALL.map { it().name }

@@ -310,6 +310,55 @@ sealed interface com.ditchoom.io.loop/HostSetting { // com.ditchoom.io.loop/Host
     }
 }
 
+sealed interface com.ditchoom.io.loop/LastStep { // com.ditchoom.io.loop/LastStep|null[0]
+    final class At : com.ditchoom.io.loop/LastStep { // com.ditchoom.io.loop/LastStep.At|null[0]
+        constructor <init>(com.ditchoom.io.loop/LoopStep) // com.ditchoom.io.loop/LastStep.At.<init>|<init>(com.ditchoom.io.loop.LoopStep){}[0]
+
+        final val step // com.ditchoom.io.loop/LastStep.At.step|{}step[0]
+            final fun <get-step>(): com.ditchoom.io.loop/LoopStep // com.ditchoom.io.loop/LastStep.At.step.<get-step>|<get-step>(){}[0]
+    }
+
+    final object Moving : com.ditchoom.io.loop/LastStep { // com.ditchoom.io.loop/LastStep.Moving|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LastStep.Moving.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LastStep.Moving.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LastStep.Moving.toString|toString(){}[0]
+    }
+
+    final object NoneYet : com.ditchoom.io.loop/LastStep { // com.ditchoom.io.loop/LastStep.NoneYet|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LastStep.NoneYet.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LastStep.NoneYet.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LastStep.NoneYet.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.loop/LoopStanding { // com.ditchoom.io.loop/LoopStanding|null[0]
+    final class Idle : com.ditchoom.io.loop/LoopStanding { // com.ditchoom.io.loop/LoopStanding.Idle|null[0]
+        constructor <init>(com.ditchoom.io.loop/NextDue, kotlin/Long) // com.ditchoom.io.loop/LoopStanding.Idle.<init>|<init>(com.ditchoom.io.loop.NextDue;kotlin.Long){}[0]
+
+        final val due // com.ditchoom.io.loop/LoopStanding.Idle.due|{}due[0]
+            final fun <get-due>(): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/LoopStanding.Idle.due.<get-due>|<get-due>(){}[0]
+        final val sleepsFor // com.ditchoom.io.loop/LoopStanding.Idle.sleepsFor|{}sleepsFor[0]
+            final fun <get-sleepsFor>(): kotlin/Long // com.ditchoom.io.loop/LoopStanding.Idle.sleepsFor.<get-sleepsFor>|<get-sleepsFor>(){}[0]
+    }
+
+    final class Owes : com.ditchoom.io.loop/LoopStanding { // com.ditchoom.io.loop/LoopStanding.Owes|null[0]
+        constructor <init>(com.ditchoom.io/LoopStands, com.ditchoom.io/LoopDebts, kotlin/Long) // com.ditchoom.io.loop/LoopStanding.Owes.<init>|<init>(com.ditchoom.io.LoopStands;com.ditchoom.io.LoopDebts;kotlin.Long){}[0]
+
+        final val owes // com.ditchoom.io.loop/LoopStanding.Owes.owes|{}owes[0]
+            final fun <get-owes>(): com.ditchoom.io/LoopDebts // com.ditchoom.io.loop/LoopStanding.Owes.owes.<get-owes>|<get-owes>(){}[0]
+        final val stands // com.ditchoom.io.loop/LoopStanding.Owes.stands|{}stands[0]
+            final fun <get-stands>(): com.ditchoom.io/LoopStands // com.ditchoom.io.loop/LoopStanding.Owes.stands.<get-stands>|<get-stands>(){}[0]
+        final val step // com.ditchoom.io.loop/LoopStanding.Owes.step|{}step[0]
+            final fun <get-step>(): kotlin/Long // com.ditchoom.io.loop/LoopStanding.Owes.step.<get-step>|<get-step>(){}[0]
+    }
+
+    final object Moving : com.ditchoom.io.loop/LoopStanding { // com.ditchoom.io.loop/LoopStanding.Moving|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStanding.Moving.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStanding.Moving.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStanding.Moving.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.io.loop/NodeState { // com.ditchoom.io.loop/NodeState|null[0]
     final object Disarmed : com.ditchoom.io.loop/NodeState // com.ditchoom.io.loop/NodeState.Disarmed|null[0]
 
@@ -452,16 +501,23 @@ final class <#A: com.ditchoom.io.loop.pool/Pooled> com.ditchoom.io.loop.pool/Fix
 }
 
 final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/LoopPort { // com.ditchoom.io.loop/LoopPort|null[0]
-    constructor <init>(com.ditchoom.io.loop/Poller, com.ditchoom.io.loop/WakeCounter, com.ditchoom.io.loop/PortWork<#A, #B>, kotlin/String = ..., com.ditchoom.io/LateLoopSink = ..., kotlin/Long = ...) // com.ditchoom.io.loop/LoopPort.<init>|<init>(com.ditchoom.io.loop.Poller;com.ditchoom.io.loop.WakeCounter;com.ditchoom.io.loop.PortWork<1:0,1:1>;kotlin.String;com.ditchoom.io.LateLoopSink;kotlin.Long){}[0]
+    constructor <init>(com.ditchoom.io.loop/Poller, com.ditchoom.io.loop/WakeCounter, com.ditchoom.io.loop/PortWork<#A, #B>, kotlin/String = ..., com.ditchoom.io/LateLoopSink = ..., kotlin/Long = ..., com.ditchoom.io.loop/LoopTime, com.ditchoom.io.loop/LoopRecorder = ..., com.ditchoom.io/LookClock = ...) // com.ditchoom.io.loop/LoopPort.<init>|<init>(com.ditchoom.io.loop.Poller;com.ditchoom.io.loop.WakeCounter;com.ditchoom.io.loop.PortWork<1:0,1:1>;kotlin.String;com.ditchoom.io.LateLoopSink;kotlin.Long;com.ditchoom.io.loop.LoopTime;com.ditchoom.io.loop.LoopRecorder;com.ditchoom.io.LookClock){}[0]
+
+    final val recorder // com.ditchoom.io.loop/LoopPort.recorder|{}recorder[0]
+        final fun <get-recorder>(): com.ditchoom.io.loop/LoopRecorder // com.ditchoom.io.loop/LoopPort.recorder.<get-recorder>|<get-recorder>(){}[0]
+    final val watch // com.ditchoom.io.loop/LoopPort.watch|{}watch[0]
+        final fun <get-watch>(): com.ditchoom.io.loop/StuckWatch // com.ditchoom.io.loop/LoopPort.watch.<get-watch>|<get-watch>(){}[0]
 
     final fun arm(com.ditchoom.io.loop/DeadlineNode) // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.DeadlineNode){}[0]
     final fun arm(com.ditchoom.io.loop/Nanos, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.Nanos;kotlinx.coroutines.Runnable){}[0]
     final fun arm(com.ditchoom.io.loop/Rearmable, com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.Rearmable;com.ditchoom.io.loop.Nanos){}[0]
     final fun beginSleep(com.ditchoom.io.loop/NextDue): com.ditchoom.io.loop/SleepPlan // com.ditchoom.io.loop/LoopPort.beginSleep|beginSleep(com.ditchoom.io.loop.NextDue){}[0]
+    final fun calledBack(kotlin/Int) // com.ditchoom.io.loop/LoopPort.calledBack|calledBack(kotlin.Int){}[0]
     final fun deadlinesMade(): kotlin/Long // com.ditchoom.io.loop/LoopPort.deadlinesMade|deadlinesMade(){}[0]
     final fun endPass() // com.ditchoom.io.loop/LoopPort.endPass|endPass(){}[0]
     final fun endSleep() // com.ditchoom.io.loop/LoopPort.endSleep|endSleep(){}[0]
     final fun fireDue(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.fireDue|fireDue(com.ditchoom.io.loop.Nanos){}[0]
+    final fun lastSteps(): kotlin/String // com.ditchoom.io.loop/LoopPort.lastSteps|lastSteps(){}[0]
     final fun lateness(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/LoopLateness // com.ditchoom.io.loop/LoopPort.lateness|lateness(com.ditchoom.io.loop.Nanos){}[0]
     final fun nextDue(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/LoopPort.nextDue|nextDue(com.ditchoom.io.loop.Nanos){}[0]
     final fun node(com.ditchoom.io.loop/Nanos, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/LoopPort.node|node(com.ditchoom.io.loop.Nanos;kotlinx.coroutines.Runnable){}[0]
@@ -471,8 +527,14 @@ final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditcho
     final fun rearmable(com.ditchoom.io.loop/DeadlineFired): com.ditchoom.io.loop/Rearmable // com.ditchoom.io.loop/LoopPort.rearmable|rearmable(com.ditchoom.io.loop.DeadlineFired){}[0]
     final fun rearmsTaken(): kotlin/Long // com.ditchoom.io.loop/LoopPort.rearmsTaken|rearmsTaken(){}[0]
     final fun runWork(): kotlin/Int // com.ditchoom.io.loop/LoopPort.runWork|runWork(){}[0]
+    final fun runsHandlers() // com.ditchoom.io.loop/LoopPort.runsHandlers|runsHandlers(){}[0]
+    final fun serves(com.ditchoom.io.loop/SeatNumber, kotlin/Int, kotlin/Int) // com.ditchoom.io.loop/LoopPort.serves|serves(com.ditchoom.io.loop.SeatNumber;kotlin.Int;kotlin.Int){}[0]
+    final fun standing(): com.ditchoom.io.loop/LoopStanding // com.ditchoom.io.loop/LoopPort.standing|standing(){}[0]
+    final fun started(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.started|started(com.ditchoom.io.loop.Nanos){}[0]
     final fun stop(#B): kotlin/Int // com.ditchoom.io.loop/LoopPort.stop|stop(1:1){}[0]
     final fun submit(#A) // com.ditchoom.io.loop/LoopPort.submit|submit(1:0){}[0]
+    final fun threw() // com.ditchoom.io.loop/LoopPort.threw|threw(){}[0]
+    final fun waited(com.ditchoom.io.loop/ReadyTokens, com.ditchoom.io.loop/WakeCause, com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.waited|waited(com.ditchoom.io.loop.ReadyTokens;com.ditchoom.io.loop.WakeCause;com.ditchoom.io.loop.Nanos){}[0]
 }
 
 final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/WorkInbox { // com.ditchoom.io.loop/WorkInbox|null[0]
@@ -699,6 +761,9 @@ final class com.ditchoom.io.loop/EpollFailure : kotlin/RuntimeException { // com
 final class com.ditchoom.io.loop/LatenessCell { // com.ditchoom.io.loop/LatenessCell|null[0]
     constructor <init>(kotlin/String = ..., com.ditchoom.io/LateLoopSink = ..., kotlin/Long = ...) // com.ditchoom.io.loop/LatenessCell.<init>|<init>(kotlin.String;com.ditchoom.io.LateLoopSink;kotlin.Long){}[0]
 
+    final val isRunning // com.ditchoom.io.loop/LatenessCell.isRunning|{}isRunning[0]
+        final fun <get-isRunning>(): kotlin/Boolean // com.ditchoom.io.loop/LatenessCell.isRunning.<get-isRunning>|<get-isRunning>(){}[0]
+
     final fun fired(kotlin/Long, kotlin/Long) // com.ditchoom.io.loop/LatenessCell.fired|fired(kotlin.Long;kotlin.Long){}[0]
     final fun passBegan(kotlin/Long) // com.ditchoom.io.loop/LatenessCell.passBegan|passBegan(kotlin.Long){}[0]
     final fun passEnded() // com.ditchoom.io.loop/LatenessCell.passEnded|passEnded(){}[0]
@@ -717,6 +782,65 @@ final class com.ditchoom.io.loop/LoopLateness { // com.ditchoom.io.loop/LoopLate
         final fun <get-passRunningFor>(): kotlin.time/Duration // com.ditchoom.io.loop/LoopLateness.passRunningFor.<get-passRunningFor>|<get-passRunningFor>(){}[0]
     final val worst // com.ditchoom.io.loop/LoopLateness.worst|{}worst[0]
         final fun <get-worst>(): kotlin.time/Duration // com.ditchoom.io.loop/LoopLateness.worst.<get-worst>|<get-worst>(){}[0]
+}
+
+final class com.ditchoom.io.loop/LoopRecorder { // com.ditchoom.io.loop/LoopRecorder|null[0]
+    constructor <init>() // com.ditchoom.io.loop/LoopRecorder.<init>|<init>(){}[0]
+
+    final val made // com.ditchoom.io.loop/LoopRecorder.made|{}made[0]
+        final fun <get-made>(): kotlin/Long // com.ditchoom.io.loop/LoopRecorder.made.<get-made>|<get-made>(){}[0]
+
+    final fun asAnother(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.loop/LoopRecorder.asAnother|asAnother(kotlin.Function0<kotlin.Unit>){}[0]
+    final fun clockRead(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopRecorder.clockRead|clockRead(com.ditchoom.io.loop.Nanos){}[0]
+    final fun lastStep(): com.ditchoom.io.loop/LastStep // com.ditchoom.io.loop/LoopRecorder.lastStep|lastStep(){}[0]
+    final fun loopStarted(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopRecorder.loopStarted|loopStarted(com.ditchoom.io.loop.Nanos){}[0]
+    final fun loopStopped() // com.ditchoom.io.loop/LoopRecorder.loopStopped|loopStopped(){}[0]
+    final fun loopThrew() // com.ditchoom.io.loop/LoopRecorder.loopThrew|loopThrew(){}[0]
+    final fun noting(com.ditchoom.io.loop/LoopTime): com.ditchoom.io.loop/LoopTime // com.ditchoom.io.loop/LoopRecorder.noting|noting(com.ditchoom.io.loop.LoopTime){}[0]
+    final fun read(kotlin/Function1<kotlin/Int, kotlin/Unit> = ...): com.ditchoom.io.loop/LoopSteps // com.ditchoom.io.loop/LoopRecorder.read|read(kotlin.Function1<kotlin.Int,kotlin.Unit>){}[0]
+
+    final object Companion { // com.ditchoom.io.loop/LoopRecorder.Companion|null[0]
+        final const val LAST // com.ditchoom.io.loop/LoopRecorder.Companion.LAST|{}LAST[0]
+            final fun <get-LAST>(): kotlin/Int // com.ditchoom.io.loop/LoopRecorder.Companion.LAST.<get-LAST>|<get-LAST>(){}[0]
+
+        final fun whole(kotlin/Int = ...): com.ditchoom.io.loop/LoopRecorder // com.ditchoom.io.loop/LoopRecorder.Companion.whole|whole(kotlin.Int){}[0]
+    }
+}
+
+final class com.ditchoom.io.loop/LoopStep { // com.ditchoom.io.loop/LoopStep|null[0]
+    final val argument // com.ditchoom.io.loop/LoopStep.argument|{}argument[0]
+        final fun <get-argument>(): kotlin/Long // com.ditchoom.io.loop/LoopStep.argument.<get-argument>|<get-argument>(){}[0]
+    final val at // com.ditchoom.io.loop/LoopStep.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.io.loop/Nanos // com.ditchoom.io.loop/LoopStep.at.<get-at>|<get-at>(){}[0]
+    final val kind // com.ditchoom.io.loop/LoopStep.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.io.loop/LoopStepKind // com.ditchoom.io.loop/LoopStep.kind.<get-kind>|<get-kind>(){}[0]
+    final val number // com.ditchoom.io.loop/LoopStep.number|{}number[0]
+        final fun <get-number>(): kotlin/Long // com.ditchoom.io.loop/LoopStep.number.<get-number>|<get-number>(){}[0]
+    final val result // com.ditchoom.io.loop/LoopStep.result|{}result[0]
+        final fun <get-result>(): kotlin/Int // com.ditchoom.io.loop/LoopStep.result.<get-result>|<get-result>(){}[0]
+    final val seat // com.ditchoom.io.loop/LoopStep.seat|{}seat[0]
+        final fun <get-seat>(): com.ditchoom.io.loop/SeatNumber // com.ditchoom.io.loop/LoopStep.seat.<get-seat>|<get-seat>(){}[0]
+    final val turn // com.ditchoom.io.loop/LoopStep.turn|{}turn[0]
+        final fun <get-turn>(): kotlin/Long // com.ditchoom.io.loop/LoopStep.turn.<get-turn>|<get-turn>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStep.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStep.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStep.toString|toString(){}[0]
+}
+
+final class com.ditchoom.io.loop/LoopSteps { // com.ditchoom.io.loop/LoopSteps|null[0]
+    final val isEverything // com.ditchoom.io.loop/LoopSteps.isEverything|{}isEverything[0]
+        final fun <get-isEverything>(): kotlin/Boolean // com.ditchoom.io.loop/LoopSteps.isEverything.<get-isEverything>|<get-isEverything>(){}[0]
+    final val steps // com.ditchoom.io.loop/LoopSteps.steps|{}steps[0]
+        final fun <get-steps>(): kotlin.collections/List<com.ditchoom.io.loop/LoopStep> // com.ditchoom.io.loop/LoopSteps.steps.<get-steps>|<get-steps>(){}[0]
+    final val thread // com.ditchoom.io.loop/LoopSteps.thread|{}thread[0]
+        final fun <get-thread>(): kotlin/Long // com.ditchoom.io.loop/LoopSteps.thread.<get-thread>|<get-thread>(){}[0]
+    final val torn // com.ditchoom.io.loop/LoopSteps.torn|{}torn[0]
+        final fun <get-torn>(): kotlin/Int // com.ditchoom.io.loop/LoopSteps.torn.<get-torn>|<get-torn>(){}[0]
+    final val written // com.ditchoom.io.loop/LoopSteps.written|{}written[0]
+        final fun <get-written>(): kotlin/Long // com.ditchoom.io.loop/LoopSteps.written.<get-written>|<get-written>(){}[0]
+
+    final fun text(com.ditchoom.io.loop/Nanos, kotlin/Int = ...): kotlin/String // com.ditchoom.io.loop/LoopSteps.text|text(com.ditchoom.io.loop.Nanos;kotlin.Int){}[0]
 }
 
 final class com.ditchoom.io.loop/LoopStopped { // com.ditchoom.io.loop/LoopStopped|null[0]
@@ -749,6 +873,7 @@ final class com.ditchoom.io.loop/PortGauge : com.ditchoom.io/LoopGauge { // com.
     final val name // com.ditchoom.io.loop/PortGauge.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.io.loop/PortGauge.name.<get-name>|<get-name>(){}[0]
 
+    final fun lastSteps(): kotlin/String // com.ditchoom.io.loop/PortGauge.lastSteps|lastSteps(){}[0]
     final fun passRunningFor(): kotlin.time/Duration // com.ditchoom.io.loop/PortGauge.passRunningFor|passRunningFor(){}[0]
     final fun passes(): kotlin/Long // com.ditchoom.io.loop/PortGauge.passes|passes(){}[0]
 }
@@ -811,6 +936,11 @@ final class com.ditchoom.io.loop/SocketRef { // com.ditchoom.io.loop/SocketRef|n
     final fun handle(): com.ditchoom.io.loop/PollHandle // com.ditchoom.io.loop/SocketRef.handle|handle(){}[0]
 }
 
+final class com.ditchoom.io.loop/StuckWatch : com.ditchoom.io/LoopTells { // com.ditchoom.io.loop/StuckWatch|null[0]
+    final fun leftIdle() // com.ditchoom.io.loop/StuckWatch.leftIdle|leftIdle(){}[0]
+    final fun tell(com.ditchoom.io/LateLoopSink): com.ditchoom.io/GaugeTicket // com.ditchoom.io.loop/StuckWatch.tell|tell(com.ditchoom.io.LateLoopSink){}[0]
+}
+
 final value class com.ditchoom.io.loop/Nanos { // com.ditchoom.io.loop/Nanos|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.io.loop/Nanos.<init>|<init>(kotlin.Long){}[0]
 
@@ -846,6 +976,21 @@ final value class com.ditchoom.io.loop/OffThePoller { // com.ditchoom.io.loop/Of
     final fun toString(): kotlin/String // com.ditchoom.io.loop/OffThePoller.toString|toString(){}[0]
 }
 
+final value class com.ditchoom.io.loop/SeatNumber { // com.ditchoom.io.loop/SeatNumber|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/SeatNumber.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/SeatNumber.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/SeatNumber.toString|toString(){}[0]
+    final fun word(): kotlin/Int // com.ditchoom.io.loop/SeatNumber.word|word(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<kotlin/Int, #A1>): #A1 // com.ditchoom.io.loop/SeatNumber.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<kotlin.Int,0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // com.ditchoom.io.loop/SeatNumber.Companion|null[0]
+        final val None // com.ditchoom.io.loop/SeatNumber.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.io.loop/SeatNumber // com.ditchoom.io.loop/SeatNumber.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun of(kotlin/Int): com.ditchoom.io.loop/SeatNumber // com.ditchoom.io.loop/SeatNumber.Companion.of|of(kotlin.Int){}[0]
+    }
+}
+
 final value class com.ditchoom.io.loop/Span { // com.ditchoom.io.loop/Span|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.io.loop/Span.<init>|<init>(kotlin.Long){}[0]
 
@@ -875,6 +1020,150 @@ final value class com.ditchoom.io.loop/Wanted { // com.ditchoom.io.loop/Wanted|n
     }
 }
 
+sealed class com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind|null[0]
+    open fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.toString|toString(){}[0]
+
+    final object CalledBack : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.CalledBack|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.CalledBack.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.CalledBack.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.CalledBack.toString|toString(){}[0]
+    }
+
+    final object CancelBegan : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.CancelBegan|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.CancelBegan.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.CancelBegan.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.CancelBegan.toString|toString(){}[0]
+    }
+
+    final object CancelEnded : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.CancelEnded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.CancelEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.CancelEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.CancelEnded.toString|toString(){}[0]
+    }
+
+    final object ClockRead : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.ClockRead|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.ClockRead.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.ClockRead.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.ClockRead.toString|toString(){}[0]
+    }
+
+    final object Companion // com.ditchoom.io.loop/LoopStepKind.Companion|null[0]
+
+    final object HandlersRun : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.HandlersRun|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.HandlersRun.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.HandlersRun.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.HandlersRun.toString|toString(){}[0]
+    }
+
+    final object LookBegan : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.LookBegan|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.LookBegan.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.LookBegan.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.LookBegan.toString|toString(){}[0]
+    }
+
+    final object LoopGaveUp : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.LoopGaveUp|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.LoopGaveUp.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.LoopGaveUp.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.LoopGaveUp.toString|toString(){}[0]
+    }
+
+    final object LoopStarted : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.LoopStarted|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.LoopStarted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.LoopStarted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.LoopStarted.toString|toString(){}[0]
+    }
+
+    final object LoopStopped : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.LoopStopped|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.LoopStopped.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.LoopStopped.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.LoopStopped.toString|toString(){}[0]
+    }
+
+    final object LoopThrew : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.LoopThrew|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.LoopThrew.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.LoopThrew.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.LoopThrew.toString|toString(){}[0]
+    }
+
+    final object OwnWork : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.OwnWork|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.OwnWork.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.OwnWork.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.OwnWork.toString|toString(){}[0]
+    }
+
+    final object Pause : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.Pause|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.Pause.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.Pause.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.Pause.toString|toString(){}[0]
+    }
+
+    final object QueueDrained : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.QueueDrained|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.QueueDrained.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.QueueDrained.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.QueueDrained.toString|toString(){}[0]
+    }
+
+    final object Reap : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.Reap|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.Reap.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.Reap.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.Reap.toString|toString(){}[0]
+    }
+
+    final object SeatReady : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.SeatReady|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.SeatReady.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.SeatReady.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.SeatReady.toString|toString(){}[0]
+    }
+
+    final object SeatServed : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.SeatServed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.SeatServed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.SeatServed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.SeatServed.toString|toString(){}[0]
+    }
+
+    final object Submit : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.Submit|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.Submit.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.Submit.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.Submit.toString|toString(){}[0]
+    }
+
+    final object TurnBegan : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.TurnBegan|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.TurnBegan.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.TurnBegan.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.TurnBegan.toString|toString(){}[0]
+    }
+
+    final object Unreadable : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.Unreadable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.Unreadable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.Unreadable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.Unreadable.toString|toString(){}[0]
+    }
+
+    final object WaitBegan : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.WaitBegan|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.WaitBegan.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.WaitBegan.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.WaitBegan.toString|toString(){}[0]
+    }
+
+    final object WaitEnded : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.WaitEnded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.WaitEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.WaitEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.WaitEnded.toString|toString(){}[0]
+    }
+
+    final object WorkRan : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.WorkRan|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.WorkRan.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.WorkRan.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.WorkRan.toString|toString(){}[0]
+    }
+
+    final object WorkTaken : com.ditchoom.io.loop/LoopStepKind { // com.ditchoom.io.loop/LoopStepKind.WorkTaken|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/LoopStepKind.WorkTaken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/LoopStepKind.WorkTaken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/LoopStepKind.WorkTaken.toString|toString(){}[0]
+    }
+}
+
 final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop.uring/IoUringManager|null[0]
     final val activeFileReads // com.ditchoom.io.loop.uring/IoUringManager.activeFileReads|{}activeFileReads[0]
         final fun <get-activeFileReads>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.activeFileReads.<get-activeFileReads>|<get-activeFileReads>(){}[0]
@@ -892,6 +1181,8 @@ final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop
         final fun <get-ringsReleased>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.ringsReleased.<get-ringsReleased>|<get-ringsReleased>(){}[0]
     final val submissionQueueIsEmpty // com.ditchoom.io.loop.uring/IoUringManager.submissionQueueIsEmpty|{}submissionQueueIsEmpty[0]
         final fun <get-submissionQueueIsEmpty>(): kotlin/Boolean // com.ditchoom.io.loop.uring/IoUringManager.submissionQueueIsEmpty.<get-submissionQueueIsEmpty>|<get-submissionQueueIsEmpty>(){}[0]
+    final val tells // com.ditchoom.io.loop.uring/IoUringManager.tells|{}tells[0]
+        final fun <get-tells>(): com.ditchoom.io/LoopTells // com.ditchoom.io.loop.uring/IoUringManager.tells.<get-tells>|<get-tells>(){}[0]
     final val timeoutCancelSubmitCount // com.ditchoom.io.loop.uring/IoUringManager.timeoutCancelSubmitCount|{}timeoutCancelSubmitCount[0]
         final fun <get-timeoutCancelSubmitCount>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.timeoutCancelSubmitCount.<get-timeoutCancelSubmitCount>|<get-timeoutCancelSubmitCount>(){}[0]
 

@@ -12,6 +12,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortGauge
 import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SeatNumber
 import com.ditchoom.io.loop.Slept
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.quiche.core.life.Tier
@@ -82,7 +83,7 @@ internal class Loop(
     private val made = clock.now()
     val flight = LoopFlight(made)
     val callerCounts = CallerCounts()
-    val port = loopPort(poller, callerCounts, name)
+    val port = loopPort(poller, clock, callerCounts, name, clock.looks())
     val life = LoopLifeCell(listForFailures(this))
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
@@ -234,6 +235,7 @@ internal class Loop(
         }
         counts.ran(port.runWork())
         val served = slots.serve(this, now)
+        port.runsHandlers()
         val steps = handlers.outbox.end()
         val backlog = if (steps === Turned.Ran) serveSteps(served) else served
         port.endPass()
@@ -286,6 +288,7 @@ internal class Loop(
     }
 
     private fun receiveOn(endpoint: Endpoint) {
+        if (endpoint.mayHold()) port.serves(SeatNumber.of(endpoint.token), 0, 0)
         try {
             endpoint.receive(receive, counts, clock, budget, poller, this)
         } catch (failure: Exception) {

@@ -1,9 +1,11 @@
 package com.ditchoom.io.loop.testkit
 
+import com.ditchoom.io.LookClock
 import com.ditchoom.io.loop.AfterPass
 import com.ditchoom.io.loop.InboxItem
 import com.ditchoom.io.loop.LoopPass
 import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.LoopRecorder
 import com.ditchoom.io.loop.LoopTime
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
@@ -12,6 +14,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.PortWork
 import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.StuckWatch
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -32,10 +35,16 @@ import kotlin.concurrent.atomics.AtomicReference
 class ReferenceLoop(
     private val poller: Poller,
     drivers: PassDrivers = PollingDriver,
-    private val time: LoopTime = KitClock,
+    clock: LoopTime = KitClock,
+    recorder: LoopRecorder = LoopRecorder(),
+    looks: LookClock = LookClock.Process,
 ) : LoopPass,
     LoopUnderTest {
-    private val port = LoopPort(poller, {}, Kind)
+    private val time = recorder.noting(clock)
+    private val port = LoopPort(poller, {}, Kind, "reference-loop", time = time, recorder = recorder, looks = looks)
+
+    /** Who hears that the loop is stuck. */
+    val watch: StuckWatch get() = port.watch
     private val ready = ReadyTokens(READY_TOKENS)
     private val driver = drivers.driver(poller, port, time, ready)
     private var run = Run.Running

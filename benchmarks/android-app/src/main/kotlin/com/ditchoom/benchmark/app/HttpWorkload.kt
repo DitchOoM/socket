@@ -37,6 +37,7 @@ import com.ditchoom.http.client.httpClient
 import com.ditchoom.http.client.send
 import com.ditchoom.http.h2.server.bindHttp2
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.http.quic.Http3QuicOptions
 import com.ditchoom.http.quic.withHttp3Only
 import com.ditchoom.http.server.ServerExchange
 import com.ditchoom.io.Deadline
@@ -46,7 +47,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
@@ -59,7 +59,6 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -88,7 +87,7 @@ internal class HttpWorkload(
     /** A new identity of the benchmark certificate each time: one that was handed to a server is consumed. */
     private val identity: () -> TlsIdentity,
     private val quicTls: () -> QuicTlsConfig,
-    quicOptions: QuicClientOptions,
+    private val http3Options: Http3QuicOptions,
     private val served: QuicServerOptions,
 ) {
     private val seen = Web.entries.associateWith { AtomicInteger() }
@@ -122,9 +121,6 @@ internal class HttpWorkload(
     suspend fun runAll(rounds: Int) {
         for (web in Web.entries) run(web, rounds)
     }
-
-    /** Without a check of their own: the client's `withTls` says it for every version. */
-    private val http3Options = quicOptions.withCertificateCheck(CertificateCheck.Required.Default)
 
     private fun client(web: Web): HttpClient {
         val settings = HttpSettings.Default.withTls(TlsConfig.Insecure)

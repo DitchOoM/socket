@@ -3044,7 +3044,7 @@ allprojects {
     if (name !in insecureTlsInTests && name !in insecureTlsEverywhere) return@allprojects
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
         if (this@allprojects.name in insecureTlsEverywhere || name.contains("test", ignoreCase = true)) {
-            compilerOptions.optIn.add("com.ditchoom.transport.InsecureTlsApi")
+            compilerOptions.optIn.add("com.ditchoom.transport.tls.InsecureTlsApi")
         }
     }
 }

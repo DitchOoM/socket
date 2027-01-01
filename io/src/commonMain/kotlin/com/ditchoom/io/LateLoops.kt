@@ -57,6 +57,9 @@ interface LateLoopFact : Observed {
 fun interface LateLoopSink {
     fun late(report: LateLoop)
 
+    /** Told, on a thread that is not the loop's, that a loop does not come back. Must not throw and must not block. */
+    fun stuck(report: StuckLoop) = Unit
+
     @InternalIoApi
     companion object {
         /** Tells nothing. */
@@ -75,6 +78,9 @@ interface LoopGauge {
 
     /** Any thread: how many passes the loop has begun. */
     fun passes(): Long
+
+    /** Any thread, for a failure report: the loop's last steps as text. */
+    fun lastSteps(): String = ""
 }
 
 /** A gauge's place in [LateLoops], given up when its loop stops. */
@@ -126,6 +132,9 @@ object LateLoops {
 
     /** Any thread: [report] reaches the listener, when there is one. */
     fun report(report: LateLoop) = listener.load().late(report)
+
+    /** Any thread: [report] reaches the listener, when there is one. */
+    fun report(report: StuckLoop) = listener.load().stuck(report)
 
     /** Any thread: [sink] is told every report from now on, in place of the one before; [LateLoopSink.None] stops it. Answers the one it replaces. */
     fun listen(sink: LateLoopSink): LateLoopSink = listener.exchange(sink)

@@ -4,6 +4,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LateLoops
+import com.ditchoom.io.LookClock
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong
@@ -77,6 +78,8 @@ class ChannelLoop internal constructor(
     val clock: LoopClock,
     /** A deadline or a pass this long late is reported ([LateLoops]) and told to the seats; a test says a shorter one. */
     private val lateBoundNanos: Long = LateLoops.BOUND_NANOS,
+    recorder: LoopRecorder = LoopRecorder(),
+    looks: LookClock = LookClock.Process,
     threadOf: (String, Runnable) -> LoopThread = ::LoopThread,
 ) : Runnable {
     constructor(name: String) : this(name, newSeatPoller(), LoopClock.System)
@@ -91,7 +94,17 @@ class ChannelLoop internal constructor(
 
     /** Any thread: work, deadlines, pokes. */
     val port: LoopPort<LoopTask, LoopStopped> =
-        LoopPort(poller, { wakeCount.incrementAndFetch().let { } }, Tasks(this), name, LateLoopSink { tellSeatsLate(it) }, lateBoundNanos)
+        LoopPort(
+            poller,
+            { wakeCount.incrementAndFetch().let { } },
+            Tasks(this),
+            name,
+            LateLoopSink { tellSeatsLate(it) },
+            lateBoundNanos,
+            { now() },
+            recorder,
+            looks,
+        )
 
     private val ready = ReadyTokens(READY_TOKENS)
     private var seats = Array<Slot>(INITIAL_SEATS) { Slot.Vacant }
@@ -212,8 +225,10 @@ class ChannelLoop internal constructor(
     override fun run() {
         val listed = LateLoops.register(PortGauge(name, port) { now() })
         try {
+            port.started(now())
             while (true) pass()
         } catch (failure: Throwable) {
+            port.threw()
             try {
                 stop(LoopStopped(failure))
             } finally {
@@ -264,21 +279,29 @@ class ChannelLoop internal constructor(
         val next = port.nextDue(now)
         lastWorkNanos = now.value - began.value
         waitBeganNanos = now.value
-        when (port.beginSleep(next)) {
-            SleepPlan.Await -> poller.await(next, ready, now)
-            // Work arrived meanwhile: look at the channels without waiting, so a steady stream of work starves no reads.
-            SleepPlan.Skip -> poller.await(NextDue.at(now.value), ready, now)
-        }
+        val cause =
+            when (port.beginSleep(next)) {
+                SleepPlan.Await -> poller.await(next, ready, now)
+                // Work arrived meanwhile: look at the channels without waiting, so a steady stream of work starves no reads.
+                SleepPlan.Skip -> poller.await(NextDue.at(now.value), ready, now)
+            }
         port.endSleep()
         if (ready.count > 0) {
             // The seats' callbacks run on this thread too, outside the pass the work ran in: a gauge sees them as a stretch of their own.
             callbacksBegan = clock.nanos()
             port.passBegan(Nanos(callbacksBegan))
+            port.waited(ready, cause, Nanos(callbacksBegan))
+        } else {
+            // The next pass reads the clock at once: the wait's end is told with the reading it began with.
+            port.waited(ready, cause, now)
         }
         held.during {
             for (i in 0 until ready.count) {
                 when (val slot = seats[ready.tokenAt(i)]) {
-                    is Slot.Held -> slot.seat.ready(ready.opsAt(i))
+                    is Slot.Held -> {
+                        port.serves(SeatNumber.of(ready.tokenAt(i)), ready.opsAt(i), ready.count - 1 - i)
+                        slot.seat.ready(ready.opsAt(i))
+                    }
                     // Vacated earlier in this pass: its key was cancelled, and the next select drops it.
                     Slot.Vacant -> Unit
                 }

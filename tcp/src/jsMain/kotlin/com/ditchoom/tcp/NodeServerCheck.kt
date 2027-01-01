@@ -7,7 +7,6 @@ import com.ditchoom.buffer.toHexString
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
@@ -19,6 +18,7 @@ import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.requireCertificateNames
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.KeyPins
 import com.ditchoom.transport.tls.PeerCertificateChain

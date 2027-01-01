@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InsecureTlsApi::class) // a verifier alone decides
+@file:OptIn(com.ditchoom.transport.tls.InsecureTlsApi::class) // a verifier alone decides
 
 package com.ditchoom.quic.quiche.core.edge
 

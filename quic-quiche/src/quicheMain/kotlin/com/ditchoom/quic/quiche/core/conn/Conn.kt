@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.LoopTells
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
@@ -58,6 +59,9 @@ internal class Conn(
     /** Its loop's list of the connections that keep a read buffer. */
     val rests: RestList,
 ) {
+    /** Any thread: where its observer hears of the loop it is on. */
+    val loop: LoopTells get() = port.watch
+
     /** Any thread: the trail of the operations callers hand this connection. */
     val ops: OpLog = turn.flight().ops
     private val sends = turn.flight().sends

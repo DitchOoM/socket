@@ -1,0 +1,6 @@
+src/S.kt:12: by hand: bindHttp2: the old shape, but not one that is rewritten whole (positional arguments, a trailing handler lambda): move the arguments to (at, tls, ...) and put the handler in serve { } by hand
+src/S.kt:12: by hand: bindHttp2(Http2Security.Tls(x), at) { handler }: the order and the handler change with it; A15 rewrites the whole call
+src/S.kt:12: by hand: bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it
+src/S.kt:15: by hand: bindHttp2/bindHttp3: the handler becomes serve { }; what stood in the block may have to run beside it
+src/S.kt:8: by hand: bindHttp2(Http2Security.Tls(x), at) { handler }: the order and the handler change with it; A15 rewrites the whole call
+src/S.kt:9: by hand: bindHttp2(Http2Security.Cleartext, at) { handler }: the order and the handler change with it; A15 rewrites the whole call

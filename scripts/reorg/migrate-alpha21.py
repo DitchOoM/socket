@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Moves code that uses com.ditchoom:socket 5.0.0-alpha20 to the shapes of alpha21, one switchable rewrite at a time.
+"""Moves code that uses com.ditchoom:socket 5.0.0-alpha16 (or any later alpha up to alpha21) to the shapes of alpha22, one switchable rewrite at a time.
 
   migrate-alpha21.py [--dry-run] [--enable A2,A3,C5 | --enable all] [--disable A1] [--skip PATH]... [--list] DIR
 
@@ -7,6 +7,11 @@ Rewrites Kotlin (`.kt`) and the fenced `kotlin` blocks of Markdown (`.md`) and o
 string literals, the prose of comments and types of other libraries are left alone, and a second run changes nothing.
 Each rewrite and each report has a name (`--list`). Only A1, the second type parameter of `Outcome`, is on without being asked: it changes no
 meaning. The others belong to the later steps of the alpha21 plan and are switched on with `--enable`.
+
+`--dry-run` changes nothing and prints what would change as a diff.
+
+Code of alpha16 is moved in one run: `--enable all` holds the rewrites of alpha17 to alpha20 (A16, A17) and the reports for what text cannot move
+(C10, C11) beside those of alpha21 and alpha22 (A15, A18).
 
 Places a person must look at are printed as `file:line: by hand: why` and left as they are; the exit status is then 1.
 `--skip PATH` leaves a folder or file (relative to DIR) alone, such as old release notes. Run ktlintFormat after it:
@@ -25,6 +30,7 @@ import alpha21_streams  # noqa: E402,F401  (registers B9, B1 and B10)
 import alpha21_opens  # noqa: E402,F401  (registers B4 and B11)
 import alpha21_servers  # noqa: E402,F401  (registers A14 and B13)
 import alpha21_quic  # noqa: E402,F401  (registers A13, B5 to B8 and B12)
+import alpha21_earlier  # noqa: E402,F401  (registers A16 to A18, C10 and C11: what alpha17 to alpha20 and alpha22 changed)
 
 SKIP_DIRS = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules", ".claude"}
 
@@ -52,7 +58,7 @@ def run(root, enabled, skips, dry):
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and os.path.relpath(os.path.join(folder, d), root) not in skips)
         for file in sorted(files):
-            if not file.endswith((".kt", ".md")):
+            if not file.endswith((".kt", ".md", ".kts")):
                 continue
             path = os.path.join(folder, file)
             if os.path.relpath(path, root) in skips:
@@ -82,7 +88,11 @@ def run(root, enabled, skips, dry):
                 edits += n
                 changed_files += 1
                 print(f"{path}: {n} lines")
-                if not dry:
+                if dry:
+                    sys.stdout.writelines(difflib.unified_diff(original.splitlines(True), text.splitlines(True), f"a/{os.path.relpath(path, root)}", f"b/{os.path.relpath(path, root)}"))
+                    if not text.endswith("\n"):
+                        print()
+                else:
                     open(path, "w", encoding="utf-8").write(text)
     for path, line, why in sorted(set(manual)):
         print(f"{path}:{line}: by hand: {why}")

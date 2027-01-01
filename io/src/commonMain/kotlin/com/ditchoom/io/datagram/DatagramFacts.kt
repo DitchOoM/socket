@@ -6,6 +6,9 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
+import com.ditchoom.io.StuckLoop
+import com.ditchoom.io.StuckLoopFact
+import com.ditchoom.io.put
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -352,6 +355,20 @@ internal data class DatagramLoopLate
             out.put("late", late)
             out.put("bound", bound)
         }
+    }
+
+/** The loop that turns the host of this link is stuck, as [report] says. Told from outside the loop, once for each stall. Internal until its public shape is decided. */
+internal class DatagramLoopStuck
+    @InternalIoApi
+    constructor(
+        override val report: StuckLoop,
+        override val at: Where.Link,
+    ) : Fact(),
+        DatagramObserved,
+        StuckLoopFact {
+        override val level: Level get() = Level.Problem
+
+        override fun write(out: FactWriter) = out.put(report)
     }
 
 /** The kernel refused a batched call (or did not have it) and the link steps down: it sends as [send] and receives as [receive] say from now on. */

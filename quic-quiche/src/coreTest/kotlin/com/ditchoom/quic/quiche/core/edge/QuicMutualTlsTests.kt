@@ -1,4 +1,9 @@
-@file:OptIn(ExperimentalIoApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class, com.ditchoom.transport.InsecureTlsApi::class)
+@file:OptIn(
+    ExperimentalIoApi::class,
+    InternalSocketApi::class,
+    ExperimentalAtomicApi::class,
+    com.ditchoom.transport.tls.InsecureTlsApi::class,
+)
 
 package com.ditchoom.quic.quiche.core.edge
 

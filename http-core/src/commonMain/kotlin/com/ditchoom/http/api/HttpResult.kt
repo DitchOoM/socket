@@ -494,6 +494,19 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
             public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(505, fields), content)
         }
 
+        /**
+         * 507: the server has no room to keep what the request stored (a full disk or quota). Its `kind` is `NeedsUser(FreeSpace)`: make room
+         * there, then try again. It is the server's storage that is full, not a limit of the request, so the same call can work later.
+         */
+        @Value
+        public class InsufficientStorage internal constructor(
+            override val head: ResponseHead,
+            override val content: Evidence,
+        ) : ServerError {
+            /** This answer as an app's test makes it: its status is the case's own. */
+            public constructor(fields: Fields = Fields.Empty, content: Evidence = Evidence.None) : this(answer(507, fields), content)
+        }
+
         /** 511. */
         @Value
         public class NetworkAuthenticationRequired internal constructor(
@@ -691,6 +704,7 @@ public sealed interface HttpResult<out T> : HttpResultOr<T, Nothing> {
                 503 -> ServerError.ServiceUnavailable(head, content)
                 504 -> ServerError.GatewayTimeout(head, content)
                 505 -> ServerError.HttpVersionNotSupported(head, content)
+                507 -> ServerError.InsufficientStorage(head, content)
                 511 -> ServerError.NetworkAuthenticationRequired(head, content)
                 else -> ServerError.Other(head, content)
             }

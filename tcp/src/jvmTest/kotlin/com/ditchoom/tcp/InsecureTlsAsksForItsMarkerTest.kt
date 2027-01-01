@@ -7,7 +7,7 @@ import kotlin.test.assertIs
 /** Switching the check of a server's certificate off does not compile until the code says that it does so. */
 class InsecureTlsAsksForItsMarkerTest {
     private val prelude =
-        "package probe\nimport com.ditchoom.tcp.*\nimport com.ditchoom.transport.InsecureTlsApi\nimport com.ditchoom.transport.tls.*\n"
+        "package probe\nimport com.ditchoom.tcp.*\nimport com.ditchoom.transport.tls.InsecureTlsApi\nimport com.ditchoom.transport.tls.*\n"
 
     private val insecure =
         listOf(

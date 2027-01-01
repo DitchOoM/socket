@@ -10,7 +10,7 @@ package = com.ditchoom.io.loop.uring.linux
 # libraryPaths/staticLibraries are injected by the generateUringRingDef<Arch> task in build.gradle.kts, which rewrites the
 # linkerOpts.linux line below into static-library embedding.
 
-headers = liburing.h sys/eventfd.h sys/prctl.h poll.h string.h errno.h unistd.h
+headers = liburing.h sys/eventfd.h sys/prctl.h sys/syscall.h poll.h string.h errno.h unistd.h
 
 compilerOpts.linux = -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L
 
@@ -20,7 +20,7 @@ linkerOpts.linux = -luring -lpthread
 ---
 
 /*
- * The loop's recorder of its last steps (RingRecorder, in linuxMain): one entry is a sequence word and four data words, and the memory
+ * The loop's recorder of its last steps (LoopRecorder, in commonMain; StepStore is its Linux leaf): one entry is a sequence word and four data words, and the memory
  * orders are the ones of a sequence lock with ONE writer, the loop's thread. Each is one call, so a step costs one call and no fence more
  * than the ordering needs: on x86 the fences are no instruction at all.
  *
@@ -29,6 +29,11 @@ linkerOpts.linux = -luring -lpthread
  * acquire fence (ring_rec_number_after): the copy is the entry's only when both numbers are equal and not -1. The data words are relaxed atomic accesses, so a
  * copy that races a writer is no data race, and it is told by the numbers.
  */
+/* The number /proc/self/task shows the calling thread under. */
+static inline long long ring_rec_thread(void) {
+    return syscall(SYS_gettid);
+}
+
 static inline void ring_rec_begin(long long *entry) {
     __atomic_store_n(entry, -1LL, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_RELEASE);

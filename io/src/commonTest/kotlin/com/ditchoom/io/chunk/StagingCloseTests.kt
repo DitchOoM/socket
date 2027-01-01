@@ -33,6 +33,17 @@ class StagingCloseTests {
         ) : PlatformBuffer by inner {
             var frees = 0
 
+            /** Runs once, when the pool next asks for this buffer's size: in the middle of a count of what it keeps. */
+            var whenMeasured: () -> Unit = {}
+
+            override val capacity: Int
+                get() {
+                    val run = whenMeasured
+                    whenMeasured = {}
+                    run()
+                    return inner.capacity
+                }
+
             override fun freeNativeMemory() {
                 frees++
                 inner.freeNativeMemory()
@@ -63,6 +74,22 @@ class StagingCloseTests {
         assertEquals(0, factory.outstanding, "the end frees what the pool kept")
     }
 
+    /**
+     * The pool counts what it keeps and then frees that much. A buffer taken in the middle of the count (here by the count itself, in a
+     * connection by another thread that empties the pool too) led the count off the list, and every buffer behind it stayed for good.
+     */
+    @Test
+    fun aBufferTakenWhileTheEndCountsThePoolLeavesNoneBehind() {
+        val factory = CountingFactory()
+        val staging = Staging(factory)
+        val taken = List(KEPT) { staging.take(1) }
+        taken.forEach { staging.giveBack(it) }
+        assertEquals(KEPT, factory.outstanding, "the pool keeps them")
+        factory.made.last().whenMeasured = { staging.take(1).let { } }
+        staging.close()
+        assertEquals(1, factory.outstanding, "only the one that was taken is out")
+    }
+
     /** A link that ended before any write of it took staging memory: the first write that comes late builds on memory that is not kept. */
     @Test
     fun aLinkThatEndedBeforeItsFirstWriteKeepsNoStagingMemory() {
@@ -74,6 +101,10 @@ class StagingCloseTests {
         chain.writeByte(1)
         chain.release()
         assertEquals(0, factory.outstanding, "buffers the factory made and nobody freed")
+    }
+
+    private companion object {
+        const val KEPT = 8
     }
 }
 

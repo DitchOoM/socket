@@ -49,16 +49,31 @@ kotlin {
     jvm()
     val entry = "com.ditchoom.benchmark.native.main"
     if (appleTargets) {
-        macosArm64 { binaries { executable(listOf(NativeBuildType.RELEASE)) { entryPoint = entry; baseName = "knbench" } } }
+        macosArm64 {
+            binaries {
+                executable(listOf(NativeBuildType.RELEASE)) {
+                    entryPoint = entry
+                    baseName = "knbench"
+                }
+            }
+        }
     }
     if (linuxTargets) {
-        linuxX64 { binaries { executable(listOf(NativeBuildType.RELEASE)) { entryPoint = entry; baseName = "knbench" } } }
+        linuxX64 {
+            binaries {
+                executable(listOf(NativeBuildType.RELEASE)) {
+                    entryPoint = entry
+                    baseName = "knbench"
+                }
+            }
+        }
     }
     sourceSets {
         commonMain.dependencies {
             implementation(project(":"))
             implementation(project(":tcp"))
             implementation(project(":udp"))
+            implementation(project(":io-loop"))
             implementation(project(":testkit"))
             implementation(project(":quic-quiche"))
             implementation(libs.buffer)
@@ -81,7 +96,12 @@ kotlin {
 //   ./gradlew :benchmark-native:jvmBenchDist -PlinuxTargets=false      -> benchmarks/native/build/jvmbench
 tasks.register<Sync>("jvmBenchDist") {
     group = "benchmark"
-    val jvmRuntime = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles
+    val jvmRuntime =
+        kotlin
+            .jvm()
+            .compilations
+            .getByName("main")
+            .runtimeDependencyFiles
     from(tasks.named("jvmJar")) { into("jars") }
     into(layout.buildDirectory.dir("jvmbench"))
     from(jvmRuntime.filter { it.isFile }) { into("jars") }

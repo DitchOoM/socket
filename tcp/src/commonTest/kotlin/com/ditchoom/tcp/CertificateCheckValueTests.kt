@@ -6,6 +6,7 @@ import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
 import com.ditchoom.transport.tls.KeyPin
 import com.ditchoom.transport.tls.KeyPins
+import com.ditchoom.transport.tls.NotAKeyPin
 import com.ditchoom.transport.tls.NotRoots
 import com.ditchoom.transport.tls.TrustedRoots
 import com.ditchoom.trusttable.CertificateCheckTable
@@ -70,7 +71,7 @@ class CertificateCheckValueTests {
             text.replace('8', '?'),
             text.dropLast(2) + "h=",
         )) {
-            assertEquals(wrong.length, KeyPin.parse(wrong).fold({ fail("$wrong was read as $it") }, { it.length }))
+            assertEquals(wrong.length, KeyPin.parse(wrong).fold({ fail("$wrong was read as $it") }, { (it as NotAKeyPin.Text).length }))
         }
     }
 

@@ -95,6 +95,7 @@ public value class Status(
         public val ServiceUnavailable: Status = Status(503)
         public val GatewayTimeout: Status = Status(504)
         public val HttpVersionNotSupported: Status = Status(505)
+        public val InsufficientStorage: Status = Status(507)
         public val NetworkAuthenticationRequired: Status = Status(511)
     }
 }
@@ -177,6 +178,7 @@ private fun canonicalReason(status: Status): String =
         503 -> "Service Unavailable"
         504 -> "Gateway Timeout"
         505 -> "HTTP Version Not Supported"
+        507 -> "Insufficient Storage"
         511 -> "Network Authentication Required"
         else -> ""
     }

@@ -897,6 +897,19 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.api/HttpResult : com.di
             final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.HttpVersionNotSupported.toString|toString(){}[0]
         }
 
+        final class InsufficientStorage : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage|null[0]
+            constructor <init>(com.ditchoom.sansio/Fields = ..., com.ditchoom.outcome/Evidence = ...) // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.<init>|<init>(com.ditchoom.sansio.Fields;com.ditchoom.outcome.Evidence){}[0]
+
+            final val content // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.content|{}content[0]
+                final fun <get-content>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.content.<get-content>|<get-content>(){}[0]
+            final val head // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.head|{}head[0]
+                final fun <get-head>(): com.ditchoom.http/ResponseHead // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.head.<get-head>|<get-head>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.http.api/HttpResult.ServerError.InsufficientStorage.toString|toString(){}[0]
+        }
+
         final class InternalServerError : com.ditchoom.http.api/HttpResult.ServerError { // com.ditchoom.http.api/HttpResult.ServerError.InternalServerError|null[0]
             constructor <init>(com.ditchoom.sansio/Fields = ..., com.ditchoom.outcome/Evidence = ...) // com.ditchoom.http.api/HttpResult.ServerError.InternalServerError.<init>|<init>(com.ditchoom.sansio.Fields;com.ditchoom.outcome.Evidence){}[0]
 
@@ -3016,6 +3029,8 @@ final value class com.ditchoom.http/Status : com.ditchoom.outcome/WireCode { // 
             final fun <get-Gone>(): com.ditchoom.http/Status // com.ditchoom.http/Status.Companion.Gone.<get-Gone>|<get-Gone>(){}[0]
         final val HttpVersionNotSupported // com.ditchoom.http/Status.Companion.HttpVersionNotSupported|{}HttpVersionNotSupported[0]
             final fun <get-HttpVersionNotSupported>(): com.ditchoom.http/Status // com.ditchoom.http/Status.Companion.HttpVersionNotSupported.<get-HttpVersionNotSupported>|<get-HttpVersionNotSupported>(){}[0]
+        final val InsufficientStorage // com.ditchoom.http/Status.Companion.InsufficientStorage|{}InsufficientStorage[0]
+            final fun <get-InsufficientStorage>(): com.ditchoom.http/Status // com.ditchoom.http/Status.Companion.InsufficientStorage.<get-InsufficientStorage>|<get-InsufficientStorage>(){}[0]
         final val InternalServerError // com.ditchoom.http/Status.Companion.InternalServerError|{}InternalServerError[0]
             final fun <get-InternalServerError>(): com.ditchoom.http/Status // com.ditchoom.http/Status.Companion.InternalServerError.<get-InternalServerError>|<get-InternalServerError>(){}[0]
         final val LengthRequired // com.ditchoom.http/Status.Companion.LengthRequired|{}LengthRequired[0]
@@ -3221,6 +3236,8 @@ final object com.ditchoom.http.api/StatusCodes { // com.ditchoom.http.api/Status
         final fun <get-Gone>(): kotlin/Int // com.ditchoom.http.api/StatusCodes.Gone.<get-Gone>|<get-Gone>(){}[0]
     final const val HttpVersionNotSupported // com.ditchoom.http.api/StatusCodes.HttpVersionNotSupported|{}HttpVersionNotSupported[0]
         final fun <get-HttpVersionNotSupported>(): kotlin/Int // com.ditchoom.http.api/StatusCodes.HttpVersionNotSupported.<get-HttpVersionNotSupported>|<get-HttpVersionNotSupported>(){}[0]
+    final const val InsufficientStorage // com.ditchoom.http.api/StatusCodes.InsufficientStorage|{}InsufficientStorage[0]
+        final fun <get-InsufficientStorage>(): kotlin/Int // com.ditchoom.http.api/StatusCodes.InsufficientStorage.<get-InsufficientStorage>|<get-InsufficientStorage>(){}[0]
     final const val InternalServerError // com.ditchoom.http.api/StatusCodes.InternalServerError|{}InternalServerError[0]
         final fun <get-InternalServerError>(): kotlin/Int // com.ditchoom.http.api/StatusCodes.InternalServerError.<get-InternalServerError>|<get-InternalServerError>(){}[0]
     final const val LengthRequired // com.ditchoom.http.api/StatusCodes.LengthRequired|{}LengthRequired[0]
@@ -3584,6 +3601,8 @@ final const val com.ditchoom.http.api/Gone // com.ditchoom.http.api/Gone|{}Gone[
     final fun <get-Gone>(): kotlin/Int // com.ditchoom.http.api/Gone.<get-Gone>|<get-Gone>(){}[0]
 final const val com.ditchoom.http.api/HttpVersionNotSupported // com.ditchoom.http.api/HttpVersionNotSupported|{}HttpVersionNotSupported[0]
     final fun <get-HttpVersionNotSupported>(): kotlin/Int // com.ditchoom.http.api/HttpVersionNotSupported.<get-HttpVersionNotSupported>|<get-HttpVersionNotSupported>(){}[0]
+final const val com.ditchoom.http.api/InsufficientStorage // com.ditchoom.http.api/InsufficientStorage|{}InsufficientStorage[0]
+    final fun <get-InsufficientStorage>(): kotlin/Int // com.ditchoom.http.api/InsufficientStorage.<get-InsufficientStorage>|<get-InsufficientStorage>(){}[0]
 final const val com.ditchoom.http.api/InternalServerError // com.ditchoom.http.api/InternalServerError|{}InternalServerError[0]
     final fun <get-InternalServerError>(): kotlin/Int // com.ditchoom.http.api/InternalServerError.<get-InternalServerError>|<get-InternalServerError>(){}[0]
 final const val com.ditchoom.http.api/LengthRequired // com.ditchoom.http.api/LengthRequired|{}LengthRequired[0]

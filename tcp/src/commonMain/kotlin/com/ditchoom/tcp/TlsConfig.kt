@@ -1,12 +1,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Value
-import com.ditchoom.transport.InsecureTlsApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.ClientAuth
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.tls.InvalidApplicationProtocol
 import com.ditchoom.transport.tls.InvalidApplicationProtocolException
 import com.ditchoom.transport.tls.ProtocolNegotiation

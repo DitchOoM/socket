@@ -39,6 +39,42 @@ bindHttp(BindTo.Ephemeral, TlsServerConfig.of(identity), options) {
 }
 ```
 
+## A bind without a block: who runs `serve`, who ends it
+
+`bindHttp { ... }` with a block serves inside the block and stops accepting when the block ends. `owner.bindHttp(at, tls)` and `owner.bindHttp3(engine, at, tls)`
+without a block answer the **listener** and nothing else: `Outcome<HttpListener<ServerExchange>, NotBound>` (`Outcome<Http3Listener, NotBound>`). The port is
+bound, a client that comes waits, and **nothing is answered until `serve { }` runs**. `serve` suspends for as long as the server lives, so somebody has to give it
+a coroutine, and that is you:
+
+- **Who launches it.** The caller: `scope.launch { listener.serve { ... } }` on a scope of yours (an app's, a service's, a test's). The owner does not start it, and a
+  server that ends without `serve` ever being called is told to the observer (`ServerNeverServed`).
+- **Who owns it.** The owner that bound it owns the server and its connections, not the coroutine of `serve`.
+- **Who closes it.** Any of three, and the first is the one to use: `listener.stopAccepting()` (requests in flight finish, clients are told in their version's
+  words, and `serve` returns); `listener.drain(over)` for a rolling deploy; or `owner.shutdown()`, which ends everything the owner has, this server included.
+  Cancelling the `serve` job is `stopAccepting()` in the background.
+
+```kotlin given="owner: ConnectionScope, appScope: CoroutineScope, identity: TlsIdentity"
+import com.ditchoom.http.serving.bindHttp
+import com.ditchoom.http.h3.server.bindHttp3
+
+// HTTP/1.1 and HTTP/2 on one TCP port, HTTP/3 on the same number over UDP
+val tcp = owner.bindHttp(BindTo.Ephemeral, TlsServerConfig.of(identity)).orReturn { return Outcome.failed(it) }
+val quic = owner.bindHttp3(Quiche, BindTo.Ephemeral, QuicTlsConfig.of(identity)).orReturn { return Outcome.failed(it) }
+val serving =
+    listOf(
+        appScope.launch { tcp.serve { respond(Status.NoContent) } },
+        appScope.launch { quic.serve { respond(Status.NoContent) } },
+    )
+println("listening on ${tcp.port} and ${quic.port}")
+// ... the app runs ...
+tcp.stopAccepting()
+quic.stopAccepting()
+serving.forEach { it.join() } // both serve calls have returned
+```
+
+The handler is the same function for every version (`ServerExchange.() -> Responded`), so the two `serve` blocks above can call one function. There is no
+call that serves all three versions on one port yet: it is two binds, as above.
+
 ## Which version a client gets
 
 | The client | With TLS | In clear text (`ServerTls.Plaintext`) |

@@ -27,7 +27,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.transport.InsecureTlsApi
+import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.CertificateCheck

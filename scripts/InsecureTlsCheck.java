@@ -160,7 +160,7 @@ public final class InsecureTlsCheck {
         good.put(config, "        @InsecureTlsApi\n        val Insecure: TlsConfig = x\n");
         good.put("a/src/commonMain/kotlin/A.kt", "@OptIn(InsecureTlsApi::class)\ninternal fun reads() = 1\n@OptIn(InsecureTlsApi::class)\n@InsecureTlsApi\nfun hands() = 1\n");
         List<String> list = List.of("# words", "a/src/commonMain/kotlin/A.kt|2|reads the case");
-        Map<String, String> builds = Map.of("build.gradle.kts", "optIn(\"com.ditchoom.transport.InsecureTlsApi\")", "a/build.gradle.kts", "");
+        Map<String, String> builds = Map.of("build.gradle.kts", "optIn(\"com.ditchoom.transport.tls.InsecureTlsApi\")", "a/build.gradle.kts", "");
         expect("a tree that holds the rules", 0, problems(good, builds, list));
         expect("a value without the marker", 1, problems(with(good, config, "        val Insecure: TlsConfig = x\n"), builds, list).stream().filter(p -> p.contains("TlsConfig.kt:1: without")).toList());
         expect("verifiers alone without the marker", 1, problems(with(good, checks, good.get(checks).replace("    @InsecureTlsApi\n    class V", "    class V")), builds, list).stream().filter(p -> p.contains("CertificateCheck.kt:7: without")).toList());
@@ -170,7 +170,7 @@ public final class InsecureTlsCheck {
         expect("a file that opts in", 2, problems(with(good, "b/src/commonMain/kotlin/B.kt", "@file:OptIn(InsecureTlsApi::class)\n"), builds, list));
         expect("a class that opts in", 2, problems(with(good, "b/src/commonMain/kotlin/B.kt", "@OptIn(InsecureTlsApi::class)\nclass B {\n"), builds, list));
         expect("a public function that takes the marker away", 2, problems(with(good, "b/src/commonMain/kotlin/B.kt", "@OptIn(InsecureTlsApi::class)\nfun open() = 1\n"), builds, list));
-        expect("a build file that opts in", 1, problems(good, Map.of("a/build.gradle.kts", "optIn(\"com.ditchoom.transport.InsecureTlsApi\")"), list));
+        expect("a build file that opts in", 1, problems(good, Map.of("a/build.gradle.kts", "optIn(\"com.ditchoom.transport.tls.InsecureTlsApi\")"), list));
         expect("a line too many", 1, problems(good, builds, List.of(list.get(1), "b/src/commonMain/kotlin/B.kt|1|gone")));
         System.out.println("InsecureTlsCheck selftest: ok");
     }

@@ -1,5 +1,7 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.LookClock
+
 /** How a test's loop ended: the one end the moved inbox and port tests shut with. */
 internal enum class TestEnd { Released, }
 
@@ -39,7 +41,12 @@ internal class TestWork : InboxItem<TestWork>() {
 }
 
 /** A port over [poller] whose work does nothing. */
-internal fun testPort(poller: Poller): LoopPort<TestWork, TestEnd> =
+internal fun testPort(
+    poller: Poller,
+    time: LoopTime = LoopTime { Nanos(0L) },
+    looks: LookClock = LookClock.Process,
+    recorder: LoopRecorder = LoopRecorder(),
+): LoopPort<TestWork, TestEnd> =
     LoopPort(
         poller,
         {},
@@ -54,4 +61,7 @@ internal fun testPort(poller: Poller): LoopPort<TestWork, TestEnd> =
                 end: TestEnd,
             ) = Unit
         },
+        time = time,
+        looks = looks,
+        recorder = recorder,
     )
