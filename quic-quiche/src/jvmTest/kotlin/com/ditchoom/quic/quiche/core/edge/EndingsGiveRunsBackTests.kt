@@ -16,6 +16,8 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -504,6 +506,21 @@ class EndingsGiveRunsBackTests {
         s.closeWrite().let { }
     }
 
+    /**
+     * [echoOnce] on a connection whose idle timeout is a second of real time: on a machine that stands still for that long it is over before the stream opens.
+     * It ended as its row says, only earlier, and its runs are counted like the others'. Every other reason for no stream fails.
+     */
+    private suspend fun QuicConnection.echoUnlessIdledOut() {
+        val s =
+            open().getOrElse {
+                if (it is StreamNotOpened.ConnectionEnded && it.end == End.Lost(LossKind.IdleTimeout)) return
+                fail("no stream: $it")
+            }
+        s.sayAnyway(PAYLOAD)
+        s.hear(PAYLOAD)
+        s.closeWrite().let { }
+    }
+
     // ---- the endings ----
 
     private sealed class Ending(
@@ -712,7 +729,7 @@ class EndingsGiveRunsBackTests {
                 UdpProxy(port).use { proxy ->
                     val c = env.dial(proxy.port, shortIdle)
                     env.unread(c)
-                    c.echoOnce()
+                    c.echoUnlessIdledOut()
                     proxy.silence()
                     c.endsAndCloses()
                 }
@@ -721,7 +738,7 @@ class EndingsGiveRunsBackTests {
                 val proxy = UdpProxy(port)
                 val c = env.dial(proxy.port, shortIdle)
                 env.unread(c)
-                c.echoOnce()
+                c.echoUnlessIdledOut()
                 proxy.close()
                 c.endsAndCloses()
             },

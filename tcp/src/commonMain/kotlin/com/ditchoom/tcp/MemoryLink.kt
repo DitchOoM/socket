@@ -93,7 +93,18 @@ class MemoryLink(
     /** The hold the reader has reached and not yet passed. */
     private var holding: Step.Hold? = null
     private val ends = Channel<Outcome<ReadBuffer, TransferFailed>>(Channel.UNLIMITED)
-    private val outgoing = AtomicReference<List<ReadBuffer>>(emptyList())
+
+    /** What was sent, newest first: a send adds one node and copies nothing of the sends before it (a list that grew by copying cost a send more with every one). */
+    private sealed interface Sent {
+        data object Nothing : Sent
+
+        class One(
+            val bytes: ReadBuffer,
+            val before: Sent,
+        ) : Sent
+    }
+
+    private val outgoing = AtomicReference<Sent>(Sent.Nothing)
 
     /** How sends go: at once, or after [stallSends] only once [resumeSends]. */
     private sealed interface Sends {
@@ -180,7 +191,13 @@ class MemoryLink(
     /** Everything sent so far, as one new buffer to read: asking again gives the same bytes again. */
     val sent: ReadBuffer
         get() {
-            val chunks = outgoing.load()
+            val chunks = ArrayList<ReadBuffer>()
+            var node = outgoing.load()
+            while (node is Sent.One) {
+                chunks += node.bytes
+                node = node.before
+            }
+            chunks.reverse()
             val all = BufferFactory.managed().allocate((chunks.sumOf { it.remaining() }).bytes)
             for (chunk in chunks) {
                 val at = chunk.position()
@@ -375,7 +392,7 @@ class MemoryLink(
         copy.resetForRead()
         while (true) {
             val was = outgoing.load()
-            if (outgoing.compareAndSet(was, was + copy)) break
+            if (outgoing.compareAndSet(was, Sent.One(copy, was))) break
         }
         onSent(copy)
     }

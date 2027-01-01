@@ -15,7 +15,11 @@ internal fun ReceiveRecords.put(
     peer: PeerKey,
 ) {
     val start = slot * slotBytes
-    for (i in bytes.indices) memory[start + i] = bytes[i]
+    // One copy of the datagram, not a checked byte at a time.
+    val at = memory.position()
+    memory.position(start)
+    memory.writeBytes(bytes, 0, bytes.size)
+    memory.position(at)
     put(slot, bytes.size, peer)
 }
 

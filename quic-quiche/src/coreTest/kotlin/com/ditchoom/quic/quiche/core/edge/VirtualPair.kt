@@ -795,7 +795,7 @@ internal class VirtualPair private constructor(
             for (n in 0 until batch.pending) {
                 // A second socket that has no room drops what it was given, as every io drops a second socket's refusal.
                 if (end == End.Client && secondSocketFull && second?.ticket == batch.socketOf(n)) continue
-                val written = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
+                val written = batch.storage.toByteArray(batch.offsetOf(n), batch.lengthOf(n))
                 val died = if (end == End.Client) dead[batch.socketOf(n)] else null
                 // A second socket's refusal is dropped, as every io drops it; the carrying one's is told.
                 if (died != null) {

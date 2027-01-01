@@ -318,10 +318,16 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
                             throw TransportException(TransportFailure.Timeout.Write(limit, LocalStall.Unsupported, bytesTaken = 0))
                     }
                     begins()
-                    socket.shutdownOutputNow()
+                    endOurOutput()
                 }
             }
         }
+
+    /**
+     * The FIN itself, once every byte is written. Here, on the caller's thread: a channel no loop owns has no other reader to hold up.
+     * A seat's override runs it on its loop's thread (see `SeatTcpConnection`).
+     */
+    protected open suspend fun endOurOutput() = socket.shutdownOutputNow()
 
     /** Whether this side ended its own direction ([closeWrite]). */
     private val ourDirection = OurDirection()

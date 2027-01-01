@@ -115,9 +115,23 @@ internal class FlightArena(
         if (overwritten(at)) return ArenaRead.Overwritten
         val kept = minOf(length, capacity)
         val out = StringBuilder(kept * 2)
-        for (k in 0 until kept) {
-            val b = bytes.byteAt(((at + k) % capacity).toInt())
-            out.append(HEX[b ushr 4]).append(HEX[b and 0xF])
+        var k = 0
+        while (k < kept) {
+            val from = ((at + k) % capacity).toInt()
+            if (kept - k >= WORD && capacity - from >= WORD) {
+                // Eight bytes in one read (every supported target stores a word least significant byte first): the byte at a time was
+                // most of the time of a dump in the native debug binary, a call into memory each.
+                val word = bytes.longAt(from)
+                for (j in 0 until WORD) {
+                    val b = ((word ushr (BITS * j)) and BYTE_MASK.toLong()).toInt()
+                    out.append(HEX[b ushr 4]).append(HEX[b and 0xF])
+                }
+                k += WORD
+            } else {
+                val b = bytes.byteAt(from)
+                out.append(HEX[b ushr 4]).append(HEX[b and 0xF])
+                k++
+            }
         }
         return if (reachedWhileReading(at)) ArenaRead.Overwritten else ArenaRead.Hex(out.toString())
     }
@@ -129,5 +143,8 @@ internal class FlightArena(
 
     private companion object {
         const val HEX = "0123456789abcdef"
+        const val WORD = 8
+        const val BITS = 8
+        const val BYTE_MASK = 0xFF
     }
 }

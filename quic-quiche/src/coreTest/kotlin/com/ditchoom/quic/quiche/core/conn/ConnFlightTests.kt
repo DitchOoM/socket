@@ -81,6 +81,23 @@ class ConnFlightTests {
             )
         }
 
+    /** The hex of a payload is read a word at a time, and is the same for every length, start and wrap of the ring. */
+    @Test
+    fun aPayloadIsHexedTheSameWhereverItStartsAndWhereverTheRingWraps() {
+        val capacity = 37
+        for (start in 0 until capacity) {
+            for (length in listOf(1, 7, 8, 9, 16, 23, capacity)) {
+                val arena = FlightArena(nativeBytes(capacity))
+                // Moves the write position to [start], so the payload begins there and may wrap.
+                if (start > 0) arena.write(datagram(*IntArray(start) { 0 }), 0, start)
+                val content = IntArray(length) { (it * 7 + start) and 0xFF }
+                val at = arena.write(datagram(*content), 0, length)
+                val expected = content.joinToString("") { it.toString(16).padStart(2, '0') }
+                assertEquals(expected, (arena.hex(at, length) as ArenaRead.Hex).text, "start $start, length $length")
+            }
+        }
+    }
+
     @Test
     fun aDumpMarksAPayloadTheArenaOverwroteAndATraceThatIsOnIsWrittenOnce() =
         recordedBlocking {

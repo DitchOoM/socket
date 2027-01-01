@@ -131,7 +131,7 @@ private class CarriedIo(
     }
 
     override fun send(batch: SendBatch): BatchSent {
-        for (n in 0 until batch.pending) carry(ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() })
+        for (n in 0 until batch.pending) carry(batch.storage.toByteArray(batch.offsetOf(n), batch.lengthOf(n)))
         return BatchSent.All
     }
 

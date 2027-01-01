@@ -185,7 +185,7 @@ internal class UnreadUploads(
     /** The bytes leave as one write, and the server does what it does with them. */
     suspend fun TcpConnection.sends(bytes: ByteArray) {
         val buffer = BufferFactory.managed().allocate(bytes.size.bytes)
-        for (b in bytes) buffer.writeByte(b)
+        buffer.writeBytes(bytes, 0, bytes.size)
         buffer.resetForRead()
         write(buffer).fold({ }, { throw AssertionError("$it") })
         test.runCurrent()

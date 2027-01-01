@@ -6,7 +6,6 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerRoom
@@ -122,11 +121,7 @@ class ConnectionRoomTests {
 
     private fun window(size: ByteCount): FlowWindow = (FlowWindow.of(size) as FlowWindow.Made.Ok).window
 
-    private fun bytes(size: Int): PlatformBuffer =
-        BufferPool.io.allocate(size.bytes).apply {
-            repeat(size) { writeByte(it.toByte()) }
-            resetForRead()
-        }
+    private fun bytes(size: Int): PlatformBuffer = patterned(size)
 
     private companion object {
         const val STREAM = 256

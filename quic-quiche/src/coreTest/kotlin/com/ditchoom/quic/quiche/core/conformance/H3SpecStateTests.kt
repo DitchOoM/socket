@@ -24,10 +24,12 @@ internal class H3SpecStateTests {
         state: ConnState,
     ): Observed = recordedBlocking { H3SpecPortedRowRunner.observe(row, peer, state) }
 
-    @Test
-    fun everyRowGivesItsVerdictInEveryStateItIsPlayedInAndAtEveryEndItBinds() {
+    private val allCells get() = cells(H3SPEC_PORTED_ROWS + H3SPEC_TRANSPORT_ONE_RTT_ROWS)
+
+    /** Every row, at every end it binds, in [state]: one test a state, so that no test is five times the time of a connection's moves. */
+    private fun everyRowGivesItsVerdictIn(state: ConnState) {
         val wrong =
-            cells(H3SPEC_PORTED_ROWS + H3SPEC_TRANSPORT_ONE_RTT_ROWS).mapNotNull { (row, peer, state) ->
+            allCells.filter { (_, _, cellState) -> cellState == state }.mapNotNull { (row, peer, _) ->
                 val observed = observe(row, peer, state)
                 if (observed ==
                     row.expectedIn(state, peer)
@@ -38,6 +40,29 @@ internal class H3SpecStateTests {
                 }
             }
         assertTrue(wrong.isEmpty(), "rows that differ with the state or the end:\n" + wrong.joinToString("\n"))
+    }
+
+    @Test
+    fun everyRowGivesItsVerdictInAFreshConnection() = everyRowGivesItsVerdictIn(ConnState.Fresh)
+
+    @Test
+    fun everyRowGivesItsVerdictAfterAMove() = everyRowGivesItsVerdictIn(ConnState.AfterMove)
+
+    @Test
+    fun everyRowGivesItsVerdictWhileASecondPathIsValidated() = everyRowGivesItsVerdictIn(ConnState.WhileValidating)
+
+    @Test
+    fun everyRowGivesItsVerdictAfterAMoveBack() = everyRowGivesItsVerdictIn(ConnState.AfterMoveBack)
+
+    @Test
+    fun everyRowGivesItsVerdictInAClosingConnection() = everyRowGivesItsVerdictIn(ConnState.Closing)
+
+    /** The tests by state are all the states there are, and their cells add up to the cells the one test had. */
+    @Test
+    fun theTestsByStateAreEveryCellOfEveryState() {
+        val tested = setOf(ConnState.Fresh, ConnState.AfterMove, ConnState.WhileValidating, ConnState.AfterMoveBack, ConnState.Closing)
+        assertEquals(ConnState.entries.toSet(), tested, "a state with no test of its own")
+        assertEquals(allCells.size, tested.sumOf { state -> allCells.count { it.third == state } }, "a cell of no tested state")
     }
 
     /** The rows that do not bind a client are the ones a server may legally send; there, the client reads the frame and goes on. */

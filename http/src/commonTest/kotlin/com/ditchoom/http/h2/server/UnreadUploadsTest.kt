@@ -71,8 +71,8 @@ class UnreadUploadsTest {
         which: String,
     ) {
         val turns = Channel<Int>(Channel.UNLIMITED)
-        val sent = ArrayList<Byte>()
-        val got = ArrayList<Byte>()
+        val sent = ByteLog()
+        val got = ByteLog()
         val ends = ArrayList<Any>()
         UnreadUploads(this, small, tight, READS, reader = {
             for (most in turns) {
@@ -80,11 +80,7 @@ class UnreadUploadsTest {
                 val over =
                     request.body
                         .read(atLeast = minOf(most, sent.size - got.size).coerceAtLeast(1)) {
-                            while (remaining >
-                                0
-                            ) {
-                                got += readByte()
-                            }
+                            while (remaining > 0) got.add(readByte())
                         }.fold({ null }, { it })
                 if (over != null) {
                     ends += over
@@ -99,18 +95,10 @@ class UnreadUploadsTest {
                 ends.clear()
                 sent.clear()
                 repeat(900) {
-                    val message =
-                        ByteArray(
-                            if (random.nextInt(50) ==
-                                0
-                            ) {
-                                1100
-                            } else {
-                                1 + random.nextInt(24)
-                            },
-                        ) { at -> (sent.size + at).toByte() }
+                    val size = if (random.nextInt(50) == 0) 1100 else 1 + random.nextInt(24)
+                    val message = ByteArray(size) { at -> (sent.size + at).toByte() }
                     if (said.of(0) < message.size + 1000) return@repeat
-                    sent += message.toList()
+                    sent.add(message)
                     client.sends(data(stream, message))
                     if (random.nextInt(100) == 0) repeat(random.nextInt(60)) { turns.send(1 + random.nextInt(2000)) }
                 }
@@ -124,12 +112,12 @@ class UnreadUploadsTest {
                         repeat(50) { turns.send(1) }
                         testScheduler.runCurrent()
                     }
-                    assertEquals(sent, got, "$which, round $round: what was sent is there without anything after it")
+                    assertOctets(sent, got, "$which, round $round: what was sent is there without anything after it")
                     while (turns.tryReceive().isSuccess) Unit
                     client.sends(data(stream, ByteArray(3) { 7 }, ends = true))
                     repeat(3) { turns.send(1) }
                     testScheduler.runCurrent()
-                    assertEquals(sent.toList() + List(3) { 7.toByte() }, got.toList(), "$which, round $round")
+                    assertOctets(sent + byteArrayOf(7, 7, 7), got, "$which, round $round")
                 } else {
                     client.sends(reset(stream))
                     var before = -1
@@ -138,7 +126,7 @@ class UnreadUploadsTest {
                         repeat(50) { turns.send(1) }
                         testScheduler.runCurrent()
                     }
-                    assertEquals(sent.subList(0, got.size), got, "$which, round $round: of a reset upload what is read is in order")
+                    assertOctets(sent.first(got.size), got, "$which, round $round: of a reset upload what is read is in order")
                 }
                 assertEquals(1, ends.size, "$which, round $round: the end is told")
                 while (turns.tryReceive().isSuccess) Unit
@@ -148,9 +136,50 @@ class UnreadUploadsTest {
         turns.close()
     }
 
+    /** The octets of a side of the test, in one array that grows: a list of boxed bytes cost a box and a list slot each, 2 million of them a run. */
+    private class ByteLog {
+        private var bytes = ByteArray(INITIAL)
+        var size = 0
+            private set
+
+        fun add(more: ByteArray) {
+            if (size + more.size > bytes.size) bytes = bytes.copyOf(maxOf(bytes.size * 2, size + more.size))
+            more.copyInto(bytes, size)
+            size += more.size
+        }
+
+        fun add(one: Byte) {
+            if (size == bytes.size) bytes = bytes.copyOf(size * 2)
+            bytes[size++] = one
+        }
+
+        fun clear() {
+            size = 0
+        }
+
+        fun first(count: Int) = ByteLog().also { it.add(bytes.copyOf(count)) }
+
+        operator fun plus(more: ByteArray) =
+            ByteLog().also {
+                it.add(bytes.copyOf(size))
+                it.add(more)
+            }
+
+        fun sameAs(other: ByteLog) = size == other.size && (0 until size).none { bytes[it] != other.bytes[it] }
+
+        override fun toString() = "$size octets"
+    }
+
+    private fun assertOctets(
+        expected: ByteLog,
+        actual: ByteLog,
+        message: String,
+    ) = assertTrue(expected.sameAs(actual), "$message (expected $expected, got $actual)")
+
     private companion object {
         /** Far more than a link of these windows may have pieces: 60,000 octets of the 65,535. */
         const val MESSAGES = 3000
+        const val INITIAL = 1 shl 16
     }
 }
 

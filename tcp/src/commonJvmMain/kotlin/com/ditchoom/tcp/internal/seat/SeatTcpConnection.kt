@@ -24,6 +24,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
+import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.CiphertextRoom
@@ -41,6 +42,7 @@ import com.ditchoom.tcp.connectionPortOf
 import com.ditchoom.tcp.endWrites
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
+import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.movedPastWritten
 import com.ditchoom.tcp.nio.ByteBufferTcpConnection
 import com.ditchoom.tcp.notTaken
@@ -61,6 +63,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.net.InetSocketAddress
@@ -125,6 +128,30 @@ internal abstract class SeatTcpConnection(
     protected fun letGoOfSeat() {
         if (::seat.isInitialized) seat.closeNow().also { releaseBuffers() }
     }
+
+    /**
+     * The FIN, on the seat's loop thread like every other step of the channel the loop reads and writes. The JDK holds the channel's
+     * state lock across the native shutdown, and a read on the loop takes that lock first: a caller's thread that is descheduled inside
+     * the shutdown would hold up every connection of the loop. Our bytes are all written by now, so the FIN follows them as before.
+     */
+    final override suspend fun endOurOutput() {
+        if (!::seat.isInitialized || seat.onLoopThread()) return endOutputOnLoop()
+        suspendCancellableCoroutine { cont ->
+            seat.runOnLoop {
+                val done =
+                    try {
+                        endOutputOnLoop()
+                        Result.success(Unit)
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                cont.resumeOffThisThread(done)
+            }
+        }
+    }
+
+    /** The shutdown of our direction, run by [endOurOutput] on the loop's thread. */
+    protected open fun endOutputOnLoop() = socket.shutdownOutputNow()
 
     /** The connection's channel, for a test that must know what the kernel holds for it. */
     internal val nioChannel: SocketChannel get() = socket

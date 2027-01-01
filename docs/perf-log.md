@@ -38,6 +38,21 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2026-12-31 alpha20 -> alpha21: one comparison before the release (a8139de16b -> 1f9c8ef90a)
+
+Rig: x64 Linux (WSL box, 8 pinned cores, JDK 25, FFM, native transports), interleaved fresh JVMs (old, new, old again), a difference counted only when the paired 95 % interval of
+new/old excluded 1 and old/old-again stayed inside it. 12 rounds over 127.0.0.1 (incl. JMH TCP/QUIC benchmarks) and 12 over ::1 (the box's real loopback, 3-4x faster); 20 more for HTTP.
+
+Result: TCP and TLS round trips, bulk and handshakes, QUIC round trips and bulk (64 MiB up, down, and 64 KiB `write { }` on a stream whose queue stays full), HTTP/1.1 and HTTP/2
+requests and 64 MiB up and down: no slowdown outside the noise. TCP and TLS 64 B / 1 KiB round trips over ::1 are 10-17 % faster (p50 60 -> 50 us), 8 connections at once 8 % faster.
+Allocation a request or an operation: equal within 1 % (HTTP/3: +3.5 %, about 600 B a request).
+HTTP/1.1 download of 64 MiB: -5.8 % over 127.0.0.1 (12 rounds, interval -8.6..-4.3 %), -2.2 % over ::1 (20 rounds, interval -4.7..-1.0 %); HTTP/2 and HTTP/3 downloads, and all uploads: equal.
+
+Slower: HTTP/3 small requests. ::1, 20 rounds: one call at a time 5456 -> 3917 requests a second (-28 %, p50 148 -> 213 us), 32 at once 60.1k -> 53.2k (-12 %), CPU a request +45 % and +63 %.
+Over 127.0.0.1 the wire is the limit: the same rate, CPU a request +70 % at 32 at once. Cause: `Http3ServerConnection` runs each request's handler through `HandlerRunner.onWorkers`
+(`TransportConfig.workers`, Dispatchers.Default), one more thread hop a request than alpha20 (handler ran where the stream was accepted). With the workers set to Dispatchers.Unconfined the
+numbers return (5149 and 59.3k a second, CPU 338 and 37.8 us, 8 rounds). HTTP/2 was unaffected (it hopped already).
+
 ## 2026-12-31 What waits of an unread HTTP/1.1 body is bounded at 1 MiB, and a large body is as fast as with 64 MiB
 
 Perf (64 MiB bodies, one HTTP/1.1 connection, medians in MiB/s at a bound of 64 KiB / 256 KiB / 1 MiB / 64 MiB, two runs of 40 rounds): upload in pieces 798 / 781 / 801 / 780 and

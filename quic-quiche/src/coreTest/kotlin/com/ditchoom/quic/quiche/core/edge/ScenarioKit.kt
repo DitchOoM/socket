@@ -2,9 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
@@ -70,11 +68,7 @@ internal fun CoroutineScope.serveEchoes(pair: VirtualPair): CompletableDeferred<
 }
 
 /** A buffer of [size] bytes, ready to read. */
-internal fun scenarioPayload(size: Int): PlatformBuffer =
-    BufferPool.io.allocate(size.bytes).apply {
-        repeat(size) { writeByte(it.toByte()) }
-        resetForRead()
-    }
+internal fun scenarioPayload(size: Int): PlatformBuffer = patterned(size)
 
 /** One request of [size] bytes on a new stream, and how many bytes of its echo came back before the stream ended. */
 internal suspend fun VirtualPair.requestOnce(
