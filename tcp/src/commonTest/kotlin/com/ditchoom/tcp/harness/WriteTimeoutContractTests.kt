@@ -25,7 +25,9 @@ import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -173,13 +175,11 @@ class WriteTimeoutContractTests {
      * [SocketClosedException] — the timeout wedged the send buffer and killed the write half, so the
      * connection is not handed back as usable (unlike a read timeout, which is non-destructive).
      *
-     * The rule is by what of the write that threw had left (`WriteWithin.kt`): a bound that passes before any byte of it left
-     * lets the link go on. This test cannot tell that case from the other by counting, so it writes so that it cannot arise:
-     * pieces of 256 KiB into two 8 KiB buffers, so the piece that blocks has had a part taken (the first one met empty buffers: Windows
-     * took all but two bytes of it, the others a prefix) and the link must be closed. A piece refused whole would need a send buffer filled to the
-     * byte by the piece before it. The case
-     * of nothing taken, which does not close, is held by construction in `WriteWithinTests` (a link that takes none, a link that
-     * takes a part, a write whose last bytes leave as the bound passes), where what the link took is the test's own.
+     * The rule is by what of the write that threw had left (`WriteWithin.kt`): a bound that passes before any byte of it left lets the link go
+     * on, since the peer has no part of a message. The writes here are 256 KiB into two 8 KiB buffers, so the one that blocks has as a rule had a
+     * part taken. Not always: on Windows the last bytes of the first piece left in the moment its bound passed, which filled the buffer to the
+     * byte, and the next piece was refused whole. So the failure's own count says which half of the rule is held here. Each half is held by
+     * construction in `WriteWithinTests` (a link that takes none, a link that takes a part, a write whose last bytes leave as the bound passes).
      */
     @Test
     fun boundedWriteTimeoutClosesConnection() =
@@ -202,25 +202,34 @@ class WriteTimeoutContractTests {
                     "precondition: the write that threw must have been blocked for the whole $deadline deadline " +
                         "(to within one $TIMER_TICK timer tick); $timedOut",
                 )
-                assertTrue(
-                    (first.error is TransportException && first.error.failure is TransportFailure.Timeout),
-                    "precondition: a bounded write blocked past its deadline must end in SocketTimeoutException; $timedOut",
-                )
+                val timeout =
+                    assertIs<TransportFailure.Timeout.Write>(
+                        (first.error as? TransportException)?.failure,
+                        "precondition: a bounded write blocked past its deadline must end in its timeout; $timedOut",
+                    )
 
-                assertFalse(
-                    client.life() == TcpConnectionLife.Open,
-                    "connection stayed open after a bounded write-timeout — the timeout must be destructive " +
-                        "(auto-close) for writes (RFC write §4); $timedOut",
-                )
-                val second =
-                    runCatching {
-                        client.writeOrThrow("after-write-timeout".toReadBuffer(), deadline)
-                    }
-                assertTrue(
-                    second.exceptionOrNull().isClosedFailure(),
-                    "a write after a destructive write-timeout should throw SocketClosedException, not " +
-                        "${second.exceptionOrNull()?.let { it::class.simpleName } ?: "succeed"} (RFC write §4)",
-                )
+                if (timeout.bytesTaken == 0L) {
+                    assertEquals(
+                        TcpConnectionLife.Open,
+                        client.life(),
+                        "no byte of the write that timed out had left, so the link goes on (RFC write §4); $timedOut",
+                    )
+                } else {
+                    assertFalse(
+                        client.life() == TcpConnectionLife.Open,
+                        "connection stayed open after a bounded write-timeout with a part of the write out — the timeout must be " +
+                            "destructive (auto-close) for writes (RFC write §4); $timedOut",
+                    )
+                    val second =
+                        runCatching {
+                            client.writeOrThrow("after-write-timeout".toReadBuffer(), deadline)
+                        }
+                    assertTrue(
+                        second.exceptionOrNull().isClosedFailure(),
+                        "a write after a destructive write-timeout should throw SocketClosedException, not " +
+                            "${second.exceptionOrNull()?.let { it::class.simpleName } ?: "succeed"} (RFC write §4)",
+                    )
+                }
             } finally {
                 client.abort()
                 peer.close()

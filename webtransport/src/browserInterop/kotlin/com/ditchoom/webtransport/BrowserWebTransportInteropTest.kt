@@ -220,7 +220,9 @@ class BrowserWebTransportInteropTest {
 
     @Test
     fun everyByteThePageFinishedArrivesBeforeItsClose() =
-        thePageWritesFinishesAndEnds(CLOSED_WITH_CODE_AND_REASON) { close(CLOSE_CODE, InteropAsk.CLOSE_REASON).let { } }
+        thePageWritesFinishesAndEnds(CLOSED_WITH_CODE_AND_REASON) {
+            close(CLOSE_CODE, WebTransportCloseText.of(InteropAsk.CLOSE_REASON).getOrElse { fail("refused: $it") }).let { }
+        }
 
     @Test
     fun everyByteThePageFinishedArrivesBeforeItsBlockEnds() =
@@ -332,11 +334,9 @@ private fun inThePage(block: suspend () -> Unit) =
         null
     }
 
-private suspend fun WebTransportSession.opened(): WebTransportStream =
-    open().getOrElse { fail("no stream: $it") }
+private suspend fun WebTransportSession.opened(): WebTransportStream = open().getOrElse { fail("no stream: $it") }
 
-private suspend fun WebTransportSession.openedUni(): WebTransportSendStream =
-    openUni().getOrElse { fail("no stream: $it") }
+private suspend fun WebTransportSession.openedUni(): WebTransportSendStream = openUni().getOrElse { fail("no stream: $it") }
 
 /** Sends [text] on a stream of its own and answers what comes back on it. */
 private suspend fun WebTransportSession.echoed(text: String): String {
