@@ -42,6 +42,57 @@ kotlin {
 The `Internal…Api` markers (`InternalIoApi`, `InternalSocketApi`, `InternalDatagramLoopApi`, …) promise nothing, in no release. They are for this library's own modules. If
 your protocol needs something behind one of them, say so: it is missing from `@EngineApi`.
 
+## A connection of your own that an owner ends
+
+A client of your protocol that is opened on a `ConnectionScope` is ended by it: gracefully, at once, or because the block threw. It implements `Owned`, and each end answers a
+`ShutdownReport`, in your own `Unfinished` type. `shutdownReportOf` and `handedOver` make the report: what is missing, or nothing and how sure that is.
+
+```kotlin top
+import com.ditchoom.sansio.EngineApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.handedOver
+import com.ditchoom.transport.shutdownReportOf
+import kotlin.time.Duration
+
+/** What a client of this protocol left: [unanswered] questions. */
+@OptIn(ExperimentalSansIoApi::class)
+class QuestionsUnfinished(override val at: Where.Link, override val why: UnfinishedWhy, val unanswered: Int) : Unfinished {
+    override fun describe(out: FactWriter) = out.put("unanswered", unanswered.toLong())
+}
+
+@OptIn(EngineApi::class, ExperimentalSansIoApi::class)
+abstract class OwnedQuestions(override val at: Where.Link, override val onThrow: OnThrow) : Owned {
+    /** How many questions have no answer yet; [awaitAnswers] returns when it is none, or when the connection is over. */
+    abstract val unanswered: Int
+
+    abstract suspend fun awaitAnswers()
+
+    /** The owner cancels this at its limit and calls [endImmediately] then. */
+    override suspend fun endGracefully(by: ScopeEnd, within: Duration): ShutdownReport {
+        awaitAnswers()
+        return report(UnfinishedWhy.LimitReached)
+    }
+
+    override suspend fun endImmediately(by: ScopeEnd, why: UnfinishedWhy): ShutdownReport = report(why)
+
+    private fun report(why: UnfinishedWhy): ShutdownReport =
+        if (unanswered > 0) shutdownReportOf(QuestionsUnfinished(at, why, unanswered)) // Incomplete: something is missing
+        else shutdownReportOf(emptyList()) // Clean.Confirmed: every question was answered, so every one arrived
+}
+
+/** For a protocol that hears no answer: everything was sent, and nobody here can see it arrive. */
+@OptIn(EngineApi::class)
+fun sentWithoutAnAnswer(): ShutdownReport = handedOver()
+```
+
 ## A whole protocol over datagrams
 
 The echo service: it sends every datagram back to who sent it. The protocol is a *machine*. It has no socket, no clock and no coroutine; it is told what arrived and writes what

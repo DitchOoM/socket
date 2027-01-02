@@ -25,11 +25,17 @@ def move_import(text, old, new):
     return re.sub(rf"^import {re.escape(old)}[ \t]*$", f"import {new}", text, flags=re.M)
 
 
+def sees(text, package, name):
+    """Whether the file can mean [package]'s [name] by the short name: it imports it, or all of the package, or is in it. Else the name is the app's own."""
+    p = re.escape(package.rstrip("."))
+    return re.search(rf"^(?:import {p}\.(?:{name}|\*)|package {p})[ \t]*$", text, re.M) is not None
+
+
 def b9_moved_cases(text, path, say):
     if not any(old in text for old in MOVED):
         return text
     for old, (package, new) in MOVED.items():
-        if old not in text:
+        if old not in text or not (sees(text, package, old) or package + old in text):
             continue
         text = move_import(text, package + old, OUTCOME + new)
         text, _ = n.code_edits(text, path, rf"(?<![\w$.]){package.replace('.', chr(92) + '.')}{old}(?![\w$])", lambda m, new=new: OUTCOME + new)

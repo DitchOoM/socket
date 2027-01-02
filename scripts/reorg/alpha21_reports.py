@@ -15,6 +15,7 @@ C9  NotSent(why) and NoResponse(why) made by this code
 C13 `connection.changeStandbyLink(...)` of a QUIC connection: it is on `connection.network`, which answers Moves or Stays (alpha23)
 C14 `close(code, "text")` or `abort(code, reason = ...)` of a QUIC connection or a WebTransport session: text is a QuicCloseText / WebTransportCloseText now, and the code is the app's CloseCode (alpha23)
 C12 `== ShutdownReport.Clean`, `ShutdownReport.Clean ->`: Clean is Confirmed or HandedOver now (alpha23)
+C15 `OwnedEnd`: gone; an `Owned` answers a ShutdownReport, made by shutdownReportOf(unfinished) or handedOver() (@EngineApi, alpha23)
 """
 import re
 
@@ -35,6 +36,7 @@ ROWS = {
     "C9": "NotSent(why), NoResponse(why) made here: choose the case",
     "C14": "close(code, \"text\") / abort(code, reason = ...): the code is the app's own CloseCode and a text is a QuicCloseText / WebTransportCloseText (made with .of(...), refused when too long), or none",
     "C12": "ShutdownReport.Clean is Confirmed or HandedOver: is ShutdownReport.Clean for nothing missing, the leaf for how sure",
+    "C15": "OwnedEnd is gone: an Owned answers a ShutdownReport; OwnedEnd.of(unfinished) is shutdownReportOf(unfinished), OwnedEnd.Clean is shutdownReportOf(emptyList()), or handedOver() where nobody sees it arrive",
     "C13": "QuicConnection.changeStandbyLink(link) is (connection.network as QuicNetwork.Moves).changeStandbyLink(link): a when over connection.network says what a connection that stays does",
 }
 
@@ -124,10 +126,14 @@ REPORTS = {
         "close/abort take no reason String now: the code is the app's own CloseCode, and a text goes as a QuicCloseText / WebTransportCloseText (`QuicCloseText.of(\"...\")` answers an Outcome; `.cut(message)` cuts on purpose), or the call that takes none",
         only_if=r"QuicAppErrorCode|WebTransportAppErrorCode|QuicConnection|WebTransportSession|connectQuic|connectWebTransport",
     ),
+    "C15": scan(
+        r"(?<![\w$])OwnedEnd(?![\w$])",
+        "OwnedEnd is gone: the ends of an Owned answer a ShutdownReport, made by shutdownReportOf(unfinished), shutdownReportOf(emptyList()) for everything arrived, or handedOver() where nobody sees it arrive (com.ditchoom.transport, @EngineApi)",
+    ),
     # Not a rewrite: `== X` to `is X` changes a `!=` and a `when` branch too, and only the person knows whether the leaf matters there.
     "C12": scan(
-        r"(?:[=!]==?\s*(?:[\w.]*\.)?ShutdownReport\.Clean(?![\w.]))|(?<![\w.])(?:[\w.]*\.)?ShutdownReport\.Clean\s*->|assert(?:Same|Equals)\(\s*(?:[\w.]*\.)?ShutdownReport\.Clean\s*,",
-        "ShutdownReport.Clean is Confirmed or HandedOver now: `is ShutdownReport.Clean` (`!is`) for nothing missing, or the leaf for how sure",
+        r"(?<!is )(?<![\w.<:])(?<!: )(?:com\.ditchoom\.transport\.)?ShutdownReport\.Clean(?![\w.])",
+        "ShutdownReport.Clean is Confirmed or HandedOver now: `is ShutdownReport.Clean` (`!is`, assertIs) for nothing missing, or the leaf for how sure; as a value, Clean.Confirmed only where nothing was sent or the arrival was seen, else handedOver()",
     ),
 }
 for name, fn in REPORTS.items():

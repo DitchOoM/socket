@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
@@ -113,7 +114,7 @@ sealed interface ShutdownReport {
  * [ShutdownReport.Clean.HandedOver] when [unseen] connections could not say, else [ShutdownReport.Clean.Confirmed]. So the
  * producer that passes `unseen = 0` is the one that says it saw everything arrive.
  */
-@InternalSocketApi
+@EngineApi
 fun shutdownReportOf(
     unfinished: List<Unfinished>,
     unseen: Int = 0,
@@ -125,7 +126,7 @@ fun shutdownReportOf(
     }
 
 /** One [unfinished] and [unseen] as [shutdownReportOf] reads them. */
-@InternalSocketApi
+@EngineApi
 fun shutdownReportOf(
     unfinished: Unfinished,
     unseen: Int = 0,
@@ -136,7 +137,7 @@ fun shutdownReportOf(
  * default); [ShutdownReport.Clean.Confirmed] for none. Neither this nor [shutdownReportOf] can make an `Incomplete` without an entry, or a
  * `HandedOver` of nobody: the constructors are not public.
  */
-@InternalSocketApi
+@EngineApi
 fun handedOver(connections: Int = 1): ShutdownReport =
     if (connections > 0) ShutdownReport.Clean.HandedOver(connections) else ShutdownReport.Clean.Confirmed
 

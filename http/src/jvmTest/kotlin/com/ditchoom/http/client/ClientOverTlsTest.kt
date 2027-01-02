@@ -127,6 +127,7 @@ class ClientOverTlsTest {
         runBlocking {
             val pumps = HeldPumps()
             val accepted = AtomicInteger()
+            val peerHasIt = CompletableDeferred<Unit>()
             val peerEnded = CompletableDeferred<Unit>()
             connectionScope(config) {
                 val owner = this
@@ -136,6 +137,7 @@ class ClientOverTlsTest {
                         launch {
                             listener.serve {
                                 accepted.incrementAndGet()
+                                peerHasIt.complete(Unit).let { }
                                 readEach { skip() }.also { peerEnded.complete(Unit) }.let { }
                             }
                         }
@@ -144,6 +146,8 @@ class ClientOverTlsTest {
                     val only2 = HttpRequest.of(Method.Get, url).withVersions(Versions.Only(HttpVersion.Http2))
                     assertIs<VersionNotSpoken>(assertIs<HttpResult.NotSent>(http.send(only2, Bodies.Text)).why)
                     pumps.firstHeld.await()
+                    // The client's handshake is over before the server read the end of it: a link cut now is a refused handshake to the server.
+                    withTimeout(1.minutes) { peerHasIt.await() }
                     // Runs up to its wait for the pumps: every session is closed when this line returns, and no pump has run.
                     val shutdown = async(start = CoroutineStart.UNDISPATCHED) { http.shutdown() }
                     pumps.release()
@@ -164,6 +168,7 @@ class ClientOverTlsTest {
         runBlocking {
             val pumps = HeldPumps()
             val accepted = AtomicInteger()
+            val peerHasIt = CompletableDeferred<Unit>()
             val peerEnded = CompletableDeferred<Unit>()
             connectionScope(config) {
                 val owner = this
@@ -173,6 +178,7 @@ class ClientOverTlsTest {
                         launch {
                             listener.serve {
                                 accepted.incrementAndGet()
+                                peerHasIt.complete(Unit).let { }
                                 readEach { skip() }.also { peerEnded.complete(Unit) }.let { }
                             }
                         }
@@ -180,6 +186,8 @@ class ClientOverTlsTest {
                     val url = Url.Https(Origin.Https("127.0.0.1", listener.port.number), RequestTarget("/x"))
                     val call = async { http.get(url, Bodies.Text) }
                     pumps.firstHeld.await()
+                    // The client's handshake is over before the server read the end of it: a link cut now is a refused handshake to the server.
+                    withTimeout(1.minutes) { peerHasIt.await() }
                     // Returns once the dial is over: its connection was aborted and its pump, still held, cancelled.
                     http.shutdown(Shutdown.Immediate).let { }
                     pumps.release()

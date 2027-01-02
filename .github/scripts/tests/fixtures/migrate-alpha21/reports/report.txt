@@ -1,3 +1,6 @@
+src/CleanAsValue.kt:5: by hand: ShutdownReport.Clean is Confirmed or HandedOver now: `is ShutdownReport.Clean` (`!is`, assertIs) for nothing missing, or the leaf for how sure; as a value, Clean.Confirmed only where nothing was sent or the arrival was seen, else handedOver()
+src/CleanAsValue.kt:8: by hand: ShutdownReport.Clean is Confirmed or HandedOver now: `is ShutdownReport.Clean` (`!is`, assertIs) for nothing missing, or the leaf for how sure; as a value, Clean.Confirmed only where nothing was sent or the arrival was seen, else handedOver()
+src/OwnedEnds.kt:5: by hand: OwnedEnd is gone: the ends of an Owned answer a ShutdownReport, made by shutdownReportOf(unfinished), shutdownReportOf(emptyList()) for everything arrived, or handedOver() where nobody sees it arrive (com.ditchoom.transport, @EngineApi)
 src/R.kt:6: by hand: Kotlin source in a string names Outcome<X>: give it a second type argument if it is code
 src/R.kt:8: by hand: Kotlin source in a string names Outcome<X>: give it a second type argument if it is code
 src/R.kt:10: by hand: withWorkers of the HTTP/2 server options: set it on the TransportConfig of the call

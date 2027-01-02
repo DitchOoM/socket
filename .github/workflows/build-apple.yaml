@@ -1492,8 +1492,9 @@ jobs:
           lane: ${{ matrix.part.storeLane }}
           github-token: ${{ github.token }}
 
-      # The heap is the other Apple jobs' (2560m): a 7 GB runner's default is 1.7 GB, and two large links beside each other
-      # (:quic-quiche, :testsuite) ran out of it once (run 51409659050, "Java heap space") after three runs that just fitted.
+      # The heap is 3584m: a 7 GB runner's default is 1.7 GB, and two large links beside each other
+      # (:quic-quiche, :testsuite) ran out of it once (run 51409659050, "Java heap space") after three runs that just fitted. 2560m, what the
+      # other Apple jobs state, was too little too (:quic-quiche beside :http3, run 53291888973); no test runs on this host beside the links.
       # The macOS link reads one prebuilt library, libquiche of macos-arm64; the compile of every module that does not depend on
       # quic-quiche runs while `natives` builds it (see the same step in kn-tests).
       - name: Compile what needs no quiche natives, while they build
@@ -1501,7 +1502,7 @@ jobs:
         run: >-
           .github/scripts/gradle-retry.sh ${{ matrix.part.tasks }}
           -Psocket.skipNativeMetadata=true
-          "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
+          "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=4g"
           --init-script scripts/ci-before-natives.init.gradle
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -1535,7 +1536,7 @@ jobs:
           .github/scripts/gradle-retry.sh ${{ matrix.part.tasks }}
           ${{ matrix.part.certs }}
           -Psocket.skipNativeMetadata=true
-          "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=4g"
+          "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=4g"
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       - name: Hand compile outputs on to later runs
